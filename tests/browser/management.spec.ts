@@ -366,8 +366,8 @@ test.describe('live results and a signed-in player through a slot end', () => {
     const status = mine.locator('p[role="status"]').filter({ hasText: /^(Scheduled|In progress|Processing results|Preparing|Completed)/ });
     await expect(status).toHaveText(/^In progress/);
     // The class is fixed (Avi, 2026-10-28) and every build change is free: a stance change reserves nothing. (Task 33: the planner is in
-    // the Worn equipment section; the activity line and the gold stay on the Overview, read there while it is hidden.)
-    await openSection(mine, 'Worn equipment');
+    // the Plan a build section since 2.0.4 part 3; the activity line and the gold stay on the Overview, read there while it is hidden.)
+    await openSection(mine, 'Plan a build');
     await mine.getByLabel('Stance', { exact: true }).selectOption('offensive');
     await mine.getByRole('button', { name: 'Queue build' }).click();
     await expect(mine.getByRole('heading', { name: 'Pending build', exact: true })).toBeVisible();

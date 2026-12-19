@@ -105,7 +105,7 @@ test.describe('payments UI review regressions', () => {
     const shop = await openShopTab(await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop'), 'Redeem a code');
     await shop.getByLabel('Coupon code', { exact: true }).fill('CAMP-2026-GIFT'); await shop.getByRole('button', { name: 'Redeem', exact: true }).click();
     const result = shop.getByRole('status').filter({ hasText: 'Coupon redeemed: Camp dog.' }); await result.getByRole('button', { name: 'Choose it in My gladiator ›', exact: true }).click();
-    const own = page.getByRole('dialog', { name: 'My gladiator', exact: true }); await expect(shownSection(own)).toHaveText('Worn equipment');
+    const own = page.getByRole('dialog', { name: 'My gladiator', exact: true }); await expect(shownSection(own)).toHaveText('Cosmetics');
   });
   test('the renown dialog uses the routed catalog price and decorative laurels', async ({ page, context }) => {
     await supporterFlow(context, { renown: 800, renownPrice: 475 }); await page.goto('/game/');

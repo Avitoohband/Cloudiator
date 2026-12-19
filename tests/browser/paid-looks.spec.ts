@@ -5,13 +5,13 @@ import { openCosmetics, openSection, sectionStrip, wornSlot } from './section-he
 import { contrastIssues, expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { watchSyncPoll } from './sync-poll';
 
-test.describe('paid Looks in Worn equipment › Cosmetics', () => {
+test.describe('paid Looks in My gladiator › Cosmetics', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses development-only routed owner reads and the camp probe.');
-  test('before purchase, the shop links open Supporter shop without adding a seventh gladiator section', async ({ page, context }) => {
+  test('before purchase, the shop links open Supporter shop without adding a ninth gladiator section', async ({ page, context }) => {
     const flow = await supporterFlow(context); await page.goto('/game/');
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
-    // Six since 2.0.3 (Potions); the shop links add none.
-    await expect(sectionStrip(menu).getByRole('tab')).toHaveCount(6);
+    // Eight since 2.0.4 part 3 (Cosmetics and Plan a build have their own); the shop links add none.
+    await expect(sectionStrip(menu).getByRole('tab')).toHaveCount(8);
     const looks = await openCosmetics(menu);
     await expect(wornSlot(looks, 'pet')).toContainText('None'); await expect(looks.getByRole('button', { name: 'Wear, Camp dog', exact: true })).toHaveCount(0);
     await expect(looks.getByRole('button', { name: 'Wear, Normal look', exact: true })).toHaveCount(0); await expect(looks.getByText('Arena banner', { exact: true })).toHaveCount(0);

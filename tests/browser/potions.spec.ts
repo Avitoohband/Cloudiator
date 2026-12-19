@@ -113,9 +113,9 @@ test.describe('potions through the live client transport', () => {
     await expect(share).toHaveValue('60');
     expect(flow.commands[1]).toEqual({ kind: 'queue-build', operationId: expect.any(String), expectedVersion: 1, classId: current.classId,
       stance: current.stance, allocation: current.allocations, equipment: current.equipment, healthPotionBelow: 60 });
-    // Open Plan a build › goes to Worn equipment, where the battle plan shows the same share.
+    // Open Plan a build › goes to Plan a build (its own section since 2.0.4 part 3), where the battle plan shows the same share.
     await menu.getByRole('button', { name: 'Open Plan a build', exact: true }).click();
-    await expect(shownSection(menu)).toHaveText('Worn equipment');
+    await expect(shownSection(menu)).toHaveText('Plan a build');
     await expect(menu.getByRole('combobox', { name: 'Health potion', exact: true })).toHaveValue('60');
     await closeMenu(page);
   });
@@ -237,7 +237,7 @@ test.describe('potions through the live client transport', () => {
     await card.getByRole('button', { name: 'Change it in the battle plan ›', exact: true }).click();
     const gladiator = menuDialog(page, 'My gladiator');
     await expect(gladiator).toBeVisible();
-    await expect(shownSection(gladiator)).toHaveText('Worn equipment');
+    await expect(shownSection(gladiator)).toHaveText('Plan a build');
     await expect(gladiator.getByRole('combobox', { name: 'Health potion', exact: true })).toBeFocused();
     await expect(gladiator.getByRole('combobox', { name: 'Stance', exact: true })).toBeInViewport();
   });

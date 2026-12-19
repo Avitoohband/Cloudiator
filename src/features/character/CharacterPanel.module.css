@@ -211,20 +211,109 @@
   color: #b9e6d4;
 }
 
-.watchLive {
-  display: inline-flex;
+/* 2.0.4 part 3: Find my gladiator (it replaced Watch live), an amber outline button; disabled (aria-disabled, so it keeps the focus) it is
+   the outline's quiet grey on navy, with its reason beside it. */
+.find {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: .35rem;
+  gap: .35rem .7rem;
+  margin-top: .45rem;
+}
+
+.findButton {
   min-height: 44px;
   max-width: 100%;
-  margin-top: .45rem;
-  padding: .35rem .7rem;
-  border: 1px solid #7daaa0;
-  border-radius: 8px;
-  background: #20392f;
-  color: #d5f3e6;
+  padding: .35rem .8rem;
   font: inherit;
   font-size: .85rem;
+  font-weight: 700;
+}
+
+.findButton[aria-disabled='true'] {
+  color: #a4b2c7;
+  background: #192437;
+  border-color: #354356;
+  cursor: default;
+}
+
+.activity .findReason {
+  flex: 1 1 12rem;
+  color: #c9d3e2;
+  font-size: .8rem;
+}
+
+/* 2.0.4 part 3 (design Decision 3, panel 2; the menus mockup's hero grid): Overview's portrait at 41% beside the rows, stacked under 670 px of
+   the section's own width. The portrait is the profile card's (`ActorPortrait`), drawn larger on a dusk ground. */
+.overviewHost {
+  container-type: inline-size;
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: 41% minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.portrait {
+  position: sticky;
+  top: 0;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1 / 1.05;
+  overflow: hidden;
+  border: 1px solid #946647;
+  border-radius: 7px;
+  background: radial-gradient(ellipse 62% 26% at 50% 80%, #3f7d48, transparent 72%), linear-gradient(#1d3326, #2c5d36 62%, #22472c);
+}
+
+.portraitArt {
+  zoom: 2;
+}
+
+/* The profile card's portrait box gives its ground to the frame; it keeps the shadow under the feet. */
+.portraitArt > div {
+  border-color: transparent;
+  background: radial-gradient(ellipse 22px 5px at 50% 112px, rgba(10, 20, 12, 0.5), transparent);
+}
+
+.overviewRows {
+  min-width: 0;
+}
+
+.moreButton {
+  min-height: 40px;
+  padding: 0 .9rem;
+}
+
+@container (max-width: 670px) {
+  .overview {
+    grid-template-columns: 100%;
+    gap: 10px;
+  }
+
+  .portrait {
+    position: static;
+    aspect-ratio: auto;
+    padding: 6px 0;
+  }
+
+  .portraitArt {
+    zoom: 1;
+  }
+}
+
+@media (hover: none), (max-width: 480px) {
+  .moreButton {
+    min-height: 44px;
+  }
+}
+
+/* Worn equipment's main action (Plan a build ›) and its More (⚔ Practice fight), under the slots. */
+.wornActions {
+  margin-top: 1rem;
 }
 
 /* What the running Rest will give back (Patch A item 6); the gain itself is bold. */
@@ -882,12 +971,12 @@ p.partTitle {
 
 /*
  * Patch 1.9: on a phone (the shell's compact query) the equip picker is a sheet over the panel's body. What it covers (the summary
- * and the build planner) is hidden while it is open, so neither Tab nor a screen reader reaches it; the page keeps its layout and
+ * and what follows Worn equipment: Plan a build › and More, 2.0.4 part 3) is hidden while it is open, so neither Tab nor a screen reader reaches it; the page keeps its layout and
  * scroll position under the sheet.
  */
 @media (hover: none), (max-width: 480px) {
   .summary[data-covered],
-  .planner[data-covered],
+  .wornActions[data-covered],
   .stale[data-covered] {
     visibility: hidden;
   }

@@ -247,7 +247,7 @@ test.describe('PvE to level 30', () => {
       equipment: { ...owner.currentBuild.equipment, weapon: sampleItem.id } } });
     await page.reload();
     await expectOwnerShown(page, owner.name);
-    const plan = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    const plan = await openMenuSection(page, 'My gladiator', 'Plan a build');
     const queue = plan.getByRole('button', { name: 'Queue build', exact: true });
     await expect(queue).toBeEnabled();
     await expect(plan.getByText('Review your build: item.', { exact: true })).toHaveCount(0);

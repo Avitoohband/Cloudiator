@@ -23,10 +23,15 @@ it('strip_is_a_heading_a_counter_and_tabs', () => {
   expect((strip.match(/role="tab"/g) ?? []).length).toBe(3);
   expect(strip).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*tabindex="0"[^>]*aria-label="Level and stamina"[^>]*>Level</);
   expect(strip).not.toContain('Go to section:');
-  // One tab in the tab order; the badge dot says "new".
+  // One tab in the tab order; the badge dot's words are the tab's description (Task 7, the Task 2 review's M1: the name stays the section's,
+  // and the tab's own aria-label would hide a label inside it): "New", or the words given ("New looks").
   expect((strip.match(/tabindex="-1"/g) ?? []).length).toBe(2);
-  const badged = html(createElement(SectionStrip, { sections: [...SECTIONS, { id: 'looks', name: 'Cosmetics', badge: true }], index: 0, onGo() {} }));
-  expect(badged).toMatch(/aria-label="Cosmetics"[^>]*>Cosmetics<[^>]*aria-label="new"/);
+  const badged = html(createElement(SectionStrip, { sections: [...SECTIONS, { id: 'looks', name: 'Cosmetics', badge: 'New looks' }], index: 0, onGo() {} }));
+  const [, describedBy] = badged.match(/aria-label="Cosmetics" aria-describedby="([^"]+)"[^>]*>Cosmetics</) ?? [];
+  expect(describedBy).toBeTruthy();
+  expect(badged).toMatch(new RegExp(`<span id="${describedBy}"[^>]*role="img" aria-label="New looks"`));
+  const plain = html(createElement(SectionStrip, { sections: [...SECTIONS, { id: 'looks', name: 'Cosmetics', badge: true }], index: 0, onGo() {} }));
+  expect(plain).toMatch(/aria-describedby="[^"]+"[^>]*>Cosmetics<span id="[^"]+"[^>]*role="img" aria-label="New"/);
 });
 
 it('tab_keys_wrap_and_jump', () => {

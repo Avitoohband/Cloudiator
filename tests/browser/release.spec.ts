@@ -342,8 +342,8 @@ test.describe('release accessibility in the fixture preview', () => {
     // Build: a typed number never passes the points left (none here) or goes below the saved build, so it can no longer make a
     // review message; the status line says what was done instead (Avi, 2026-10-28).
     const mine = await openMenu(page, 'My gladiator');
-    // Task 33: one section shows at a time: every section's controls, the build planner's last (Worn equipment).
-    for (const section of ['Overview', 'Level and stamina', 'Attributes and stats', 'History', 'Worn equipment']) {
+    // Task 33: one section shows at a time: every section's controls, the build planner's last (Plan a build, 2.0.4 part 3).
+    for (const section of ['Overview', 'Level and stamina', 'Attributes and stats', 'History', 'Worn equipment', 'Cosmetics', 'Plan a build']) {
       await openSection(mine, section);
       await expectNamedControls(mine, `My gladiator (player), ${section}`);
     }
@@ -904,8 +904,8 @@ test.describe('release accessibility in the fixture preview', () => {
     await expectOwnerShown(page, 'Aster');
     for (const label of ['My gladiator', 'Schedule', 'Inventory and shops']) {
       const panel = await settled(await openMenu(page, label));
-      // Task 33: My gladiator's form (the build planner) is in its Worn equipment section.
-      if (label === 'My gladiator') await openSection(panel, 'Worn equipment');
+      // Task 33: My gladiator's form (the build planner) is in its Plan a build section (2.0.4 part 3).
+      if (label === 'My gladiator') await openSection(panel, 'Plan a build');
       const field = panel.locator('select:visible, input:visible').first();
       await field.focus();
       expect(await contrastIssues(panel, { focusRing: true }), label).toEqual([]);

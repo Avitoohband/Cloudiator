@@ -59,7 +59,8 @@ import type { OwnerState } from '@contracts/reads';
 import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
 import type { LooksSample } from '../../lib/api/fixture-gateway';
 import { useGameState } from '../character/useGameState';
-import { CharacterPanel, GLADIATOR_SECTIONS, PLAN_SECTION } from '../character/CharacterPanel';
+import { CharacterPanel, COSMETICS_SECTION, GLADIATOR_SECTIONS, PLAN_SECTION } from '../character/CharacterPanel';
+import type { FindTarget } from '../character/find-gladiator';
 import { saveLooks, skinRefundTransition, withOwnerLooks } from '../character/looks';
 import { receiptRows } from '../messages/receipts';
 import { supporterOrder } from '../../lib/api/crossovers';
@@ -83,7 +84,7 @@ import { ownBuild } from '../character/profile-card';
 import { SchedulePanel } from '../schedule/SchedulePanel';
 import { RaidRewards } from '../raids/RaidRewards';
 import { useRaidRead } from '../raids/useRaidRead';
-import { QUEST_NAME, raidSite } from '../raids/raid-state';
+import { QUEST_NAME, raidName, raidSite } from '../raids/raid-state';
 import type { RaidResultSummary } from '@contracts/raids';
 import { activityCosts, autoPotionsOf, calendarChoiceAvailable, forecastCalendar, partVerdicts } from '../schedule/rest-stamina';
 import { nextSlotNotice, restingNowPopup } from '../schedule/stamina-text';
@@ -133,7 +134,7 @@ import { MenuRail } from './MenuRail';
 import { MenuChooser } from './MenuChooser';
 import { WindowRail } from './WindowRail';
 import { headerFacts } from './window-header';
-import { useChooserLayout } from '../paging/useCompactLayout';
+import { isChooserLayout, useChooserLayout } from '../paging/useCompactLayout';
 import { SettingsPanel } from './SettingsPanel';
 import { setSeasonalDecorations, useSeasonalDecorations } from './seasonal-preference';
 import type { FeedbackActions } from '../messages/feedback';
@@ -157,7 +158,7 @@ import {
   boutFilterOf, boutsFrom, historyOriginOf, sceneForResult, sceneFromOf, sceneKeyOf, withHistoryOrigin, type HistoryOrigin, type SceneAddress, type SceneFrom, type SceneView,
 } from './scene-url';
 import { AwayButton } from './AwayButton';
-import { useAwayTrip } from './useAwayTrip';
+import { actorDestination, useAwayTrip } from './useAwayTrip';
 import { useCampClicks } from './useCampClicks';
 import { useFocusRescue } from './useFocusRescue';
 import { useJoining } from './useJoining';
@@ -1104,9 +1105,23 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const ownLocation = ownActor?.location ?? null;
   const openLooks = () => {
     setCosmeticsRequest(request => request + 1);
-    setGladiatorSection(PLAN_SECTION);
+    setGladiatorSection(COSMETICS_SECTION);
     show('gladiator');
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false }));
+  };
+  /**
+   * 2.0.4 part 3: what Overview's Find my gladiator knows: drawn in the camp (the scene's roster), why the camera cannot find anyone yet, the
+   * raid running now, and the place by name (the world actor's destination, else the booked raid's).
+   */
+  const findContext = (gladiatorId: string) => ({ inCamp: !!roster?.inCamp.includes(gladiatorId), cameraReason: campViewReason(game.sceneStatus, roster !== null),
+    raidActivityId: livingRaid, place: actorDestination(world, gladiatorId) ?? (livingRaid && raids.read?.booking ? raidName(raids.read.booking.content) : null) });
+  /** In the camp it does what the camera's Find does, and on a phone the menu closes so the camp shows; away it opens the live view. */
+  const findGladiator = (target: FindTarget) => {
+    if (target.kind === 'watch') openScene(target.view);
+    else if (target.kind === 'find' && owner) {
+      bridge.emit('find-character', { gladiatorId: owner.gladiatorId });
+      if (isChooserLayout()) handBack();
+    }
   };
   const seasonShop = { pass: season.pass, failed: season.failed, focused: seasonShopFocus, refreshPass: season.refresh, onBack: openSeasonGift };
   const ownerMessaging = messaging && crossoverScope && gateway.crossovers ? { ...messaging, crossovers: {
@@ -1133,7 +1148,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onOpenRoles={rolesOwner ? openRoles : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}
-        onWatchLive={openScene} battlePlanRequest={battlePlanRequest} planRequested={planRequested} onPlanShown={planShown}
+        actor={viewer === 'player' ? ownActor ?? null : null} findContext={owner && viewer === 'player' ? findContext(owner.gladiatorId) : undefined} onFind={findGladiator}
+        battlePlanRequest={battlePlanRequest} planRequested={planRequested} onPlanShown={planShown}
         onFriends={socialGateway ? () => openFriends() : undefined}
         history={owner && reads ? { reads, nowMs, onWatch: (view, kind) => {
           // ▶ Watch in My gladiator's History: the scene's origin is the owner's own History, and Back comes back to this section.

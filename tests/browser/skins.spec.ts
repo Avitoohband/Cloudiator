@@ -43,7 +43,7 @@ test.describe('Supporter shop skins', () => {
     await preview.getByRole('button', { name: 'Close', exact: true }).click();
     await ashroad.getByRole('button', { name: 'View in Cosmetics', exact: true }).click();
     const owner = page.getByRole('dialog', { name: 'My gladiator', exact: true });
-    await expect(shownSection(owner)).toHaveText('Worn equipment');
+    await expect(shownSection(owner)).toHaveText('Cosmetics');
     const looks = cosmeticsPanel(owner);
     await expect(wornSlot(looks, 'skin')).toContainText('Normal look');
     await expect(looks.getByRole('button', { name: `Wear, ${ronin}`, exact: true })).toBeVisible();

@@ -1,4 +1,4 @@
-import { cosmeticsPanel, openCosmetics, openSection, wornSlot } from './section-helpers';
+import { cosmeticsPanel, openCosmetics, openSection, sectionTab, wornSlot } from './section-helpers';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
@@ -386,10 +386,11 @@ test.describe('Season pass in the live camp', () => {
     await gift(page).click(); await expect(tab(page, 'Season pass')).toHaveAttribute('aria-selected', 'true');
     await allLooks().click();
     await expect(looks.getByRole('heading', { name: 'Cosmetics', exact: true })).toBeFocused();
-    const tabs = page.getByRole('tablist', { name: 'Worn equipment', exact: true });
-    await tabs.getByRole('tab', { name: 'Gear', exact: true }).click();
-    await tabs.getByRole('tab', { name: /^Cosmetics/ }).click();
-    await expect(tabs.getByRole('tab', { name: /^Cosmetics/ })).toBeFocused();
+    // 2.0.4 part 3: a request already shown leaves the section tabs alone: away and back by the strip, the focus stays on the tab.
+    const owner = page.getByRole('dialog', { name: 'My gladiator', exact: true });
+    await sectionTab(owner, 'Worn equipment').click();
+    await sectionTab(owner, 'Cosmetics').click();
+    await expect(sectionTab(owner, 'Cosmetics')).toBeFocused();
   });
 
   test('grace permits earned rewards but the archived pass leaves them read-only', async ({ page }) => {

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ownerFixture } from '../fixtures/domain';
 import { autoStateLine, healthHelp, healthShareCommand, healthShareToTurnOn, switchRefusal } from '../../src/features/character/potions-section';
-import { GLADIATOR_SECTIONS, PLAN_SECTION } from '../../src/features/character/CharacterPanel';
+import { COSMETICS_SECTION, GLADIATOR_SECTIONS, PLAN_SECTION } from '../../src/features/character/CharacterPanel';
 
 // 2.0.3 Potions place (approved mockup 2026-12-11): My gladiator's own Potions section, after Level and stamina.
 describe('the section', () => {
-  it('is the third of six, and Plan a build is still found by its id', () => {
-    expect(GLADIATOR_SECTIONS.map(section => section.name)).toEqual(['Overview', 'Level and stamina', 'Potions', 'Attributes and stats', 'Worn equipment', 'History']);
-    expect(GLADIATOR_SECTIONS[PLAN_SECTION].id).toBe('worn');
+  it('is the third of eight, and Plan a build and Cosmetics are found by their ids (2.0.4 part 3)', () => {
+    expect(GLADIATOR_SECTIONS.map(section => section.name)).toEqual(['Overview', 'Level and stamina', 'Potions', 'Attributes and stats', 'Worn equipment', 'Cosmetics',
+      'Plan a build', 'History']);
+    expect(GLADIATOR_SECTIONS[PLAN_SECTION].id).toBe('build');
+    expect(GLADIATOR_SECTIONS[COSMETICS_SECTION].id).toBe('cosmetics');
   });
 });
 

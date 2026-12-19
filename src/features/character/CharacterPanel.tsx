@@ -22,8 +22,13 @@ import { menuZoom } from '../shell/menu-zoom';
 // section (`section`, `onSection`), so the menu reopens on the last section seen in this visit. Every section stays mounted while another
 // shows, so a draft build or an open picker is kept; only History reads when it is first shown.
 // Patch 2.0.2 (easier friends): a player's Overview has a Friends button under the name, which opens Friends (as the Gladiators list's does).
+// 2.0.4 part 3 (design Decision 3, panel 2): eight sections, with Cosmetics (the 2.0.3 tab beside Gear) and Plan a build (the planner that
+// sat under the slots) after Worn equipment, each its own. Overview shows the portrait (`ActorPortrait`) at 41% beside the rows (stacked
+// under 670 px of content width), Find my gladiator in the activity box (`findTarget`: the camera's Find in the camp, else the live view of
+// where the gladiator is, else disabled with the reason beside it), the gold "Worn equipment ›" and More (Plan a build). Worn equipment's
+// main action is "Plan a build ›", and More holds ⚔ Practice fight. The Cosmetics tab's dot (new looks unseen) is the panel's `useNewLooks`.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { HistoryKind, OwnerState } from '@contracts/reads';
+import type { HistoryKind, OwnerState, PublicActor } from '@contracts/reads';
 import { maximumBasePoints, maximumProgressionLevel } from '@domain/economy';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
@@ -41,16 +46,23 @@ import { TitleButton } from '../titles/TitlePicker';
 import { PanelFooter } from '../paging/PanelFooter';
 import { scroller } from '../paging/scroller';
 import { SectionPager, SectionStrip, type Section } from '../paging/SectionPager';
+import { More } from '../shell/Disclosure';
 import { useSectionChange } from '../shell/section-change';
 import type { SceneView } from '../shell/scene-url';
 import { CurrencyIcon } from '../shops/ShopArt';
-import { activityStatus, liveActivityScene, settledActivity } from './activity-status';
+import { activityStatus, settledActivity } from './activity-status';
+import { ActorPortrait } from './ActorPortrait';
 import { ClassCard } from './ClassCard';
+import { CosmeticsSection } from './CosmeticsSection';
+import { findTarget, type FindContext, type FindTarget } from './find-gladiator';
 import { GladiatorHistory } from './GladiatorHistory';
 import { createHistoryStore, type HistoryReads } from './history-store';
 import { attributeHelpFor, attributeRows, cardStats, contextLines, ownBuild, pointsTotal, statHelpFor, statRows, statsNote } from './profile-card';
 import { useStatHints } from './stat-hints';
 import { attributeNumbersFor, loadHelp, staminaHelp, statNumbers, statNumbersFor } from './stat-numbers';
+import { lookCatalog } from './look-catalog';
+import { useNewLooks } from './new-looks';
+import { useShowGear } from './useShowGear';
 import { xpView } from './xp-progress';
 import { WornEquipment } from './WornEquipment';
 import { StaminaPotionControl } from '../inventory/StaminaPotionControl';
@@ -64,15 +76,25 @@ import type { ShopTab } from '../supporter/shop-tabs';
 const TICK_MS = 1000;
 const title = (value: string) => value[0].toUpperCase() + value.slice(1);
 
-/** My gladiator's sections, in order (Patch 1.9 Task 33). */
+/** My gladiator's sections, in order (Patch 1.9 Task 33), with the tabs' short text (2.0.4 part 3). */
 export const GLADIATOR_SECTIONS: readonly Section[] = [
   // 2.0.3 Potions place: its own section after Level and stamina (Avi approved the mockup, 2026-12-11).
-  { id: 'overview', name: 'Overview' }, { id: 'level', name: 'Level and stamina' }, { id: 'potions', name: 'Potions' }, { id: 'attributes', name: 'Attributes and stats' },
-  { id: 'worn', name: 'Worn equipment' }, { id: 'history', name: 'History' },
+  { id: 'overview', name: 'Overview' }, { id: 'level', name: 'Level and stamina', short: 'Level' }, { id: 'potions', name: 'Potions' },
+  { id: 'attributes', name: 'Attributes and stats', short: 'Stats' }, { id: 'worn', name: 'Worn equipment', short: 'Worn' }, { id: 'cosmetics', name: 'Cosmetics' },
+  { id: 'build', name: 'Plan a build', short: 'Build' }, { id: 'history', name: 'History' },
 ];
 const HISTORY = GLADIATOR_SECTIONS.length - 1;
-/** The Worn equipment section, which holds the build planner (Plan a build) under the slots: where Spend points goes (Patch 1.9.2). */
-export const PLAN_SECTION = GLADIATOR_SECTIONS.findIndex(entry => entry.id === 'worn');
+const sectionAt = (id: string) => GLADIATOR_SECTIONS.findIndex(entry => entry.id === id);
+/** Plan a build, the build planner's own section: where Spend points goes (Patch 1.9.2; under Worn equipment's slots until 2.0.4 part 3). */
+export const PLAN_SECTION = sectionAt('build');
+/** Cosmetics (2.0.3's tab of Worn equipment): where the gift menu, a coupon line or an event's looks link goes. */
+export const COSMETICS_SECTION = sectionAt('cosmetics');
+const WORN_SECTION = sectionAt('worn');
+/** The Cosmetics tab's dot while looks gained since the last visit are unseen, and its words. */
+const NEW_LOOKS = 'New looks';
+
+/** The public actor's parts Overview's portrait draws (`ActorPortrait`). */
+export type OverviewActor = Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes' | 'looks' | 'botTeam'>;
 
 /** The History section's reads and actions: the shell's history reads, its minute clock, and ▶ Watch (the scene and the chip it came from). */
 export type OwnHistory = { reads: HistoryReads; nowMs: number | null; onWatch(view: Exclude<SceneView, { kind: 'bout' }>, kind: HistoryKind): void };
@@ -184,8 +206,26 @@ function SectionBox({ id, at, children }: { id: string; at: string; children: Re
   return <div className={styles.section} data-section={id} hidden={id !== at}>{children}</div>;
 }
 
+/**
+ * Overview's Find my gladiator (2.0.4 part 3): "Find my gladiator" in the camp, "Watch: {place}" away, or "Find my gladiator" disabled with
+ * the reason beside it. One button whatever it says, so the focus stays on it as the gladiator leaves or comes back; disabled by
+ * `aria-disabled` (a press does nothing), so a time passing never drops the focus.
+ */
+function FindButton({ target, onFind }: { target: FindTarget; onFind(target: FindTarget): void }) {
+  const reasonId = useId();
+  const none = target.kind === 'none';
+  return <div className={styles.find}>
+    <button type="button" className={`outline-button ${styles.findButton}`} data-find-gladiator="" aria-disabled={none || undefined}
+      aria-describedby={none ? reasonId : undefined} onClick={() => { if (!none) onFind(target); }}>
+      {target.kind === 'watch' ? target.label : 'Find my gladiator'}
+    </button>
+    {none && <p id={reasonId} className={styles.findReason}>{target.reason}</p>}
+  </div>;
+}
+
 function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, onOpenRoles, picking, setPicking, rules, location, hints, onPractice, gateway,
-  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks, seasonPass, looksOnSale, openPass, cosmeticsRequest, onCosmeticsShown, onFriends }: {
+  refreshOwner, section, onSection, history, actor, findContext, onFind, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks, seasonPass,
+  looksOnSale, openPass, cosmeticsRequest, onCosmeticsShown, onFriends }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
   titles?: TitleControls;
   onOpenRoles?(opener: HTMLElement): void;
@@ -204,7 +244,11 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   section: number;
   onSection(index: number): void;
   history?: OwnHistory;
-  onWatchLive?(view: NonNullable<ReturnType<typeof liveActivityScene>>): void;
+  /** The owner's public actor, drawn in Overview's portrait; none while the world is not loaded. */
+  actor: OverviewActor | null;
+  /** Where the gladiator is, for Find my gladiator; with `onFind`, or there is no button. */
+  findContext?: FindContext;
+  onFind?(target: FindTarget): void;
   battlePlanRequest: number;
   /** The shell asks to show Plan a build (`CharacterPanel`'s `planRequested`), and hears when it is shown. */
   planRequested: boolean;
@@ -212,7 +256,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
-  /** 2.0.3 Cosmetics: the season pass, its gift-menu page, and a request to show the Cosmetics tab (cleared once shown). */
+  /** 2.0.3 Cosmetics: the season pass, its gift-menu page, and a request to show the Cosmetics section (cleared once shown). */
   seasonPass?: SeasonPass | null;
   looksOnSale?: ReadonlySet<string>;
   openPass?(): void;
@@ -221,6 +265,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   onFriends?(): void;
 }) {
   const now = useNow(clock);
+  const { showGear } = useShowGear();
   const clockMode = useClockMode();
   const headingId = useId();
   const staminaId = useId();
@@ -228,6 +273,13 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   const index = GLADIATOR_SECTIONS.findIndex(entry => entry.id === at);
   const holder = useRef<HTMLDivElement>(null);
   useSectionChange(index, holder);
+  /**
+   * 2.0.3 (idea 189) New marks, lifted here from Worn equipment (2.0.4 part 3): a look gained since the last visit is New. Showing Cosmetics
+   * marks its looks seen, and their New marks stay on while it shows; the section's tab has a dot ("New looks") meanwhile, never while it shows.
+   */
+  const news = useNewLooks(owner.gladiatorId, lookCatalog(owner, null).filter(look => look.owned).map(look => look.key), !!openShop && at === 'cosmetics');
+  const newLooks = !!openShop && at !== 'cosmetics' && news.fresh.size > 0;
+  const sections = useMemo(() => GLADIATOR_SECTIONS.map(entry => (entry.id === 'cosmetics' && newLooks ? { ...entry, badge: NEW_LOOKS } : entry)), [newLooks]);
   const drinking = useStaminaDrink(owner, gateway, refreshOwner, fixture);
   useEffect(() => {
     if (!battlePlanRequest) return;
@@ -235,26 +287,26 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
     // battle plan has it, else Stance, which it sits beside), after the menu has given the focus to its panel. The planner itself stays
     // unfocusable: a focusable planner would also catch the focus a busy build form hands back to the panel (review fix, 2026-11-17).
     const frame = requestAnimationFrame(() => {
-      const planner = holder.current?.querySelector<HTMLElement>('[data-build-planner]');
+      const planner = holder.current?.querySelector<HTMLElement>('[data-section="build"] [data-build-planner]');
       (planner?.querySelector<HTMLElement>('#build-potion') ?? planner?.querySelector<HTMLElement>('#build-stance'))?.focus({ preventScroll: true });
       planner?.scrollIntoView({ block: 'start' });
     });
     return () => cancelAnimationFrame(frame);
   }, [battlePlanRequest]);
   /**
-   * Patch 1.9.2: Spend points (`ask`, this panel's own button) or the shell (`planRequested`, the away summary's Open My gladiator, which may
-   * mount this panel as it opens the menu) shows Plan a build: Worn equipment, scrolled so the planner's heading is at the top of the part of
-   * the menu that scrolls, and the heading takes the focus (as a heading a menu opens on does), so Tab goes on into the form. It runs after
-   * the section change's scroll to the top. In the fixture preview, which has no planner, its notice is shown. The focus stays where it is
-   * when the heading cannot take it (a phone's open picker sheet covers the planner).
+   * Patch 1.9.2: Spend points (`ask`, this panel's own buttons: Spend points, Plan a build ›, Overview's More) or the shell (`planRequested`,
+   * the away summary's Open My gladiator, which may mount this panel as it opens the menu) shows Plan a build (its own section since 2.0.4
+   * part 3), scrolled so the planner's heading is at the top of the part of the menu that scrolls, and the heading takes the focus (as a
+   * heading a menu opens on does), so Tab goes on into the form. It runs after the section change's scroll to the top. In the fixture
+   * preview, which has no planner, its notice is shown.
    */
   const [ask, setAsk] = useState(0);
   const asked = useRef(ask);
   useLayoutEffect(() => {
-    if ((asked.current === ask && !planRequested) || at !== 'worn') return;
+    if ((asked.current === ask && !planRequested) || at !== 'build') return;
     asked.current = ask;
     if (planRequested) onPlanShown?.();
-    const planner = holder.current?.querySelector<HTMLElement>('[data-section="worn"] [data-build-planner]');
+    const planner = holder.current?.querySelector<HTMLElement>('[data-section="build"] [data-build-planner]');
     if (!planner) return;
     const heading = planner.querySelector<HTMLElement>('[data-plan-heading]'), target = heading ?? planner, body = scroller(target);
     if (body) body.scrollTop += (target.getBoundingClientRect().top - body.getBoundingClientRect().top) / menuZoom(body) - 8;
@@ -262,12 +314,29 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   }, [ask, planRequested, onPlanShown, at]);
   const spend = () => { onSection(PLAN_SECTION); setAsk(n => n + 1); };
   /**
-   * Patch 1.9.2: the build planner is inert only while a phone's picker sheet covers it (and hides it). On the desktop the popover lies over
-   * its top only, and the planner below looks normal, so it stays usable: a click or the focus there closes the popover (`WornEquipment`).
-   * On 1.9 and 1.9.1 it was inert there too, and +1 and Queue build did nothing while a picker was left open.
+   * The Cosmetics section is asked for (Worn equipment's Cosmetics ›, or the shell's `cosmeticsRequest`: the gift menu, a coupon line, an
+   * event): it shows, and its heading takes the focus once it is there (a Cosmetics already shown takes it at once). Then the shell hears it.
+   */
+  const [looksAsk, setLooksAsk] = useState(0);
+  const looksAsked = useRef(looksAsk);
+  useEffect(() => {
+    if (looksAsked.current === looksAsk || at !== 'cosmetics') return;
+    looksAsked.current = looksAsk;
+    holder.current?.querySelector<HTMLElement>('[data-section="cosmetics"] [data-looks-heading]')?.focus({ preventScroll: false });
+  }, [looksAsk, at]);
+  const showCosmetics = () => { onSection(COSMETICS_SECTION); setLooksAsk(n => n + 1); };
+  useEffect(() => {
+    if (!cosmeticsRequest || !openShop) return;
+    showCosmetics();
+    onCosmeticsShown?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cosmeticsRequest]);
+  /**
+   * Patch 1.9.2: what follows Worn equipment (its "Plan a build ›" and More) is inert only while a phone's picker sheet covers it (and hides
+   * it). On the desktop the popover lies over the section's top only, so it stays usable: a click or the focus there closes the popover.
    */
   const compact = useCompactLayout();
-  const plannerCovered = picking && compact;
+  const wornCovered = picking && compact;
   /**
    * The section navigation waits only while the Worn equipment section shows its open picker. A picker left open there while the shell moved
    * to another section (Notifications' "Choose a title" shows the Overview) stays open, hidden, until the player comes back (final review I1).
@@ -289,7 +358,9 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   const store = useMemo(() => (reads?.history ? createHistoryStore(reads, owner.gladiatorId, true) : null), [reads, owner.gladiatorId]);
   const activity = owner.currentActivity;
   const status = activityStatus(owner, slotIndex ?? 0, now, { resting, clock: clockMode });
-  const live = status.status === 'in-progress' ? liveActivityScene(activity, now) : null;
+  const find = findContext && onFind ? findTarget({ ...findContext, activity, nowMs: now, resting }) : null;
+  // ⚔ Practice fight needs a build the rules can fight (Attributes and stats shows it on the same terms).
+  const canPractice = !!onPractice && !!cardStats(owner.currentBuild.classId, ownBuild(owner), rules);
   // The end is shown as every slot time is (Task 24.0b); one that cannot be shown (`slotTimeText` gives '') is left out.
   const ends = status.endsAtMs === null ? '' : slotTimeText(status.endsAtMs, now, clockMode);
   // While a Rest runs (also the one a skipped activity became, "Resting (not enough stamina)") the box says what it will give back when
@@ -299,7 +370,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
     {/* While the Worn equipment section shows its open picker, the section navigation waits: its keys (← →, the shell's listener) do nothing,
         and a phone's sheet, which covers the strip and the bar, makes them inert (fix round 1, review Important 3; only in that section, final
         review I1; inert on phones only, 1.9.2 review). */}
-    <div inert={navCovered}><SectionStrip sections={GLADIATOR_SECTIONS} index={index} onGo={go} /></div>
+    <div inert={navCovered}><SectionStrip sections={sections} index={index} onGo={go} /></div>
     {/* The stale notice sits over every section; a phone's picker sheet covers it too (fix round 1, review Minor 1). */}
     {stale && (
       <div className={styles.stale} role="status" data-covered={navCovered || undefined} inert={navCovered}>
@@ -309,44 +380,55 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
     )}
     <div ref={holder}>
       <SectionBox id="overview" at={at}>
-        <section className={styles.summary} aria-labelledby={headingId}>
-          <p className="eyebrow">{fixture ? 'SAMPLE GLADIATOR' : 'YOUR GLADIATOR'}</p>
-          {onOpenRoles ? <div className={styles.rolesHeader}>
-            <h2 id={headingId} className={styles.name}>{owner.name}</h2>
-            <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
-            <div className={styles.roleActions}>
-              {titles && <TitleButton wornTitle={titles.worn} onOpen={titles.onOpen} />}
-              <button className={styles.rolesButton} type="button" onClick={event => onOpenRoles(event.currentTarget)}>PvE roles</button>
+        <section className={`${styles.summary} ${styles.overviewHost}`} aria-labelledby={headingId}>
+          {/* The portrait at 41% beside the rows, stacked under 670 px of content width (the menus mockup's hero grid); no portrait without
+              the public actor (the world still loading). */}
+          <div className={actor ? styles.overview : undefined} data-overview-grid="">
+            {actor && <div className={styles.portrait} data-overview-portrait=""><div className={styles.portraitArt}><ActorPortrait actor={actor} showGear={showGear} /></div></div>}
+            <div className={styles.overviewRows} data-overview-rows="">
+              <p className="eyebrow">{fixture ? 'SAMPLE GLADIATOR' : 'YOUR GLADIATOR'}</p>
+              {onOpenRoles ? <div className={styles.rolesHeader}>
+                <h2 id={headingId} className={styles.name}>{owner.name}</h2>
+                <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
+                <div className={styles.roleActions}>
+                  {titles && <TitleButton wornTitle={titles.worn} onOpen={titles.onOpen} />}
+                  <button className={styles.rolesButton} type="button" onClick={event => onOpenRoles(event.currentTarget)}>PvE roles</button>
+                </div>
+              </div> : <>
+                <div className={styles.nameRow}>
+                  <h2 id={headingId} className={styles.name}>{owner.name}</h2>
+                  {titles && <TitleButton wornTitle={titles.worn} onOpen={titles.onOpen} />}
+                </div>
+                <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
+              </>}
+              {/* The status after a wear: always there (empty and boxless until then), so the line is announced when it arrives. */}
+              {titles && <p className={styles.titleStatus} role="status" data-testid="title-status">{titles.status ?? ''}</p>}
+              {onFriends && <p className={styles.friendsRow}>
+                <button type="button" className={styles.friendsButton} data-friends-entry="" onClick={onFriends}>Friends</button>
+              </p>}
+              {(owner.attributeReset === 'available' || owner.attributeReset === 'pending') && <div className={styles.resetOffer} data-testid="reset-offer">
+                <p className={`eyebrow ${styles.resetEyebrow}`}>NEW WITH 2.0 · ONCE</p>
+                <p><strong>One free attribute reset.</strong> Place all your points again, for free. It is optional and your class stays.</p>
+                {!fixture && <p><button type="button" className={styles.resetLink} onClick={spend}>Plan a build with it <span aria-hidden="true">›</span></button></p>}
+              </div>}
+              <ClassCard classId={owner.currentBuild.classId} rules={rules} />
+              <div className={styles.activity}>
+                <span className="eyebrow">{fixture ? 'SAMPLE ACTIVITY' : 'CURRENT ACTIVITY'}</span>
+                {/* Patch 1.9 Task 29 (A3): the next slot's activity is named once its slot is processed, never while the server prepares it. */}
+                {settledActivity(owner) && <p>{activity!.label}</p>}
+                <p className={styles.status} role="status">{status.label}{ends ? ` · ends ${ends}` : ''}</p>
+                {/* 2.0.4 part 3: Find my gladiator replaces Watch live (the live view is its away case, labelled by the place). */}
+                {find && onFind && <FindButton target={find} onFind={onFind} />}
+                {gain && <p className={styles.gain} data-testid="rest-gain"><RestGainText text={gain} /></p>}
+              </div>
+              {/* Renown wears the gold laurel, as in the shops, the cards and the corner chip (the 1.9 changelog). */}
+              <dl className={styles.wallets}><div><dt>Gold</dt><dd>{owner.wallets.money}</dd></div>
+                <div><dt><CurrencyIcon currency="renown" size={14} /> Renown</dt><dd>{owner.wallets.renown}</dd></div></dl>
+              {/* The view's main action in gold, and its secondary one under More (the menus mockup's Overview). */}
+              <button type="button" className="primary-button" onClick={() => onSection(WORN_SECTION)}>Worn equipment <span aria-hidden="true">›</span></button>
+              <More><button type="button" className={`outline-button ${styles.moreButton}`} onClick={spend}>Plan a build</button></More>
             </div>
-          </div> : <>
-            <div className={styles.nameRow}>
-              <h2 id={headingId} className={styles.name}>{owner.name}</h2>
-              {titles && <TitleButton wornTitle={titles.worn} onOpen={titles.onOpen} />}
-            </div>
-            <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
-          </>}
-          {/* The status after a wear: always there (empty and boxless until then), so the line is announced when it arrives. */}
-          {titles && <p className={styles.titleStatus} role="status" data-testid="title-status">{titles.status ?? ''}</p>}
-          {onFriends && <p className={styles.friendsRow}>
-            <button type="button" className={styles.friendsButton} data-friends-entry="" onClick={onFriends}>Friends</button>
-          </p>}
-          {(owner.attributeReset === 'available' || owner.attributeReset === 'pending') && <div className={styles.resetOffer} data-testid="reset-offer">
-            <p className={`eyebrow ${styles.resetEyebrow}`}>NEW WITH 2.0 · ONCE</p>
-            <p><strong>One free attribute reset.</strong> Place all your points again, for free. It is optional and your class stays.</p>
-            {!fixture && <p><button type="button" className={styles.resetLink} onClick={spend}>Plan a build with it <span aria-hidden="true">›</span></button></p>}
-          </div>}
-          <ClassCard classId={owner.currentBuild.classId} rules={rules} />
-          <div className={styles.activity}>
-            <span className="eyebrow">{fixture ? 'SAMPLE ACTIVITY' : 'CURRENT ACTIVITY'}</span>
-            {/* Patch 1.9 Task 29 (A3): the next slot's activity is named once its slot is processed, never while the server prepares it. */}
-            {settledActivity(owner) && <p>{activity!.label}</p>}
-            <p className={styles.status} role="status">{status.label}{ends ? ` · ends ${ends}` : ''}</p>
-            {live && onWatchLive && <button type="button" className={styles.watchLive} onClick={() => onWatchLive(live)}>Watch live <span aria-hidden="true">›</span></button>}
-            {gain && <p className={styles.gain} data-testid="rest-gain"><RestGainText text={gain} /></p>}
           </div>
-          {/* Renown wears the gold laurel, as in the shops, the cards and the corner chip (the 1.9 changelog). */}
-          <dl className={styles.wallets}><div><dt>Gold</dt><dd>{owner.wallets.money}</dd></div>
-            <div><dt><CurrencyIcon currency="renown" size={14} /> Renown</dt><dd>{owner.wallets.renown}</dd></div></dl>
         </section>
       </SectionBox>
       <SectionBox id="level" at={at}>
@@ -384,10 +466,21 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       </SectionBox>
       <SectionBox id="worn" at={at}>
         <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking} rules={rules}
-          openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks}
-          pass={seasonPass} looksOnSale={looksOnSale} openPass={openPass} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={onCosmeticsShown}
+          onCosmetics={openShop ? showCosmetics : undefined}
           loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadHelp, statNumbers.Load), className: styles.loadRow }} />
-        <div className={styles.planner} data-build-planner="" data-covered={plannerCovered || undefined} inert={plannerCovered}>
+        <div className={styles.wornActions} data-worn-actions="" data-covered={wornCovered || undefined} inert={wornCovered}>
+          <button type="button" className="primary-button" onClick={spend}>Plan a build <span aria-hidden="true">›</span></button>
+          {canPractice && <More><button type="button" className={`outline-button ${styles.moreButton}`} onClick={onPractice}>
+            <span aria-hidden="true">⚔</span> Practice fight</button></More>}
+        </div>
+      </SectionBox>
+      <SectionBox id="cosmetics" at={at}>
+        {/* Mounted while it shows, as the Cosmetics tab was: its filter and card order start fresh on each visit. */}
+        {at === 'cosmetics' && openShop && <CosmeticsSection owner={owner} gateway={gateway} refresh={refreshOwner} preview={fixture} pass={seasonPass}
+          looksOnSale={looksOnSale} openShop={openShop} openPass={openPass} openShowoff={openShowoff} refreshLooks={refreshLooks} fresh={news.fresh} />}
+      </SectionBox>
+      <SectionBox id="build" at={at}>
+        <div className={styles.planner} data-build-planner="">
           {fixture ? <p className="panel-notice">This preview cannot change the build.</p>
             : <BuildPanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} rules={rules} />}
         </div>
@@ -402,12 +495,12 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       </SectionBox>
     </div>
     {/* The bottom bar of a section with no paged list of its own; History's list pages with its own bar (the list rule), its only bottom bar. */}
-    {index !== HISTORY && <PanelFooter><div inert={navCovered}><SectionPager sections={GLADIATOR_SECTIONS} index={index} onGo={go} /></div></PanelFooter>}
+    {index !== HISTORY && <PanelFooter><div inert={navCovered}><SectionPager sections={sections} index={index} onGo={go} /></div></PanelFooter>}
   </>;
 }
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
-  resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive, battlePlanRequest = 0,
+  resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, actor = null, findContext, onFind, battlePlanRequest = 0,
   planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks, seasonPass, looksOnSale, openPass, cosmeticsRequest, onCosmeticsShown, onOpenRoles, onFriends }: {
   viewer: Viewer;
   session: SessionState;
@@ -439,8 +532,14 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   onSection?(index: number): void;
   /** The History section's reads (the shell's); without them the section says the history is loading. */
   history?: OwnHistory;
-  /** Reopens the same live trip scene as the camp's away button, for the live owner's Overview only. */
-  onWatchLive?(view: NonNullable<ReturnType<typeof liveActivityScene>>): void;
+  /** 2.0.4 part 3: the owner's public actor, for Overview's portrait (a player's own; none for a visitor or while the world loads). */
+  actor?: OverviewActor | null;
+  /**
+   * Find my gladiator (2.0.4 part 3; it replaced Overview's Watch live): where the gladiator is (`FindContext`) and what a press does with the
+   * target the panel works out (`findTarget`, with the panel's clock and `resting`). Without both there is no button.
+   */
+  findContext?: FindContext;
+  onFind?(target: FindTarget): void;
   battlePlanRequest?: number;
   /**
    * The shell asks to show Plan a build (Patch 1.9.2: the away summary's Open My gladiator when Training left points to spend), with `section`
@@ -451,7 +550,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
-  /** 2.0.3 Cosmetics: the season pass, its gift-menu page, and a request to show the Cosmetics tab (cleared once shown). */
+  /** 2.0.3 Cosmetics: the season pass, its gift-menu page, and a request to show the Cosmetics section (cleared once shown). */
   seasonPass?: SeasonPass | null;
   looksOnSale?: ReadonlySet<string>;
   openPass?(): void;
@@ -472,7 +571,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
     return <OwnerSections owner={owner} slotIndex={slotIndex} clock={clock} fixture={fixture} stale={ownerError !== null} resting={resting} onRetry={retry}
       titles={titles} onOpenRoles={onOpenRoles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
       refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
-      onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} battlePlanRequest={battlePlanRequest}
+      actor={viewer === 'player' ? actor : null} findContext={viewer === 'player' ? findContext : undefined} onFind={viewer === 'player' ? onFind : undefined}
+      battlePlanRequest={battlePlanRequest}
       planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks} seasonPass={seasonPass} looksOnSale={looksOnSale} openPass={openPass} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={onCosmeticsShown}
       onFriends={onFriends} />;
   }

@@ -9,7 +9,8 @@ import type { OwnerState } from '../../supabase/functions/_shared/contracts/read
 import { SLOT_MS, emptyWorld, isPresence, routeLiveReads } from './live-routes';
 import { reviewShot, reviewShot360 } from './review-shots';
 import { openMenu } from './shell-helpers';
-// Patch 1.9 Task 33: the build planner is in My gladiator's Worn equipment section, under the slots.
+// Patch 1.9 Task 33: the build planner is in My gladiator's Worn equipment section, under the slots. 2.0.4 part 3: in its own Plan a build
+// section (whose strip heading also reads "Plan a build", so the planner's own heading is found by `[data-plan-heading]`).
 import { openSection, shownSection } from './section-helpers';
 import { expectTimeOnOneLine, slotTime, storeClock } from './slot-time';
 import { contrastIssues, expectPointsFit, focusDrops, focusedElement, noHorizontalScroll, watchFocus } from './a11y-helpers';
@@ -107,7 +108,7 @@ const clockNow = (page: Page) => page.evaluate(() => window.__cloudiatorShell!.c
 test('saves the health-potion share with the build and shows it in the current build line (battle plan)', async ({ page, context }) => {
   const flow = await planningFlow(context);
   await page.goto('/game/');
-  await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const select = page.getByRole('combobox', { name: 'Health potion', exact: true });
   await expect(select).toHaveAttribute('id', 'build-potion');
   await expect(select).toHaveValue('40');
@@ -131,7 +132,7 @@ test('saves the health-potion share with the build and shows it in the current b
 test('queues, confirms and cancels pending builds without optimistic current replacement', async ({ page, context }, testInfo) => {
   const flow = await planningFlow(context);
   await page.goto('/game/');
-  await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   await expect(page.getByRole('heading', { name: 'Current build', exact: true })).toBeVisible();
   // Task 7b: the currency is said as gold, and the data's 300 `money` is that amount.
   await expect(page.getByText('Available gold: 300. Reserved fees remain in your wallet until activation.')).toBeVisible();
@@ -160,7 +161,7 @@ test('queues, confirms and cancels pending builds without optimistic current rep
 test('reuses immutable operation after unknown outcome and reloads a version conflict', async ({ page, context }) => {
   const flow = await planningFlow(context);
   await page.goto('/game/');
-  await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   await page.getByLabel('Stance', { exact: true }).selectOption('offensive');
   flow.loseNext();
   await page.getByRole('button', { name: 'Queue build' }).click();
@@ -198,7 +199,7 @@ const spentNote = "Adding points is free. Points can't be taken back once this b
 test('shows the points left, caps a typed number and never goes below the saved build', async ({ page, context }, testInfo) => {
   const flow = await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const strength = points(page, 'strength'), agility = points(page, 'agility');
   // The class is shown, not chosen, and the old fee lines are gone: every build change is free.
@@ -277,7 +278,7 @@ const press = (testInfo: { project: { name: string } }, field: ReturnType<typeof
 test('types over a build point after a tap or click, waits for Tab out of range, and steps by 1 and 5', async ({ page, context }, testInfo) => {
   const flow = await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const strength = points(page, 'strength');
   const counter = build.getByRole('status').filter({ hasText: /of 12 left|All 12 spent/ });
@@ -367,7 +368,7 @@ test('types over a build point after a tap or click, waits for Tab out of range,
 test('skips the Queue build press that corrected a waiting number, so its line is read first', async ({ page, context }, testInfo) => {
   const flow = await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const strength = points(page, 'strength');
   const queue = page.getByRole('button', { name: 'Queue build', exact: true });
@@ -390,7 +391,7 @@ test('skips the Queue build press that corrected a waiting number, so its line i
 test('skips the +1 press that corrected a waiting number; the next press acts', async ({ page, context }, testInfo) => {
   const flow = await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const strength = points(page, 'strength');
   const add = build.getByRole('button', { name: 'Add a point to Strength', exact: true });
@@ -425,7 +426,7 @@ test('Enter with an applied number still queues the build', async ({ page, conte
   // The other half of the Enter rule: Enter takes only a waiting number; an applied one sends the form as before.
   const flow = await planningFlow(context, levelled);
   await page.goto('/game/');
-  await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const strength = points(page, 'strength');
   await press(testInfo, strength);
   await page.keyboard.type('5');
@@ -442,7 +443,7 @@ test('a press dragged out of a points field leaves no stale selection for the ne
   test.skip(testInfo.project.name !== 'desktop', 'A mouse drag.');
   await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const strength = points(page, 'strength');
   await strength.scrollIntoViewIfNeeded();
   const box = (await strength.boundingBox())!;
@@ -467,7 +468,7 @@ test('commits a waiting number against the floor of a pending build that took ef
       effectiveSlotIndex: Math.floor(Date.now() / SLOT_MS) + 1, reservedMoney: 0, reservedItemIds: [], operationId: randomUUID() };
   });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const strength = points(page, 'strength');
   await expect(strength).toHaveValue('6');
@@ -485,7 +486,7 @@ test('commits a waiting number against the floor of a pending build that took ef
 test('fits the build points on a 360 x 740 phone: no sideways scroll, 44 px controls, the picker and one whole row for each attribute', async ({ page, context }, testInfo) => {
   await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const group = mine.locator('.planning-form').getByRole('group', { name: /^Attribute points/ });
   await group.scrollIntoViewIfNeeded();
   await reviewShot(page, testInfo, 'points-build-wide');
@@ -524,7 +525,7 @@ test('shows Respec as a paid option to come: gray, aria-disabled, described, and
   // a respec button in gray or something, like it's disabled, so people will know that it is a feature that should come in the future."
   const flow = await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const group = build.getByRole('group', { name: /^Attribute points/ });
   const respec = group.getByRole('button', { name: 'Respec', exact: true });
@@ -560,7 +561,7 @@ test('counts the pending build against the points earned, and can still cancel i
       effectiveSlotIndex: Math.floor(Date.now() / SLOT_MS) + 1, reservedMoney: 0, reservedItemIds: [], operationId: randomUUID() };
   });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   // The form opens on the pending build (11 spent, 1 left), but its floor is the current build (strength 4).
   await expect(build.getByRole('heading', { name: 'Revise pending build', exact: true })).toBeVisible();
@@ -587,7 +588,7 @@ test('keeps the current class when a build queued before the release holds anoth
     state.reservedFees.money = 100;
   });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   await expect(mine.getByTestId('pending-build')).toContainText('berserker');
   await expect(mine.locator('.planning-form').getByText('Class: Guardian', { exact: true })).toBeVisible();
   await expect(mine.getByLabel('Class', { exact: true })).toHaveCount(0);
@@ -600,7 +601,7 @@ test('keeps the current class when a build queued before the release holds anoth
 test('clears a points line when the build is reloaded after a conflict', async ({ page, context }) => {
   const flow = await planningFlow(context, levelled);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   await points(page, 'strength').fill('99');
   await page.keyboard.press('Tab');
@@ -634,7 +635,7 @@ test('raises an unsent lower edit to the new floor when a pending build takes ef
       effectiveSlotIndex: Math.floor(Date.now() / SLOT_MS) + 1, reservedMoney: 0, reservedItemIds: [], operationId: randomUUID() };
   });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   await expect(points(page, 'strength')).toHaveValue('6');
   // An unsent edit back down to the current 4 (allowed while the pending build is not the current one).
@@ -665,7 +666,7 @@ test('takes the new class when a pending class change from before the release ta
     state.reservedFees.money = 100;
   });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   // The form shows the current class (Guardian), never the pending one.
   await expect(build.getByText('Class: Guardian', { exact: true })).toBeVisible();
@@ -697,7 +698,7 @@ const splitSentence = '+1 Strength, +1 Vitality, +1 Endurance: the Guardian spli
 test('spends the points left the class way with Suggested, and Undo puts them back', async ({ page, context }, testInfo) => {
   const flow = await planningFlow(context, guardianWithThreeLeft);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   // The class's bonuses sit beside "Class: Guardian" in Plan a build.
   const classLine = build.getByText('Class: Guardian', { exact: true });
@@ -771,7 +772,7 @@ test('spends the points left the class way with Suggested, and Undo puts them ba
   expect(await fieldValues(page)).toEqual(['3', '0', '6', '3', '1']);
   // My gladiator: the class card (bars on a desktop) and, at 390 × 844, the one-line split and no bars.
   await page.setViewportSize({ width: 390, height: 844 });
-  // Task 33: the class card is on the Overview (the menu reopens on the last section seen, Worn equipment).
+  // Task 33: the class card is on the Overview (the menu reopens on the last section seen, Plan a build).
   const phone = await openSection(await openMenu(page, 'My gladiator'), 'Overview');
   const phoneCard = phone.getByTestId('class-card');
   await phoneCard.scrollIntoViewIfNeeded();
@@ -847,7 +848,7 @@ test('shows the class card between the class line and the activity, with bars on
 test('keeps the keyboard focus on the split controls: Suggested hands it to Undo, and Undo hands it back', async ({ page, context }) => {
   await planningFlow(context, guardianWithThreeLeft);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   // Desktop: the Strength field's Shift+Tab walk goes back to Suggested; a phone has the picker between them, so the walk starts on its first button.
   const picker = build.getByRole('group', { name: 'Choose an attribute', exact: true });
@@ -868,7 +869,7 @@ test('keeps the keyboard focus on the split controls: Suggested hands it to Undo
 test('drops the split line and Undo when the build is reloaded in the background', async ({ page, context }) => {
   const flow = await planningFlow(context, guardianWithThreeLeft);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   await suggestButton(build).click();
   await expect(build.getByText(splitSentence, { exact: true })).toBeVisible();
@@ -894,7 +895,7 @@ test('drops the split line and Undo when a pending build takes effect under the 
       effectiveSlotIndex: Math.floor(Date.now() / SLOT_MS) + 1, reservedMoney: 0, reservedItemIds: [], operationId: randomUUID() };
   });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   await expect(build.getByText('2 of 13 left', { exact: true })).toBeVisible();
   await suggestButton(build).click();
@@ -921,7 +922,7 @@ for (const { classId, name, chips, builds, sentence } of [
     await planningFlow(context, state => { guardianWithThreeLeft(state); state.currentBuild = { ...state.currentBuild, classId, allocations: { ...builds } }; });
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto('/game/');
-    const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+    const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
     const build = mine.locator('.planning-form');
     await expect(build.getByText(`Class: ${name}`, { exact: true })).toBeVisible();
     for (const chip of chips) await expect(build.getByText(chip, { exact: true })).toBeVisible();
@@ -1855,7 +1856,8 @@ test.describe('the running part of the day', () => {
 
 // ---- Patch 1.9.2: Spend points (Avi, 2026-11-20, "Hotfix 1.9.2 + shortcut") -------------------------------------------------------
 // Points are spent in Plan a build, at the foot of Worn equipment, and Attributes and stats said nothing of them (logs/p191-attr-check-20261120).
-// Now it says how many wait, with Spend points ›, which opens Worn equipment at Plan a build: the heading at the top of the menu, with the focus.
+// Now it says how many wait, with Spend points ›, which opens Plan a build (its own section since 2.0.4 part 3): the heading at the top of the
+// menu, with the focus.
 
 /** A level-12 Berserker as production has them: 58 points earned, 10 spent, 48 waiting. */
 const waiting = (state: OwnerState) => {
@@ -1864,7 +1866,7 @@ const waiting = (state: OwnerState) => {
 };
 const hotfixShots = process.env.TASK_SHOTS;
 
-test('Attributes and stats says the points waiting; Spend points › opens Worn equipment at Plan a build, which takes the focus (1.9.2)', async ({ page, context }, testInfo) => {
+test('Attributes and stats says the points waiting; Spend points › opens Plan a build, whose heading takes the focus (1.9.2)', async ({ page, context }, testInfo) => {
   const phone = testInfo.project.name === 'mobile';
   await page.setViewportSize(phone ? { width: 360, height: 780 } : { width: 1280, height: 720 });
   const flow = await planningFlow(context, waiting);
@@ -1881,8 +1883,8 @@ test('Attributes and stats says the points waiting; Spend points › opens Worn 
   expect(await contrastIssues(menu.getByTestId('points-to-spend').locator('..'))).toEqual([]);
   if (hotfixShots) await page.screenshot({ path: `${hotfixShots}/${phone ? 'phone-360x780' : 'desktop-1280x720'}-attributes-points-to-spend.png` });
   await spend.click();
-  await expect(shownSection(menu)).toHaveText('Worn equipment');
-  const heading = menu.getByRole('heading', { name: 'Plan a build', exact: true });
+  await expect(shownSection(menu)).toHaveText('Plan a build');
+  const heading = menu.locator('[data-plan-heading]');
   await expect(heading).toBeFocused();
   // The heading sits at the top of the part of the menu that scrolls, in view; the points under it.
   const body = (await menu.getByTestId('menu-body').boundingBox())!, top = (await heading.boundingBox())!;
@@ -1921,8 +1923,8 @@ test('Attributes and stats always offers Plan a build ›, which opens Plan a bu
   expect(await noHorizontalScroll(page)).toBe(true);
   expect(await contrastIssues(menu.getByTestId('change-points').locator('..'))).toEqual([]);
   await plan.click();
-  await expect(shownSection(menu)).toHaveText('Worn equipment');
-  await expect(menu.getByRole('heading', { name: 'Plan a build', exact: true })).toBeFocused();
+  await expect(shownSection(menu)).toHaveText('Plan a build');
+  await expect(menu.locator('[data-plan-heading]')).toBeFocused();
 });
 
 test('Spend points by keyboard: Enter opens Plan a build and its heading shows the keyboard focus (1.9.2)', async ({ page, context }) => {
@@ -1937,7 +1939,7 @@ test('Spend points by keyboard: Enter opens Plan a build and its heading shows t
   await page.keyboard.press('Tab');
   await expect(spend).toBeFocused();
   await page.keyboard.press('Enter');
-  const heading = menu.getByRole('heading', { name: 'Plan a build', exact: true });
+  const heading = menu.locator('[data-plan-heading]');
   await expect(heading).toBeFocused();
   expect(await heading.evaluate(element => element.matches(':focus-visible'))).toBe(true);
   await expect(menu.locator('.build-counter')).toHaveText('1 of 11 left');
@@ -1959,7 +1961,7 @@ test('offers the free reset in Plan a build, lowers points with it, and queues i
   if (phone) await page.setViewportSize({ width: 360, height: 780 });
   const flow = await planningFlow(context, resetAvailable);
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const group = build.getByRole('group', { name: /^Attribute points/ });
   // Offered in place of Respec, with no − yet: the floor is the current build.
@@ -2014,7 +2016,7 @@ test('offers the free reset in Plan a build, lowers points with it, and queues i
   await openSection(mine, 'Attributes and stats');
   await expect(mine.getByTestId('points-to-spend')).toHaveText('1 point to spend');
   // Cancelled before it takes effect: the reset is kept, offered again.
-  await openSection(mine, 'Worn equipment');
+  await openSection(mine, 'Plan a build');
   await page.getByRole('button', { name: 'Cancel pending build', exact: true }).click();
   await expect(page.getByTestId('pending-build')).toHaveCount(0);
   await expect(group.getByRole('button', { name: 'Use free reset (once)', exact: true })).toBeVisible();
@@ -2027,7 +2029,7 @@ test('offers the free reset in Plan a build, lowers points with it, and queues i
 test('Cancel free reset puts the points back by keyboard on the same button, and a build that only adds keeps the reset (2.0)', async ({ page, context }) => {
   const flow = await planningFlow(context, state => { levelled(state); resetAvailable(state); });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const build = mine.locator('.planning-form');
   const use = build.getByRole('button', { name: 'Use free reset (once)', exact: true });
   await use.focus();
@@ -2064,7 +2066,7 @@ test('shows a used free reset beside Respec with the day it was used (2.0)', asy
     state.currentBuild = { ...state.currentBuild, allocations: { strength: 4, agility: 0, vitality: 4, endurance: 2, precision: 0 } };
   });
   await page.goto('/game/');
-  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const group = mine.locator('.planning-form').getByRole('group', { name: /^Attribute points/ });
   const respec = group.getByRole('button', { name: 'Respec', exact: true });
   await expect(respec).toHaveAttribute('aria-disabled', 'true');
@@ -2094,8 +2096,8 @@ test('offers the free reset on Overview until it is used; Plan a build with it �
   expect(await contrastIssues(offer)).toEqual([]);
   if (phone) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await link.click();
-  await expect(shownSection(menu)).toHaveText('Worn equipment');
-  await expect(menu.getByRole('heading', { name: 'Plan a build', exact: true })).toBeFocused();
+  await expect(shownSection(menu)).toHaveText('Plan a build');
+  await expect(menu.locator('[data-plan-heading]')).toBeFocused();
   await expect(menu.getByRole('button', { name: 'Use free reset (once)', exact: true })).toBeVisible();
   // Pending, it is still offered (it is not used until the build takes effect); used, it is gone.
   flow.state().attributeReset = 'pending';

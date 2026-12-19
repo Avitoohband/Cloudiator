@@ -534,9 +534,9 @@ test('My gladiator opens Overview when the previous visit left a different secti
   await expect(sectionTab(menu, 'Overview')).toHaveAttribute('aria-selected', 'true');
 });
 
-// Patch 1.9.2: when the Training line says points wait ("to spend"), Open My gladiator opens Worn equipment at Plan a build, where they are spent:
-// the heading at the top of the menu, with the focus. Without points waiting it opens the Overview, as above.
-test('Open My gladiator opens Worn equipment at Plan a build when Training left points to spend (1.9.2)', async ({ page, context }) => {
+// Patch 1.9.2: when the Training line says points wait ("to spend"), Open My gladiator opens Plan a build (its own section since 2.0.4 part 3),
+// where they are spent: the heading at the top of the menu, with the focus. Without points waiting it opens the Overview, as above.
+test('Open My gladiator opens Plan a build when Training left points to spend (1.9.2)', async ({ page, context }) => {
   const user = await seedSession(context);
   const owner = structuredClone(ownerFixture);
   owner.inbox.notificationsSeenMs = now - 2 * minute;
@@ -554,8 +554,8 @@ test('Open My gladiator opens Worn equipment at Plan a build when Training left 
   await away(page).getByRole('button', { name: /^(Open )?My gladiator$/ }).click();
   await expect(away(page)).toBeHidden();
   const menu = menuDialog(page, 'My gladiator');
-  await expect(sectionTab(menu, 'Worn equipment')).toHaveAttribute('aria-selected', 'true');
-  const heading = menu.getByRole('heading', { name: 'Plan a build', exact: true });
+  await expect(sectionTab(menu, 'Plan a build')).toHaveAttribute('aria-selected', 'true');
+  const heading = menu.locator('[data-plan-heading]');
   await expect(heading).toBeFocused();
   // (Read once the phone sheet has risen: boxes measured during its rise move between two reads.)
   await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)));

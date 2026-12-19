@@ -5,7 +5,7 @@ import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { SLOT_MS, emptyWorld, isPresence, routeLiveReads } from './live-routes';
-import { openMenuSection } from './section-helpers';
+import { openMenuSection, sectionTab, shownSection } from './section-helpers';
 import { slotTime } from './slot-time';
 import { contrastIssues, focusDrops, noHorizontalScroll, watchFocus } from './a11y-helpers';
 
@@ -258,9 +258,10 @@ test.describe('equip from My gladiator (live)', () => {
     await expect(pendingBox(menu).getByText(/^Gear changes start/)).toHaveText(`Gear changes start at the next slot, ${time}. Anything already running keeps the gear it started with.`);
     await expect(pendingBox(menu).getByRole('button', { name: 'Cancel changes', exact: true })).toBeVisible();
     expect(await contrastIssues(wornRegion(menu))).toEqual([]);
-    // The desktop picker is laid over the panel: opening it moves neither the "At the next slot" box nor the planner, and it covers the
-    // details box under the slot row (the approved mockups' popover). Offsets are read from the section's top, so a scroll does not count.
-    const planner = menu.getByTestId('current-build');
+    // The desktop picker is laid over the panel: opening it moves neither the "At the next slot" box nor what follows the slots (2.0.4 part 3:
+    // Plan a build ›, where the planner was), and it covers the details box under the slot row (the approved mockups' popover). Offsets are
+    // read from the section's top, so a scroll does not count.
+    const planner = menu.locator('[data-worn-actions]');
     const offsets = async () => {
       const top = await worn.evaluate(element => element.getBoundingClientRect().top);
       return Promise.all([pendingBox(menu), planner].map(locator => locator.evaluate((element, from) => Math.round(element.getBoundingClientRect().top - from), top)));
@@ -500,7 +501,8 @@ test.describe('equip from My gladiator (live)', () => {
     // Final review (Important 1): on the desktop the popover lies over "At the next slot" (Undo, Cancel changes), the outcome line, Retry
     // and the top of the build planner; Tab from Wear reached them unseen and Enter fired them blind. On a phone the sheet hides them.
     // Patch 1.9.2: on the desktop the build planner is no longer inert (it was dead while it looked normal), so Tab from Wear goes on to the
-    // planner, and the popover closes as the focus leaves it: the focus never sits under an open popover.
+    // planner, and the popover closes as the focus leaves it: the focus never sits under an open popover. 2.0.4 part 3: what follows the
+    // slots is Plan a build › (the planner is its own section), and the focus goes on to it.
     const phone = info.project.name === 'mobile';
     if (phone) await page.setViewportSize({ width: 360, height: 740 });
     const sword = piece('sword:1:common'), spare = piece('sword:1:common'), uncommon = piece('sword:1:uncommon');
@@ -549,10 +551,10 @@ test.describe('equip from My gladiator (live)', () => {
     expect(steps.filter(step => COVERED.test(step.name)), JSON.stringify(steps)).toEqual([]);
     if (phone) expect(steps.at(-1)?.at, JSON.stringify(steps)).toBe('outside');
     else {
-      // The desktop: the focus went on to the build planner's first control, and the popover closed as it left, so nothing covers it.
+      // The desktop: the focus went on to Plan a build ›, and the popover closed as it left, so nothing covers it.
       expect(steps.at(-1)?.at, JSON.stringify(steps)).toBe('gone');
       await expect(dialog).toHaveCount(0);
-      await expect(menu.locator('.planning-form').getByRole('button', { name: 'Cancel pending build', exact: true })).toBeFocused();
+      await expect(menu.locator('[data-worn-actions]').getByRole('button', { name: 'Plan a build', exact: true })).toBeFocused();
       await weapon.click();
       await pick(dialog, uncommon).click();
     }
@@ -629,8 +631,10 @@ test.describe('equip from My gladiator (live)', () => {
     await expect(weapon).toBeFocused();
   });
 
-  test('the Cosmetics tab closes an open picker, and Gear shows the slots again (2.0.3 final review)', async ({ page, context, hasTouch }, info) => {
-    test.skip(hasTouch || info.project.name === 'mobile', 'The phone sheet covers the tabs.');
+  // 2.0.4 part 3: Cosmetics is My gladiator's own section (no Gear | Cosmetics tabs in Worn equipment); its strip tab closes an open picker,
+  // and Worn equipment comes back with the slots and no picker.
+  test('the Cosmetics section tab closes an open picker, and Worn equipment shows the slots again (2.0.3 final review, 2.0.4 part 3)', async ({ page, context, hasTouch }, info) => {
+    test.skip(hasTouch || info.project.name === 'mobile', 'The phone sheet covers the section strip.');
     const sword = piece('sword:1:common'), spare = piece('sword:1:common');
     await gearFlow(context, state => {
       state.inventory = [sword, spare];
@@ -638,15 +642,16 @@ test.describe('equip from My gladiator (live)', () => {
     });
     await page.goto('/game/');
     const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
-    await expect(wornRegion(menu).getByRole('tabpanel', { name: 'Gear', exact: true })).toBeVisible();
-    await expect(wornRegion(menu).getByRole('tab', { name: 'Gear', exact: true })).toHaveAttribute('aria-controls', /.+/);
+    await expect(wornRegion(menu).getByRole('tablist')).toHaveCount(0);
     await slotButton(menu, 'Weapon').click();
     await expect(picker(menu, 'Weapon')).toBeVisible();
     await expect(wornRegion(menu).getByRole('button', { name: 'Cosmetics ›', exact: true })).toBeHidden();
-    await wornRegion(menu).getByRole('tab', { name: /^Cosmetics/ }).click();
-    await wornRegion(menu).getByRole('tab', { name: 'Gear', exact: true }).click();
+    await sectionTab(menu, 'Cosmetics').click();
+    await expect(shownSection(menu)).toHaveText('Cosmetics');
+    await sectionTab(menu, 'Worn equipment').click();
     await expect(slotButton(menu, 'Weapon')).toBeVisible();
     await expect(picker(menu, 'Weapon')).toHaveCount(0);
+    await expect(wornRegion(menu).getByRole('button', { name: 'Cosmetics ›', exact: true })).toBeVisible();
   });
 
   test('the card and Wear agree on one of two same-name pieces as hover and keyboard focus move', async ({ page, context, hasTouch }, info) => {
@@ -850,9 +855,10 @@ test.describe('equip from My gladiator (live)', () => {
 
   // Patch 1.9.2 (Avi, 2026-11-20; the diagnosis is logs/p191-attr-check-20261120/findings.md): on 1.9 and 1.9.1 a desktop player who left a
   // slot's picker open found the build planner under it dead. It was inert, as under a phone's sheet, while it looked normal: +1 and Queue
-  // build did nothing and sent nothing. The desktop popover now closes when the player clicks or moves the focus outside it, and the planner
-  // under it works with the first click; the focus stays where the player put it. A phone's sheet still covers the planner until Back.
-  test('with the Weapon picker open, +1 Strength works on a desktop (the picker closes) and Queue build sends; a phone\'s sheet covers the planner until Back (1.9.2)', async ({ page, context, hasTouch }, info) => {
+  // build did nothing and sent nothing. The desktop popover now closes when the player clicks or moves the focus outside it, and what is
+  // under it works with the first click; the focus stays where the player put it. A phone's sheet still covers it until Back. 2.0.4 part 3:
+  // the planner is Plan a build's own section, so what is under the slots is Worn equipment's "Plan a build ›", which shows it.
+  test('with the Weapon picker open, Plan a build › works on a desktop (the picker closes) and Queue build sends; a phone\'s sheet covers it until Back (1.9.2)', async ({ page, context, hasTouch }, info) => {
     const phone = info.project.name === 'mobile';
     await page.setViewportSize(phone ? { width: 360, height: 780 } : { width: 1280, height: 720 });
     // A level-12 Berserker as production has them: 58 points earned, 10 spent, 48 waiting, the starter sword and armor worn.
@@ -866,42 +872,38 @@ test.describe('equip from My gladiator (live)', () => {
     await page.goto('/game/');
     const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
     const weapon = slotButton(menu, 'Weapon'), dialog = picker(menu, 'Weapon');
+    const toPlan = menu.locator('[data-section="worn"]').getByRole('button', { name: 'Plan a build', exact: true });
     const form = menu.locator('.planning-form'), counter = form.locator('.build-counter');
     const plusOne = form.getByRole('button', { name: 'Add a point to Strength', exact: true });
-    await expect(counter).toHaveText('48 of 58 left');
     await weapon.click();
     if (hasTouch) await page.mouse.move(0, 0);
     await expect(dialog).toBeVisible();
     if (phone) {
-      // The sheet covers the panel body: the planner is hidden and out of reach until Back, which gives the focus back to the slot. (A CSS
-      // locator: the hidden planner is out of the accessibility tree meanwhile.)
-      const covered = form.locator('button[aria-label="Add a point to Strength"]');
+      // The sheet covers the panel body: Plan a build › is hidden and out of reach until Back, which gives the focus back to the slot. (A CSS
+      // locator: the hidden button is out of the accessibility tree meanwhile.)
+      const covered = menu.locator('[data-section="worn"] button.primary-button');
       await expect(covered).toBeHidden();
       expect(await covered.evaluate(element => !!element.closest('[inert]'))).toBe(true);
       await dialog.getByRole('button', { name: 'Back', exact: true }).tap();
       await expect(dialog).toHaveCount(0);
       await expect(weapon).toBeFocused();
-      await plusOne.tap();
+      await toPlan.tap();
     } else {
-      // The popover lies over the top of the planner; the planner below it looks normal and is not inert, so the first click counts.
-      expect(await plusOne.evaluate(element => !!element.closest('[inert]'))).toBe(false);
+      // The popover lies over the section; Plan a build › under it looks normal and is not inert, so the first click counts.
+      expect(await toPlan.evaluate(element => !!element.closest('[inert]'))).toBe(false);
       const shots = process.env.TASK_SHOTS;
       if (shots) {
-        // The popover over the top of the planner, then the planner's points further down, the popover still open.
         await dialog.evaluate(element => element.scrollIntoView({ block: 'start' }));
         await page.screenshot({ path: `${shots}/desktop-1280x720-weapon-picker-open.png` });
-        await plusOne.evaluate(element => element.scrollIntoView({ block: 'end' }));
-        await page.screenshot({ path: `${shots}/desktop-1280x720-weapon-picker-open-planner-below.png` });
       }
-      await plusOne.click();
+      await toPlan.click();
       await expect(dialog).toHaveCount(0);
-      // Closed by a click outside it, the picker leaves the focus where the player put it, never back on the slot.
-      await expect(plusOne).toBeFocused();
-      if (shots) {
-        await expect(counter).toHaveText('47 of 58 left');
-        await page.screenshot({ path: `${shots}/desktop-1280x720-plus-one-pressed-picker-closed.png` });
-      }
     }
+    // Plan a build shows, its heading takes the focus, and the points spend there.
+    await expect(shownSection(menu)).toHaveText('Plan a build');
+    await expect(menu.locator('[data-section="build"] [data-plan-heading]')).toBeFocused();
+    await expect(counter).toHaveText('48 of 58 left');
+    if (phone) await plusOne.tap(); else await plusOne.click();
     await expect(counter).toHaveText('47 of 58 left');
     await form.getByRole('button', { name: 'Queue build', exact: true }).click();
     await expect(menu.getByRole('heading', { name: 'Pending build', exact: true })).toBeVisible();
@@ -909,6 +911,7 @@ test.describe('equip from My gladiator (live)', () => {
       allocation: { strength: 6, agility: 1, vitality: 2, endurance: 1, precision: 1 }, equipment: { weapon: sword.id, offHand: null, head: null, body: armor.id, feet: null } })]);
     if (!phone) {
       // A click inside it (a tile) leaves it open; a click on something outside that is no control (the menu's title) closes it too.
+      await sectionTab(menu, 'Worn equipment').click();
       await weapon.click();
       await expect(dialog).toBeVisible();
       await pick(dialog, spare).click();
@@ -923,9 +926,10 @@ test.describe('equip from My gladiator (live)', () => {
   // 1.9.2 review (Important): after a gear command its outcome line stays under the slots; opening another picker hides it, keeping its room
   // (Task 21), and the picker's close removes it. When a press on the planner closed the picker, the line went before the press ended, the
   // planner moved up under the pointer, and the click was lost (it landed on their common parent). A window tall enough that the menu does not
-  // scroll shows it (scroll anchoring hides it when the menu is scrolled, as at 1280 x 720 and 1280 x 1200).
-  test('after a gear outcome, the first click on the planner under another open picker still counts (1.9.2 review)', async ({ page, context }, info) => {
-    test.skip(info.project.name === 'mobile', 'A phone\'s sheet covers the planner: it closes with Back before a tap can reach the planner.');
+  // scroll shows it (scroll anchoring hides it when the menu is scrolled, as at 1280 x 720 and 1280 x 1200). 2.0.4 part 3: what is under the
+  // slots now is Worn equipment's Plan a build ›.
+  test('after a gear outcome, the first click on Plan a build › under another open picker still counts (1.9.2 review)', async ({ page, context }, info) => {
+    test.skip(info.project.name === 'mobile', 'A phone\'s sheet covers Plan a build ›: it closes with Back before a tap can reach it.');
     await page.setViewportSize({ width: 1280, height: 1800 });
     const sword = piece('sword:1:common'), spare = piece('sword:1:uncommon'), armor = piece('light-armor:1:common');
     const flow = await gearFlow(context, state => {
@@ -937,24 +941,21 @@ test.describe('equip from My gladiator (live)', () => {
     await page.goto('/game/');
     const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
     const worn = wornRegion(menu), weapon = slotButton(menu, 'Weapon'), dialog = picker(menu, 'Weapon');
-    const form = menu.locator('.planning-form'), counter = form.locator('.build-counter');
     // A Wear: its outcome line stays under the slots.
     await weapon.click();
     await pick(dialog, spare).click();
     await wearButton(dialog).click();
     const outcome = worn.getByRole('status');
     await expect(outcome).toHaveText('Sword will be worn from the next slot.');
-    await expect(counter).toHaveText('48 of 58 left');
-    // Another slot's picker hides the outcome (keeping its room); a click on +1 Strength in the planner closes the picker and counts. (A press
+    // Another slot's picker hides the outcome (keeping its room); a click on Plan a build › under it closes the picker and counts. (A press
     // as a hand makes it, 120 ms from down to up: the line went in that time. Playwright's own click lets it go only after the click.)
     await slotButton(menu, 'Body').click();
     await expect(picker(menu, 'Body')).toBeVisible();
     await expect(outcome).toBeHidden();
-    const plusOne = form.getByRole('button', { name: 'Add a point to Strength', exact: true });
-    await plusOne.click({ delay: 120 });
+    await menu.locator('[data-section="worn"]').getByRole('button', { name: 'Plan a build', exact: true }).click({ delay: 120 });
     await expect(picker(menu, 'Body')).toHaveCount(0);
-    await expect(counter).toHaveText('47 of 58 left');
-    await expect(plusOne).toBeFocused();
+    await expect(shownSection(menu)).toHaveText('Plan a build');
+    await expect(menu.locator('.planning-form .build-counter')).toHaveText('48 of 58 left');
     // The old outcome is gone once the press is over, as when the picker closes any other way.
     await expect(worn.getByText('Sword will be worn from the next slot.')).toHaveCount(0);
     expect(flow.commands).toHaveLength(1);

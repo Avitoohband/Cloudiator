@@ -262,7 +262,7 @@ test.describe('the featured Supporter shop', () => {
     await expect(deer).not.toContainText('With the Winter pass ($4.99)');
     await expect(deer.getByRole('button', { name: 'See the Winter pass', exact: true })).toHaveCount(0);
     await deer.getByRole('button', { name: 'Choose it in My gladiator ›', exact: true }).click();
-    await expect(shownSection(page.getByRole('dialog', { name: 'My gladiator', exact: true }))).toHaveText('Worn equipment');
+    await expect(shownSection(page.getByRole('dialog', { name: 'My gladiator', exact: true }))).toHaveText('Cosmetics');
   });
 
   // The 2.0.2 film (5 Dec 2026): "Open the Season pass" closed the menu but left the menu rail out over the camp.

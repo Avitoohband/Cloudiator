@@ -132,9 +132,11 @@ test.describe('the away button on the camp', () => {
     const arrivalTarget = search(page);
     await backToCamp(page).click();
     const menu = await openMenuSection(page, 'My gladiator', 'Overview');
-    const watch = menu.getByRole('button', { name: 'Watch live', exact: true });
+    // 2.0.4 part 3: Find my gladiator replaced Watch live; away, it names the place, and it stays (disabled) when there is nothing to watch.
+    const watch = menu.locator('[data-find-gladiator]');
     await expect(watch).toBeVisible();
-    await expect(watch).toHaveText('Watch live ›');
+    await expect(watch).toHaveText('Watch: Woodland Path');
+    await expect(watch).toHaveAccessibleName('Watch: Woodland Path');
     await expectNamedControls(watch, 'Overview live action');
     expect(await contrastIssues(watch)).toEqual([]);
     expect(await noHorizontalScroll(page)).toBe(true);
@@ -148,13 +150,16 @@ test.describe('the away button on the camp', () => {
     await page.keyboard.press('Escape');
     await expect(expeditionDialog(page)).toHaveCount(0);
     await expect(watch).toBeFocused();
-    // Scheduled and the exact end boundary never offer a live trip, even before a fresh owner read.
+    // Scheduled and the exact end boundary never offer a live trip, even before a fresh owner read: the button says why instead.
     await hold(page, start - 1);
-    await expect(watch).toHaveCount(0);
+    await expect(watch).toHaveText('Find my gladiator');
+    await expect(watch).toHaveAttribute('aria-disabled', 'true');
     await hold(page, start + SLOT_MS);
-    await expect(watch).toHaveCount(0);
+    await expect(watch).toHaveText('Find my gladiator');
+    await expect(watch).toHaveAttribute('aria-disabled', 'true');
     await hold(page, at);
-    await expect(watch).toBeVisible();
+    await expect(watch).toHaveText('Watch: Woodland Path');
+    await expect(watch).not.toHaveAttribute('aria-disabled', 'true');
     const roster = await openMenu(page, 'Gladiators');
     await roster.getByRole('button', { name: 'Profile: Corvina', exact: true }).click();
     const card = page.getByRole('dialog', { name: 'Profile: Corvina', exact: true });
@@ -163,7 +168,7 @@ test.describe('the away button on the camp', () => {
   });
 
   for (const state of ['no activity', 'training', 'queued expedition'] as const) {
-    test(`Overview has no Watch live action for ${state}`, async ({ page, context }, info) => {
+    test(`Overview has no live view to watch for ${state}`, async ({ page, context }, info) => {
       if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
       const at = startOf('woodland') + 30 * MIN, current = ownerOf('woodland', 'running').currentActivity!;
       const currentActivity = state === 'no activity' ? null : state === 'training' ? { ...current, kind: 'training' as const }
@@ -171,7 +176,9 @@ test.describe('the away button on the camp', () => {
       await live(context, { key: 'woodland', state: 'running', at, over: { currentActivity } });
       await openCamp(page, at);
       const menu = await openMenuSection(page, 'My gladiator', 'Overview');
-      await expect(menu.getByRole('button', { name: 'Watch live', exact: true })).toHaveCount(0);
+      // 2.0.4 part 3: Find my gladiator is there, but it offers no live view (nothing is running).
+      await expect(menu.locator('[data-find-gladiator]')).toHaveText('Find my gladiator');
+      await expect(menu.getByRole('button', { name: /^Watch/ })).toHaveCount(0);
       expect(await noHorizontalScroll(page)).toBe(true);
     });
   }

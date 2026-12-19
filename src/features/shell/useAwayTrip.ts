@@ -23,8 +23,11 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { awayState, boutAway, closeTrip, dungeonSafeReturn, readClosedTrips, type AwayState } from './away-trip';
 
 const MINUTE_MS = 60_000;
-/** The expedition the owner's world actor is on (`expedition:woodland`), by its catalog name; null when it is on none. */
-function destinationOf(world: WorldSnapshot | null, gladiatorId: string | null): string | null {
+/**
+ * Where the gladiator's world actor is away (`expedition:woodland`, `dungeon:wolf-den`, `deep:…`), by its catalog name ("The Deep" for any
+ * depth); null when it is not away. The away button and Overview's Find my gladiator ("Watch: Wolf Den", 2.0.4 part 3) name it.
+ */
+export function actorDestination(world: WorldSnapshot | null, gladiatorId: string | null): string | null {
   const location = world?.actors.find(actor => actor.gladiatorId === gladiatorId)?.location;
   if (location?.startsWith('deep:')) return 'The Deep';
   if (location?.startsWith('dungeon:')) return Object.values(CATALOG_V2.dungeons).find(dungeon => location === `dungeon:${dungeon.id}`)?.name ?? null;
@@ -130,7 +133,7 @@ export function useAwayTrip({ reads, owner, world, nowMs: minuteNow, clock }: {
   const [closed, setClosed] = useState<ReadonlySet<string>>(readClosedTrips);
   const close = useCallback((activityId: string) => { closeTrip(activityId); setClosed(readClosedTrips()); }, []);
 
-  const destination = destinationOf(world, ownerId);
+  const destination = actorDestination(world, ownerId);
   const trip = owner ? awayState({ owner, destination, nowMs, latestTrip, defeated, closed }) : null;
   const bout = owner ? boutAway({ owner, timeline: arenaTimeline, nowMs, closed }) : null;
   const state = trip?.kind === 'running' ? trip : bout ?? trip;

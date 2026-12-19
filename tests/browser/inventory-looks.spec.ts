@@ -3,7 +3,7 @@
 import { test, expect, type Locator } from './fixtures';
 import { shopTab, supporterFlow } from './supporter-helpers';
 import { campReady, openMenu } from './shell-helpers';
-import { cosmeticsPanel, openSection, shownSection } from './section-helpers';
+import { cosmeticsPanel, openSection, sectionTab, shownSection } from './section-helpers';
 import { contrastIssues, expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { watchSyncPoll } from './sync-poll';
 
@@ -169,8 +169,8 @@ test.describe('Inventory › Cosmetics chip (2.0.3)', () => {
     await looksGrid(menu).getByRole('button', { name: 'Camp dog', exact: true }).click();
     await menu.locator('[data-look-card="camp-dog"]').getByRole('button', { name: 'All looks: My gladiator › Cosmetics ›', exact: true }).click();
     const owner = page.getByRole('dialog', { name: 'My gladiator', exact: true });
-    await expect(shownSection(owner)).toHaveText('Worn equipment');
+    await expect(shownSection(owner)).toHaveText('Cosmetics');
     await expect(cosmeticsPanel(owner).getByRole('button', { name: 'Take off, Camp dog', exact: true }).or(cosmeticsPanel(owner).getByRole('button', { name: 'Wear, Camp dog', exact: true }))).toBeVisible();
-    await expect(owner.getByRole('tab', { name: /^Cosmetics/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(sectionTab(owner, 'Cosmetics')).toHaveAttribute('aria-selected', 'true');
   });
 });

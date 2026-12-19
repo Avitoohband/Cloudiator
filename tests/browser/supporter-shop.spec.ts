@@ -88,7 +88,7 @@ test.describe('Supporter shop on routed owner reads', () => {
     await expect(page).toHaveURL(/\/game\/$/); expect(flow.live.checkouts).toEqual([{ action: 'capture', orderId: flow.orderId }]);
     flow.setOrder('paid'); await expect(menu.getByRole('button', { name: '✓ Owned', exact: true })).toBeVisible({ timeout: 15_000 });
     await menu.getByRole('button', { name: 'Choose it in My gladiator ›' }).click();
-    await expect(shownSection(page.getByRole('dialog', { name: 'My gladiator', exact: true }))).toHaveText('Worn equipment');
+    await expect(shownSection(page.getByRole('dialog', { name: 'My gladiator', exact: true }))).toHaveText('Cosmetics');
   });
 
   for (const [status, text] of [['cancelled', 'Payment cancelled on PayPal. Nothing was charged.'], ['pending', 'PayPal is still checking this payment.'], ['failed', 'The payment did not go through, and nothing was charged.']] as const) {

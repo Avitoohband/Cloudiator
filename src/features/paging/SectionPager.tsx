@@ -20,9 +20,10 @@ import styles from './paging.module.css';
 /**
  * A section: its id, its full name (the heading and the tab's accessible name), the tab's short text, and a "new" dot. 2.0.4 part 3
  * (Task 5): an optional `mark` after the name, the tab's description (the Schedule's "In use", "From 7:00 AM", and "Level 5" on a
- * locked plan, which also shows 🔒).
+ * locked plan, which also shows 🔒). Task 7: the `badge` dot's words ("New", or the words given, such as "New looks") are the tab's
+ * description, as a mark's are, so a screen reader hears them while the tab's name stays the section's (`sectionTab` finds it exactly).
  */
-export type Section = { id: string; name: string; short?: string; badge?: boolean; mark?: { kind: 'in' | 'next' | 'lock'; text: string } };
+export type Section = { id: string; name: string; short?: string; badge?: boolean | string; mark?: { kind: 'in' | 'next' | 'lock'; text: string } };
 
 const neighbours = (sections: readonly Section[], index: number) => {
   const at = Math.min(Math.max(0, index), Math.max(0, sections.length - 1));
@@ -107,10 +108,11 @@ export function SectionStrip({ sections, index, onGo }: { sections: readonly Sec
         <div ref={row} className={styles.tabs} role="tablist" aria-label="Section tabs" data-many={count > 3 ? '' : undefined} onBlur={onRowBlur}>
           {sections.map((section, n) => (
             <button key={section.id} type="button" className={styles.tab} role="tab" aria-selected={n === at} tabIndex={n === at ? 0 : -1} aria-label={section.name}
-              aria-describedby={section.mark ? `${markId}-${n}` : undefined} data-locked={section.mark?.kind === 'lock' ? '' : undefined}
-              onClick={() => { if (n !== at) onGo(n); }} onKeyDown={onTabKey}>
+              aria-describedby={[section.badge ? `${markId}-${n}-badge` : '', section.mark ? `${markId}-${n}` : ''].filter(Boolean).join(' ') || undefined}
+              data-locked={section.mark?.kind === 'lock' ? '' : undefined} onClick={() => { if (n !== at) onGo(n); }} onKeyDown={onTabKey}>
               {section.mark?.kind === 'lock' && <span aria-hidden="true">🔒 </span>}
-              {section.short ?? section.name}{section.badge && <span className={styles.tabBadge} role="img" aria-label="new" />}
+              {section.short ?? section.name}{section.badge && <span id={`${markId}-${n}-badge`} className={styles.tabBadge} role="img"
+                aria-label={typeof section.badge === 'string' ? section.badge : 'New'} />}
               {section.mark && <span id={`${markId}-${n}`} className={styles.tabMark} data-kind={section.mark.kind}>{section.mark.text}</span>}
             </button>
           ))}

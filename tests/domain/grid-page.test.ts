@@ -49,10 +49,12 @@ describe('the grid page', () => {
 });
 
 describe('the named sections', () => {
-  it('names My gladiator\'s six sections and Inventory, Shops, Forge and Supporter shop, in the approved order', () => {
-    // 2.0.3: Potions after Level and stamina (the approved Potions place mockup).
-    expect(GLADIATOR_SECTIONS.map(section => section.name)).toEqual(['Overview', 'Level and stamina', 'Potions', 'Attributes and stats', 'Worn equipment', 'History']);
+  it('names My gladiator\'s eight sections and Inventory, Shops, Forge and Supporter shop, in the approved order', () => {
+    // 2.0.3: Potions after Level and stamina (the approved Potions place mockup). 2.0.4 part 3: Cosmetics and Plan a build after Worn equipment.
+    expect(GLADIATOR_SECTIONS.map(section => section.name)).toEqual(['Overview', 'Level and stamina', 'Potions', 'Attributes and stats', 'Worn equipment', 'Cosmetics',
+      'Plan a build', 'History']);
+    expect(GLADIATOR_SECTIONS.map(section => section.short ?? section.name)).toEqual(['Overview', 'Level', 'Potions', 'Stats', 'Worn', 'Cosmetics', 'Build', 'History']);
     expect(INVENTORY_SECTIONS.map(section => section.name)).toEqual(['Inventory', 'Shops', 'Forge', 'Supporter shop']);
-    expect(new Set([...GLADIATOR_SECTIONS, ...INVENTORY_SECTIONS].map(section => section.id)).size).toBe(10);
+    expect(new Set([...GLADIATOR_SECTIONS, ...INVENTORY_SECTIONS].map(section => section.id)).size).toBe(12);
   });
 });

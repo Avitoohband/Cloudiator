@@ -57,7 +57,7 @@ test.beforeEach(async ({ page, context }, info) => {
 test('queues a keyboard-selected target and keeps the current build until the next slot', async ({ page, context }, info) => {
   const flow = await planner(context);
   await page.goto('/game/');
-  const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+  const menu = await openMenuSection(page, 'My gladiator', 'Plan a build');
   const group = targetChoices(page);
   await expect(menu.getByText('Default plan', { exact: true })).toBeVisible();
   await expect(group).toHaveAccessibleDescription('Used in dungeon fights with more than one enemy.');
@@ -87,7 +87,7 @@ test('queues a keyboard-selected target and keeps the current build until the ne
 test('reloads another saved plan after a stale queue', async ({ page, context }) => {
   const flow = await planner(context);
   await page.goto('/game/');
-  const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+  const menu = await openMenuSection(page, 'My gladiator', 'Plan a build');
   await targetChoices(page).getByRole('radio', { name: 'Hardest hitter' }).check();
   flow.conflictWith('fastest-attacker');
   await queue(page).click();

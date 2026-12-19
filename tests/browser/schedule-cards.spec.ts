@@ -531,7 +531,7 @@ test.describe('Schedule picture cards', () => {
     await menu.getByRole('button', { name: 'Battle plan', exact: true }).click();
     const gladiator = menuDialog(page, 'My gladiator');
     await expect(gladiator).toBeVisible();
-    await expect(shownSection(gladiator)).toHaveText('Worn equipment');
+    await expect(shownSection(gladiator)).toHaveText('Plan a build');
     menu = await openMenu(page, 'Schedule');
     await sectionTab(menu, 'Requirements').click();
     await menu.getByRole('button', { name: 'Potions', exact: true }).click();

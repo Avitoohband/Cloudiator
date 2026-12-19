@@ -9,7 +9,7 @@ import { worldFixture } from '../fixtures/domain';
 import { WornEquipment } from '../../src/features/character/WornEquipment';
 import { createDisplayClock } from '../../src/game/display-clock';
 import type { GameGateway } from '../../src/lib/api/gateway';
-import { CharacterPanel } from '../../src/features/character/CharacterPanel';
+import { CharacterPanel, COSMETICS_SECTION, GLADIATOR_SECTIONS } from '../../src/features/character/CharacterPanel';
 
 const operationId = '11111111-1111-4111-8111-111111111111';
 describe('equipped paid Looks and legacy Arena ownership', () => {
@@ -53,14 +53,15 @@ describe('equipped paid Looks and legacy Arena ownership', () => {
     expect(profileBanner({ banner: null, pet: null }, true)).toBeNull();
     expect(profileBanner(undefined, true)).toBe('arena'); expect(profileBanner(undefined, false)).toBeNull();
   });
-  it('places Looks in a Cosmetics tab beside the gear, without a sixth My gladiator section (2.0.3)', () => {
-    const html = renderToStaticMarkup(createElement(WornEquipment, { owner: ownerFixture, gateway: {} as GameGateway, refresh: async () => {}, clock: createDisplayClock(), openShop: () => {} }));
-    expect(html.indexOf('role="tablist" aria-label="Worn equipment"')).toBeLessThan(html.indexOf('data-slot-row'));
+  it('places Looks in My gladiator’s own Cosmetics section after Worn equipment, which links to it (2.0.4 part 3; a tab beside Gear in 2.0.3)', () => {
+    expect(GLADIATOR_SECTIONS.map(section => section.id).slice(4, 7)).toEqual(['worn', 'cosmetics', 'build']);
+    const html = renderToStaticMarkup(createElement(WornEquipment, { owner: ownerFixture, gateway: {} as GameGateway, refresh: async () => {}, clock: createDisplayClock(), onCosmetics: () => {} }));
+    expect(html).not.toContain('role="tablist"');
     expect(html).toContain('Banners, pets and skins are in');
   });
-  it('threads the owner Showoff opener through My gladiator and Worn equipment into Cosmetics', () => {
+  it('threads the owner Showoff opener through My gladiator into its Cosmetics section', () => {
     const props = { viewer: 'player' as const, session: { status: 'loading' as const, userId: null, expiresAtMs: null }, owner: ownerFixture, ownerError: null, slotIndex: 0,
-      clock: createDisplayClock(), gateway: {} as GameGateway, fixture: true, section: 3, previewFailed: false, refreshOwner: async () => {}, onCreate() {}, openShop() {}, openShowoff() {}, cosmeticsRequest: 1 };
+      clock: createDisplayClock(), gateway: {} as GameGateway, fixture: true, section: COSMETICS_SECTION, previewFailed: false, refreshOwner: async () => {}, onCreate() {}, openShop() {}, openShowoff() {}, cosmeticsRequest: 1 };
     const html = renderToStaticMarkup(createElement(CharacterPanel, props));
     expect(html).toContain('✦ Open my Showoff card');
   });

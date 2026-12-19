@@ -45,11 +45,11 @@ test.describe('Approved build and preparation tips', () => {
   ] as const) test(`shows the ${classId} tip beside the existing point buttons even when all points are spent`, async ({ context, page }, info) => {
     await routeOwner(context, ownerWith({ currentBuild: { ...ownerFixture.currentBuild, classId } }));
     await page.goto('/game/');
-    const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    const menu = await openMenuSection(page, 'My gladiator', 'Plan a build');
     await expect(menu.getByText('All 10 spent', { exact: true })).toBeVisible();
     await expect(menu.getByText('PvE build tip', { exact: true })).toBeVisible();
     await expect(menu.getByText(tip, { exact: true })).toBeVisible();
-    await expect(menu.getByRole('heading', { name: 'Plan a build', exact: true })).toBeVisible();
+    await expect(menu.locator('[data-plan-heading]')).toBeVisible();
     expect(await page.evaluate(() => innerWidth)).toBe(info.project.name === 'mobile' ? 360 : 1280);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
@@ -160,7 +160,7 @@ test.describe('Approved build and preparation tips', () => {
     await expect(potion).toHaveText('You drink a Health potion below 60% Health.');
     await potion.press('Enter');
     const gladiator = menuDialog(page, 'My gladiator');
-    await expect(shownSection(gladiator)).toHaveText('Worn equipment');
+    await expect(shownSection(gladiator)).toHaveText('Plan a build');
     await expect(gladiator.getByRole('combobox', { name: 'Health potion', exact: true })).toBeFocused();
     expect(posted).toEqual([]);
     expect(await noHorizontalScroll(page)).toBe(true);
@@ -217,7 +217,7 @@ test.describe('Live stats in Plan a build', () => {
   async function open(context: BrowserContext, page: import('@playwright/test').Page, owner: OwnerState) {
     await routeOwner(context, owner);
     await page.goto('/game/');
-    return openMenuSection(page, 'My gladiator', 'Worn equipment');
+    return openMenuSection(page, 'My gladiator', 'Plan a build');
   }
   const choose = async (menu: import('@playwright/test').Locator, mobile: boolean, name: string) => {
     if (mobile) await menu.getByRole('group', { name: 'Choose an attribute' }).getByRole('button', { name: new RegExp(` · ${name}$`) }).click();

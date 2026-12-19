@@ -45,9 +45,10 @@ test.describe('the routed dungeon player flow', () => {
     const arrivalTarget = Object.fromEntries(new URL(page.url()).searchParams);
     await run.getByRole('button', { name: 'Back to Camp', exact: false }).first().click();
     const menu = await openMenuSection(page, 'My gladiator', 'Overview');
-    const watch = menu.getByRole('button', { name: 'Watch live', exact: true });
+    // 2.0.4 part 3: Find my gladiator replaced Watch live; away, it names the place.
+    const watch = menu.getByRole('button', { name: 'Watch: Wolf Den', exact: true });
     await expect(watch).toBeVisible();
-    await expect(watch).toHaveText('Watch live ›');
+    await expect(watch).toHaveText('Watch: Wolf Den');
     await expectNamedControls(watch, 'Overview dungeon live action');
     expect(await noHorizontalScroll(page)).toBe(true);
     await watch.focus();

@@ -3,7 +3,8 @@ import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { itemFixture, ownerFixture } from '../fixtures/domain';
 import { SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
 import { openMenu } from './shell-helpers';
-// Patch 1.9 Task 33: Worn equipment and the build planner are My gladiator's Worn equipment section.
+// Patch 1.9 Task 33: Worn equipment and the build planner are My gladiator's Worn equipment section. 2.0.4 part 3: the planner is its own
+// Plan a build section, after Cosmetics.
 import { openSection } from './section-helpers';
 
 test.beforeEach(() => {
@@ -80,6 +81,7 @@ test('inspects worn and replacement equipment stats and weight', async ({ page, 
   await expect(wornDetails).toContainText(/Armor\s*4\.25/);
   await expect(wornDetails).toContainText(/Weight\s*5\.5/);
 
+  await openSection(mine, 'Plan a build');
   const weapon = mine.locator('[data-equipment-slot="weapon"]');
   if (hasTouch) await weapon.tap();
   else await weapon.press('Enter');
@@ -128,8 +130,9 @@ test('inspects worn and replacement equipment stats and weight', async ({ page, 
   if (hasTouch) await weapon.tap();
   else await weapon.press('Enter');
   await expect(otherSpearOption).toHaveAccessibleName(/Spear.*Item 2/);
-  await expect(wornSword).toBeVisible();
-  await expect(wornShield).toBeVisible();
+  // The draft leaves Worn equipment's slots as they are (2.0.4 part 3: in their own section, hidden here, so read by their labels).
+  await expect(mine.locator('[data-section="worn"] button[aria-label^="Weapon: Sword"]')).toHaveCount(1);
+  await expect(mine.locator('[data-section="worn"] button[aria-label^="Off hand: Round shield"]')).toHaveCount(1);
   await expect(mine.getByTestId('pending-build')).toContainText('Axe');
   expect(await mine.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 

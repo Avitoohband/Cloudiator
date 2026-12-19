@@ -56,14 +56,16 @@ describe('My gladiator › Cosmetics', () => {
   });
 });
 
-describe('Worn equipment: Gear and Cosmetics tabs', () => {
-  it('opens on Gear, with the looks one tab away', () => {
-    const html = renderToStaticMarkup(createElement(WornEquipment, { owner: ownerFixture, gateway: {} as GameGateway, refresh: async () => {},
-      clock: createDisplayClock(), openShop: () => {} }));
-    expect(html).toMatch(/role="tablist" aria-label="Worn equipment"/);
-    expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Gear<\/button>/);
+describe('Worn equipment: the gear, and a line to the Cosmetics section (2.0.4 part 3)', () => {
+  it('shows the slots with no Gear | Cosmetics tabs, and links to Cosmetics only when it can show it', () => {
+    const props = { owner: ownerFixture, gateway: {} as GameGateway, refresh: async () => {}, clock: createDisplayClock() };
+    const html = renderToStaticMarkup(createElement(WornEquipment, { ...props, onCosmetics: () => {} }));
+    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain('role="tab"');
+    expect(html).toContain('data-slot-row');
     expect(text(html)).toContain('Banners, pets and skins are in Cosmetics ›');
     expect(html).not.toContain('Choose None to take one off.');
+    expect(text(renderToStaticMarkup(createElement(WornEquipment, props)))).not.toContain('Banners, pets and skins are in');
   });
 });
 

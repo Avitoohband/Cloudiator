@@ -1,10 +1,6 @@
-/* My gladiator › Worn equipment › Cosmetics (2.0.3, idea 189), after the approved mockup of 2026-12-10. */
-.tabs { display: inline-flex; gap: 0; margin: .25rem 0 .75rem; padding: 3px; border: 1px solid #4b4345; border-radius: 8px; background: #1d1a1d; }
-.tabs button { position: relative; min-height: 36px; padding: 0 1rem; border: 0; border-radius: 6px; background: transparent; color: #d6d0c6;
-  font: 700 .95rem/1 Georgia, 'Times New Roman', serif; cursor: pointer; }
-.tabs button[aria-selected=true] { background: #e6b450; color: #1b1410; }
-.tabs button:focus-visible, .cosmetics button:focus-visible, .toCosmetics button:focus-visible { outline: 2px solid #f2ce82; outline-offset: 2px; }
-.dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #ff7a5c; }
+/* My gladiator › Cosmetics (2.0.3, idea 189), after the approved mockup of 2026-12-10; its own section since 2.0.4 part 3 (the Gear | Cosmetics
+   tabs are gone, and the section tab carries the New dot). */
+.cosmetics button:focus-visible, .toCosmetics button:focus-visible { outline: 2px solid #f2ce82; outline-offset: 2px; }
 .toCosmetics { margin: 1rem 0 0; padding-top: .75rem; border-top: 1px solid #4a4136; color: #c5bba8; font-size: .88rem; }
 /* Under an open gear picker, as the details box above it (small fixes). */
 .toCosmetics[data-covered] { visibility: hidden; }

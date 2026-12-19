@@ -48,14 +48,16 @@ export async function openShops(page: Page): Promise<Locator> {
   return menu.getByRole('region', { name: 'Shops', exact: true });
 }
 
-/** 2.0.3 (idea 189): My gladiator › Worn equipment's Cosmetics tab, where the looks live now (the old Looks block's place). */
-export const cosmeticsPanel = (scope: Locator | Page) => scope.getByRole('tabpanel', { name: 'Cosmetics', exact: true });
-/** Opens the Cosmetics tab of My gladiator's Worn equipment and returns its panel. */
+/**
+ * 2.0.3 (idea 189): where the looks live (the old Looks block's place). 2.0.4 part 3: My gladiator's own Cosmetics section (it was a tab of Worn
+ * equipment), the region named "Cosmetics".
+ */
+export const cosmeticsPanel = (scope: Locator | Page) => scope.getByRole('region', { name: 'Cosmetics', exact: true });
+/** Opens My gladiator's Cosmetics section and returns its region. */
 export async function openCosmetics(menu: Locator): Promise<Locator> {
-  const worn = await openSection(menu, 'Worn equipment');
-  await worn.getByRole('tab', { name: /^Cosmetics/ }).click();
-  await expect(cosmeticsPanel(worn)).toBeVisible();
-  return cosmeticsPanel(worn);
+  await openSection(menu, 'Cosmetics');
+  await expect(cosmeticsPanel(menu)).toBeVisible();
+  return cosmeticsPanel(menu);
 }
 /** A Cosmetics slot (Skin, Banner, Pet) and the name it shows. */
 export const wornSlot = (panel: Locator, kind: 'skin' | 'banner' | 'pet') => panel.locator(`[data-worn-slot="${kind}"]`);

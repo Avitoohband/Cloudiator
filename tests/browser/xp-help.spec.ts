@@ -72,7 +72,7 @@ test.describe('the XP bar (live)', () => {
     expect(await share(cornerChip(page).getByTestId('chip-xp-ghost'), line)).toBe(0.2);
     await expect(cornerChip(page).getByTestId('chip-xp-ghost')).toHaveAttribute('data-crosses', 'true');
     // Task 33: every section of My gladiator (one shows at a time).
-    for (const section of ['Level and stamina', 'Overview', 'Attributes and stats', 'Worn equipment']) {
+    for (const section of ['Level and stamina', 'Overview', 'Attributes and stats', 'Worn equipment', 'Cosmetics', 'Plan a build']) {
       await openSection(menu, section);
       await expectNamedControls(menu, `My gladiator, ${section}`);
       expect(await contrastIssues(menu), `My gladiator, ${section}`).toEqual([]);

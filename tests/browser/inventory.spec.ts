@@ -1527,8 +1527,8 @@ for (const kind of ['queue-build', 'cancel-build'] as const) {
       return route.fallback();
     });
     await page.goto('/game/');
-    // Task 33: the build planner is in My gladiator's Worn equipment section, under the slots.
-    const panel = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+    // Task 33: the build planner is in My gladiator's Worn equipment section, under the slots (2.0.4 part 3: its own Plan a build section).
+    const panel = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
     const button = panel.getByRole('button', { name: kind === 'queue-build' ? 'Queue build' : 'Cancel pending build', exact: true });
     await button.focus();
     const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/game-command') && request.postDataJSON().kind === kind);
@@ -1586,7 +1586,7 @@ test('keeps the focus in the panel when Enter in an attribute field sends the bu
     return route.fallback();
   });
   await page.goto('/game/');
-  const panel = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const panel = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const field = panel.getByRole('spinbutton', { name: 'strength', exact: true });
   const button = panel.getByRole('button', { name: 'Queue build', exact: true });
   await field.focus();
@@ -1615,7 +1615,7 @@ test('explains an invalid build change in words and reloads the latest inventory
   const flow = await inventoryFlow(context, { gear: true });
   const { sword2 } = flow.pieces;
   await page.goto('/game/');
-  await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
   const weapon = page.locator('[data-equipment-slot="weapon"]');
   const option = page.locator(`[data-equipment-option="${sword2.id}"]`);
   await weapon.click();

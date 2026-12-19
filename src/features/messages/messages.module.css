@@ -1061,3 +1061,144 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/* 2.0.4 part 2: the filter chips (approved mockup, handoff section A) and the Invitations rows. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid #2f2c3a;
+}
+
+.filter {
+  flex: 1 1 auto;
+  min-height: 36px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  border: 1px solid #3c4658;
+  border-radius: 8px;
+  background: #161d2a;
+  color: #d3def0;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter:hover {
+  background: #1f2838;
+}
+
+.filter[aria-pressed='true'] {
+  background: #403325;
+  border-color: #d9a65e;
+  color: #ffdc96;
+  box-shadow: inset 0 -2px #f7bf69;
+}
+
+.filter:focus-visible {
+  outline: 2px solid #f2c66b;
+  outline-offset: 1px;
+}
+
+.filterBadge {
+  min-width: 19px;
+  padding: 1px 5px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: #ffcd77;
+  color: #211605;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+
+.filter[aria-pressed='true'] .filterBadge {
+  background: #30271e;
+  color: #ffe2a2;
+}
+
+@media (hover: none), (max-width: 480px) {
+  .filter {
+    min-height: 44px;
+  }
+
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-right: 16px;
+  }
+}
+
+.invite {
+  background: #173325;
+  border-color: #2f6b4a;
+  color: #9fe0b5;
+}
+
+.invitationActions,
+.confirm,
+.invitationError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.confirmText {
+  flex: 1 1 100%;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invitationButton {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 1px solid #655847;
+  border-radius: 8px;
+  background: #292526;
+  color: #f2dfae;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.invitationPrimary {
+  background: var(--accent, #e6b450);
+  border-color: var(--accent, #e6b450);
+  color: #2a1d05;
+  font-weight: 700;
+}
+
+.invitationButton[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.invitationButton:focus-visible,
+.answered:focus-visible {
+  outline: 2px solid #f2c66b;
+  outline-offset: 2px;
+}
+
+.invitationBusy,
+.invitationError {
+  color: #acb7cc;
+  font-size: 13px;
+}
+
+.answered {
+  margin-top: 4px;
+  color: #9fe0b5;
+  font-size: 13px;
+}

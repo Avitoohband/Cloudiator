@@ -8,7 +8,7 @@ import type { PatchEntry } from '../../lib/patch';
 import type { FeedbackActions } from './feedback';
 import type { Rules } from '@domain/types';
 import type { ReceiptRow } from './receipts';
-import type { FriendRow, FriendsPage } from '@contracts/friends';
+import type { FriendCommandValue, FriendRow, FriendsPage } from '@contracts/friends';
 import type { DungeonPartyInvite } from '@contracts/parties';
 import type { HomeNotice, HomeNotices } from '@contracts/homes';
 import type { MessageCrossovers } from '../events/CrossoverDetail';
@@ -33,6 +33,9 @@ export function messagesRequestFor(request: MessagesRequest | null, account: Req
   return request.account === account && request.owner === owner ? request : { ...request, account, owner };
 }
 
+/** The answer to a friend request or spar invite sent from the Invitations filter. */
+export type InviteAnswer = { ok: true; status: FriendCommandValue['status'] } | { ok: false; text: string; retry: boolean };
+
 /**
  * What the messages button and panel need from the shell: the two lists, and the two marks a player's reading sends. `read` marks a
  * message read and then reads the owner again (the badge then drops); `seeNotifications` marks the results shown as seen the same way.
@@ -44,6 +47,8 @@ export type MessagingActions = {
   /** Private friend and spar notices. Opening a row rechecks its current state. */
   social?: { load(cursor?: string): Promise<FriendsPage>; open(row: FriendRow): void };
   /** The same owner-only invitation rows used by Schedule. Opening one rechecks it. */
+  /** Accepts or declines a friend request or spar invite with the operation id the panel keeps for a retry. */
+  invitations?: { answer(row: FriendRow, decision: 'accept' | 'decline', operationId: string): Promise<InviteAnswer> };
   dungeonInvites?: { items: readonly DungeonPartyInvite[]; open(invite: DungeonPartyInvite): void };
   homeInvites?: { load(cursor?: string): Promise<HomeNotices>; open(invite: HomeNotice): void };
   crossovers?: MessageCrossovers;

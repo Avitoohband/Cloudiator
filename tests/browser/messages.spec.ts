@@ -14,7 +14,7 @@ import { legacyAppearance, tintFor } from '../../src/game/actors';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { ASTER_TITLES } from '../fixtures/titles';
 import { a11yShot, contrastIssues, expectNamedControls, focusDrops, focusedElement, noHorizontalScroll, watchFocus } from './a11y-helpers';
-import { SUPABASE_URL, isPresence, routeLiveReads, seedSession, testUser, type LiveNotification } from './live-routes';
+import { PAYMENT_CATALOG, SUPABASE_URL, isPresence, routeLiveReads, seedSession, testUser, type LiveNotification } from './live-routes';
 import { chipToggle, cornerChip, expectOwnerShown, openMenu } from './shell-helpers';
 import { watchSyncPoll } from './sync-poll';
 import { supporterFlow } from './supporter-helpers';
@@ -1244,7 +1244,11 @@ test.describe('Watch from Notifications', () => {
     await page.keyboard.press('Tab');
     await expect(panel.getByRole('button', { name: 'Close messages' })).toBeFocused();
     expect(await contrastIssues(panel, { focusRing: true }), 'the focused Close button').toEqual([]);
+    // 2.0.4 part 2: the filter chips come next, each a tab stop, then Mark all.
     await page.keyboard.press('Tab');
+    await expect(panel.locator('[data-filter="all"]')).toBeFocused();
+    expect(await contrastIssues(panel, { focusRing: true }), 'the focused filter chip').toEqual([]);
+    for (let n = 0; n < 5; n++) await page.keyboard.press('Tab');
     await expect(panel.locator('[data-mark-all]')).toBeFocused();
     expect(await contrastIssues(panel, { focusRing: true }), 'the focused Mark all as read button').toEqual([]);
     await page.keyboard.press('Tab');
@@ -1257,6 +1261,95 @@ test.describe('Watch from Notifications', () => {
   // that result, with Wear; the titles the release counted from history are one notice, "Titles from your history"; Founder at creation has
   // none. The notices count on the badge (the server's `newNotifications`) and in the summary line, and the tab is marked seen up to the
   // newest of its results and notices.
+  // 2.0.4 part 2, Task 7: filter chips on both tabs.
+  test.describe('filters', () => {
+    const ADMIN_TWO: GameMessage = { ...AVI, id: 6, title: 'Arena hours', preview: 'Hours change.', publishedAtMs: at(9, 30) };
+    const chips = (panel: Locator, label: string) => panel.getByRole('group', { name: label, exact: true });
+    const chip = (panel: Locator, id: string) => panel.locator(`[data-filter="${id}"]`);
+    const RECEIPT_ORDER = { id: '11111111-1111-4111-8111-111111111111', sku: 'camp-dog' as const, amountMinor: 399, currency: 'USD' as const, status: 'paid' as const,
+      createdAtMs: at(9, 29), paidAtMs: at(9, 29), closedAtMs: null };
+
+    test('filters_count_new_rows_and_page_from_one', async ({ page }) => {
+      const { commands, live } = await player(page, { messages: [ADMIN_TWO, AVI, EVENING], readIds: [EVENING.id] });
+      live.setPayments({ catalog: structuredClone(PAYMENT_CATALOG), checkoutOpen: true, orders: [RECEIPT_ORDER] });
+      await openLive(page);
+      const panel = await openPanel(page);
+      const group = chips(panel, 'Filter messages');
+      await expect(group.getByRole('button', { name: 'Admin, 2 new', exact: true })).toBeVisible();
+      await expect(group.getByRole('button', { name: 'Patch notes', exact: true })).toBeVisible();
+      await expect(chip(panel, 'receipts')).toHaveAccessibleName('Receipts');
+      await expect(chip(panel, 'receipts').locator('[data-filter-badge]')).toHaveCount(0);
+      await chip(panel, 'admin').click();
+      await expect(rows(panel)).toHaveCount(2);
+      await expect(panel.getByText('Admin · 2 items · 2 new', { exact: true })).toBeVisible();
+      await panel.locator('[data-mark-all]').click();
+      await expect(panel.locator('[data-mark-banner]')).toHaveText('All 2 marked as read.', { timeout: 10_000 });
+      expect(sent(commands, 'read-message').map(c => (c as { messageId: number }).messageId)).toEqual([ADMIN_TWO.id, AVI.id]);
+      await tab(panel, /^Notifications/).click();
+      await tab(panel, /^Messages/).click();
+      await expect(chip(panel, 'all')).toHaveAttribute('aria-pressed', 'true');
+      await expect(chip(panel, 'admin')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('an_empty_filter_says_so_and_show_all_returns', async ({ page }) => {
+      await player(page, { messages: [AVI, EVENING] });
+      await openLive(page);
+      const panel = await openPanel(page);
+      await chip(panel, 'receipts').click();
+      await expect(panel.getByText('No receipts yet.', { exact: true })).toBeVisible();
+      await panel.getByRole('button', { name: 'Show all', exact: true }).click();
+      await expect(chip(panel, 'all')).toBeFocused();
+      await expect(chip(panel, 'all')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('notifications_filters_group_results_and_keep_the_demotion_under_arena', async ({ page }) => {
+      await player(page, { notifications: [RESULTS[1], RESULTS[2]], titles: [earned('rare-find', NOW - 160 * MIN, 'result')], readIds: [EVENING.id, LOOK.id, RELEASE.id] });
+      await openLive(page);
+      const panel = await openPanel(page);
+      await expect(tab(panel, /^Notifications/)).toHaveAttribute('aria-selected', 'true');
+      const all = panel.getByText(/^Latest .* · \d+ new$/);
+      await expect(all).toHaveText('Latest 2 results and 1 title notice · 3 new');
+      await chip(panel, 'training').click();
+      await expect(chips(panel, 'Filter notifications').getByRole('button', { name: 'Training, 1 new', exact: true })).toBeVisible();
+      await expect(panel.locator('[data-notification]')).toHaveCount(1);
+      await expect(panel.locator('[data-notification-title]')).toHaveText('Training finished');
+      await chip(panel, 'titles').click();
+      await expect(panel.locator('[data-title-notice]')).toHaveCount(1);
+      await expect(panel.locator('[data-notification]')).toHaveCount(0);
+      await chip(panel, 'all').click();
+      await expect(all).toHaveText('Latest 2 results and 1 title notice · 3 new');
+    });
+
+    test('back_from_a_message_returns_to_its_filter_and_page', async ({ page }) => {
+      await player(page, { messages: [ADMIN_TWO, AVI, ...MESSAGES] });
+      await openLive(page);
+      const panel = await openPanel(page);
+      await chip(panel, 'admin').click();
+      await row(panel, /A note from Avi/).click();
+      await panel.getByRole('button', { name: 'Back to messages', exact: true }).click();
+      await expect(chip(panel, 'admin')).toHaveAttribute('aria-pressed', 'true');
+      await expect(row(panel, /A note from Avi/)).toBeFocused();
+    });
+
+    test('fits_a_360_phone_with_two_rows_of_filters', async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'A phone layout case.');
+      await page.setViewportSize({ width: 360, height: 740 });
+      await player(page, { notifications: RESULTS });
+      await openLive(page);
+      const panel = await openPanel(page);
+      const check = async (label: string, count: number) => {
+        const boxes = await chips(panel, label).getByRole('button').evaluateAll(list => list.map(el => { const b = el.getBoundingClientRect(); return { y: Math.round(b.y), height: b.height }; }));
+        expect(boxes).toHaveLength(count);
+        expect(new Set(boxes.map(b => b.y)).size).toBe(2);
+        for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
+      };
+      await check('Filter messages', 5);
+      await tab(panel, /^Notifications/).click();
+      await check('Filter notifications', 6);
+      expect(await noHorizontalScroll(page)).toBe(true);
+    });
+  });
+
   test.describe('title notices', () => {
     const titlesTab = async (page: Page) => {
       const panel = await openPanel(page);
@@ -1982,7 +2075,8 @@ test.describe('Messages and Notifications by the page', () => {
       await openLive(page);
       const panel = await openPanel(page);
       const scroller = panel.locator('[data-paging-scope] > div').first();
-      const room = () => scroller.evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+      // 2.0.4 part 2: the filter chips sit at the top of the scrolled body, so a page of rows fits once they are scrolled out of the way.
+      const room = () => scroller.evaluate(el => ({ scroll: el.scrollHeight - (el.querySelector<HTMLElement>('[role="group"]')?.offsetHeight ?? 0), client: el.clientHeight }));
       await expect(rows(panel)).toHaveCount(3);
       const messagesFit = await room();
       expect(messagesFit.scroll, `Messages: ${JSON.stringify(messagesFit)}`).toBeLessThanOrEqual(messagesFit.client + 1);

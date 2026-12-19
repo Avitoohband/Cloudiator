@@ -15,11 +15,10 @@
 // - Titles (patch 1.7, spec "Notices (Notifications tab)"): a title a result earned is a gold line with Wear inside that result's card; the
 //   other titles are notices of their own, merged with the results by time (`TitleNotices`, `title-notices.ts`). They count in the summary
 //   line and in the badge (the server's `newNotifications`), and the tab is marked seen up to the newest of its results and notices.
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import type { GameMessage, GameNotification, Inbox, MessageBlock, OwnFeedback } from '@contracts/reads';
 import { presentedActivity } from '../audio/progress-sound';
 import { progressSound } from '../audio/use-owner-sound';
-import { friendNotice } from '../friends/friend-text';
 import type { FriendNoticeFeed } from '../friends/useFriendNotices';
 import type { HomeNoticeFeed } from '../homes/useHomeNotices';
 import { partyInviteText } from '../dungeon/party-text';
@@ -54,6 +53,13 @@ import { PagingScope, PanelFooter } from '../paging/PanelFooter';
 import { usePagedList } from '../paging/usePagedList';
 import styles from './messages.module.css';
 import { mergeReceiptRows, RECEIPT_TAG, type MessageRow, type ReceiptRow } from './receipts';
+import { FilterChips } from './FilterChips';
+import { InvitationItem } from './InvitationItem';
+import {
+  allMessagesSummary, combineNotificationEntries, FILTER_EMPTY, filterSummary, inviteLabel, invitationRows, messageFilterCounts, messageGroup, messageListRows,
+  NOTIFICATION_FILTERS, notificationFilterCounts, notificationGroup, shownMessageFilters, type InvitationRow, type MessageFilter, type NotificationFilter, type RestedRow,
+} from './filters';
+import type { FriendRow } from '@contracts/friends';
 
 type Tab = 'messages' | 'notifications';
 /** The tag's colour class: gold patch notes, violet Admin, green Team reply (patch 1.9). */
@@ -120,13 +126,11 @@ function DemotionCard({ notice, rules }: { notice: DemotionNotice; rules: Rules 
 const NO_MESSAGES: readonly ShownMessage[] = [];
 const NO_RESTS: readonly RestedActivity[] = [];
 const NO_RESTED_ROWS: readonly RestedRow[] = [];
-/** A settled rest that replaced a planned activity, as a row of the Notifications list. */
-type RestedRow = RestedActivity & { settledAtMs: number; rested: true };
 const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
   rests.flatMap(rest => (rest.settledAtMs === null ? [] : [{ ...rest, settledAtMs: rest.settledAtMs, rested: true as const }]));
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
-export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
+export function MessagesPanel({ id, inbox, invitations: invitations_, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
   titles, feedback, rules = RULES_V2, demotions, social, friendNotices, dungeonInvites, homeInvites, homeNotices, soundOwnerId, crossovers,
   initialEventMessageId }: MessagingActions & {
   id: string;
@@ -207,30 +211,42 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   const homeItems = homeNotices?.rows;
   const entries = useMemo(() => {
     const results = noteRows && noteItems ? notificationEntries(noteRows, notices, NOTIFICATIONS_PAGE, noteItems) : [];
-    const socials = (socialItems ?? []).flatMap(row => {
-      const copy = friendNotice(row);
-      return copy ? [{ kind: 'social' as const, row, copy }] : [];
-    });
-    const parties = (invites ?? []).map(row => ({ kind: 'dungeon-invite' as const, row }));
-    const homes = (homeItems ?? []).map(row => ({ kind: 'home-invite' as const, row }));
-    const combined = [...results, ...socials, ...parties, ...homes];
-    const at = (entry: typeof combined[number]) => entry.kind === 'home-invite' ? entry.row.sentAtMs
-      : entry.kind === 'social' || entry.kind === 'dungeon-invite' ? entry.row.createdAtMs
-      : entry.kind === 'notice' ? entry.notice.atMs : entry.result.settledAtMs;
-    return combined.sort((a, b) => at(b) - at(a));
+    return combineNotificationEntries(results, socialItems ?? [], invites ?? [], homeItems ?? []);
   }, [noteRows, noteItems, notices, socialItems, invites, homeItems]);
   const listedNotices = useMemo(() => entries.flatMap(entry => (entry.kind === 'notice' ? [entry.notice] : [])), [entries]);
   const wear = useNoticeWear(titles);
   // Patch 1.9 Task 31: Messages and Notifications, 7 rows a page each. The hooks live here, so Back from a message or Patch history returns to the
   // page it left; a tab change goes back to page 1 (and only the shown tab's list and bar are mounted).
-  const messagesPaged = usePagedList(merged, { list: 'messages', resetKey: tab });
+  // 2.0.4 part 2 (Task 7): the filter chips, and the Invitations filter (friend requests and spar invites answered here, party and raid invites
+  // opening their card). An answered invitation stays listed, with its answer, until the panel closes.
+  const [messageFilter, setMessageFilter] = useState<MessageFilter>('all');
+  const [noteFilter, setNoteFilter] = useState<NotificationFilter>('all');
+  const [answers, setAnswers] = useState<ReadonlyMap<string, { row: InvitationRow; text: string }>>(() => new Map());
+  const [failures, setFailures] = useState<ReadonlyMap<string, { text: string; retry: boolean }>>(() => new Map());
+  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
+  const attempts = useRef(new Map<string, { decision: 'accept' | 'decline'; operationId: string }>());
+  const invitations = useMemo(() => {
+    const open = invitationRows(socialItems ?? [], invites ?? []);
+    const ids = new Set(open.map(row => row.id));
+    const kept = [...answers.values()].map(answer => answer.row).filter(row => !ids.has(row.id));
+    return kept.length > 0 ? [...open, ...kept] : open;
+  }, [socialItems, invites, answers]);
+  const listed = useMemo(() => messageListRows(merged, invitations), [merged, invitations]);
+  const shownMessages = useMemo(() => (messageFilter === 'all' ? listed : listed.filter(row => messageGroup(row) === messageFilter)), [listed, messageFilter]);
+  const shownEntries = useMemo(() => (noteFilter === 'all' ? entries : entries.filter(entry => notificationGroup(entry) === noteFilter)), [entries, noteFilter]);
+  // An answered invitation is no longer new: the chip and the summary count only the ones still open.
+  const messageCounts = useMemo(() => messageFilterCounts(listed.filter(row => row.kind !== 'invitation' || !answers.has(row.id)), inbox, seenAtOpen),
+    [listed, answers, inbox, seenAtOpen]);
+  const noteCounts = useMemo(() => notificationFilterCounts(entries, seenAtOpen), [entries, seenAtOpen]);
+  const messagesPaged = usePagedList(shownMessages, { list: 'messages', resetKey: `${tab}:${messageFilter}` });
   const friendCursor = friendNotices?.cursor;
   const homeCursor = homeNotices?.cursor;
   // Continue whichever private feed has the newer tail in the combined list.
   const homeNext = homeCursor && (!friendCursor || (homeItems?.at(-1)?.sentAtMs ?? 0) >= (socialItems?.at(-1)?.createdAtMs ?? 0));
   const moreNotes = homeNotices && homeNext ? { hasMore: true, key: `home:${homeCursor}`, load: homeNotices.more }
     : friendNotices && friendCursor ? { hasMore: true, key: `social:${friendCursor}`, load: friendNotices.more } : undefined;
-  const notesPaged = usePagedList(entries, { list: 'notifications', resetKey: tab, more: moreNotes });
+  const notesPaged = usePagedList(shownEntries, { list: 'notifications', resetKey: `${tab}:${noteFilter}`,
+    more: noteFilter === 'all' || noteFilter === 'social' ? moreNotes : undefined });
   // A Watch's return lands on the page that holds the result it left from, once the list is read (once).
   const rowWanted = useRef(initialRow ?? null);
   const noticeFocus = useRef<string | null>(null);
@@ -248,6 +264,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
     }
     if (socialRow || homeRow) noticeFocus.current = token;
     rowWanted.current = null;
+    if (noteFilter !== 'all') setNoteFilter('all');
     notesPaged.goToIndex(at);
   });
   useEffect(() => {
@@ -357,7 +374,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
     if (found) { found.focus(); return; }
     // The list changed while the message was open (one arrived, or one was hidden): find the opener by its id, turn to its page and focus it once it
     // mounts; if it is gone, the tab is where the focus goes.
-    const at = merged.findIndex(message => message.id === row);
+    const at = shownMessages.findIndex(message => message.id === row);
     if (at >= 0) { pendingRow.current = row; messagesPaged.goToIndex(at); }
     else root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [current]);
@@ -415,7 +432,8 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
     if (!message) return;
     setPatches(null);
     setTab('messages');
-    messagesPaged.goToIndex(merged.indexOf(message));
+    setMessageFilter('all');
+    messagesPaged.goToIndex(listed.findIndex(row => row.id === messageId));
     open(message);
   };
   const noteIds = (messages.items ?? []).filter(m => m.kind === 'patch-notes').map(m => m.id);
@@ -475,7 +493,54 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
 
   const select = (next: Tab) => {
     setTab(next);
+    setMessageFilter('all');
+    setNoteFilter('all');
     if (next === 'notifications') setVisitedNotifications(true);
+  };
+  // Answering a friend request or spar invite: one operation id for each decision on a row, kept for Try again (a retry never doubles the answer).
+  const focusAnswer = useRef<string | null>(null);
+  const answerInvite = async (row: InvitationRow, decision: 'accept' | 'decline') => {
+    if (!invitations_ || !row.friend || saving.has(row.id)) return;
+    let attempt = attempts.current.get(row.id);
+    if (!attempt || attempt.decision !== decision) {
+      attempt = { decision, operationId: crypto.randomUUID() };
+      attempts.current.set(row.id, attempt);
+    }
+    setSaving(previous => new Set(previous).add(row.id));
+    setFailures(previous => { const next = new Map(previous); next.delete(row.id); return next; });
+    const result = await invitations_.answer(row.friend as FriendRow, decision, attempt.operationId);
+    setSaving(previous => { const next = new Set(previous); next.delete(row.id); return next; });
+    if (!result.ok) {
+      if (!result.retry) attempts.current.delete(row.id);
+      setFailures(previous => new Map(previous).set(row.id, { text: result.text, retry: result.retry }));
+      return;
+    }
+    attempts.current.delete(row.id);
+    const text = decision === 'decline' ? 'Declined' : row.invite === 'friend' ? `✓ Friends with ${row.name}` : '✓ Accepted · the replay shows in Notifications when it is ready';
+    focusAnswer.current = row.id;
+    setAnswers(previous => new Map(previous).set(row.id, { row, text }));
+    friendNotices?.refresh();
+  };
+  const retryInvite = (row: InvitationRow) => { const attempt = attempts.current.get(row.id); if (attempt) void answerInvite(row, attempt.decision); };
+  // The focus follows an answer to its text; a row that goes away under the focus (answered elsewhere, or gone) leaves it on the filter chip.
+  const focusedInvitation = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const box = root.current;
+    if (!box) return;
+    if (focusAnswer.current) {
+      const answered = box.querySelector<HTMLElement>(`[data-invitation-row="${CSS.escape(focusAnswer.current)}"] [data-invitation-answer]`);
+      if (answered) { focusAnswer.current = null; answered.focus({ preventScroll: true }); return; }
+    }
+    const held = focusedInvitation.current;
+    if (!held || box.querySelector(`[data-invitation-row="${CSS.escape(held)}"]`)) return;
+    focusedInvitation.current = null;
+    if (!document.activeElement || document.activeElement === document.body || !box.contains(document.activeElement)) {
+      box.querySelector<HTMLElement>(`[data-filter="${messageFilter}"]`)?.focus({ preventScroll: true });
+    }
+  });
+  const showAll = () => {
+    setMessageFilter('all'); setNoteFilter('all');
+    window.setTimeout(() => root.current?.querySelector<HTMLElement>('[data-filter="all"]')?.focus(), 0);
   };
   const tabs: readonly { id: Tab; label: string; count: number }[] = [
     { id: 'messages', label: 'Messages', count: inbox.unread },
@@ -492,6 +557,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
 
   const tabId = (t: Tab) => `${ids}-tab-${t}`;
   const messageCount = merged.length;
+  const freshInvitations = invitations.filter(row => !answers.has(row.id) && row.publishedAtMs > seenAtOpen).length;
   const freshSocial = (socialItems ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
   const freshInvites = (invites ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
   const freshNotes = freshNotifications(noteItems ?? [], listedNotices, seenAtOpen)
@@ -512,7 +578,8 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   };
 
   return (
-    <section ref={root} id={id} className={styles.panel} aria-label="Messages" data-testid="messages-panel">
+    <section ref={root} id={id} className={styles.panel} aria-label="Messages" data-testid="messages-panel"
+      onFocus={event => { focusedInvitation.current = (event.target as HTMLElement).closest('[data-invitation-row]')?.getAttribute('data-invitation-row') ?? null; }}>
       <div className={styles.head}>
         {viewingEvent ? <button type="button" className={styles.back} data-event-back="" onClick={leaveEvent}><Chevron />Back to messages</button>
           : mine && !detail && !patches ? <button type="button" className={styles.back} data-feedback-back="" onClick={closeMine}><Chevron />Back to messages</button>
@@ -561,11 +628,13 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
               : <>
                 {messages.failed && <Failed what="Messages" retry={messages.reload} />}
                 {receipts.failed && <Failed what="Receipts" retry={receipts.reload} />}
-                {messageCount === 0 ? <p className={styles.state}>No messages yet.</p> : <>
+                {listed.length === 0 ? <p className={styles.state}>No messages yet.</p> : <>
+                  <FilterChips label="Filter messages" filters={shownMessageFilters(false)} value={messageFilter} counts={messageCounts} onChange={setMessageFilter} />
                   <div className={styles.summary}>
-                    <span className={styles.summaryText}>{messageCount} message{messageCount === 1 ? '' : 's'} · {inbox.unread > 0 ? `${inbox.unread} new` : 'all read'}</span>
+                    <span className={styles.summaryText}>{messageFilter === 'all' ? allMessagesSummary(messageCount, invitations.length, inbox.unread + freshInvitations)
+                      : filterSummary(messageFilter as Exclude<MessageFilter, 'all'>, 'messages', shownMessages.length, messageCounts[messageFilter])}</span>
                     {/* Disabled for the whole run, focusably (aria-disabled), and natively only once it is over (Task 21). */}
-                    <button type="button" className={styles.markAll} data-mark-all disabled={!bulk && unreadIds.length === 0} aria-disabled={bulk ? true : undefined} aria-busy={bulk ? true : undefined}
+                    <button type="button" className={styles.markAll} data-mark-all title="All messages, across filters" disabled={!bulk && unreadIds.length === 0} aria-disabled={bulk ? true : undefined} aria-busy={bulk ? true : undefined}
                       onClick={() => markAll(false)}>
                       {bulk ? <><span className={styles.spin} aria-hidden="true" />Marking {bulk.done + 1} of {bulk.total}…</> : <><TickAll />Mark all as read{unreadIds.length > 0 ? ` (${unreadIds.length})` : ''}</>}
                     </button>
@@ -574,8 +643,17 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                     <span>{banner.text}</span>
                     {banner.retry && <button type="button" className={styles.bannerRetry} data-mark-retry onClick={() => markAll(true)}>Try again</button>}
                   </p>}
+                  {shownMessages.length === 0 && <div className={styles.state}>
+                    <p>{FILTER_EMPTY[messageFilter as Exclude<MessageFilter, 'all'>]}</p>
+                    <button type="button" className={styles.retry} onClick={showAll}>Show all</button>
+                  </div>}
                   <ul className={styles.list} ref={element => { list.current = element; (messagesPaged.listRef as MutableRefObject<HTMLElement | null>).current = element; }} tabIndex={-1} aria-label="Messages">
                     {messagesPaged.rows.map(message => {
+                      if (message.kind === 'invitation') {
+                        const answered = answers.get(message.id);
+                        return <InvitationItem key={message.id} row={message} fresh={message.publishedAtMs > seenAtOpen} answer={answered?.text} failure={failures.get(message.id)}
+                          busy={saving.has(message.id)} onAnswer={answerInvite} onRetry={retryInvite} onOpenParty={invite => dungeonInvites?.open(invite)} />;
+                      }
                       const server = message.kind === 'receipt' ? null : message;
                       const unread = !!server && isUnread(server, inbox);
                       return <li key={message.id} className={styles.item} data-page-row="" tabIndex={-1}>
@@ -611,7 +689,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
           </div>
         ) : (
           <div role="tabpanel" id={`${ids}-panel-notifications`} aria-labelledby={tabId('notifications')}>
-            {demotion && <DemotionCard notice={demotion} rules={rules} />}
+            {demotion && (noteFilter === 'all' || noteFilter === 'arena') && <DemotionCard notice={demotion} rules={rules} />}
             {(friendNotices?.failed || homeNotices?.failed) && <Failed what="Notifications" retry={() => {
               if (friendNotices?.failed) friendNotices.refresh();
               if (homeNotices?.failed) homeNotices.refresh();
@@ -621,10 +699,12 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                 {notes.failed && <Failed what="Notifications" retry={notes.reload} />}
                 {privateNoticesPending && entries.length === 0 && <p role="status" className={styles.state}>Loading notifications…</p>}
                 {entries.length === 0 ? (!privateNoticesPending && <p className={styles.state}>No results yet. What your training and expeditions earn shows here.</p>) : <>
+                  <FilterChips label="Filter notifications" filters={NOTIFICATION_FILTERS} value={noteFilter} counts={noteCounts} onChange={setNoteFilter} />
                   <div className={styles.summary}>
-                    <span className={styles.summaryText}>{noteRows?.length || listedNotices.length ? notificationsSummary(noteRows?.length ?? 0, listedNotices.length, freshNotes)
+                    <span className={styles.summaryText}>{noteFilter !== 'all' ? filterSummary(noteFilter, 'notifications', shownEntries.length, noteCounts[noteFilter])
+                      : noteRows?.length || listedNotices.length ? notificationsSummary(noteRows?.length ?? 0, listedNotices.length, freshNotes)
                       : freshNotes > 0 ? `${freshNotes} new` : 'nothing new'}</span>
-                    <button type="button" className={styles.markAll} data-mark-notes disabled={!notesMarking && freshNotes === 0} aria-disabled={notesMarking ? true : undefined}
+                    <button type="button" className={styles.markAll} data-mark-notes title="All notifications, across filters" disabled={!notesMarking && freshNotes === 0} aria-disabled={notesMarking ? true : undefined}
                       aria-busy={notesMarking ? true : undefined} onClick={markNotes}>
                       {notesMarking ? <><span className={styles.spin} aria-hidden="true" />Marking…</> : <><TickAll />Mark all as read</>}
                     </button>
@@ -633,6 +713,10 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                     <span>Could not mark notifications. Try again.</span>
                     <button type="button" className={styles.bannerRetry} data-mark-retry ref={notesRetry} onClick={markNotes}>Try again</button>
                   </p>}
+                  {shownEntries.length === 0 && <div className={styles.state}>
+                    <p>{FILTER_EMPTY[noteFilter as Exclude<NotificationFilter, 'all'>]}</p>
+                    <button type="button" className={styles.retry} onClick={showAll}>Show all</button>
+                  </div>}
                   <ul className={styles.list} ref={notesPaged.listRef as RefObject<HTMLUListElement | null>}>
                     {notesPaged.rows.map(entry => {
                       if (entry.kind === 'home-invite') {
@@ -663,7 +747,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                             </strong>
                             <span className={styles.date}>{messageDate(row.createdAtMs)}</span>
                           </span>
-                          <button type="button" className={styles.noteWatch} onClick={() => dungeonInvites?.open(row)}>{row.dungeonId === 'ironwake-redoubt' ? 'Raid invite' : 'Dungeon invite'}</button>
+                          <button type="button" className={styles.noteWatch} onClick={() => dungeonInvites?.open(row)}>{inviteLabel(row)}</button>
                         </li>;
                       }
                       if (entry.kind === 'social') {

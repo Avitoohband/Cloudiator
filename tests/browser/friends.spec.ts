@@ -24,7 +24,7 @@ const battle: BattleLog = { ...baseLog, battleId: SPAR, participants: [
 ] };
 
 /** Patch 2.0.2: what some cases add to the camp: where its people stand, more of them (a bot team), standings and market offers. */
-type Extra = { actors?: (actors: PublicActor[]) => PublicActor[]; standings?: StandingsPage[]; market?: MarketListing[] };
+type Extra = { actors?: (actors: PublicActor[]) => PublicActor[]; standings?: StandingsPage[]; market?: MarketListing[]; /** Cassia's spar invite is open from the start. */ invite?: boolean };
 
 async function social(context: BrowserContext, page: Page, initial: 'friend' | 'invite' | 'request' | 'empty' | 'many' = 'friend', extra: Extra = {}) {
   await seedSession(context);
@@ -39,7 +39,7 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
   let cassia = initial === 'empty' ? '' : 'friend';
   let galen = initial === 'request' ? 'incoming-request' : '';
   let lucilla = 'available';
-  let spar = initial === 'invite' ? 'incoming-spar' : '';
+  let spar = initial === 'invite' || extra.invite ? 'incoming-spar' : '';
   let replayFail = false;
   let saveFail = false;
   let seenMs = ownerFixture.inbox?.notificationsSeenMs ?? 0;
@@ -539,5 +539,96 @@ test.describe('Friends and free spar from the live camp', () => {
     await page.keyboard.press('Escape');
     await expect(pane(page)).toHaveCount(0);
     await expect(button(page.getByRole('dialog', { name: 'Gladiators', exact: true }), 'Friends')).toBeFocused();
+  });
+});
+
+// 2.0.4 part 2, Task 7: the Invitations filter of the Messages tab lists friend requests and spar invites with Accept and Decline.
+test.describe('Invitations in Messages', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Social uses the development routed transport.');
+  test.beforeEach(async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    await quietArrivals(context);
+  });
+  const invitations = async (page: Page) => {
+    await button(page, /^Messages(, \d+ new)?$/).click();
+    const panel = page.getByTestId('messages-panel');
+    const messages = panel.getByRole('tab', { name: /^Messages/ });
+    if (await messages.getAttribute('aria-selected') !== 'true') await messages.click();
+    await expect(panel.getByRole('group', { name: 'Filter messages', exact: true })).toBeVisible();
+    return panel;
+  };
+  const filter = (panel: ReturnType<Page['getByTestId']>, id: string) => panel.locator(`[data-filter="${id}"]`);
+  const galen = (panel: ReturnType<Page['getByTestId']>) => panel.locator('[data-invitation-row]').filter({ hasText: 'Galen' });
+  const cassia = (panel: ReturnType<Page['getByTestId']>) => panel.locator('[data-invitation-row]').filter({ hasText: 'Cassia' });
+
+  test('invitations_filter_lists_friend_and_spar_invites_with_accept_and_decline', async ({ page, context }) => {
+    await social(context, page, 'request', { invite: true });
+    const panel = await invitations(page);
+    const group = panel.getByRole('group', { name: 'Filter messages', exact: true });
+    await expect(group.getByRole('button')).toHaveText([/^All/, /^Admin/, /^Patch notes/, /^Receipts/, /^Invitations/]);
+    await expect(group.getByRole('button', { name: /Player messages/ })).toHaveCount(0);
+    await button(group, 'Invitations, 2 new').click();
+    await expect(panel.locator('[data-invitation-row]')).toHaveCount(2);
+    await expect(galen(panel)).toContainText('Galen sent you a friend request.');
+    await expect(cassia(panel)).toContainText('Cassia invited you to spar.');
+    for (const row of [galen(panel), cassia(panel)]) {
+      await expect(button(row, /^Accept /)).toBeVisible();
+      await expect(button(row, /^Decline /)).toBeVisible();
+    }
+    await expect(filter(panel, 'invitations')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('accept_confirms_then_answers_and_keeps_the_row_focused', async ({ page, context }) => {
+    const { sends } = await social(context, page, 'request', { invite: true });
+    const panel = await invitations(page);
+    await filter(panel, 'invitations').click();
+    await button(galen(panel), 'Accept Galen’s friend request').click();
+    await expect(galen(panel).getByText('Accept Galen’s friend request?', { exact: true })).toBeVisible();
+    await expect(button(galen(panel), 'Cancel')).toBeVisible();
+    const reread = page.waitForRequest(request => request.method() === 'POST' && (request.postData() ?? '').includes('"read-friends"') && (request.postData() ?? '').includes('"notifications"'));
+    await button(galen(panel), 'Accept').click();
+    expect(sends.filter(send => send.kind === 'respond-to-friend-request')).toEqual([
+      { kind: 'respond-to-friend-request', requestId: REQUEST, decision: 'accept', operationId: expect.any(String) }]);
+    await expect(panel.getByText('✓ Friends with Galen', { exact: true })).toBeFocused();
+    await reread;
+    await expect(galen(panel)).toHaveCount(1);
+    await expect(panel.getByText('✓ Friends with Galen', { exact: true })).toBeFocused();
+  });
+
+  test('a_failed_decline_resends_the_same_operation_id', async ({ page, context }) => {
+    const { sends, failSave } = await social(context, page, 'request', { invite: true });
+    const panel = await invitations(page);
+    await filter(panel, 'invitations').click();
+    failSave();
+    await button(cassia(panel), /^Decline Cassia/).click();
+    await button(cassia(panel), 'Decline').click();
+    await expect(cassia(panel).getByText('Could not save. Try again.', { exact: true })).toBeVisible();
+    await button(cassia(panel), 'Try again').click();
+    await expect(cassia(panel).getByText('Declined', { exact: true })).toBeVisible();
+    const declines = sends.filter(send => send.kind === 'respond-to-spar-invite');
+    expect(declines).toHaveLength(2);
+    expect(declines[0].operationId).toBe(declines[1].operationId);
+  });
+
+  test('an_invite_gone_in_the_background_moves_focus_to_the_filter', async ({ page, context }) => {
+    await page.clock.install();
+    const { expireRequest } = await social(context, page, 'request', { invite: true });
+    const panel = await invitations(page);
+    await filter(panel, 'invitations').click();
+    await button(galen(panel), /^Accept Galen/).focus();
+    expireRequest();
+    await nextPoll(page);
+    await expect(galen(panel)).toHaveCount(0);
+    await expect(filter(panel, 'invitations')).toBeFocused();
+  });
+
+  test('social_filter_keeps_the_links_to_the_same_decisions', async ({ page, context }) => {
+    await social(context, page, 'request', { invite: true });
+    const panel = await openNotifications(page);
+    await filter(panel, 'social').click();
+    await expect(button(panel, /^See request/)).toBeVisible();
+    await expect(button(panel, /^See invite/)).toBeVisible();
+    await button(panel, /^See request/).click();
+    await expect(pane(page).getByRole('tab', { name: 'Requests', exact: true })).toHaveAttribute('aria-selected', 'true');
   });
 });

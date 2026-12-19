@@ -131,6 +131,22 @@ test.describe('Choose your dungeon party', () => {
     expect(flow.sends).toEqual([{ kind: 'answer-dungeon-party-invite', operationId: expect.any(String), inviteId: INVITE, expectedVersion: 1, decision: 'accept' }]);
   });
 
+  test('invitations_party_accept_opens_the_existing_invite_card', async ({ page, context }) => {
+    const flow = await partyFlow(context, page, true);
+    await page.getByRole('button', { name: /^Messages, 1 new$/ }).click();
+    const messages = page.getByTestId('messages-panel');
+    const tab = messages.getByRole('tab', { name: /^Messages/ });
+    if (await tab.getAttribute('aria-selected') !== 'true') await tab.click();
+    await button(messages, 'Invitations, 1 new').click();
+    await button(messages, 'Accept Aster’s party invite').click();
+    const invite = dialog(page, 'Dungeon invite');
+    await expect(invite.getByText('40 base stamina', { exact: true })).toBeVisible();
+    expect(flow.sends).toEqual([]);
+    await button(invite, 'Accept').click();
+    await expect(visibleCopy(dialog(page, 'Dungeon party'), 'You’re in the party.')).toBeVisible();
+    expect(flow.sends).toEqual([{ kind: 'answer-dungeon-party-invite', operationId: expect.any(String), inviteId: INVITE, expectedVersion: 1, decision: 'accept' }]);
+  });
+
   test('rechecks a stale notification and shows the expired state', async ({ page, context }) => {
     const flow = await partyFlow(context, page, true);
     await page.getByRole('button', { name: /^Messages, 1 new$/ }).click();

@@ -159,6 +159,8 @@ import type { HomeNotice } from '@contracts/homes';
 import { HomeGuestDialog } from '../homes/HomeGuestDialog';
 import { HomeOwnerPanel } from '../homes/HomeOwnerPanel';
 import { FriendsPanel, type FriendGateway } from '../friends/FriendsPanel';
+import { SAVE_ERROR, socialError } from '../friends/friend-text';
+import type { FriendCommandValue } from '@contracts/friends';
 import { FriendSparScene } from '../friends/FriendSparScene';
 import { useFriendsLayer, type FriendTab } from '../friends/useFriendsLayer';
 import styles from './shell.module.css';
@@ -754,6 +756,19 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       open: invite => { closeCard(false); show('schedule'); openParty({ kind: 'invite', invite }); },
     } : undefined,
     soundOwnerId: fixture ? null : ownerId,
+    invitations: socialGateway ? {
+      answer: async (row, decision, operationId) => {
+        const command = row.status === 'incoming-request'
+          ? { kind: 'respond-to-friend-request' as const, requestId: row.id, decision, operationId }
+          : { kind: 'respond-to-spar-invite' as const, sparId: row.id, decision, operationId };
+        try {
+          const reply = await socialGateway.command<FriendCommandValue>(command);
+          if (reply.ok) return { ok: true, status: reply.value.status };
+          const text = socialError(reply.code, command.kind);
+          return { ok: false, text, retry: text === SAVE_ERROR };
+        } catch { return { ok: false, text: SAVE_ERROR, retry: true }; }
+      },
+    } : undefined,
     social: socialGateway ? {
       load: cursor => socialGateway.friends('notifications', cursor ? { cursor } : undefined),
       open: row => {

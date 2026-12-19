@@ -24,6 +24,8 @@
 //   node assets/source/tools/review-sheets.mjs --house [dir]
 // Camp menu icons on the idle and selected rail at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --menus [dir]
+// Schedule raid backdrops, card compositions, portraits and all new poses:
+//   node assets/source/tools/review-sheets.mjs --schedart [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -32,6 +34,7 @@ import { PixelCanvas } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import { reviewSkins } from './skin-review.mjs';
 import { reviewHouse } from './house-review.mjs';
+import { reviewSchedule } from './schedart-review.mjs';
 
 /** Multiply tint, as the runtime does with Phaser setTint. */
 function tinted(img, tint) {
@@ -67,8 +70,11 @@ const houseFlag = process.argv.indexOf('--house');
 const HOUSE = houseFlag >= 0;
 const menusFlag = process.argv.indexOf('--menus');
 const MENUS = menusFlag >= 0;
+const schedartFlag = process.argv.indexOf('--schedart');
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = MENUS
+const OUT = schedartFlag >= 0
+  ? resolve(suppliedDir(schedartFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'schedart'))
+  : MENUS
   ? resolve(suppliedDir(menusFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'menus'))
   : HOUSE
   ? resolve(suppliedDir(houseFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'house'))
@@ -150,6 +156,11 @@ const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   c.blit(img, dx, 10 + dy, { flipX });
   return c;
 };
+
+if (schedartFlag >= 0) {
+  reviewSchedule({ manifest, frame, label, save });
+  process.exit(0);
+}
 
 if (MENUS) {
   const { atlas, icons } = manifest.menus;

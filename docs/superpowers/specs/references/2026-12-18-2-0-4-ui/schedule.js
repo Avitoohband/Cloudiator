@@ -23,11 +23,15 @@
     return {depth,foes:names.split('|'),sprites:[0,1,2,3].map(i=>start+i),pay}
   }
   add('deep','The Deep','special',15,45,delve(15))
+  function roster(id){
+    const sprites=scheduleRaids.cards[id].foes
+    return {sprites,foes:sprites.map(key=>scheduleRaids.foes[key].name)}
+  }
   add('aerie','The Cinder Aerie','special',30,40,{
-    foes:['Cinder runner','Hatch guard','Ashcaller','Veyr, the Ashwing'],sprites:[25,26,27,'veyr'],
+    ...roster('cinder-aerie'),
     pay:[0,60,8,30,40],challengePay:[0,60,8,30,55]})
   add('raid','Ironwake Redoubt','special',27,60,{
-    foes:['Gate sentry','Winch runner','Floodwall sentry','Yard runner','Ironwake Keeper'],sprites:[25,26,27,25,'keeper'],
+    ...roster('ironwake-redoubt'),
     pay:[1250,75,8,27,60]})
   function expedition(id,name,level,names,sprites,xp,gold,salvage,chance,story){
     add(id,name,'trip',level,30,{foes:names.split('|'),sprites,pay:[xp,gold,salvage,level,chance],story})
@@ -336,7 +340,9 @@
       <div class="facts"><span>Level ${c.depth||c.level}</span><span>${icon('stamina',19)}${c.cost} base stamina</span><span>${team}</span></div>
       <p>${about(c)}</p>${reward(c)}${modes(c)}
       ${c.id==='aerie'?`<p>Invite friends or join from Choose party.</p>`:''}
-      ${c.id==='raid'?details('Party foes','Gate sentries, Winch runner and guard, Floodwall sentry, Wall archer, Yard runner, Ironwake Captain and Yard archer. Then the Ironwake Keeper.'):''}
+      ${c.id==='raid'?details('Party foes',`<p>Gate sentries, Winch runner and guard, Floodwall sentry, Wall archer, Yard runner, Ironwake Captain and Yard archer. Then the Ironwake Keeper.</p>
+        <small>Party only</small><div class="foes">${join(scheduleRaids.cards['ironwake-redoubt'].partyOnly,id=>
+          `<div><canvas width="64" height="64" aria-hidden="true" data-foe="${id}"></canvas><span>${scheduleRaids.foes[id].name}</span></div>`)}</div>`):''}
       </div></article>`
     const lock=levelLocked(c),used=s.used&&c.id==='deep'
     const editingDeep=s.booking?.id==='deep'&&c.id==='deep'

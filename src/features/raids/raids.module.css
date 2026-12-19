@@ -50,7 +50,7 @@
 .badge { padding:0 .35rem; border-radius:.25rem; background:#edbd71; color:#16121d; font-size:.72rem; font-weight:700; }
 /* The overlay is the canvas's own box; the room's point is its centre column at 117 of 258 px (RaidMap draws it there). Steps
    are px, not %, so the dots never close up on a phone. */
-.dots { position:absolute; top:0; left:0; width:100%; aspect-ratio:560/258; --size:14px; --step:22px; }
+.dots { position:absolute; top:0; left:0; width:100%; aspect-ratio:560/258; pointer-events:none; --size:14px; --step:22px; }
 .dot { position:absolute; left:calc(50% + var(--dx) * var(--step)); top:calc(45.35% + var(--dy) * var(--step)); box-sizing:border-box;
   width:var(--size); height:var(--size); margin:calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
   border:2px solid #16121d; border-radius:50%; background:#f6d88c; }

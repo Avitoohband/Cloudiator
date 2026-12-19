@@ -72,7 +72,8 @@ function fallenBy(log: WatchLog, throughMs: number) {
   return fallen;
 }
 
-/** The foe the owner fights now: from the latest owner event (a hit either way, or an ability aimed at a foe) whose foe still stands. */
+/** The foe the owner is attacking: from his latest own attack or ability aimed at a foe still standing. A foe hitting him
+ *  does not change it (fix round 1). */
 export function ownTarget(log: WatchLog, throughMs: number, ownId: string | null): string | null {
   const own = log.participants[ownIndex(log, ownId)];
   if (!own) return null;
@@ -82,7 +83,7 @@ export function ownTarget(log: WatchLog, throughMs: number, ownId: string | null
   let found: string | null = null;
   for (const event of log.events) {
     if (event.elapsedMs > throughMs) break;
-    const foe = event.kind === 'attack' ? event.attackerId === own.id ? event.defenderId : event.defenderId === own.id ? event.attackerId : null
+    const foe = event.kind === 'attack' && event.attackerId === own.id ? event.defenderId
       : event.kind === 'ability' && event.casterId === own.id ? event.targetId ?? null : null;
     if (foe && foes.has(foe) && !fallen.has(foe)) found = foes.get(foe)!;
   }
@@ -93,6 +94,19 @@ export function ownTarget(log: WatchLog, throughMs: number, ownId: string | null
 export function movingTo(names: readonly string[], ordinal: number, inFight: boolean, stopped: boolean): string | null {
   const next = names[ordinal];
   return inFight || stopped || !next ? null : `Moving to ${next}`;
+}
+
+export type RaidMember = { id: string; name: string; own: boolean; hp: number | null; maxHp: number | null };
+
+/** Before the first fight (fix round 1): the party as it enters, from the first fight's log when the read already holds it (a
+ *  replay), owner first and no foes; otherwise the owner alone, health unknown (a live read holds no fight before it starts). */
+export function partyBeforeFirstFight(first: WatchLog | undefined, ownId: string | null, ownName: string | null): RaidMember[] {
+  if (!first) return ownId && ownName ? [{ id: ownId, name: ownName, own: true, hp: null, maxHp: null }] : [];
+  const own = ownIndex(first, ownId);
+  return rosterOrder(first, ownId).filter(index => first.participants[index].side === 0).map(index => {
+    const unit = first.participants[index];
+    return { id: unit.id, name: unit.name, own: index === own, hp: unit.initialHealth, maxHp: unit.maxHealth };
+  });
 }
 
 /** Columns of up to three, centred on the room's point; the first dot takes the top row of the nearest column. */
@@ -113,4 +127,10 @@ export function raidDots(log: WatchLog, hp: readonly number[], ownId: string | n
   };
   return [...party.map((index, position) => dot(index, position, party.length, false)),
     ...foes.map((index, position) => dot(index, position, foes.length, true))];
+}
+
+/** The entering party's dots at the entrance (the map's point before the first room), the owner's first. */
+export function entranceDots(members: readonly RaidMember[]): RaidDot[] {
+  return members.map((member, position) => ({ id: member.id, name: member.name, foe: false, own: member.own,
+    fallen: member.hp !== null && member.hp <= 0, ...place(members.length, position, -1) }));
 }

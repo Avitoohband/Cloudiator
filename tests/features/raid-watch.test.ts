@@ -1,8 +1,8 @@
 // Fix E (2.0.4 fix release, Avi 19 Dec): the raid live view shows your gladiator, what it does and where it is.
 import { describe, expect, it } from 'vitest';
-import type { BattlePotion, PartyAttack, PartyBattleLog, PartyCombatant } from '@contracts/events';
+import type { BattleAbility, BattlePotion, PartyAttack, PartyBattleLog, PartyCombatant } from '@contracts/events';
 import {
-  movingTo, ownIndex, ownTarget, raidActionLines, raidDots, raidLogLines, rosterOrder,
+  entranceDots, movingTo, ownIndex, ownTarget, partyBeforeFirstFight, raidActionLines, raidDots, raidLogLines, rosterOrder,
 } from '../../src/features/raids/raid-watch';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 
@@ -109,14 +109,28 @@ describe('raid watch: what it does', () => {
     expect(lines.at(-1)!.text).toBe('Alpha of the Den falls.');
   });
 
-  it('names the foe the owner fights now, from the latest owner event whose foe still stands', () => {
+  it('names the foe the owner is attacking, from his latest own attack on a foe still standing', () => {
     expect(ownTarget(log, 99, OWN)).toBeNull();
     expect(ownTarget(log, 100, OWN)).toBe('Gate runner');
-    // The guard hits the owner at 500: that is the foe now.
-    expect(ownTarget(log, 500, OWN)).toBe('Gate guard');
-    // At 600 the owner fells the runner; the guard is still on him.
-    expect(ownTarget(log, 600, OWN)).toBe('Gate guard');
+    // At 600 the owner fells the runner and has swung at no other foe yet.
+    expect(ownTarget(log, 600, OWN)).toBeNull();
     expect(ownTarget(log, 700, null)).toBeNull();
+  });
+
+  it('keeps the owner’s own target while another foe hits him (fix round 1)', () => {
+    // The owner hits the runner at 100; the guard hits the owner at 500: he is still attacking the runner.
+    expect(ownTarget(log, 500, OWN)).toBe('Gate runner');
+    const pressed = { participants: party, events: [
+      hit(100, 'a', 'enemy:0:0', 5, 100), hit(200, 'enemy:0:1', 'a', 5, 100), hit(300, 'enemy:0:1', 'a', 5, 95),
+    ] };
+    expect(ownTarget(pressed, 300, OWN)).toBe('Gate runner');
+  });
+
+  it('takes the target of the owner’s ability aimed at a foe', () => {
+    const ability: BattleAbility = { kind: 'ability', sequence: sequence++, elapsedMs: 200, casterId: 'a', ability: 'longshot', targetId: 'enemy:0:1' };
+    const cast = { participants: party, events: [hit(100, 'a', 'enemy:0:0', 5, 100), ability] };
+    expect(ownTarget(cast, 150, OWN)).toBe('Gate runner');
+    expect(ownTarget(cast, 200, OWN)).toBe('Gate guard');
   });
 
   it('names no target once the owner has fallen', () => {
@@ -170,5 +184,33 @@ describe('raid watch: where', () => {
 
   it('rings no dot for a visitor', () => {
     expect(raidDots(log, hp, null, true).some(dot => dot.own)).toBe(false);
+  });
+});
+
+describe('raid watch: before the first fight (fix round 1)', () => {
+  it('shows the party as it enters, from the first fight’s log, owner first and no foes', () => {
+    expect(partyBeforeFirstFight(log, OWN, 'Aster')).toEqual([
+      { id: 'a', name: 'Aster', own: true, hp: 100, maxHp: 100 },
+      { id: 'v', name: 'Varro', own: false, hp: 100, maxHp: 100 },
+      { id: 'hired:2', name: 'Hired Mender', own: false, hp: 100, maxHp: 100 },
+    ]);
+  });
+
+  it('shows the owner alone, health unknown, when no fight is read yet (a live raid before its first fight)', () => {
+    expect(partyBeforeFirstFight(undefined, OWN, 'Aster')).toEqual([{ id: OWN, name: 'Aster', own: true, hp: null, maxHp: null }]);
+    expect(partyBeforeFirstFight(undefined, null, null)).toEqual([]);
+    expect(partyBeforeFirstFight(undefined, OWN, null)).toEqual([]);
+  });
+
+  it('draws the entering party at the entrance, the owner ringed in the top row, apart and on the party side', () => {
+    const dots = entranceDots(partyBeforeFirstFight(log, OWN, 'Aster'));
+    expect(dots.map(dot => [dot.name, dot.own, dot.foe, dot.fallen])).toEqual([
+      ['Aster', true, false, false], ['Varro', false, false, false], ['Hired Mender', false, false, false],
+    ]);
+    expect(new Set(dots.map(dot => `${dot.dx}:${dot.dy}`)).size).toBe(3);
+    expect(dots.every(dot => dot.dx < 0 && dot.dy >= dots[0].dy)).toBe(true);
+    expect(entranceDots(partyBeforeFirstFight(undefined, OWN, 'Aster'))).toEqual([
+      { id: OWN, name: 'Aster', own: true, foe: false, fallen: false, dx: -1.5, dy: 0 },
+    ]);
   });
 });

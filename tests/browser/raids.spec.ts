@@ -463,6 +463,53 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
   });
 
+  // Fix round 1 (controller, 19 Dec): opened early, the view still shows where your gladiator is.
+  test('before the first fight of a replay shows the party at the entrance, you first, and where it is going (fix E round 1)', async ({ context, page }) => {
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'victory', 5), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.getByRole('heading', { name: 'Minute 0 of 160' })).toBeVisible();
+    await expect(scene.getByText('Moving to Gate watch', { exact: true })).toBeVisible();
+    const fighters = scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem');
+    await expect(fighters).toHaveCount(3);
+    await expect(fighters.first()).toContainText('Aster');
+    await expect(fighters.first().getByText('You', { exact: true })).toBeVisible();
+    await expect(scene.getByRole('list', { name: 'Fighters' }).getByText('Alpha of the Den')).toHaveCount(0);
+    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
+    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(0);
+    await expectYouDot(scene);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('before the first fight of a live raid shows you at the entrance on the way to the first room (fix E round 1)', async ({ context, page }) => {
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 0), scene: 'live', liveNow: slotIndex * 4_800_000 + 5 * 60_000 });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.getByText('Watch live', { exact: true })).toBeVisible();
+    await expect(scene.getByText('Moving to Gate watch', { exact: true })).toBeVisible();
+    const fighters = scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem');
+    await expect(fighters).toHaveCount(1);
+    await expect(fighters.first()).toContainText('Aster');
+    await expect(fighters.first().getByText('You', { exact: true })).toBeVisible();
+    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(1);
+    await expectYouDot(scene);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('keeps the next fight’s combat log on its newest line after the reader scrolled back in the last one (fix E round 1)', async ({ context, page }) => {
+    const ironwake = run('ironwake-redoubt', 'victory', 5);
+    await player(context, page, false, 0, { run: ironwake, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await scene.getByRole('button', { name: 'Next fight' }).click();
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    await slider.fill(String(ironwake.stages[0].offsetMs + fightLog.durationMs));
+    const box = scene.getByRole('list', { name: 'Combat log' });
+    await expect(box.getByText('Alpha of the Den falls.', { exact: true })).toHaveCount(1);
+    await box.evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
+    await scene.getByRole('button', { name: 'Next fight' }).click();
+    await slider.fill(String(ironwake.stages[1].offsetMs + 20_000));
+    await expect(box.locator('li').first()).toBeVisible();
+    await expect.poll(() => box.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThan(8);
+  });
+
   // ---- 2.0.3 Quicker buttons (Avi, 2026-12-04, idea 154; approved mockup 2026-12-11): Read the story again, part by part -------------
   async function questTab(page: Page) {
     const schedule = await openRaids(page);

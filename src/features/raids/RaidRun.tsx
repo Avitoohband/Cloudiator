@@ -11,7 +11,7 @@ import { RaidArt, type DragonPose } from './RaidArt';
 import { RaidMap } from './RaidMap';
 import { RaidDots, RaidLog } from './RaidWatch';
 import { cueAt, raidFrame, raidName, raidStages } from './raid-state';
-import { movingTo, ownIndex, ownTarget, raidDots, raidLogLines, rosterOrder } from './raid-watch';
+import { entranceDots, movingTo, ownIndex, ownTarget, partyBeforeFirstFight, raidDots, raidLogLines, rosterOrder } from './raid-watch';
 import styles from './raids.module.css';
 
 const cues: Record<RaidCueId, { line: string; move?: string; pose?: DragonPose }> = {
@@ -25,10 +25,12 @@ const cues: Record<RaidCueId, { line: string; move?: string; pose?: DragonPose }
   'guard-close': { line: 'Veyr closes its guard.', pose: 'idle' },
 };
 
-export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, ownGladiatorId = null }: {
+export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, ownGladiatorId = null, ownName = null }: {
   gateway: GameGateway; activityId: string; clock: DisplayClock; play: boolean; onPlay(value: boolean): void; onResults?(): void;
   /** The signed-in player's gladiator (fix E): its entry, lines and dot are marked "You"; null or absent for a visitor. */
   ownGladiatorId?: string | null;
+  /** Its name, for the entrance before the first fight when no fight is read yet (fix round 1). */
+  ownName?: string | null;
 }) {
   const [read, setRead] = useState<RaidRunRead | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
@@ -123,6 +125,8 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const battle = log ? reducePartyReplay(log, lastTime) : null;
   const mine = log ? ownIndex(log, ownGladiatorId) : -1;
   const target = log && inFight ? ownTarget(log, lastTime, ownGladiatorId) : null;
+  // Before the first fight: the party at the entrance (fix round 1).
+  const waiting = last ? [] : partyBeforeFirstFight(read.stages[0]?.log, ownGladiatorId, ownName);
   const lines = last ? raidLogLines(last.log, last.cues.map(({ elapsedMs, cue: id }) => ({ elapsedMs, text: cues[id].line })), lastTime, ownGladiatorId) : [];
   const next = read.stages.find(stage => stage.offsetMs > ms && !safePoint);
   const completed = read.stage !== 'active' && ms >= available;
@@ -133,26 +137,30 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
     <div className={styles.stage}>
       <RaidMap site={read.content} ordinal={last?.ordinal ?? 0} stopped={safePoint} />
       {boss && !safePoint && <span className={styles.dragon}><RaidArt kind={bossFell ? 'defeat' : shownCue?.pose ?? 'idle'} width={340} /></span>}
-      {battle && log && <RaidDots dots={raidDots(log, battle.hp, ownGladiatorId, inFight)} />}
+      <RaidDots dots={battle && log ? raidDots(log, battle.hp, ownGladiatorId, inFight) : entranceDots(waiting)} />
       <p className={styles.mapCaption}>{stageName}</p>
     </div>
     <div className={styles.callout}><strong>{shownCue?.move ?? stageName}</strong>
       <p>{safePoint ? ironwake ? 'You returned to the safe point. Your evening is still reserved.' : 'The party left the aerie.'
         : bossFell ? 'Veyr falls.' : shownCue?.line ?? moving ?? 'Fights play automatically.'}</p>
       {target && <p>Your target: {target}</p>}</div>
-    {battle && log && <ul className={styles.roster} aria-label="Fighters">{rosterOrder(log, ownGladiatorId).map(index => {
+    {battle && log ? <ul className={styles.roster} aria-label="Fighters">{rosterOrder(log, ownGladiatorId).map(index => {
       const fighter = log.participants[index];
       return <li key={fighter.id} data-own={index === mine ? '' : undefined}>
         <span className={styles.who}><strong>{fighter.name}</strong>{index === mine && <span className={styles.badge}>You</span>}</span>
         <progress aria-label={fighter.name} max={battle.maxHp[index]} value={battle.hp[index]} />
         <small>{battle.hp[index]} / {battle.maxHp[index]}</small></li>;
-    })}</ul>}
+    })}</ul> : waiting.length ? <ul className={styles.roster} aria-label="Fighters">{waiting.map(member => <li key={member.id} data-own={member.own ? '' : undefined}>
+      <span className={styles.who}><strong>{member.name}</strong>{member.own && <span className={styles.badge}>You</span>}</span>
+      {member.hp !== null && member.maxHp !== null && <><progress aria-label={member.name} max={member.maxHp} value={member.hp} />
+        <small>{member.hp} / {member.maxHp}</small></>}</li>)}</ul> : null}
     <section className={styles.timeline}><h3>Minute {frame.minute} of {frame.duration}</h3>
       <p>{ironwake ? frame.evening ? 'Evening continuation' : 'Evening follows at minute 80.' : 'Afternoon only'}</p>
       <progress aria-label="Raid" max={frame.duration} value={frame.minute} />
       <ol>{names.map((name, index) => <li key={name} aria-current={last?.ordinal === index + 1 ? 'step' : undefined}>
         <small>{stageMinutes[index]}m</small>{name}</li>)}</ol></section>
-    <RaidLog lines={lines} />
+    {/* A new fight starts its log on the newest line, even if the reader had scrolled back in the last one (fix round 1). */}
+    <RaidLog key={last?.ordinal ?? 0} lines={lines} />
     {play ? <ReplayBar label="Replay" time={`Minute ${frame.minute} of ${frame.duration}`}
       play={{ playing: playing && position < available, onToggle: () => { if (position >= available) { setPosition(0); setPlaying(true); } else setPlaying(value => !value); } }}
       previous={{ name: 'Watch from the start', disabled: ms === 0, onClick: () => { setPosition(0); setPlaying(false); } }}

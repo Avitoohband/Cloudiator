@@ -9,7 +9,7 @@ import styles from './raids.module.css';
 export function RaidDots({ dots }: { dots: readonly RaidDot[] }) {
   if (!dots.length) return null;
   return <div className={styles.dots} aria-hidden="true" data-raid-dots="">
-    {dots.map(dot => <span key={dot.id} className={styles.dot} title={dot.own ? `You (${dot.name})` : dot.name}
+    {dots.map(dot => <span key={dot.id} className={styles.dot}
       data-raid-dot={dot.foe ? 'foe' : 'party'} data-fallen={dot.fallen ? '' : undefined} data-raid-you={dot.own ? '' : undefined}
       style={{ '--dx': dot.dx, '--dy': dot.dy } as CSSProperties}>
       {dot.own && <b className={styles.you}>You</b>}

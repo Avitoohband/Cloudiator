@@ -5,13 +5,15 @@
 import type { Attributes, Stance } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { isRulesV3, isRulesV4 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
 import type { Rules } from '@domain/types';
 import {
-  DUMMY_PRESETS, PRACTICE_MAX_LEVEL, dummyLoad, dummyPoints, maxGearLevel, pointsLeft, presetSetup, withLevel, type DummyPreset, type DummySetup, type DummySlot,
+  DUMMY_PRESETS, GEAR_LEVELS, PRACTICE_MAX_LEVEL, dummyLoad, dummyPoints, maxGearLevel, pointsLeft, presetSetup, regear, withLevel, type DummyPreset, type DummySetup,
+  type DummySlot, type GearLevel, type PracticeContext,
   type comparisonRows,
 } from './practice';
 
@@ -34,8 +36,19 @@ export const GEAR_CHOICES: Record<DummySlot, { id: string; label: string }[]> = 
   return choices;
 })();
 
-/** The gear levels a dummy of this level can wear: 1, then 5 and 10 from those levels. */
-export const gearLevels = (level: number): (1 | 5 | 10)[] => ([1, 5, 10] as const).filter(tier => tier <= maxGearLevel(level));
+/** The pieces a gear level offers for each slot (2.0.4): levels 1 to 10 the shop's, levels 15 to 30 that level's adventure gear (all common). */
+export function gearChoices(gearLevel: GearLevel): Record<DummySlot, { id: string; label: string }[]> {
+  if (gearLevel < 15) return GEAR_CHOICES;
+  const choices: Record<DummySlot, { id: string; label: string }[]> = { weapon: [], offHand: [], head: [], body: [], feet: [] };
+  for (const item of Object.values(CATALOG_V2.items)) {
+    if (item.tier !== gearLevel || item.rarity !== 'common') continue;
+    choices[item.slot as DummySlot]?.push({ id: item.templateId, label: item.hands === 2 ? `${item.name} (two hands)` : item.name });
+  }
+  return choices;
+}
+
+/** The gear levels a dummy of this level can wear: 1, then 5 and 10 from those levels, and under rules v3 and up 15 to 30 from theirs. */
+export const gearLevels = (level: number, rules?: Rules): GearLevel[] => GEAR_LEVELS.filter(tier => tier <= maxGearLevel(level, rules));
 
 const custom = (setup: DummySetup, change: Partial<DummySetup>): DummySetup => ({ ...setup, ...change, preset: 'custom' });
 
@@ -55,9 +68,9 @@ export function withPoint(setup: DummySetup, attribute: keyof Attributes, delta:
 export const withStance = (setup: DummySetup, stance: Stance): DummySetup => custom(setup, { stance });
 export const withGear = (setup: DummySetup, slot: DummySlot, template: string | null): DummySetup =>
   custom(setup, { gear: { ...setup.gear, [slot]: template } });
-/** A gear level the dummy's level allows (another is ignored). */
-export const withGearLevel = (setup: DummySetup, gearLevel: 1 | 5 | 10): DummySetup =>
-  (gearLevels(setup.level).includes(gearLevel) ? custom(setup, { gearLevel }) : setup);
+/** A gear level the dummy's level allows (another is ignored); each slot keeps its kind of piece where the new level has one. */
+export const withGearLevel = (setup: DummySetup, gearLevel: GearLevel, rules?: Rules): DummySetup =>
+  (gearLevels(setup.level, rules).includes(gearLevel) ? custom(setup, { gearLevel, gear: regear(setup.gear, setup.gearLevel, gearLevel) }) : setup);
 
 /** Whether the dummy can fight: no more points than its level allows. */
 export const fightable = (setup: DummySetup): boolean => pointsLeft(setup) >= 0;
@@ -70,10 +83,10 @@ export function pointsText(setup: DummySetup): { text: string; over: boolean } {
 }
 
 /** What the level gives, under the Level and Stance. */
-export function pointsHelp(level: number): string {
+export function pointsHelp(level: number, rules?: Rules): string {
   const { trainingCapBase, trainingCapPerLevel } = RULES_V2.progression;
   return `${dummyPoints(level)} attribute points: the most a level ${level} gladiator can have from Training (${trainingCapBase} + ${trainingCapPerLevel} per level). `
-    + 'Levels 5 and 10 open better gear.';
+    + (rules && isRulesV3(rules) ? 'Levels 5 and 10 open better shop gear; levels 15 to 30 open adventure gear.' : 'Levels 5 and 10 open better gear.');
 }
 
 /** The preview's line under "Training dummy". */
@@ -98,9 +111,10 @@ const classWord = (classId: string) => classId.charAt(0).toUpperCase() + classId
  * The footer: who fights the dummy and under which rules (a phone's is short). Under rules v3 (2.0) renown armor still counts 10% more in
  * the Arena, and a renown weapon aims better instead of dealing more.
  */
-export function footerText(owner: Pick<OwnerState, 'currentBuild' | 'progression'>, compact: boolean, rules: Rules = RULES_V1): string {
-  if (compact) return 'Your current build, Arena rules.';
+export function footerText(owner: Pick<OwnerState, 'currentBuild' | 'progression'>, compact: boolean, rules: Rules = RULES_V1, context: PracticeContext = 'arena'): string {
+  if (compact) return `Your current build, ${context === 'adventure' ? 'Adventure' : 'Arena'} rules.`;
   const who = `You fight with your current build (${classWord(owner.currentBuild.classId)}, level ${owner.progression.level}).`;
+  if (context === 'adventure') return `${who} Adventure rules: gear and points count in full, as on expeditions and in dungeons.`;
   if (isRulesV3(rules)) {
     const armor = Math.round((RULES_V3.shops.renownArenaMultiplier - 1) * 100), aim = Math.round(RULES_V3.shops.renownHitBonus * 10_000) / 100;
     // Patch 2.0.3 (rules v4): armor counts half in the Arena, and Strength counts per second of a weapon's swing.

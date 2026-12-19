@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import type { Rules } from '@domain/types';
-import { dummySide, ownSide, practiceFight, practiceSeed, presetSetup, type DummySetup, type PracticeFight, type PracticeSide } from './practice';
+import { dummySide, ownSide, practiceFight, practiceSeed, presetSetup, type DummySetup, type PracticeContext, type PracticeFight, type PracticeSide } from './practice';
 import { fightable } from './practice-setup';
 import { PracticeDialog } from './PracticeDialog';
 import { PracticeResult } from './PracticeResult';
@@ -26,12 +26,15 @@ const focusOpener = (kind: PracticeFight['kind']) => document.querySelector<HTML
 export type PracticeState = {
   /** The dummy as last set up for this owner (null before the first opening). */
   setup: DummySetup | null;
+  /** "Fight under": the rules the dummy fight is fought under; kept with the setup (a spar copy is always the Arena's). */
+  context: PracticeContext;
   dialogOpen: boolean;
   /** The fight shown over the camp, or null. */
   fight: PracticeFight | null;
   /** My gladiator's ⚔ Practice fight. */
   open(): void;
   edit(setup: DummySetup): void;
+  chooseContext(context: PracticeContext): void;
   cancel(): void;
   /** ⚔ Fight: a new fight with the owner's current build; nothing happens while the dummy cannot fight. */
   start(): void;
@@ -49,7 +52,7 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
   // The active rules (2.0: the fights are v3's once they are v3), read when a fight starts.
   const rulesRef = useRef(rules);
   useLayoutEffect(() => { rulesRef.current = rules; });
-  const [saved, setSaved] = useState<{ gladiatorId: string; setup: DummySetup } | null>(null);
+  const [saved, setSaved] = useState<{ gladiatorId: string; setup: DummySetup; context: PracticeContext } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [fight, setFight] = useState<PracticeFight | null>(null);
   /** The mark of the history entry the shown fight owns (null: none shown). */
@@ -62,26 +65,32 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
   /** The kind of the last fight shown: its opener takes the focus back. */
   const opener = useRef<PracticeFight['kind']>('dummy');
   const setup = saved && saved.gladiatorId === ownerId ? saved.setup : null;
+  const context: PracticeContext = saved && saved.gladiatorId === ownerId ? saved.context : 'arena';
+  const contextRef = useRef(context);
+  useLayoutEffect(() => { contextRef.current = context; });
 
   const open = useCallback(() => {
     const current = ownerRef.current;
     if (!current) return;
     // The first opening for an owner: Balanced at the owner's level.
-    setSaved(kept => (kept && kept.gladiatorId === current.gladiatorId ? kept : { gladiatorId: current.gladiatorId, setup: presetSetup('balanced', current.progression.level) }));
+    setSaved(kept => (kept && kept.gladiatorId === current.gladiatorId ? kept : { gladiatorId: current.gladiatorId, setup: presetSetup('balanced', current.progression.level), context: 'arena' }));
     setDialogOpen(true);
   }, []);
   const edit = useCallback((next: DummySetup) => {
     const current = ownerRef.current;
-    if (current) setSaved({ gladiatorId: current.gladiatorId, setup: next });
+    if (current) setSaved(kept => ({ gladiatorId: current.gladiatorId, setup: next, context: kept && kept.gladiatorId === current.gladiatorId ? kept.context : 'arena' }));
+  }, []);
+  const chooseContext = useCallback((next: PracticeContext) => {
+    setSaved(kept => (kept ? { ...kept, context: next } : kept));
   }, []);
   const cancel = useCallback(() => { opener.current = 'dummy'; setDialogOpen(false); setFocusRequest(n => n + 1); }, []);
 
   /** Shows a new fight over the camp in a history entry of its own (none while one is shown). */
-  const begin = useCallback((kind: PracticeFight['kind'], opponent: () => PracticeSide) => {
+  const begin = useCallback((kind: PracticeFight['kind'], opponent: () => PracticeSide, fightContext: PracticeContext = 'arena') => {
     const current = ownerRef.current;
     if (!current || token.current !== null) return;
     let next: PracticeFight;
-    try { next = practiceFight(kind, ownSide(current, rulesRef.current), opponent()); } catch { return; }
+    try { next = practiceFight(kind, ownSide(current, rulesRef.current, fightContext), opponent()); } catch { return; }
     token.current = practiceSeed();
     leaving.current = false;
     opener.current = kind;
@@ -90,7 +99,7 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
     setFight(next);
   }, []);
   const start = useCallback(() => {
-    if (setup && fightable(setup)) begin('dummy', () => dummySide(setup, rulesRef.current));
+    if (setup && fightable(setup)) begin('dummy', () => dummySide(setup, rulesRef.current, contextRef.current), contextRef.current);
   }, [setup, begin]);
   const spar = useCallback((copy: PracticeSide) => begin('spar', () => copy), [begin]);
   const fightRef = useRef(fight);
@@ -139,14 +148,14 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
   const sparring = fight?.kind === 'spar';
   const back = useMemo(() => ({ label: sparring ? 'Camp' : 'My gladiator', go: close }), [sparring, close]);
   const change = useMemo(() => (sparring ? { label: '← Camp', go: close } : { label: 'Change dummy', go: () => { reopen.current = true; close(); } }), [sparring, close]);
-  return { setup, dialogOpen, fight, open, edit, cancel, start, spar, again, back, change };
+  return { setup, context, dialogOpen, fight, open, edit, chooseContext, cancel, start, spar, again, back, change };
 }
 
 /** The dialog over My gladiator and the fight over the camp. */
 export function PracticeLayer({ practice, owner, rules }: { practice: PracticeState; owner: OwnerState | null; rules?: Rules }) {
   return <>
     {practice.dialogOpen && owner && practice.setup && (
-      <PracticeDialog key={owner.gladiatorId} owner={owner} setup={practice.setup} onChange={practice.edit} onFight={practice.start} onClose={practice.cancel} rules={rules} />
+      <PracticeDialog key={owner.gladiatorId} owner={owner} setup={practice.setup} context={practice.context} onContext={practice.chooseContext} onChange={practice.edit} onFight={practice.start} onClose={practice.cancel} rules={rules} />
     )}
     {practice.fight && <PracticeResult fight={practice.fight} back={practice.back} again={practice.again} change={practice.change} />}
   </>;

@@ -10,6 +10,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import type { Stance } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
+import { isRulesV4 } from '@domain/rules';
 import type { FighterSnapshot, Rules } from '@domain/types';
 import { PREVIEW_ANCHOR, PREVIEW_FRAME_MS, actorLayers, frameId, layerStyle, nextFrame } from '../character/look-picker';
 import { atlasImage } from '../character/look-atlas';
@@ -17,10 +18,11 @@ import { useAtlases } from '../character/use-atlases';
 import { useReducedMotion } from '../character/LookPreview';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
 import {
-  DUMMY_LOOK, DUMMY_NAME, PRACTICE_MAX_LEVEL, comparisonRows, dummyFighter, ownSide, twoHanded, type DummyPreset, type DummySetup, type DummySlot,
+  DUMMY_LOOK, DUMMY_NAME, PRACTICE_MAX_LEVEL, comparisonRows, dummyFighter, ownSide, twoHanded, type DummyPreset, type DummySetup, type DummySlot, type GearLevel,
+  type PracticeContext,
 } from './practice';
 import {
-  ATTRIBUTE_ORDER, DUMMY_SLOTS, GEAR_CHOICES, PRESET_ORDER, SLOT_NAMES, STANCE_ORDER, changeLevel, dummySubline, fightable, footerText, gearLevels,
+  ATTRIBUTE_ORDER, DUMMY_SLOTS, PRESET_ORDER, SLOT_NAMES, STANCE_ORDER, changeLevel, dummySubline, fightable, footerText, gearChoices, gearLevels,
   overloadText, pointsHelp, pointsText, presetLabel, summaryLine, withGear, withGearLevel, withPoint, withPreset, withStance,
 } from './practice-setup';
 import styles from './practice.module.css';
@@ -84,21 +86,25 @@ function Pills<T extends string>({ label, options, current, name, onPick }: {
 }
 
 /** The comparison table, "Arena rules | You | Dummy" (Task 17's rows), or why there is none. */
-function Comparison({ rows, over }: { rows: ReturnType<typeof comparisonRows> | null; over: string | null }) {
+function Comparison({ rows, over, context }: { rows: ReturnType<typeof comparisonRows> | null; over: string | null; context: PracticeContext }) {
+  const rules = context === 'adventure' ? 'Adventure' : 'Arena';
   if (!rows) return <p className={styles.bad}>{over ?? 'This dummy cannot fight.'}</p>;
   return <table className={styles.table}>
-    <caption className={styles.sr}>You vs the dummy under Arena rules</caption>
-    <thead><tr><th scope="col">Arena rules</th><th scope="col">You</th><th scope="col">Dummy</th></tr></thead>
+    <caption className={styles.sr}>You vs the dummy under {rules} rules</caption>
+    <thead><tr><th scope="col">{rules} rules</th><th scope="col">You</th><th scope="col">Dummy</th></tr></thead>
     <tbody>{rows.map(([label, you, dummy]) => <tr key={label}><th scope="row">{label}</th><td>{you}</td><td>{dummy}</td></tr>)}</tbody>
   </table>;
 }
 
-export function PracticeDialog({ owner, setup, onChange, onFight, onClose, rules }: {
+export function PracticeDialog({ owner, setup, context = 'arena', onContext, onChange, onFight, onClose, rules }: {
   owner: OwnerState;
   /** The active rules: the fighters, the table and the footer are theirs (2.0: rules v3's Arena). */
   rules?: Rules;
   /** The dummy as set up; the shell keeps it between openings. */
   setup: DummySetup;
+  /** "Fight under": Arena rules (the default) or Adventure rules; the shell keeps it with the setup. */
+  context?: PracticeContext;
+  onContext?(context: PracticeContext): void;
   onChange(setup: DummySetup): void;
   /** ⚔ Fight: only called while the dummy can fight. */
   onFight(): void;
@@ -120,10 +126,10 @@ export function PracticeDialog({ owner, setup, onChange, onFight, onClose, rules
     return () => { if (element.open) element.close(); };
   }, []);
 
-  const you = useMemo(() => attempt(() => ownSide(owner, rules).snapshot), [owner, rules]);
+  const you = useMemo(() => attempt(() => ownSide(owner, rules, context).snapshot), [owner, rules, context]);
   const points = pointsText(setup);
   const ready = fightable(setup);
-  const dummy: FighterSnapshot | null = useMemo(() => (ready ? attempt(() => dummyFighter(setup, rules)) : null), [ready, setup, rules]);
+  const dummy: FighterSnapshot | null = useMemo(() => (ready ? attempt(() => dummyFighter(setup, rules, context)) : null), [ready, setup, rules, context]);
   const rows = useMemo(() => (you && dummy ? comparisonRows(you, dummy) : null), [you, dummy]);
   const overload = useMemo(() => (ready ? attempt(() => overloadText(setup, rules)) : null), [ready, setup, rules]);
   const canFight = rows !== null;
@@ -159,7 +165,7 @@ export function PracticeDialog({ owner, setup, onChange, onFight, onClose, rules
       </div>
       <Pills<Stance> label="Stance" options={STANCE_ORDER} current={setup.stance} name={capital} onPick={stance => onChange(withStance(setup, stance))} />
     </div>
-    <p className={styles.help}>{pointsHelp(setup.level)}</p>
+    <p className={styles.help}>{pointsHelp(setup.level, rules)}</p>
   </>;
   const attributes = <div className={styles.field}>
     <span id={attributesId} className={styles.label}>Attributes</span>
@@ -178,24 +184,33 @@ export function PracticeDialog({ owner, setup, onChange, onFight, onClose, rules
       <label htmlFor={`${gearId}-${slot}`}>{SLOT_NAMES[slot]}</label>
       <select id={`${gearId}-${slot}`} disabled={off} value={off ? '' : setup.gear[slot] ?? ''} onChange={event => onChange(withGear(setup, slot, event.currentTarget.value || null))}>
         <option value="">{off ? 'Two-handed weapon' : 'None'}</option>
-        {!off && GEAR_CHOICES[slot].map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+        {!off && gearChoices(setup.gearLevel)[slot].map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
       </select>
     </div>;
   };
+  const arenaNote = context === 'arena' && setup.gearLevel >= 15 && rules !== undefined && isRulesV4(rules);
   const gear = <div className={styles.field}>
     <span id={`${gearId}-label`} className={styles.label}>Gear</span>
     <div className={styles.gear} role="group" aria-labelledby={`${gearId}-label`}>
       {DUMMY_SLOTS.map(select)}
       <div className={styles.slot}>
         <label htmlFor={`${gearId}-level`}>Gear level</label>
-        <select id={`${gearId}-level`} value={String(setup.gearLevel)} onChange={event => onChange(withGearLevel(setup, Number(event.currentTarget.value) as 1 | 5 | 10))}>
-          {gearLevels(setup.level).map(tier => <option key={tier} value={tier}>Level {tier}</option>)}
+        <select id={`${gearId}-level`} value={String(setup.gearLevel)} onChange={event => onChange(withGearLevel(setup, Number(event.currentTarget.value) as GearLevel, rules))}>
+          {gearLevels(setup.level, rules).map(tier => <option key={tier} value={tier}>Level {tier}</option>)}
+        </select>
+      </div>
+      <div className={styles.slot}>
+        <label htmlFor={`${gearId}-context`}>Fight under</label>
+        <select id={`${gearId}-context`} value={context} onChange={event => onContext?.(event.currentTarget.value === 'adventure' ? 'adventure' : 'arena')}>
+          <option value="arena">Arena rules</option>
+          <option value="adventure">Adventure rules</option>
         </select>
       </div>
     </div>
+    {arenaNote && <p className={styles.help} data-testid="practice-arena-note">In the Arena, level 15 to 30 gear fights as its level 10 version.</p>}
   </div>;
   const overloadLine = overload && <p className={styles.bad} data-testid="practice-overload">{overload}</p>;
-  const table = <><Comparison rows={rows} over={points.over ? points.text : null} />{overloadLine}</>;
+  const table = <><Comparison rows={rows} over={points.over ? points.text : null} context={context} />{overloadLine}</>;
 
   let body: ReactNode;
   if (compact) {
@@ -237,7 +252,7 @@ export function PracticeDialog({ owner, setup, onChange, onFight, onClose, rules
     </p>
     <div className={styles.body} data-practice-body="">{body}</div>
     <footer className={styles.foot} data-testid="practice-footer">
-      <p>{footerText(owner, compact, rules)}</p>
+      <p>{footerText(owner, compact, rules, context)}</p>
       <button type="button" onClick={onClose}>Cancel</button>
       <button type="button" className={styles.gold} aria-disabled={!canFight || undefined} onClick={() => { if (canFight) onFight(); }}>
         <span aria-hidden="true">⚔</span> Fight

@@ -7,11 +7,16 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V3 } from '@domain/rules-v3';
 import { RULES_V4 } from '@domain/rules-v4';
 import { deriveStats } from '@domain/stats';
+import { makeFighter } from '@domain/combat';
 import type { PublicBuild, PublicGear } from '@/lib/api/reads';
+import { cardRules, ownBuild } from '@/features/character/profile-card';
+import { ownerFixture } from '../fixtures/domain';
+import { withGearLevel } from '@/features/practice/practice-setup';
 import { cardSnapshot } from '@/features/character/profile-card';
 import {
   DUMMY_LOOK, DUMMY_NAME, DUMMY_PRESETS, PRACTICE_MAX_LEVEL, cardFighter, comparisonRows, dummyFighter, dummyPoints, levelRange, maxGearLevel,
-  pointsLeft, practiceSeed, presetSetup, runPractice, withLevel, type DummySetup, type PracticeSide,
+  pointsLeft, practiceSeed, presetSetup, runPractice, twoHanded, withLevel,
+  ownSide, type DummySetup, type PracticeSide,
 } from '@/features/practice/practice';
 
 const gear = (id: string): PublicGear => {
@@ -27,7 +32,7 @@ describe('dummy points and gear level', () => {
     expect([1, 5, 10].map(dummyPoints)).toEqual([14, 30, 50]);
   });
   it('opens better gear at levels 5 and 10', () => {
-    expect([1, 4, 5, 9, 10, 20].map(maxGearLevel)).toEqual([1, 1, 5, 5, 10, 10]);
+    expect([1, 4, 5, 9, 10, 20].map(level => maxGearLevel(level))).toEqual([1, 1, 5, 5, 10, 10]);
   });
   it('has the rules maximum level', () => {
     expect(levelRange()).toEqual({ min: 1, max: 30 });
@@ -158,5 +163,31 @@ describe('practice under rules v4 (2.0.3 Arena balance)', () => {
     expect(dummy.maxHealth).toBe(Math.floor(175 + 5.25 * dummy.attributes.vitality));
     expect(before.armor).toBeGreaterThan(0);
     expect(dummy.armor).toBe(Math.round(before.armor * 0.5 * 100) / 100);
+  });
+});
+
+describe('level 15 to 30 gear and Fight under (2.0.4 part 2)', () => {
+  it('arena_rules_fight_level_30_gear_as_level_10_under_v4', () => {
+    const high = dummyFighter(withGearLevel(presetSetup('tank', 30), 30, RULES_V4), RULES_V4, 'arena');
+    const low = dummyFighter(presetSetup('tank', 30), RULES_V4, 'arena');
+    for (const key of ['maxHealth', 'baseDamage', 'attackIntervalMs', 'armor'] as const) expect(high[key]).toBe(low[key]);
+  });
+  it('adventure_rules_count_level_30_gear_in_full', () => {
+    const high = dummyFighter(withGearLevel(presetSetup('tank', 30), 30, RULES_V4), RULES_V4, 'adventure');
+    const low = dummyFighter(presetSetup('tank', 30), RULES_V4, 'adventure');
+    expect(high.armor).toBeGreaterThan(low.armor);
+    expect(high.baseDamage).toBeGreaterThan(low.baseDamage);
+  });
+  it('own_side_uses_the_chosen_context', () => {
+    const owner = structuredClone(ownerFixture);
+    const side = ownSide(owner, RULES_V4, 'adventure').snapshot;
+    const rules = cardRules(RULES_V4);
+    const expected = makeFighter(cardSnapshot(owner.currentBuild.classId, ownBuild(owner), rules), 'expedition', rules);
+    for (const key of ['maxHealth', 'armor', 'attackIntervalMs'] as const) expect(side[key]).toBe(expected[key]);
+  });
+  it('two_handed_reads_the_right_catalog', () => {
+    const setup = presetSetup('balanced', 30);
+    expect(twoHanded({ gear: { ...setup.gear, weapon: 'horizon-bow' }, gearLevel: 30 })).toBe(true);
+    expect(twoHanded({ gear: { ...setup.gear, weapon: 'sunbreak-blade' }, gearLevel: 30 })).toBe(false);
   });
 });

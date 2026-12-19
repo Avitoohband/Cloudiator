@@ -6,8 +6,9 @@ import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { EXPEDITION_FIXTURES, EXPEDITION_GLADIATORS } from '../fixtures/expedition-ids';
 import { lookFor } from '../../src/game/actors';
 import { ownBuild } from '../../src/features/character/profile-card';
-import { cardFighter, comparisonRows, dummyFighter, presetSetup } from '../../src/features/practice/practice';
+import { cardFighter, comparisonRows, dummyFighter, ownSide, presetSetup, type PracticeContext } from '../../src/features/practice/practice';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3';
+import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4';
 import { withRareSpear } from '../fixtures/evening-v3';
 import { noHorizontalScroll } from './a11y-helpers';
 import { SLOT_MS, SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
@@ -744,5 +745,47 @@ test.describe('practice fights under rules v3 (2.0)', () => {
       : 'You fight with your current build (Guardian, level 1). Arena rules: renown armor counts 10% more, and a renown weapon aims 1.25% better.');
     await fightToEnd(page, dialog);
     await expect(resultScene(page).locator('[data-end-card]')).toBeVisible();
+  });
+});
+
+// 2.0.4 part 2 Task 5: the dummy wears level 15 to 30 gear, and "Fight under" picks Arena or Adventure rules (under the Arena's v4 rules that
+// gear fights as its level 10 version, so Adventure rules are where it counts).
+test.describe('the dummy in level 15 to 30 gear (2.0.4)', () => {
+  test.skip(production, 'The camp harness runs on the fixture preview only.');
+  test.beforeEach(async ({ context }) => { await quietArrivals(context); });
+  const ARENA_LINE = 'In the Arena, level 15 to 30 gear fights as its level 10 version.';
+
+  test('level_30_dummy_wears_adventure_gear_and_fights_under_adventure_rules', async ({ page }) => {
+    await page.goto('/game/?mode=fixture&rules=v4');
+    await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
+    await expect(practiceButton(page)).toBeVisible({ timeout: 45_000 });
+    const dialog = await openPractice(page);
+    await setLevel(dialog, 30);
+    await gearSelect(dialog, 'Gear level').selectOption('30');
+    await expect(gearSelect(dialog, 'Weapon').locator('option', { hasText: 'Sunbreak Blade' })).toHaveCount(1);
+    await expect(dialog.getByText(ARENA_LINE)).toBeVisible();
+    await gearSelect(dialog, 'Fight under').selectOption({ label: 'Adventure rules' });
+    const setup = presetSetup('balanced', 30);
+    const table = dialog.getByRole('table', { name: 'You vs the dummy under Adventure rules' });
+    const owner = withRareSpear(structuredClone(ownerFixture));
+    const context: PracticeContext = 'adventure';
+    const rows = comparisonRows(ownSide(owner, RULES_V4, context).snapshot, dummyFighter({ ...setup, preset: 'custom', gearLevel: 30,
+      gear: { weapon: 'sunbreak-blade', offHand: 'summit-shield', head: 'sunbreak-helm', body: 'summit-plate', feet: 'crest-boots' } }, RULES_V4, context));
+    await expect(table.locator('tbody tr')).toHaveText(rows.map(row => row.join('')));
+    await expect(dialog.getByText(ARENA_LINE)).toHaveCount(0);
+    await fightToEnd(page, dialog);
+    await expect(resultScene(page).locator('[data-end-card]')).toBeVisible();
+  });
+
+  test('a_lower_level_clamps_an_adventure_gear_level', async ({ page }) => {
+    await page.goto('/game/?mode=fixture&rules=v4');
+    await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
+    await expect(practiceButton(page)).toBeVisible({ timeout: 45_000 });
+    const dialog = await openPractice(page);
+    await setLevel(dialog, 30);
+    await gearSelect(dialog, 'Gear level').selectOption('25');
+    await setLevel(dialog, 12);
+    await expect(gearSelect(dialog, 'Gear level')).toHaveValue('10');
+    await expect(gearSelect(dialog, 'Gear level').locator('option:checked')).toHaveText('Level 10');
   });
 });

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
+import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V4 } from '@domain/rules-v4';
 import { ownerFixture } from '../fixtures/domain';
 import {
   DUMMY_LOOK, DUMMY_NAME, cardFighter, comparisonRows, copySide, dummyFighter, dummyLoad, dummySide, ownSide, practiceFight, presetSetup, runPractice, type DummySetup,
@@ -6,7 +10,7 @@ import {
 import { ownBuild } from '@/features/character/profile-card';
 import type { PublicBuild } from '@/lib/api/reads';
 import {
-  GEAR_CHOICES, PRESET_ORDER, changeLevel, dummySubline, fightable, footerText, gearLevels, overloadText, pointsHelp, pointsText, presetLabel,
+  GEAR_CHOICES, PRESET_ORDER, gearChoices, changeLevel, dummySubline, fightable, footerText, gearLevels, overloadText, pointsHelp, pointsText, presetLabel,
   summaryLine, withGear, withGearLevel, withPoint, withPreset, withStance,
 } from '@/features/practice/practice-setup';
 
@@ -151,5 +155,46 @@ describe('sides and fights', () => {
     expect(fight.log.participants.map(p => [p.id, p.gladiatorId, p.name])).toEqual([
       ['practice-you', ownerFixture.gladiatorId, 'Aster'], ['practice-opponent', ownerFixture.gladiatorId, 'Aster (copy)']]);
     expect(['practice-you', 'practice-opponent']).toContain(fight.log.winnerId);
+  });
+});
+
+describe('level 15 to 30 gear (2.0.4 part 2)', () => {
+  it('gear_levels_reach_the_dummys_level_and_15_up_only_under_v3', () => {
+    expect(gearLevels(30, RULES_V4)).toEqual([1, 5, 10, 15, 17, 20, 22, 25, 27, 30]);
+    expect(gearLevels(17, RULES_V4)).toEqual([1, 5, 10, 15, 17]);
+    expect(gearLevels(30, RULES_V2)).toEqual([1, 5, 10]);
+    expect(gearLevels(4, RULES_V4)).toEqual([1]);
+  });
+  it('level_30_lists_that_levels_adventure_pieces_by_slot', () => {
+    const choices = gearChoices(30);
+    expect(choices.weapon.map(choice => choice.label)).toEqual(['Sunbreak Blade', 'Horizon Bow (two hands)']);
+    expect(choices.offHand.map(choice => choice.label)).toEqual(['Summit Shield']);
+    expect(choices.head.map(choice => choice.label)).toEqual(['Sunbreak Helm']);
+    expect(choices.body.map(choice => choice.label)).toEqual(['Summit Plate']);
+    expect(choices.feet.map(choice => choice.label)).toEqual(['Crest Boots']);
+    expect(gearChoices(10)).toBe(GEAR_CHOICES);
+  });
+  it('moving_to_level_17_keeps_each_slots_kind', () => {
+    const tank = presetSetup('tank', 30), slots = ['weapon', 'offHand', 'head', 'body', 'feet'] as const;
+    const up = withGearLevel(tank, 17, RULES_V4);
+    expect(up.gearLevel).toBe(17);
+    for (const slot of slots) expect(CATALOG_V2.items[`${up.gear[slot]}:17:common`].arenaTemplate).toBe(tank.gear[slot]);
+    expect(withGearLevel(up, 10, RULES_V4)).toMatchObject({ gearLevel: 10, gear: tank.gear });
+    const light = withGearLevel(presetSetup('balanced', 30), 17, RULES_V4);
+    expect(light.gear).toMatchObject({ head: 'cistern-helm', body: 'sluiceplate', feet: 'mooring-boots' });
+  });
+  it('a_lower_dummy_level_clamps_the_gear_level', () => {
+    const high = withGearLevel(presetSetup('tank', 30), 25, RULES_V4);
+    const low = changeLevel(high, 12);
+    expect(low.gearLevel).toBe(10);
+    for (const template of Object.values(low.gear)) if (template) expect(CATALOG_V1.items[`${template}:10:common`]).toBeDefined();
+  });
+  it('points_help_names_adventure_gear_under_v3', () => {
+    expect(pointsHelp(30, RULES_V4).endsWith('Levels 5 and 10 open better shop gear; levels 15 to 30 open adventure gear.')).toBe(true);
+    expect(pointsHelp(1)).toMatch(/Levels 5 and 10 open better gear\.$/);
+  });
+  it('words the footer for Adventure rules', () => {
+    expect(footerText(ownerFixture, false, RULES_V4, 'adventure')).toContain('Adventure rules: gear and points count in full, as on expeditions and in dungeons.');
+    expect(footerText(ownerFixture, true, RULES_V4, 'adventure')).toBe('Your current build, Adventure rules.');
   });
 });

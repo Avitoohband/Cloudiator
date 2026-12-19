@@ -7,8 +7,10 @@ import type { BattleLog } from '@contracts/events';
 import type { OwnerState, PublicActor } from '@contracts/reads';
 import { validAppearance, type Appearance } from '@domain/appearance';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { attackHitProbability, criticalProbability, makeFighter, simulateBattle } from '@domain/combat';
 import { trainingCap } from '@domain/economy';
+import { isRulesV3 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
@@ -25,8 +27,37 @@ export type DummySlot = 'weapon' | 'offHand' | 'head' | 'body' | 'feet';
 export type DummySetup = {
   preset: DummyPreset; level: number; stance: Stance; allocations: Attributes;
   /** Catalog template ids ("sword"); the gear level is `gearLevel`. */
-  gear: Record<DummySlot, string | null>; gearLevel: 1 | 5 | 10;
+  gear: Record<DummySlot, string | null>; gearLevel: GearLevel;
 };
+
+/** The gear levels a dummy can wear: the shop's 1, 5 and 10, and (2.0.4) the adventure gear of levels 15 to 30 under rules v3 and up. */
+export type GearLevel = 1 | 5 | 10 | 15 | 17 | 20 | 22 | 25 | 27 | 30;
+export const GEAR_LEVELS: readonly GearLevel[] = [1, 5, 10, 15, 17, 20, 22, 25, 27, 30];
+/** Which rules a practice fight is fought under: the Arena's (adventure gear fights as its level 10 version) or the expeditions' and dungeons'. */
+export type PracticeContext = 'arena' | 'adventure';
+const SLOTS: readonly DummySlot[] = ['weapon', 'offHand', 'head', 'body', 'feet'];
+/** The catalog that holds a gear level's pieces: levels 15 and up are catalog v2's adventure gear. */
+const catalogFor = (gearLevel: GearLevel) => (gearLevel >= 15 ? CATALOG_V2 : CATALOG_V1);
+const itemFor = (template: string, gearLevel: GearLevel) => catalogFor(gearLevel).items[`${template}:${gearLevel}:common`];
+
+/**
+ * The same kinds of piece at another gear level: each slot keeps the shop kind it had (an adventure piece's `arenaTemplate`), and a kind
+ * the new level lacks falls back to that slot's first piece there. An empty slot stays empty.
+ */
+export function regear(gear: Record<DummySlot, string | null>, from: GearLevel, to: GearLevel): Record<DummySlot, string | null> {
+  if (from === to) return { ...gear };
+  const out = { ...gear };
+  for (const slot of SLOTS) {
+    const template = gear[slot];
+    if (template === null) continue;
+    const item = itemFor(template, from);
+    const kind = item?.arenaTemplate ?? template;
+    if (to < 15) { out[slot] = kind; continue; }
+    const pieces = Object.values(CATALOG_V2.items).filter(piece => piece.tier === to && piece.rarity === 'common' && piece.slot === slot);
+    out[slot] = (pieces.find(piece => piece.arenaTemplate === kind) ?? pieces[0])?.templateId ?? null;
+  }
+  return out;
+}
 
 /** The fights' rules before 2.0: what the profile card's fighters use (v2 combat is v1's). The active rules pick v1 or v3 (`cardRules`). */
 const RULES: Rules = RULES_V1;
@@ -55,8 +86,11 @@ export function dummyPoints(level: number): number {
   return cap;
 }
 
-/** Levels 5 and 10 open the better gear tiers. */
-export const maxGearLevel = (level: number): 1 | 5 | 10 => (level >= 10 ? 10 : level >= 5 ? 5 : 1);
+/** Levels 5 and 10 open the better shop gear, and under rules v3 and up levels 15 to 30 open adventure gear (each at its own level). */
+export const maxGearLevel = (level: number, rules?: Rules): GearLevel => {
+  const all = rules !== undefined && typeof rules === 'object' && isRulesV3(rules);
+  return [...GEAR_LEVELS].reverse().find(tier => tier <= level && (all || tier <= 10)) ?? 1;
+};
 
 /** The top level planned for 2.1 content (the rules' own maximumLevel is a placeholder). */
 export const PRACTICE_MAX_LEVEL = 30;
@@ -87,8 +121,9 @@ export function presetSetup(preset: DummyPreset, rawLevel: number): DummySetup {
 /** A new level: the gear level is clamped; a preset re-applies its split at the new total, Custom keeps its points. */
 export function withLevel(setup: DummySetup, rawLevel: number): DummySetup {
   const level = clampLevel(rawLevel);
-  const gearLevel = Math.min(setup.gearLevel, maxGearLevel(level)) as 1 | 5 | 10;
-  return { ...setup, level, gearLevel, allocations: setup.preset === 'custom' ? { ...setup.allocations } : splitPoints(setup.preset, level) };
+  const gearLevel = Math.min(setup.gearLevel, [...GEAR_LEVELS].reverse().find(tier => tier <= level) ?? 1) as GearLevel;
+  const gearOf = gearLevel === setup.gearLevel ? { ...setup.gear } : regear(setup.gear, setup.gearLevel, gearLevel);
+  return { ...setup, level, gearLevel, gear: gearOf, allocations: setup.preset === 'custom' ? { ...setup.allocations } : splitPoints(setup.preset, level) };
 }
 
 /** Points the level allows minus the points spent; negative when a Custom setup has too many. */
@@ -102,24 +137,27 @@ const NEUTRAL_RULES: Readonly<Record<string, Rules>> = Object.fromEntries([RULES
 
 /** Whether the setup's weapon takes both hands (its off hand is then empty). */
 export const twoHanded = (setup: Pick<DummySetup, 'gear' | 'gearLevel'>): boolean =>
-  setup.gear.weapon !== null && CATALOG_V1.items[`${setup.gear.weapon}:${setup.gearLevel}:common`]?.hands === 2;
+  setup.gear.weapon !== null && itemFor(setup.gear.weapon, setup.gearLevel)?.hands === 2;
 
 /** The dummy's build as `rules` read it: the neutral class, catalog-common gear at the gear level, no off hand under a two-handed weapon. */
 function dummySnapshot(setup: DummySetup, rules: Rules): BuildSnapshot {
   const both = twoHanded(setup);
   const piece = (slot: DummySlot): PublicGear | null => {
     const template = slot === 'offHand' && both ? null : setup.gear[slot];
-    const item = template === null ? undefined : CATALOG_V1.items[`${template}:${setup.gearLevel}:common`];
-    return item ? { catalogId: item.id, catalogVersion: CATALOG_V1.version, tier: item.tier, rarity: item.rarity, stats: structuredClone(item.stats) } : null;
+    const item = template === null ? undefined : itemFor(template, setup.gearLevel);
+    return item ? { catalogId: item.id, catalogVersion: catalogFor(setup.gearLevel).version, tier: item.tier, rarity: item.rarity, stats: structuredClone(item.stats) } : null;
   };
   const equipment = Object.fromEntries(GEAR_SLOTS.map(slot => [slot, piece(slot as DummySlot & EquipmentSlot)])) as PublicBuild['equipment'];
   return cardSnapshot(NEUTRAL, { stance: setup.stance, allocations: { ...setup.allocations }, equipment }, rules);
 }
 
-/** The fighter of a catalog-common build with no class; Arena context, under the active rules (`cardRules`). */
-export function dummyFighter(setup: DummySetup, active: Rules = RULES): FighterSnapshot {
+/** The combat context a practice context fights in: Adventure rules are the expeditions' and dungeons' (gear and points count in full). */
+const combatContext = (context: PracticeContext): 'arena' | 'expedition' => (context === 'adventure' ? 'expedition' : 'arena');
+
+/** The fighter of a catalog-common build with no class, under the active rules (`cardRules`) in the Arena context unless told otherwise. */
+export function dummyFighter(setup: DummySetup, active: Rules = RULES, context: PracticeContext = 'arena'): FighterSnapshot {
   const rules = NEUTRAL_RULES[cardRules(active).version];
-  const fighter = makeFighter(dummySnapshot(setup, rules), 'arena', rules);
+  const fighter = makeFighter(dummySnapshot(setup, rules), combatContext(context), rules);
   return { ...fighter, classId: null, attributes: { ...fighter.attributes }, equipmentSilhouettes: [...fighter.equipmentSilhouettes] };
 }
 
@@ -131,9 +169,9 @@ export function dummyLoad(setup: DummySetup, active: Rules = RULES): { load: num
 }
 
 /** A published build as the Arena fights it, under the active rules (`cardRules`). */
-export const cardFighter = (classId: ClassId, build: PublicBuild, active: Rules = RULES): FighterSnapshot => {
+export const cardFighter = (classId: ClassId, build: PublicBuild, active: Rules = RULES, context: PracticeContext = 'arena'): FighterSnapshot => {
   const rules = cardRules(active);
-  return makeFighter(cardSnapshot(classId, build, rules), 'arena', rules);
+  return makeFighter(cardSnapshot(classId, build, rules), combatContext(context), rules);
 };
 
 export type PracticeSide = { gladiatorId: string | null; name: string; look: Appearance | null; snapshot: FighterSnapshot };
@@ -161,8 +199,8 @@ export const DUMMY_NAME = 'Training dummy';
 export const DUMMY_LOOK: Appearance = { body: 'male', hair: 'bald', skin: 2, hairColor: 0, cloth: 7 };
 
 /** The owner's side: its current build (what My gladiator shows) under the Arena's rules (the active ones), and its own look. */
-export const ownSide = (owner: OwnerState, rules: Rules = RULES): PracticeSide => ({
-  gladiatorId: owner.gladiatorId, name: owner.name, look: owner.appearance, snapshot: cardFighter(owner.currentBuild.classId, ownBuild(owner), rules),
+export const ownSide = (owner: OwnerState, rules: Rules = RULES, context: PracticeContext = 'arena'): PracticeSide => ({
+  gladiatorId: owner.gladiatorId, name: owner.name, look: owner.appearance, snapshot: cardFighter(owner.currentBuild.classId, ownBuild(owner), rules, context),
 });
 /**
  * A copy of a gladiator from its card (Task 19, Spar a copy): the build the card shows (points, gear, stance) under the Arena's rules, and
@@ -173,7 +211,8 @@ export const copySide = (actor: Pick<PublicActor, 'gladiatorId' | 'name' | 'clas
   snapshot: cardFighter(actor.classId, build, rules),
 });
 /** The training dummy's side; it has no gladiator. */
-export const dummySide = (setup: DummySetup, rules: Rules = RULES): PracticeSide => ({ gladiatorId: null, name: DUMMY_NAME, look: DUMMY_LOOK, snapshot: dummyFighter(setup, rules) });
+export const dummySide = (setup: DummySetup, rules: Rules = RULES, context: PracticeContext = 'arena'): PracticeSide =>
+  ({ gladiatorId: null, name: DUMMY_NAME, look: DUMMY_LOOK, snapshot: dummyFighter(setup, rules, context) });
 /** A new roll of a practice fight between two sides (Fight, and Fight again with the same sides). */
 export function practiceFight(kind: PracticeFight['kind'], you: PracticeSide, opponent: PracticeSide, seed = practiceSeed()): PracticeFight {
   return { kind, you, opponent, seed, log: runPractice(you, opponent, seed) };

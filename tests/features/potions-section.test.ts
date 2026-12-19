@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ownerFixture } from '../fixtures/domain';
-import { autoStateLine, healthHelp, healthShareCommand, switchRefusal } from '../../src/features/character/potions-section';
+import { autoStateLine, healthHelp, healthShareCommand, healthShareToTurnOn, switchRefusal } from '../../src/features/character/potions-section';
 import { GLADIATOR_SECTIONS, PLAN_SECTION } from '../../src/features/character/CharacterPanel';
 
 // 2.0.3 Potions place (approved mockup 2026-12-11): My gladiator's own Potions section, after Level and stamina.
@@ -57,5 +57,14 @@ describe('the health potion setting', () => {
     // With dungeon targeting, the plan's target priority goes with it unchanged.
     const targeting = { ...ownerFixture, dungeonTargetingAvailable: true as const, currentBuild: { ...current, targetPriority: 'hardest-hitter' as const } };
     expect(healthShareCommand(targeting, 25, 'op-3')).toMatchObject({ targetPriority: 'hardest-hitter', healthPotionBelow: 25 });
+  });
+});
+
+describe('the share the health switch sends when it is turned on', () => {
+  it('is the plan\'s own share when it is not zero, else the last one chosen here, else 40', () => {
+    expect(healthShareToTurnOn(25, 60)).toBe(25);
+    expect(healthShareToTurnOn(0, 60)).toBe(60);
+    expect(healthShareToTurnOn(0, 0)).toBe(40);
+    expect(healthShareToTurnOn(0, null)).toBe(40);
   });
 });

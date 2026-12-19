@@ -18,7 +18,7 @@ import { StaminaPotionControl } from '../inventory/StaminaPotionControl';
 import type { useStaminaDrink } from '../inventory/useStaminaDrink';
 import { activityCosts, autoPotionsOf, partVerdicts } from '../schedule/rest-stamina';
 import type { PlannedKind } from '../schedule/stamina-text';
-import { autoStateLine, healthHelp, healthShareCommand, healthShareOf, switchRefusal } from './potions-section';
+import { autoStateLine, healthHelp, healthShareCommand, healthShareOf, healthShareToTurnOn, switchRefusal } from './potions-section';
 import styles from './PotionsSection.module.css';
 
 type AutoCommand = Extract<GameCommand, { kind: 'set-auto-stamina-potions' }>;
@@ -53,6 +53,9 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
 
   // The switch: a free change, sent as the tournament opt-in is (the same request again after a failure the server may have kept).
   const [switching, setSwitching] = useState(false), [switchNote, setSwitchNote] = useState<Note>(null);
+  // The position shown while the request runs (Avi, 19 Dec: the switch must move at once); it goes back to the saved value when it ends.
+  const [shownAuto, setShownAuto] = useState<boolean | null>(null);
+  const autoOn = shownAuto ?? auto;
   const attempt = useRef<AutoCommand | null>(null), sending = useRef(false);
   async function toggle() {
     if (sending.current) return;
@@ -60,7 +63,7 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
     const command: AutoCommand = attempt.current?.enabled === enabled ? attempt.current
       : { kind: 'set-auto-stamina-potions', operationId: crypto.randomUUID(), enabled };
     attempt.current = command;
-    sending.current = true; setSwitching(true); setSwitchNote(null);
+    sending.current = true; setSwitching(true); setSwitchNote(null); setShownAuto(enabled);
     try {
       const result = await gateway.command<unknown>(command);
       if (!mounted.current) return;
@@ -71,17 +74,21 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
       if (mounted.current) setSwitchNote({ kind: 'alert', text: switchRefusal('unavailable') });
     } finally {
       sending.current = false;
-      if (mounted.current) setSwitching(false);
+      if (mounted.current) { setSwitching(false); setShownAuto(null); }
     }
   }
 
   // The health share: the battle plan queued with only the share changed.
-  const share = healthShareOf(owner);
+  const saved = healthShareOf(owner);
   const [sharing, setSharing] = useState(false), [shareNote, setShareNote] = useState<Note>(null);
+  // Shown at once while the request runs, and the last level chosen here (kept while the switch is off).
+  const [shownShare, setShownShare] = useState<HealthPotionBelow | null>(null), [lastShare, setLastShare] = useState<HealthPotionBelow | null>(null);
+  const share = shownShare ?? saved, healthOn = share !== 0, levelShown = healthShareToTurnOn(share, lastShare);
   const shareSending = useRef(false);
   async function changeShare(below: HealthPotionBelow) {
-    if (shareSending.current || below === share) return;
-    shareSending.current = true; setSharing(true); setShareNote(null);
+    if (shareSending.current || below === saved) return;
+    if (below !== 0) setLastShare(below);
+    shareSending.current = true; setSharing(true); setShareNote(null); setShownShare(below);
     try {
       const result = await gateway.command(healthShareCommand(owner, below, crypto.randomUUID()));
       if (!mounted.current) return;
@@ -92,7 +99,7 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
       if (mounted.current) setShareNote({ kind: 'alert', text: buildRefusal('unavailable') });
     } finally {
       shareSending.current = false;
-      if (mounted.current) setSharing(false);
+      if (mounted.current) { setSharing(false); setShownShare(null); }
     }
   }
 
@@ -107,7 +114,7 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
       {drinking.message && <p role="status">{drinking.message}</p>}{drinking.error && <p role="alert">{drinking.error}</p>}
       {drinking.retry && <button type="button" aria-disabled={drinking.busy || undefined} onClick={() => void drinking.drink()}>Retry request</button>}
       <label className={styles.switch}>
-        <input type="checkbox" role="switch" checked={auto} disabled={preview} aria-disabled={switching || undefined} aria-describedby={switchHelp}
+        <input type="checkbox" role="switch" checked={autoOn} disabled={preview} aria-disabled={switching || undefined} aria-describedby={switchHelp}
           onChange={() => { if (!switching) void toggle(); }} />
         <span><b>Drink one by itself before an activity</b>
           <span id={switchHelp} className={styles.help}>When your next activity needs more stamina than your gladiator has, it drinks a stamina potion instead of resting. These count toward the 2 a game day.</span></span>
@@ -120,13 +127,21 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
       <div className={styles.row}>
         <PotionArt potion="health-potion" size={28} />
         <div className={styles.summary}><b>Health potion ×{health}</b><p className="muted">Drunk in a fight, at most one a fight</p></div>
-        <label className={styles.share}>In a fight{' '}
-          <select value={share} disabled={preview} aria-disabled={sharing || undefined} aria-describedby={shareHelp}
-            onChange={event => { if (!sharing) void changeShare(Number(event.target.value) as HealthPotionBelow); }}>
-            {HEALTH_POTION_SHARES.map(below => <option key={below} value={below}>{SHARE_TEXT[below]}</option>)}
-          </select></label>
+      </div>
+      <div className={styles.fightRow}>
+        <label className={`${styles.switch} ${styles.inline}`}>
+          <input type="checkbox" role="switch" checked={healthOn} disabled={preview} aria-disabled={sharing || undefined} aria-describedby={shareHelp}
+            onChange={() => { if (!sharing) void changeShare(healthOn ? 0 : healthShareToTurnOn(saved, lastShare)); }} />
+          <span><b>Drink one by itself in a fight</b></span>
+        </label>
+        <select className={styles.level} aria-label="Health level to drink at" value={healthOn ? share : levelShown} disabled={preview || !healthOn}
+          aria-disabled={sharing || undefined} aria-describedby={shareHelp}
+          onChange={event => { if (!sharing) void changeShare(Number(event.target.value) as HealthPotionBelow); }}>
+          {HEALTH_POTION_SHARES.filter(below => below !== 0).map(below => <option key={below} value={below}>{SHARE_TEXT[below]}</option>)}
+        </select>
       </div>
       <p id={shareHelp} className={styles.help}>{healthHelp(share)}</p>
+      {preview && <p className={styles.help}>This preview cannot change it.</p>}
       {!preview && <button type="button" className={styles.link} onClick={onPlan}>Open Plan a build <span aria-hidden="true">›</span></button>}
       <p role={shareNote?.kind === 'alert' ? 'alert' : 'status'} className={styles.note} data-tone={shareNote?.kind === 'status' ? 'ok' : undefined}>{shareNote?.text ?? ''}</p>
     </div>

@@ -60,7 +60,8 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(bar).toContainText('3 of 6');
     await expect(menu.getByText('Your potions in one place. Your gladiator can drink both kinds by itself.', { exact: true })).toBeVisible();
     await expect(menu.getByRole('switch', { name: /^Drink one by itself before an activity/ })).toBeDisabled();
-    await expect(menu.getByText('This preview cannot change it.', { exact: true })).toBeVisible();
+    await expect(menu.getByRole('switch', { name: /^Drink one by itself in a fight/ })).toBeDisabled();
+    await expect(menu.getByText('This preview cannot change it.', { exact: true }).first()).toBeVisible();
     // The strip's next: Attributes and stats, with the attribute and stat help and ⚔ Practice fight. (A phone's strip has no ‹ ›, fix round 2
     // ruling: its circle goes there.)
     if (phone) await strip.getByRole('button', { name: 'Go to section: Attributes and stats', exact: true }).click();

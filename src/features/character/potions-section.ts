@@ -2,7 +2,7 @@
 // Potions section. Pure, so the section only lays them out.
 import type { GameCommand, Phase } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import { STAMINA_POTION, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
+import { HEALTH_POTION_SHARES, STAMINA_POTION, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
 import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT } from '../../lib/api/command-attempt';
 import { fixedClassAndPoints } from '../build/fixed-build';
 import { targetPriorityOf } from '../build/target-priority';
@@ -67,3 +67,14 @@ export function healthShareCommand(owner: Pick<OwnerState, 'currentBuild' | 'pen
 /** The share the battle plan holds now: the pending build's, else the current one's. */
 export const healthShareOf = (owner: Pick<OwnerState, 'currentBuild' | 'pendingBuild'>): HealthPotionBelow =>
   healthPotionBelowOf(owner.pendingBuild?.build ?? owner.currentBuild);
+
+/**
+ * The share the health switch sends when turned on: the plan's own share when it is not zero, else the last one chosen in this view (kept
+ * while the switch was off), else 40 (the middle share if 40 is not offered).
+ */
+export function healthShareToTurnOn(planShare: HealthPotionBelow, lastChosen: HealthPotionBelow | null): HealthPotionBelow {
+  if (planShare !== 0) return planShare;
+  if (lastChosen !== null && lastChosen !== 0) return lastChosen;
+  const offered = HEALTH_POTION_SHARES.filter(below => below !== 0);
+  return offered.includes(40) ? 40 : offered[Math.floor(offered.length / 2)];
+}

@@ -24,8 +24,9 @@
 .note { margin: 6px 0 0; font-size: .82rem; }
 .note:empty { display: none; }
 .note[data-tone='ok'] { color: #9fe0c3; }
-.share { display: flex; align-items: center; gap: 6px; font-size: .85rem; }
-.share select { min-height: 44px; }
+.fightRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #3a3226; }
+.switch.inline { flex: 1 1 14rem; margin: 0; padding: 0; border: 0; align-items: center; min-height: 44px; }
+.level { flex: none; min-height: 44px; max-width: 100%; font-size: .85rem; }
 .link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--gold); font-size: .85rem;
   text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

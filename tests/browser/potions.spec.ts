@@ -106,7 +106,7 @@ test.describe('potions through the live client transport', () => {
     await expect(menu.getByTestId('auto-stamina-state')).toHaveText(/^On\. /);
     expect(flow.commands).toEqual([{ kind: 'set-auto-stamina-potions', operationId: expect.any(String), enabled: true }]);
     // The health potion share: the battle plan queued from the current build with only the share changed.
-    const share = menu.getByRole('combobox', { name: /^In a fight/ });
+    const share = menu.getByRole('combobox', { name: 'Health level to drink at', exact: true });
     await expect(share).toHaveValue('40');
     await share.selectOption('60');
     await expect(menu.getByText('Saved. It counts from your next activity, as a battle plan change does.', { exact: true })).toBeVisible();
@@ -118,6 +118,60 @@ test.describe('potions through the live client transport', () => {
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     await expect(menu.getByRole('combobox', { name: 'Health potion', exact: true })).toHaveValue('60');
     await closeMenu(page);
+  });
+
+  // 2.0.4 part 3 (Avi, 19 Dec): the switches move the moment they are tapped, and the health potion has its own switch.
+  test('the stamina switch moves at once while the reply is held, and goes back when the change is refused (potions)', async ({ page, context }) => {
+    const flow = await itemsFlow(context); await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    const toggle = menu.getByRole('switch', { name: /^Drink one by itself before an activity/ });
+    flow.slow(1500);
+    await toggle.click();
+    await expect(toggle).toBeChecked({ timeout: 300 });
+    await expect(menu.getByText('Saved.', { exact: true })).toHaveCount(0);
+    await expect(menu.getByText('Saved.', { exact: true })).toBeVisible();
+    await expect(toggle).toBeChecked();
+    // A refusal puts it back to the saved position with the usual words.
+    flow.slow(400); flow.reject('daily-limit');
+    await toggle.click();
+    await expect(toggle).not.toBeChecked({ timeout: 300 });
+    await expect(menu.getByRole('alert').filter({ hasText: 'Too many changes today. Try again tomorrow.' })).toBeVisible();
+    await expect(toggle).toBeChecked();
+  });
+
+  test('the health potion has its own switch with the level beside it: off sends 0, on sends the level last chosen (potions)', async ({ page, context }) => {
+    const flow = await itemsFlow(context); await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    const toggle = menu.getByRole('switch', { name: /^Drink one by itself in a fight/ });
+    const level = menu.getByRole('combobox', { name: 'Health level to drink at', exact: true });
+    await expect(toggle).toBeChecked(); await expect(level).toBeEnabled(); await expect(level).toHaveValue('40');
+    await expect(level.locator('option')).toHaveText(['Below 25% health', 'Below 40% health', 'Below 60% health']);
+    flow.slow(1500);
+    await toggle.click();
+    await expect(toggle).not.toBeChecked({ timeout: 300 });
+    await expect(level).toBeDisabled(); await expect(level).toHaveValue('40');
+    await expect(menu.getByText('Saved. It counts from your next activity, as a battle plan change does.', { exact: true })).toBeVisible();
+    expect(flow.commands.at(-1)).toMatchObject({ kind: 'queue-build', healthPotionBelow: 0 });
+    flow.slow(0);
+    await toggle.click();
+    await expect(toggle).toBeChecked(); await expect(level).toBeEnabled(); await expect(level).toHaveValue('40');
+    await expect.poll(() => flow.commands.length).toBe(2);
+    expect(flow.commands[1]).toMatchObject({ kind: 'queue-build', healthPotionBelow: 40 });
+    await level.selectOption('25'); await expect(level).toHaveValue('25');
+    await expect.poll(() => flow.commands.length).toBe(3);
+    expect(flow.commands[2]).toMatchObject({ healthPotionBelow: 25 });
+    // Off and on again: the level chosen last (25) comes back.
+    await toggle.click(); await expect(toggle).not.toBeChecked();
+    await expect.poll(() => flow.commands.length).toBe(4);
+    await expect(level).toHaveValue('25');
+    await toggle.click(); await expect(toggle).toBeChecked();
+    await expect.poll(() => flow.commands.length).toBe(5);
+    expect(flow.commands[4]).toMatchObject({ healthPotionBelow: 25 });
+    // A refusal puts the switch back.
+    flow.slow(800); flow.reject('conflict'); await toggle.click();
+    await expect(toggle).not.toBeChecked({ timeout: 300 });
+    await expect(toggle).toBeChecked();
+    await expect(menu.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
   });
 
   test('the Potions section says why the switch cannot drink: none held, or 2 of 2 drunk (potions)', async ({ page, context }) => {
@@ -133,6 +187,16 @@ test.describe('potions through the live client transport', () => {
     const again = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
     await expect(again.getByTestId('auto-stamina-state')).toHaveText(/^2 of 2 drunk this game day: your gladiator rests instead until the next game day, at /);
     expect(flow.commands).toEqual([]);
+  });
+
+  test('the Potions section fits a 360 px phone with no sideways scroll and 44 px switches and level (potions)', async ({ page, context }) => {
+    await itemsFlow(context); await page.setViewportSize({ width: 360, height: 780 }); await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    await withinPhone(page, menu.locator('[data-potions-section]'));
+    for (const control of [menu.getByRole('combobox', { name: 'Health level to drink at', exact: true }), menu.locator('[data-potion-card="health"] label')]) {
+      const box = (await control.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(43.5); expect(box.x + box.width).toBeLessThanOrEqual(361);
+    }
   });
 
   test("the health card's battle-plan link opens My gladiator at the build form, the focus on Health potion (potions)", async ({ page, context }) => {

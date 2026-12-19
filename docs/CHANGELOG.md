@@ -55,6 +55,10 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 - Click a trophy in your house, or View in the trophy list, to see it in a big window with what it was won for. Visitors can look too.
 - The practice dummy can wear level 15 to 30 gear. Choose Adventure rules to test it as it fights on expeditions and in dungeons.
 
+### Built in part 3
+
+- The potion switches in My gladiator › Potions move as soon as you tap them, and the health potion has its own switch with the health level to drink it at beside it.
+
 ### Planned
 
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.

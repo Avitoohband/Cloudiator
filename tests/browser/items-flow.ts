@@ -24,7 +24,7 @@ export async function itemsFlow(context: BrowserContext, state = potionOwner(), 
   const user = await seedSession(context);
   const live = await routeLiveReads(context, { world: emptyWorld(), owner: state, ownerAccountId: user.id, rulesVersion });
   const commands: GameCommand[] = [], receipts = new Map<string, unknown>();
-  let refusal = '', lose = false;
+  let refusal = '', lose = false, delay = 0;
   await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
     const request = route.request();
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -33,6 +33,7 @@ export async function itemsFlow(context: BrowserContext, state = potionOwner(), 
     const command = request.postDataJSON() as GameCommand; commands.push(command);
     expect(request.headers().authorization).toMatch(/^Bearer /);
     const json = (body: unknown) => route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(body) });
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
     if (refusal) return json({ ok: false, code: refusal });
     let answer = receipts.get(command.operationId);
     if (!answer) {
@@ -82,7 +83,7 @@ export async function itemsFlow(context: BrowserContext, state = potionOwner(), 
     if (lose) { lose = false; return route.abort('failed'); }
     return json(answer);
   });
-  return { state, commands, live, reject(code: string) { refusal = code; }, loseNext() { lose = true; } };
+  return { state, commands, live, reject(code: string) { refusal = code; }, slow(ms: number) { delay = ms; }, loseNext() { lose = true; } };
 }
 export async function closeItemCard(scope: Locator) {
   const close = scope.getByRole('button', { name: 'Close item card', exact: true });

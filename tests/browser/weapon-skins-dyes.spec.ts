@@ -308,7 +308,20 @@ test.describe('the Supporter shop sells weapon skins and dyes, and Cosmetics use
     await expect.poll(() => has('armor-heavy', 'crimson'), { timeout: 20_000 }).toBe(true);
     expect(await has('skin-firebird-axe')).toBe(false);
     await shot(room, 'fitting-room-original', info);
-    await original.click();
+    // The buttons show what is drawn: the worn sword, Ice Shard and crimson, not the tried axe, Firewing and gold.
+    const pressed = (name: string) => room.getByRole('button', { name, exact: true });
+    await expect(pressed('Sword')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Axe')).toHaveAttribute('aria-pressed', 'false');
+    await expect(pressed('Ice Shard')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Armor dye: Crimson')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Armor dye: Gold')).toHaveAttribute('aria-pressed', 'false');
+    // Choosing anything turns Show original off and applies that one choice to the tried look (the axe stays).
+    await pressed('Armor dye: Gold').click();
+    await expect(original).toHaveAttribute('aria-pressed', 'false');
+    await expect(pressed('Armor dye: Gold')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Axe')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => has('skin-firebird-axe'), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => has('armor-heavy', 'gold'), { timeout: 20_000 }).toBe(true);
     // Reset goes back to the start: the tried Sunflare over the worn look (crimson armor).
     await room.getByRole('button', { name: 'Reset', exact: true }).click();
     await expect(room.getByRole('button', { name: 'Sword', exact: true })).toHaveAttribute('aria-pressed', 'true');

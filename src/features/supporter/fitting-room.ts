@@ -49,16 +49,22 @@ export function initialFitting(owner: OwnerState, target: FittingTarget = {}, no
     armed: kind !== null || target.weaponSkin !== undefined };
 }
 
+/** Choosing a weapon, skin or dye while Show original is on turns it off and applies that one choice to the tried look. */
 export function fittingReducer(state: FittingState, action: FittingAction): FittingState {
   switch (action.type) {
-    case 'kind': return { ...state, armed: true, weaponKind: action.kind, weaponSkin: state.weaponSkin && WEAPON_SKINS[state.weaponSkin].kind === action.kind ? state.weaponSkin : null };
-    case 'skin': return action.id === null ? { ...state, weaponSkin: null } : { ...state, armed: true, weaponKind: WEAPON_SKINS[action.id].kind, weaponSkin: action.id };
-    case 'armor-dye': return { ...state, armorDye: action.color };
-    case 'weapon-dye': return { ...state, weaponDye: action.color };
+    case 'kind': return { ...state, original: false, armed: true, weaponKind: action.kind, weaponSkin: state.weaponSkin && WEAPON_SKINS[state.weaponSkin].kind === action.kind ? state.weaponSkin : null };
+    case 'skin': return action.id === null ? { ...state, original: false, weaponSkin: null } : { ...state, original: false, armed: true, weaponKind: WEAPON_SKINS[action.id].kind, weaponSkin: action.id };
+    case 'armor-dye': return { ...state, original: false, armorDye: action.color };
+    case 'weapon-dye': return { ...state, original: false, weaponDye: action.color };
     case 'backdrop': return { ...state, backdrop: action.backdrop };
     case 'original': return { ...state, original: action.on };
     case 'reset': return { ...action.to, backdrop: state.backdrop };
   }
+}
+
+/** What the weapon, skin and dye buttons show: the tried choices, or the worn look while Show original draws it. */
+export function fittingShown(owner: OwnerState, state: FittingState, nowMs: number = serverNowMs()): FittingState {
+  return state.original ? { ...initialFitting(owner, {}, nowMs), backdrop: state.backdrop, original: true } : state;
 }
 
 /**

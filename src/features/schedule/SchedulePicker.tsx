@@ -5,15 +5,19 @@
 // turns what they know into the picker's inputs: the phase's offers (memoised, so a background read of the same content is no refresh),
 // the slot's current choice and booking, the tile warnings and the card's status line from the plan's forecast, the hard-mode read,
 // Preparation and its times. What a pressed button does stays with the plan (`onApply`).
+// Task 6 (design Decisions 7 and 8): the booking cards' weekly state, the Deep's from its own read (`useDeepWeek`, read when the picker
+// opens on the next afternoon; Try again reads it again here) and the raids' from the raids read, and which booking holds the afternoon.
 import { useMemo, type ReactNode } from 'react';
 import type { ActivityChoice, Phase } from '@contracts/commands';
 import type { HardModeState } from '@contracts/hard-mode';
-import type { OwnerState } from '@contracts/reads';
+import type { RaidOwnerRead } from '@contracts/raids';
+import type { DeepRead, OwnerState } from '@contracts/reads';
 import type { RotationSlotChoice } from '@contracts/rotations';
 import { isNewDungeonId } from '@domain/catalog-v2';
 import type { Rules } from '@domain/types';
 import type { ClockMode } from '../../lib/clock-setting';
 import { utcClockText } from '../../lib/time-format';
+import { weekNotice } from '../raids/raid-state';
 import { ActivityPicker, type PickerApply } from './cards/ActivityPicker';
 import { cardByKey, cardChoice, choiceCard, deepTileDepth, type ActivityCard, type CardKey, type CardMode } from './cards/activity-cards';
 import { cardAction, type CardActionView } from './cards/card-action';
@@ -21,9 +25,15 @@ import { phaseOffers, tileWarning, type PickerPlan } from './cards/card-offers';
 import { PvePreparation } from './PvePreparation';
 import type { PartVerdict } from './rest-stamina';
 import { slotMark } from './stamina-text';
+import { useDeepWeek } from './use-deep-week';
 
 /** The status line of a change the game could not confirm (`cardAction`'s retry line). */
 const RETRY_STATUS = 'Couldn’t confirm this change. Try again.';
+
+/** The Deep's first depth: below it the Deep is not offered, and nothing is read. */
+const DEEP_LEVEL = 15;
+/** The Save Prince Tavin quest: offered from level 27 until it is finished (step 4). */
+const QUEST_LEVEL = 27, QUEST_DONE = 4;
 
 /** Why a Day plans phase, and its Save, is closed: its slot has started, or a booking holds it. */
 export const SLOT_CLOSED = 'This slot has started or has a booking';
@@ -58,10 +68,16 @@ export type SchedulePickerProps = {
   clock: ClockMode;
   /** The slot's choice (the draft's, the day plan's or the rotation day's). */
   current: RotationSlotChoice | null;
-  /** The booking card that holds this afternoon (a raid), if any. */
+  /** The booking card that holds this afternoon (a raid), if any; a Deep booking comes from the Deep read here. */
   booked: CardKey | null;
   nextAfternoon: boolean;
   bookings: { deep: boolean; raids: boolean };
+  /** The Deep's weekly read (`gateway.deep`), read when the picker shows the next afternoon. */
+  deepRead?: () => Promise<DeepRead>;
+  /** The raids read (`raids.read`): Ironwake's attempts, the Aerie's chest and the Tavin quest; null before it answers or when it fails. */
+  raids: RaidOwnerRead | null;
+  /** Whether a dungeon's Choose party has a party picker to open (the party read answered); without one it is left out, never dead. */
+  partyRoute: boolean;
   hardMode: HardModeState | null;
   hardModeFailed: boolean;
   /** Whether the week of this slot already had its Hard dungeon bonus. */
@@ -90,6 +106,11 @@ export function SchedulePicker(props: SchedulePickerProps) {
   const { plan, phase, owner, rules, nextAfternoon, forecast, hardMode, hardModeFailed, bonusUsed } = props;
   const level = owner.progression.level;
   const { deep, raids } = props.bookings;
+  const deepWeek = useDeepWeek(props.deepRead, phase === 'afternoon' && nextAfternoon && deep && level >= DEEP_LEVEL);
+  const week = deepWeek.state;
+  /** The booking that holds the afternoon: a raid (the plan's), else a Deep the Deep read says is planned. */
+  const booked: CardKey | null = props.booked ?? (typeof week === 'object' && week?.booking?.status === 'planned' ? 'deep' : null);
+  const raidsRead = props.raids;
   const offers = useMemo(() => phaseOffers({ phase, level, rules, plan, nextAfternoon, bookings: { deep, raids } }),
     [phase, level, rules, plan, nextAfternoon, deep, raids]);
   // The same content keeps the same objects, so the picker's chrome and state stay as they are across background reads.
@@ -124,10 +145,16 @@ export function SchedulePicker(props: SchedulePickerProps) {
     // A card's warning is its tile's forecast for the card on screen (with its modes): the part would rest instead or pass the Training limit.
     const verdict = choice && forecast ? forecast(choice) : null;
     const warning = choice && tileWarning(verdict) ? slotMark(verdict, choice, rules)?.text ?? null : null;
-    const booked = props.booked;
-    const view = cardAction({ card, plan, level, lockedLevel: offer?.lockedLevel ?? null, nextAfternoon, deepWeek: null,
+    const raidNotice = !raidsRead ? null
+      : card.key === 'ironwake-redoubt' && (raidsRead.raid.cleared || raidsRead.raid.startsUsed >= 2) ? weekNotice(raidsRead.raid)
+        : card.key === 'cinder-aerie' && raidsRead.aerie.chestTaken ? 'Chest already opened' : null;
+    const found = cardAction({ card, plan, level, lockedLevel: offer?.lockedLevel ?? null, nextAfternoon,
+      deepWeek: week === null || typeof week === 'string' ? week : { attemptUsed: week.attemptUsed },
       bookedHere: booked === card.key, bookedOther: booked && booked !== card.key && card.group === 'special' ? cardByKey(rules, booked).name : null,
-      retry: props.retrying(choice), warning, raidNotice: null, slot: props.slot, questOpen: false, clearLabel: props.clearLabel });
+      retry: props.retrying(choice), warning, raidNotice, slot: props.slot,
+      questOpen: !!raidsRead && level >= QUEST_LEVEL && raidsRead.questStep !== QUEST_DONE, clearLabel: props.clearLabel });
+    const view = props.partyRoute || card.group !== 'dungeon' ? found
+      : { ...found, extras: found.extras.filter(extra => extra.kind !== 'choose-party') };
     // Day plans: a slot that has started (or was booked) since the picker opened refuses its change, as the old Save did.
     if (props.closed !== null && view.primary.kind !== 'locked') {
       return { status: props.closed, primary: { ...view.primary, disabled: true }, extras: view.extras.filter(extra => extra.kind !== 'clear-change') };
@@ -150,8 +177,14 @@ export function SchedulePicker(props: SchedulePickerProps) {
       expeditionId={kind === 'expedition' ? card.key as Extract<ActivityChoice, { kind: 'expedition' }>['expeditionId'] : undefined} />;
   };
 
+  // Try again on the Deep's weekly check reads it again; every other button is the plan's.
+  const apply = (applied: PickerApply, opener: HTMLElement) => {
+    if (applied.kind === 'recheck') deepWeek.retry();
+    else props.onApply(applied, opener);
+  };
+
   return <ActivityPicker plan={plan} source={props.source} phase={phase} phases={phases} onPhase={props.onPhase} offers={offers} current={current}
-    booked={props.booked} level={level} stamina={stamina} earnedAttributePoints={owner.progression.earnedAttributePoints}
+    booked={booked} level={level} stamina={stamina} earnedAttributePoints={owner.progression.earnedAttributePoints}
     restMaximum={owner.stamina.maximum} rules={rules} tileWarnings={tileWarnings} hardMode={pickerHardMode} nextAfternoon={nextAfternoon}
-    preparationTimes={preparationTimes} action={action} preparation={preparation} start={props.start} onApply={props.onApply} onLeave={props.onLeave} />;
+    preparationTimes={preparationTimes} action={action} preparation={preparation} start={props.start} onApply={apply} onLeave={props.onLeave} />;
 }

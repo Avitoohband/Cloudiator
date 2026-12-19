@@ -190,13 +190,16 @@ test.describe('PvE to level 30', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
+  // 2.0.4 part 3 (Task 6, design Decision 8): the afternoon picker's Deep card says the used attempt itself, from the Deep read, with its
+  // Monday reset and a disabled Attempt used; the card stays browsable.
   test('shows the used weekly attempt and its Monday reset', async ({ context, page }) => {
     const flow = await player(context, page, 30);
     flow.setUsed();
     const schedule = await openMenu(page, 'Schedule');
-    await openDeep(schedule);
-    await expect(schedule.getByText('Attempt used', { exact: true })).toBeVisible();
-    await expect(schedule.getByText('Next attempt Monday at 00:00 UTC.', { exact: true })).toBeVisible();
+    await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
+    await openCard(schedule, 'The Deep');
+    await expect(pickerBar(schedule).getByRole('status')).toHaveText('Attempt used. Next attempt Monday at 00:00 UTC.');
+    await expect(pickerBar(schedule).getByRole('button', { name: 'Attempt used', exact: true })).toBeDisabled();
     expect(flow.sent).toEqual([]);
   });
 

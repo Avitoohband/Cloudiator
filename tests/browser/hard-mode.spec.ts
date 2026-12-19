@@ -99,11 +99,12 @@ test.describe('Approved Hard difficulty', () => {
   test('starts on Normal, locks individual depths, books Hard, and restores the booked choice', async ({ context, page }) => {
     const { schedule, sent } = await preparedPlayer(context, page);
     const picker = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
-    // 2.0.4 part 3: The Deep is a booking card in the afternoon's picker; its Plan The Deep opens the Deep's own schedule.
-    const openDeep = async () => {
+    // 2.0.4 part 3: The Deep is a booking card in the afternoon's picker; its Plan The Deep opens the Deep's own schedule, and once the
+    // Deep read holds the booking its View booking does (Task 6, design Decision 7).
+    const openDeep = async (button: 'Plan The Deep' | 'View booking' = 'Plan The Deep') => {
       await picker.click();
       await openCard(schedule, 'The Deep');
-      await pickerBar(schedule).getByRole('button', { name: 'Plan The Deep', exact: true }).click();
+      await pickerBar(schedule).getByRole('button', { name: button, exact: true }).click();
     };
     await openDeep();
     const section = schedule.getByRole('region', { name: 'The Deep', exact: true });
@@ -128,7 +129,7 @@ test.describe('Approved Hard difficulty', () => {
     await expect(section.getByRole('button', { name: 'Cancel delve', exact: true })).toBeVisible();
     expect(sent).toEqual([{ kind: 'plan-deep', operationId: expect.any(String), depth: 25, difficulty: 'hard', slotIndex }]);
     await section.getByRole('button', { name: 'Back', exact: true }).click();
-    await openDeep();
+    await openDeep('View booking');
     await expect(hard).toBeChecked();
     await section.getByRole('button', { name: 'Depth 15', exact: true }).click();
     await expect(normal).toBeChecked();

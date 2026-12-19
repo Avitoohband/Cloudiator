@@ -1143,6 +1143,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
         parties={partyRead ? { read: partyRead, open: openParty } : undefined} onOpenRoles={rolesOwner ? openRoles : undefined} deepRequest={deepRequest}
+        onOpenFriends={socialGateway ? () => openFriends() : undefined}
         onOpenBattlePlan={openBattlePlan}
         onOpenPotions={() => { setGladiatorSection(GLADIATOR_SECTIONS.findIndex(section => section.id === 'potions')); show('gladiator'); }}
         raids={raidOwner ? raids : undefined} raidRequest={raidRequest} onOpenHome={() => show('home')}

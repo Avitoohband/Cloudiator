@@ -35,7 +35,6 @@
 .cardActions:empty { display: none; }
 .actionRow { grid-column: 1 / -1; display: grid; gap: .35rem; min-width: 0; }
 .actionRow:empty { display: none; }
-.bookLabel { color: #d0c6b7; font-size: .85rem; }
 .cardActions button small { display: block; color: inherit; opacity: .85; }
 .notice { border-inline-start: 3px solid #83aac4; border-radius: .25rem; background: #243447; padding: .45rem .6rem; color: #e2efff; }
 .error { background: #412d21; color: #ffe0b2; border-color: #d8aa5f; }

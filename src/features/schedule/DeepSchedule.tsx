@@ -16,14 +16,21 @@ import styles from './PvePicker.module.css';
 const depths = [15, 20, 25, 30] as const;
 type ReservationCommand = Extract<GameCommand, { kind: 'plan-deep' | 'cancel-deep' }>;
 
-export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, refresh, onBack, onWatch, preparation, hardMode }: {
+/**
+ * The Deep's own schedule (one afternoon, booked apart from the Regular schedule). 2.0.4 part 3 (design Decision 7): the picker's
+ * Plan The Deep opens it at the card's depth and difficulty (`initialDepth`, `initialHard`) until the Deep read says what is booked;
+ * Escape inside it goes back to the schedule (and only that: the menu stays open).
+ */
+export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, refresh, onBack, onWatch, preparation, hardMode, initialDepth = 15, initialHard = false }: {
   owner: OwnerState; gateway: GameGateway; partySlot?: number; nowMs: number; slot: number | null; clock: ClockMode;
   refresh(): Promise<void>; onBack(): void; onWatch?: (id: string) => void;
   preparation?: ReactNode;
   hardMode: HardModeState | null;
+  initialDepth?: DeepDepth;
+  initialHard?: boolean;
 }) {
-  const [depth, setDepth] = useState<DeepDepth>(15);
-  const [hard, setHard] = useState(false);
+  const [depth, setDepth] = useState<DeepDepth>(initialDepth);
+  const [hard, setHard] = useState(initialHard);
   const [read, setRead] = useState<DeepRead | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,8 +54,8 @@ export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, re
     gateway.deep().then(value => {
       if (ticket.current !== serial) return;
       setRead(value);
-      setDepth(value.booking?.depth ?? 15);
-      setHard(value.booking?.difficulty === 'hard');
+      // A booking says what is planned; without one the choice the schedule opened with stays.
+      if (value.booking) { setDepth(value.booking.depth); setHard(value.booking.difficulty === 'hard'); }
     }, () => {
       if (ticket.current === serial) setError(scheduleRefusal('unavailable'));
     });
@@ -112,7 +119,10 @@ export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, re
     }
   }
   const time = booked ? slotTimeText(booked.slotIndex * RULES_V1.clock.slotMs, nowMs, clock) : null;
-  return <section className={styles.deep} aria-label="The Deep">
+  return <section className={styles.deep} aria-label="The Deep" onKeyDown={event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault(); event.stopPropagation(); onBack();
+  }}>
     <h4>The Deep</h4>
     <p>45 base stamina</p>
     <p>{DEEP_RESET_NOTICE}</p>

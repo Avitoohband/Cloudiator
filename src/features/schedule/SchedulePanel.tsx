@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ActivityChoice, DayScheduleValue, GameCommand, Phase, Schedule } from '@contracts/commands';
+import type { ActivityChoice, DayScheduleValue, DeepDepth, GameCommand, Phase, Schedule } from '@contracts/commands';
 import type { HardModeState } from '@contracts/hard-mode';
 import type { OwnerState } from '@contracts/reads';
 import type { ScheduleRotationsRead } from '@contracts/rotations';
@@ -16,12 +16,12 @@ import { useClockMode } from '../../lib/clock-setting';
 import { timeOfDay } from '../../lib/time-format';
 import { SectionStrip, type Section } from '../paging/SectionPager';
 import { useOutcomeFocus } from '../shell/focus-lost';
-import type { ScheduleParties, PartyEntry } from '../dungeon/DungeonPartyPanel';
+import type { ScheduleParties } from '../dungeon/DungeonPartyPanel';
 import { afternoonText, dungeonName, partyInviteText } from '../dungeon/party-text';
 import partyStyles from '../dungeon/DungeonPartyPanel.module.css';
 import { DungeonElementPreview, ExpeditionElementPreview } from '../roles/element-preview';
 import { pveRoleLabel } from '../roles/role-text';
-import { RaidSchedule, type RaidTab } from '../raids/RaidSchedule';
+import { RaidSchedule } from '../raids/RaidSchedule';
 import type { RaidReadState } from '../raids/useRaidRead';
 import { raidName, raidSite } from '../raids/raid-state';
 import { RestGainText } from './RestGainText';
@@ -45,6 +45,10 @@ import type { PickerApply } from './cards/ActivityPicker';
 import type { PickerPlan } from './cards/card-offers';
 import { RequirementsSection } from './RequirementsSection';
 import { SchedulePicker, scrollParent } from './SchedulePicker';
+import { BookNextAfternoon, bookNextId, type BookNextKey } from './BookNextAfternoon';
+import { PartiesSection, PARTIES_BOOKING_ID } from './PartiesSection';
+import { raidRoute, type RaidRoute } from './booking-routes';
+import { pickEntry, rosterEntry } from './party-entries';
 
 const sameChoice = (a: ActivityChoice, b: ActivityChoice) => choiceKey(a) === choiceKey(b);
 type Edit = Extract<GameCommand, { kind: 'edit-day-schedule' }>;
@@ -60,17 +64,19 @@ const PHASE_NAME = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Eveni
 
 /**
  * 2.0.4 part 3 (design Decision 4): the Schedule page's sections under rules v4, in the mockup's order. The panel shows the ones the
- * owner's data allows: Day plans and Rotation need the rotation read (`rotations.read.available`). Parties (which needs `parties`)
- * comes with Task 6.
+ * owner's data allows: Day plans and Rotation need the rotation read (`rotations.read.available`), Parties the party read (`parties`).
  */
 export const SCHEDULE_SECTIONS: readonly Section[] = [
   { id: 'regular', name: 'Regular schedule', short: 'Regular' },
   { id: 'days', name: 'Day plans' },
   { id: 'rotation', name: 'Rotation' },
+  { id: 'parties', name: 'Parties' },
   { id: 'requirements', name: 'Requirements' },
 ];
-type SectionId = 'regular' | 'days' | 'rotation' | 'requirements';
-const planTab = (id: SectionId): PlanTab | null => id === 'requirements' ? null : id;
+type SectionId = 'regular' | 'days' | 'rotation' | 'parties' | 'requirements';
+const planTab = (id: SectionId): PlanTab | null => id === 'requirements' || id === 'parties' ? null : id;
+/** A raid page over the schedule (`RaidSchedule`): its tab and panel, and where the focus goes back to. */
+type RaidPage = RaidRoute & { openerId?: string; dateId?: string };
 /** The Regular schedule's phase switch: every part can change (its next occurrence). */
 const PICKER_PHASES = PHASES.map(phase => ({ phase, disabled: null }));
 type Picker = { plan: PickerPlan; phase: Phase; start: { key: CardKey | null; big: boolean }; returnTo: string };
@@ -96,10 +102,12 @@ const rebase = (draft: Schedule, base: Schedule, latest: Schedule): Schedule =>
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
 export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onOpenBattlePlan, onOpenPotions, onWatchDeep,
-  deepRequest = 0, raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments }: {
+  deepRequest = 0, raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments, onOpenFriends }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
+  /** Opens Friends (the Parties section's Find a friend). */
+  onOpenFriends?(): void;
   onOpenBattlePlan?(): void;
   /** Opens My gladiator on its Potions section (the Requirements section's link). */
   onOpenPotions?(): void;
@@ -124,10 +132,19 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const [section, setSection] = useState<SectionId | null>(null);
   const showPlan = useCallback((tab: PlanTab) => setSection(tab), []);
   const [deep, setDeep] = useState(deepRequest > 0);
+  /** 2.0.4 part 3 (design Decision 7): the depth and difficulty The Deep's schedule opens with (the card's, from Plan The Deep). */
+  const [deepStart, setDeepStart] = useState<{ depth: DeepDepth; hard: boolean }>({ depth: 15, hard: false });
+  /** The control the focus goes back to when The Deep's schedule closes (the opener of the picker it came from). */
+  const deepReturn = useRef('schedule-afternoon');
   const [preparationOpen, setPreparationOpen] = useState(false);
-  const [raidPage, setRaidPage] = useState<{ tab: RaidTab; openerId?: string; dateId?: string } | null>(raidRequest > 0 ? { tab: 'quest' } : null);
-  useEffect(() => { if (deepRequest) { setPicker(null); setSection('regular'); setDeep(true); setRaidPage(null); } }, [deepRequest]);
-  useEffect(() => { if (raidRequest) { setDeep(false); setPicker(null); setRaidPage({ tab: 'quest' }); } }, [raidRequest]);
+  const [raidPage, setRaidPage] = useState<RaidPage | null>(raidRequest > 0 ? { tab: 'quest', panel: 'list' } : null);
+  useEffect(() => {
+    if (!deepRequest) return;
+    setPicker(null); setSection('regular'); setDeepStart({ depth: 15, hard: false }); deepReturn.current = 'schedule-afternoon'; setDeep(true); setRaidPage(null);
+  }, [deepRequest]);
+  useEffect(() => { if (raidRequest) { setDeep(false); setPicker(null); setRaidPage({ tab: 'quest', panel: 'list' }); } }, [raidRequest]);
+  /** The Deep's weekly read for the picker's Deep card (a stable function: the picker reads when it opens on the next afternoon). */
+  const deepRead = useMemo(() => gateway.deep ? () => gateway.deep!() : undefined, [gateway]);
   const panelId = useId(), outcomeId = `${panelId}-outcome`, noteId = `${panelId}-note`, warningId = `${panelId}-training-limit`;
   /** The shared clock's time to the minute, the "now" every time on this panel is shown against. */
   const nowMs = useMinuteNow(clock);
@@ -206,11 +223,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
    * 2.0.4 part 3 (design Decisions 5 and 7): Edit opens the picker on its part, over the slot list (whose scroll is kept for the return);
    * the picker applies exactly the card on screen with its modes (so not `choose`, which keeps an earlier mode of the same dungeon).
    */
-  function openPicker(plan: PickerPlan, phase: Phase, start: Picker['start'] = { key: null, big: false }) {
-    pickerScroll.current = scrollParent(document.getElementById(`schedule-${phase}`))?.scrollTop ?? null;
+  function openPicker(plan: PickerPlan, phase: Phase, start: Picker['start'] = { key: null, big: false }, returnTo = `schedule-${phase}`) {
+    pickerScroll.current = scrollParent(document.getElementById(returnTo))?.scrollTop ?? null;
     opening.current += 1;
     setSection(current => current ?? 'regular');
-    setPicker({ plan, phase, start, returnTo: `schedule-${phase}` });
+    setPicker({ plan, phase, start, returnTo });
   }
   /** Leaves the picker: the slot list comes back at its scroll, and the focus goes to the part's Edit (`returnTo`). */
   function leavePicker() {
@@ -228,21 +245,26 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     // Always: Back to schedule leaves the focus on the header's button, which becomes × again.
     target?.focus({ preventScroll: true });
   }, [picker]);
+  /**
+   * 2.0.4 part 3 (design Decision 7): what a card's button does. Plan The Deep opens The Deep's schedule at the card's depth and
+   * difficulty (a booked Deep's View booking, on its booking); the raids open their own page (`raidRoute`), whose Back returns to the
+   * picker's opener; a next-afternoon dungeon's Choose party opens the party picker for the card's dungeon and modes, and the focus comes
+   * back to the button.
+   */
   function applyCard(apply: PickerApply, opener: HTMLElement) {
     if (!picker) return;
-    const { phase } = picker;
+    const { phase, returnTo } = picker;
     const key = apply.card.key;
-    if (key === 'deep' && (apply.kind === 'plan-deep' || apply.kind === 'view-booking')) { setDeep(true); leavePicker(); return; }
-    if ((key === 'ironwake-redoubt' || key === 'cinder-aerie') && ['choose-solo', 'choose-party', 'view-booking'].includes(apply.kind)) {
-      // The raids keep today's routes until Task 6: their own schedule, whose Back returns to the afternoon's Edit.
-      setDeep(false); setPicker(null); setRaidPage({ tab: key === 'cinder-aerie' ? 'dungeon' : 'raids' });
-      return;
+    if (key === 'deep' && (apply.kind === 'plan-deep' || apply.kind === 'view-booking')) {
+      setDeepStart({ depth: apply.mode.depth, hard: apply.kind === 'plan-deep' && apply.mode.hard });
+      deepReturn.current = returnTo;
+      setDeep(true); leavePicker(); return;
     }
+    const route = raidRoute(apply);
+    if (route) { setDeep(false); setPicker(null); setRaidPage({ ...route, openerId: returnTo }); return; }
     const choice = apply.choice;
-    // A next-afternoon dungeon's Choose party: the party picker for the card's dungeon and modes; the focus comes back to the button.
     if (apply.kind === 'choose-party' && choice?.kind === 'dungeon') {
-      parties?.open({ kind: 'pick', dungeonId: choice.dungeonId, slotIndex: parties.read.slotIndex,
-        ...(choice.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}), ...(choice.difficulty === 'hard' ? { difficulty: 'hard' } : {}) }, opener);
+      parties?.open(pickEntry(choice, nextAfternoonSlot ?? parties.read.slotIndex), opener);
       return;
     }
     if (apply.kind !== 'use' || !choice) return;
@@ -283,6 +305,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   /** The part the clock is in (none until mounted); a change to it starts with its next occurrence, three slots on. */
   const slotStart = (slot ?? 0) * SLOT_MS;
   const running = slot === null ? null : runningPart(slotStart);
+  /** The next afternoon's slot by the clock (the one the Regular afternoon's picker and its bookings are for); null until mounted. */
+  const nextAfternoonSlot = slot === null ? null : Math.floor(nextPhaseStart('afternoon', slotStart) / SLOT_MS);
   /** A phase's estimated next start, left out until mounted or when its time cannot be shown (`slotTimeText` gives ''). */
   const estimate = (phase: Phase) => {
     const time = slot === null ? '' : slotTimeText(nextPhaseStart(phase, slotStart), nowMs, clockMode);
@@ -343,7 +367,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const partyRows = () => {
     if (!parties) return null;
     const { read, open } = parties;
-    const openButton = (label: string, entry: PartyEntry) => <button type="button" className={partyStyles.primary} data-party-trigger=""
+    const openButton = (label: string, entry: Parameters<ScheduleParties['open']>[0]) => <button type="button" className={partyStyles.primary} data-party-trigger=""
       onClick={event => open(entry, event.currentTarget)}>{label}</button>;
     const scheduled = read.party ?? read.departure;
     const pick = draft.afternoon.kind === 'dungeon' && !read.party ? draft.afternoon : null;
@@ -352,16 +376,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     return <>
       {scheduled && !bookedRaid && <div className={partyStyles.entry}>
         <div><strong>Party</strong><small>{dungeonName(scheduled.dungeonId)}{scheduled.difficulty === 'hard' && ' · Hard'} · {afternoonText(scheduled.slotIndex, nowMs, clockMode)}</small></div>
-        {openButton(scheduled.dungeonId === 'ironwake-redoubt' ? 'Raid party' : 'Dungeon party', { kind: 'roster', slotIndex: scheduled.slotIndex,
-          ...('dungeonMode' in scheduled && scheduled.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}),
-          ...(raidSite(scheduled.dungeonId) ? { dungeonId: scheduled.dungeonId }
-            : { dungeonId: scheduled.dungeonId, ...(scheduled.difficulty === 'hard' ? { difficulty: 'hard' as const } : {}) }) })}
+        {openButton(scheduled.dungeonId === 'ironwake-redoubt' ? 'Raid party' : 'Dungeon party', rosterEntry(scheduled))}
       </div>}
       {pick && <div className={partyStyles.entry}>
         <div><strong>Party</strong><small>Auto grouping{pick.difficulty === 'hard' && ' · Hard'}</small></div>
-        {openButton('Choose party', { kind: 'pick', dungeonId: pick.dungeonId, slotIndex: read.slotIndex,
-          ...(pick.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}),
-          ...(pick.difficulty === 'hard' ? { difficulty: 'hard' } : {}) })}
+        {openButton('Choose party', pickEntry(pick, read.slotIndex))}
       </div>}
       {pick && read.ownPveRole !== undefined && <div className={partyStyles.entry}>
         <div><strong>Your role</strong><small>{pveRoleLabel(read.ownPveRole)}</small></div>
@@ -374,7 +393,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     </>;
   };
   const raidView = raidPage && raids && onWatchRaid ? <RaidSchedule state={raids} initial={raidPage.tab}
-    initialPanel={raidPage.openerId ? 'schedule' : 'list'} level={level} clock={clockMode} now={nowMs}
+    initialPanel={raidPage.panel} level={level} clock={clockMode} now={nowMs}
     parties={parties} gateway={gateway} refreshOwner={refresh} refreshCalendar={rotations?.refresh} onWatch={onWatchRaid} onHome={onOpenHome}
     onBack={() => {
       setRaidPage(null);
@@ -384,6 +403,17 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       });
     }} /> : null;
   const modern = rules.version === 'v4';
+  /** The bookings the afternoon offers (the picker's booking cards and the Book next afternoon row). */
+  const offered = { deep: !!gateway.deep, raids: !!raids && !!onWatchRaid };
+  /**
+   * 2.0.4 part 3 (design Decision 4): a Book next afternoon link opens the afternoon's picker on its card, big, and the focus comes back
+   * to the link; View booking opens the booked raid's schedule.
+   */
+  function openBooking(key: BookNextKey) {
+    if (busy) return;
+    if (key !== 'view') { openPicker('regular', 'afternoon', { key, big: true }, bookNextId(key)); return; }
+    if (raidBooking) setRaidPage({ tab: raidBooking.content === 'ironwake-redoubt' ? 'raids' : 'dungeon', panel: 'schedule', openerId: bookNextId('view') });
+  }
   /** A part's picture: its choice's card (2.0.4 part 3, rules v4 only); a choice with no card (an older save) shows its key, as missing art. */
   const slotPicture = (choice: ActivityChoice) => {
     const key = choiceCard(choice), card = activityCards(rules).find(candidate => candidate.key === key);
@@ -470,9 +500,12 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         </div>}
         {phase === 'afternoon' && !showingDeep && preparation}
         {phase === 'afternoon' && showingDeep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
-          clock={clockMode} nowMs={nowMs} slot={slot} hardMode={hardMode}
+          clock={clockMode} nowMs={nowMs} slot={slot} hardMode={hardMode} initialDepth={deepStart.depth} initialHard={deepStart.hard}
           refresh={async () => { await Promise.all([refresh(), rotations?.refresh()]); }}
-          onBack={() => { document.getElementById('schedule-afternoon')?.focus({ preventScroll: true }); setDeep(false); }}
+          onBack={() => {
+            (document.getElementById(deepReturn.current) ?? document.getElementById('schedule-afternoon'))?.focus({ preventScroll: true });
+            setDeep(false);
+          }}
           onWatch={onWatchDeep} preparation={preparation} />}
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className={mark.hint ? 'slot-after slot-drink' : 'slot-after'} data-testid={`stamina-mark-${phase}`}>{mark.text}{mark.hint && <small>{mark.hint}</small>}</p>}
@@ -482,6 +515,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         {estimate(phase)}
       </article>;
     })}</div>
+    {modern && <BookNextAfternoon level={level} offered={offered} onOpen={openBooking}
+      booked={raidBooking ? { title: raidName(raidBooking.content), time: slotTimeText(raidBooking.slotIndex * SLOT_MS, nowMs, clockMode) } : null} />}
     {dirty && <p className="schedule-unsaved">Unsaved changes: {changed.join(', ')}.</p>}
     {message && <p ref={outcome} id={outcomeId} role="status" className="schedule-saved" tabIndex={-1} {...target}>{savedSummary(message.value, message.day, nowMs, clockMode)}</p>}
     {error && <p ref={outcome} id={outcomeId} role="alert" className="form-error" tabIndex={-1} {...target}>{error}</p>}
@@ -500,9 +535,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const read = rotations?.read?.available ? rotations.read : null;
   // The opening section, once the rotation read says which plan is in use (a choice of the player's is never replaced).
   if (section === null && read) setSection(read.unlocked && read.active && deepRequest === 0 ? 'rotation' : 'regular');
-  const sections = SCHEDULE_SECTIONS.filter(entry => entry.id === 'regular' || (entry.id === 'requirements' ? modern : read !== null))
+  const sections = SCHEDULE_SECTIONS.filter(entry => entry.id === 'regular' || (entry.id === 'requirements' ? modern
+    : entry.id === 'parties' ? modern && !!parties : read !== null))
     .map(entry => {
-      const mark = read && entry.id !== 'requirements' ? planMark(entry.id as PlanTab, read, rules, clockMode) : null;
+      const plan = planTab(entry.id as SectionId);
+      const mark = read && plan ? planMark(plan, read, rules, clockMode) : null;
       return mark ? { ...entry, mark } : entry;
     });
   const shown: SectionId = sections.some(entry => entry.id === section) ? section as SectionId : 'regular';
@@ -520,7 +557,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     phases={PICKER_PHASES} onPhase={phase => { setPicker({ ...picker, phase, returnTo: `schedule-${phase}` }); }}
     owner={owner} rules={rules} clock={clockMode} current={draft[picker.phase]}
     booked={picker.phase === 'afternoon' && raidBooking ? raidBooking.content : null}
-    nextAfternoon={picker.phase === 'afternoon'} bookings={{ deep: !!gateway.deep, raids: !!raids && !!onWatchRaid }}
+    nextAfternoon={picker.phase === 'afternoon'} bookings={offered} deepRead={deepRead} raids={raids?.read ?? null} partyRoute={!!parties}
     hardMode={hardMode} hardModeFailed={hardModeFailed}
     bonusUsed={slot !== null && !!hardMode && utcWeekStartMs(nextPhaseStart(picker.phase, slotStart)) === hardMode.dungeonBonusWeekStartMs}
     forecast={regularForecast} slot={regularSlot(picker.phase)} retrying={() => false} clearLabel={null} closed={null}
@@ -529,14 +566,35 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     start={picker.start} onApply={applyCard} onLeave={leavePicker} />;
   const requirements = <RequirementsSection onOpenRoles={onOpenRoles} onOpenBattlePlan={onOpenBattlePlan} onOpenPotions={onOpenPotions}
     onOpenHome={onOpenHome} onTournaments={onTournaments} />;
-  const body = shown === 'requirements' ? requirements : regularPicker || daily;
+  /** 2.0.4 part 3 (design Decision 4): the Parties section, from the party read, the raid booking and the existing openers. */
+  const partiesSection = () => {
+    if (!parties) return null;
+    const { read: partyRead, open } = parties;
+    // The next afternoon's choice: the calendar's (a rotation or a day plan) when the rotation read has it, else the Regular schedule's.
+    const calendarChoice = read?.days.flatMap(day => day.slots).find(entry => entry.slotIndex === partyRead.slotIndex)?.choice;
+    const choice = calendarChoice ?? owner.schedule.afternoon;
+    const dungeon = choice.kind === 'dungeon' ? choice : null;
+    return <PartiesSection next={afternoonText(partyRead.slotIndex, nowMs, clockMode)} party={partyRead.party} booking={raidBooking}
+      invites={partyRead.invites} afternoonDungeon={dungeon && { id: dungeon.dungeonId, name: dungeonName(dungeon.dungeonId) }}
+      onViewParty={opener => { if (partyRead.party) open(rosterEntry(partyRead.party), opener); }}
+      onViewBooking={() => { if (raidBooking) setRaidPage({ tab: raidBooking.content === 'ironwake-redoubt' ? 'raids' : 'dungeon', panel: 'schedule', openerId: PARTIES_BOOKING_ID }); }}
+      onChooseParty={opener => { if (dungeon) open(pickEntry(dungeon, partyRead.slotIndex), opener); }}
+      onBrowse={() => {
+        if (navigation.current && !navigation.current('regular')) return;
+        setDeep(false); setSection('regular'); openPicker('regular', 'afternoon');
+      }}
+      onFindFriend={onOpenFriends} onChangeRole={onOpenRoles} onInvite={(invite, opener) => open({ kind: 'invite', invite }, opener)} />;
+  };
+  const body = shown === 'requirements' ? requirements : shown === 'parties' ? partiesSection() : regularPicker || daily;
   if (!read || !rotations) return raidView ?? (modern ? <>{!picker && strip}{body}</> : daily);
   return <RotationsPanel read={read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
     rules={rules} clock={clockMode} nowMs={nowMs} slot={slot} costs={costs} parties={parties} deepRequest={deepRequest}
     onWatchDeep={onWatchDeep} onTournaments={onTournaments} hardMode={hardMode} hardModeFailed={hardModeFailed} onOpenBattlePlan={onOpenBattlePlan}
     raidView={raidView} tab={picker || shown === 'requirements' ? null : planTab(shown)} onTab={showPlan} navigation={navigation}
     strip={picker ? null : strip}
-    raidManagement={raids && onWatchRaid ? { booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
-      open: (content, openerId, dateId) => setRaidPage({ tab: content === 'ironwake-redoubt' ? 'raids' : 'dungeon', openerId, dateId }),
+    deepRead={deepRead} partyRoute={!!parties}
+    raidManagement={raids && onWatchRaid ? { read: raids.read, booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
+      open: (content, openerId, dateId, route) => setRaidPage({ tab: route?.tab ?? (content === 'ironwake-redoubt' ? 'raids' : 'dungeon'),
+        panel: route?.panel ?? 'schedule', openerId, dateId }),
       watch: onWatchRaid } : undefined}>{body}</RotationsPanel>;
 }

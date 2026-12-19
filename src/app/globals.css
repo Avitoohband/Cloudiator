@@ -103,6 +103,29 @@ main[tabindex="-1"]:focus { outline: none; }
 .schedule-requirements p { margin: 0; font-size: .85rem; line-height: 1.45; color: #d4d6e0; }
 .schedule-requirements-links { display: flex; flex-wrap: wrap; gap: .5rem; }
 .schedule-requirements-links button { width: auto; min-height: 44px; margin: 0; }
+/* 2.0.4 part 3 (design Decision 4): Book next afternoon under the slots (the mockup's line of links), or the booking that holds the
+   next afternoon with View booking. */
+.schedule-book-next { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .75rem 0 0; min-width: 0; }
+.schedule-book-next > strong { font-size: .9rem; color: var(--ink); }
+.schedule-book-links { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; }
+.schedule-book-next button { width: auto; min-height: 44px; margin: 0; white-space: normal; overflow-wrap: anywhere; }
+.schedule-book-next[data-book-next="booked"] { justify-content: space-between; padding: .55rem .7rem; border: 1.5px solid #4fb37a; border-radius: 6px; background: #18301f; }
+.schedule-book-next[data-book-next="booked"] > span { min-width: 0; font-weight: 700; color: #bff0cf; overflow-wrap: anywhere; }
+/* The Schedule's Parties section (the mockup's party card): the next afternoon's party or booking, or the ways to choose one, then the
+   open invites. Names wrap; nothing widens the panel. */
+.schedule-parties { display: grid; gap: .6rem; min-width: 0; padding: 1rem; border: 1px solid #696045; background: #302d2e; }
+.schedule-parties > small { font-size: .8rem; color: #d4d6e0; }
+.schedule-parties h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.schedule-parties p { margin: 0; font-size: .85rem; line-height: 1.45; color: #d4d6e0; }
+.schedule-parties-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.schedule-parties-links button, .schedule-party-invite button { width: auto; min-height: 44px; margin: 0; white-space: normal; overflow-wrap: anywhere; }
+.schedule-party-members { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.schedule-party-members li { min-width: 0; font-size: .85rem; color: #d4d6e0; overflow-wrap: anywhere; }
+.schedule-party-members strong { color: var(--ink); }
+.schedule-party-invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-top: .6rem; border-top: 1px solid #4a4540; }
+.schedule-party-invite > div { flex: 1 1 12rem; min-width: 0; }
+.schedule-party-invite strong { display: block; overflow-wrap: anywhere; }
+.schedule-party-invite small { display: block; margin-top: .2rem; font-size: .8rem; color: #d4d6e0; }
 .schedule-slot p.slot-after { margin: .4rem 0 0; color: #a3abbf; font-size: .75rem; }
 /* 2.0.3 Potions place: the line saying the switch will drink a stamina potion first (green), then the stamina after it (quiet). */
 .schedule-slot p.slot-drink { color: #9fe0c3; }

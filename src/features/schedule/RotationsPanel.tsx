@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
-import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
+import type { ActivityChoice, DeepDepth, Phase, Schedule } from '@contracts/commands';
 import type { HardModeState } from '@contracts/hard-mode';
-import type { OwnerState } from '@contracts/reads';
-import type { RaidBooking, RaidContent } from '@contracts/raids';
+import type { DeepRead, OwnerState } from '@contracts/reads';
+import type { RaidBooking, RaidContent, RaidOwnerRead } from '@contracts/raids';
 import type { RotationCalendarDay, RotationCommand, RotationDays, RotationMutationValue, RotationSlot, RotationSlotChoice, ScheduleRotationsRead } from '@contracts/rotations';
 import { nextPhaseStart } from '@domain/clock';
 import { CATALOG_V2, isNewDungeonId } from '@domain/catalog-v2';
@@ -20,7 +20,8 @@ import { calendarChoiceAvailable, forecastCalendar, type ActivityCosts, type Par
 import { PHASES, choiceHint, choiceKey, choiceLabel, choicesFor, destination, expeditionXpHint, lockedChoices, optionLabel, scheduleRefusal } from './schedule-text';
 import { restedResultText, slotMark } from './stamina-text';
 import { trainingRoom } from './training-cap';
-import { afternoonBookings } from './afternoon-bookings';
+import { BookNextAfternoon, bookNextId, type BookNextKey } from './BookNextAfternoon';
+import { raidRoute, type RaidRoute } from './booking-routes';
 import { DeepSchedule } from './DeepSchedule';
 import { utcWeekStartMs } from './deep-schedule-state';
 import { HARD_CHALLENGE_HINT, HARD_DUNGEON_LOCK, HardDifficulty, HardDungeonDetails } from './HardDifficulty';
@@ -54,8 +55,12 @@ type Tab = PlanTab;
 type Keep = NonNullable<ReturnType<typeof keepAfterSave>>;
 /** `keep`: the command sent after the save so that the plan in use stays the same (see `keepAfterSave`). */
 type Draft = { days: RotationDays; version: number; effectiveSlot: number; editing: boolean; keep: Keep | null };
-/** `rotationDay`: the rotation day of the slot's game day (null on the Regular schedule), the plan a cleared change goes back to. */
-type Picker = { phase: Phase; choice: ActivityChoice; target: number; version: number; pinned: boolean; rotationDay: number | null };
+/**
+ * `rotationDay`: the rotation day of the slot's game day (null on the Regular schedule), the plan a cleared change goes back to.
+ * `start`: the card the v4 picker opens on, big (a Book next afternoon link's); otherwise it opens on the tiles.
+ */
+type Picker = { phase: Phase; choice: ActivityChoice; target: number; version: number; pinned: boolean; rotationDay: number | null;
+  start?: { key: BookNextKey & CardKey; big: true } };
 /** "Use rotation" or "Use Regular schedule", asked first: the plan, and the version and next game morning it was asked at. */
 type Confirm = { to: PlanName; version: number; effectiveSlot: number };
 type Feedback = { text: string; error?: true; version?: number; retry?: RotationCommand };
@@ -137,7 +142,7 @@ function PickerChoices({ picker, level, rules, hardMode, bonusUsed, busy, change
 
 export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gateway, rules, clock, nowMs, slot, costs, parties,
   deepRequest, onWatchDeep, onTournaments, hardMode, hardModeFailed = false, onOpenBattlePlan, raidView, raidManagement, tab, onTab, navigation, strip,
-  children }: {
+  deepRead, partyRoute = !!parties, children }: {
   read: ScheduleRotationsRead; refreshCalendar: RefreshCalendar; refreshOwner(): Promise<void>;
   owner: OwnerState; gateway: GameGateway; rules: Rules; clock: ClockMode; nowMs: number; slot: number | null; costs: ActivityCosts | null;
   parties?: ScheduleParties; deepRequest: number; onWatchDeep?: (id: string) => void; onTournaments?: () => void; children: ReactNode;
@@ -154,8 +159,16 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   navigation: MutableRefObject<((tab: PlanTab | null) => boolean) | null>;
   /** The section tabs, shown above the plan unless its picker has the body. */
   strip: ReactNode;
-  raidManagement?: { booking: RaidBooking | null; activeActivityId: string | null;
-    open(content: RaidContent, openerId: string, dateId: string): void; watch(activityId: string): void };
+  /**
+   * The raids: the read (Ironwake's attempts, the Aerie's chest, the quest) and its booking, and their page over the schedule, opened
+   * on a tab and panel (`route`; the booking's schedule by default) with the focus going back to `openerId`.
+   */
+  raidManagement?: { read: RaidOwnerRead | null; booking: RaidBooking | null; activeActivityId: string | null;
+    open(content: RaidContent, openerId: string, dateId: string, route?: RaidRoute): void; watch(activityId: string): void };
+  /** The Deep's weekly read for the Day plans picker's Deep card (`gateway.deep`, stable). */
+  deepRead?: () => Promise<DeepRead>;
+  /** Whether a dungeon card's Choose party has a party picker to open. */
+  partyRoute?: boolean;
 }) {
   // The Rotation tab opens on today's rotation day (`SchedulePanel` opens Schedule on the plan in use).
   const [lockNote, setLockNote] = useState<'rotation' | 'days' | null>(null);
@@ -165,6 +178,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   const [picker, setPicker] = useState<Picker | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [deep, setDeep] = useState(false);
+  /** 2.0.4 part 3 (design Decision 7): the depth and difficulty The Deep's schedule opens with (the card's, from Plan The Deep). */
+  const [deepStart, setDeepStart] = useState<{ depth: DeepDepth; hard: boolean }>({ depth: 15, hard: false });
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyText, setBusyText] = useState('');
@@ -265,12 +280,13 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     setConfirm({ to, version: read.version, effectiveSlot: read.nextMorningSlot });
   }
   function closeConfirm() { setConfirm(null); resetAttempt(); restoreOpener(); }
-  function edit(choice: ActivityChoice, phase: Phase, origin: HTMLElement, dateSlot?: RotationSlot, rotationDay: number | null = null) {
+  function edit(choice: ActivityChoice, phase: Phase, origin: HTMLElement, dateSlot?: RotationSlot, rotationDay: number | null = null, start?: Picker['start']) {
     // 2.0.4 part 3: under rules v4 the picker takes the body; leaving it brings back this scroll and focuses the opener.
     if (modern) { pickerReturn.current = origin.id || null; pickerOpening.current += 1; pickerScroll.current = scrollParent(origin)?.scrollTop ?? null; }
     else rememberOpener(origin);
     resetAttempt();
-    setPicker({ phase, choice, target: dateSlot?.slotIndex ?? day, version: read.version, pinned: !!dateSlot?.dayChoice, rotationDay });
+    setPicker({ phase, choice, target: dateSlot?.slotIndex ?? day, version: read.version, pinned: !!dateSlot?.dayChoice, rotationDay,
+      ...(start ? { start } : {}) });
   }
   function closePicker() { setPicker(null); resetAttempt(); restoreOpener(); }
   /** Leaves the v4 picker (its Back, its Escape, Use activity): the plan comes back at its scroll with the focus on the slot's Edit. */
@@ -409,10 +425,13 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     </>;
   }
 
+  /** Whether a calendar slot is the next afternoon by the clock (where the bookings and parties are made). */
+  const isNextAfternoon = (entry: RotationSlot) => entry.status === 'future' && slot !== null && entry.slotIndex > slot && entry.phase === 'afternoon'
+    && entry.slotIndex * rules.clock.slotMs === nextPhaseStart('afternoon', slot * rules.clock.slotMs);
+
   function dateSlotCard(entry: RotationSlot, rotationDay: number | null) {
     const upcoming = entry.status === 'future' && (slot === null || entry.slotIndex > slot);
-    const management = upcoming && entry.phase === 'afternoon' && slot !== null
-      && entry.slotIndex * rules.clock.slotMs === nextPhaseStart('afternoon', slot * rules.clock.slotMs);
+    const management = isNextAfternoon(entry);
     const choice = entry.choice;
     const dungeon = choice?.kind === 'dungeon' ? choice : null;
     const raid = choice?.kind === 'raid' ? choice : null;
@@ -420,15 +439,6 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const deepButton = management && !dungeon && !raid && booked(entry) && gateway.deep && level >= 15 && <button id={`${panelId}-date-${entry.slotIndex}-deep`} type="button" onClick={event => {
       rememberOpener(event.currentTarget); setDeep(true);
     }}>The Deep</button>;
-    const bookings = management && !raid && !booked(entry) ? afternoonBookings(level, { deep: !!gateway.deep, raids: !!raidManagement }) : [];
-    const bookingRow = bookings.length > 0 && <>
-      <p className={styles.bookLabel}>Or book this afternoon:</p>
-      <div className={styles.cardActions}>{bookings.map(entry_ => <button key={entry_.id} id={`${panelId}-date-${entry.slotIndex}-${entry_.id}`} type="button" disabled={entry_.locked}
-        onClick={event => {
-          if (entry_.id === 'deep') { rememberOpener(event.currentTarget); setDeep(true); }
-          else raidManagement?.open(entry_.id, event.currentTarget.id, dateId);
-        }}>{entry_.label}{entry_.locked && <small>Level {entry_.needed} needed</small>}</button>)}</div>
-    </>;
     const party = parties?.read.party;
     const partyButton = management && dungeon && parties && (entry.source !== 'party' || party?.slotIndex === entry.slotIndex) && <button type="button" data-party-trigger=""
       disabled={busy} onClick={event => parties.open({ kind: booked(entry) ? 'roster' : 'pick', dungeonId: dungeon.dungeonId,
@@ -438,14 +448,29 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const raidButton = raid && raidManagement && (activityId ? <button type="button" onClick={() => raidManagement.watch(activityId)}>Watch live</button>
       : upcoming && booking?.content === raid.content && booking.slotIndex === entry.slotIndex - raid.segment + 1 &&
         <button id={`${panelId}-raid-${entry.slotIndex}`} type="button" onClick={event => raidManagement.open(raid.content,
-          event.currentTarget.id, `${panelId}-date-${Math.floor(entry.slotIndex / PHASES.length)}`)}>View schedule</button>);
+          event.currentTarget.id, dateId)}>View schedule</button>);
     const editButton = upcoming && entry.editable !== false && choice && choice.kind !== 'raid' && !booked(entry) && <button id={`${panelId}-date-${entry.slotIndex}-edit`} type="button" disabled={busy}
       aria-label={`${entry.dayChoice ? 'Edit' : 'Change once'} ${PHASE_LABEL[entry.phase]}`}
       onClick={event => edit(choice, entry.phase, event.currentTarget, entry, rotationDay)}>{entry.dayChoice ? 'Edit' : 'Change once'}</button>;
     return <SlotCard key={entry.slotIndex} phase={entry.phase} choice={entry.resolvedKind === 'rest' ? { kind: 'rest' } : entry.choice} tournament={entry.resolvedKind === 'tournament'}
       source={<span className={styles.source} data-source={entry.source}>{sourceText(entry.source, rotationDay)}</span>}
-      action={<><div className={styles.cardActions}>{editButton}{partyButton}{deepButton}{raidButton}</div>{bookingRow}</>}>
+      action={<div className={styles.cardActions}>{editButton}{partyButton}{deepButton}{raidButton}</div>}>
       {slotDetails(entry, forecast.get(entry.slotIndex) ?? null, rotationDay)}</SlotCard>;
+  }
+
+  /**
+   * 2.0.4 part 3 (design Decision 4): Book next afternoon under the cards of the day that holds the next afternoon, while that slot can
+   * still change (a booked slot shows its booking on its card). A link opens the slot's picker on its card, big.
+   */
+  function bookingRow(active: RotationCalendarDay) {
+    const next = active.slots.find(isNextAfternoon);
+    const choice = next?.choice;
+    if (!modern || !next || !choice || choice.kind === 'raid' || !slotOpen(next)) return null;
+    return <BookNextAfternoon level={level} offered={{ deep: !!gateway.deep, raids: !!raidManagement }} booked={null} onOpen={key => {
+      const origin = document.getElementById(bookNextId(key));
+      if (key === 'view' || !origin || busy) return;
+      edit(choice, 'afternoon', origin, next, active.rotationDay, { key, big: true });
+    }} />;
   }
 
   function calendarPanel(active: RotationCalendarDay) {
@@ -462,6 +487,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       </div>
       <p>{dateAt(active.dayIndex * PHASES.length)}{active.rotationDay && <> · <span>{`Rotation day ${active.rotationDay}`}</span></>}</p>
       <div className={styles.cards}>{active.slots.map(entry => dateSlotCard(entry, active.rotationDay))}</div>
+      {bookingRow(active)}
       {onTournaments && <button type="button" onClick={onTournaments}>See tournament times</button>}
     </>;
   }
@@ -582,14 +608,18 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const apply = (applied: PickerApply, opener: HTMLElement) => {
       if (busy) return;
       const key = applied.card.key;
+      // Design Decision 7: Plan The Deep opens The Deep's schedule at the card's depth and difficulty; the raids open their own page
+      // (`raidRoute`), whose Back returns to the picker's opener.
       if (key === 'deep' && (applied.kind === 'plan-deep' || applied.kind === 'view-booking')) {
         restore.current = null; restoreId.current = pickerReturn.current;
+        setDeepStart({ depth: applied.mode.depth, hard: applied.kind === 'plan-deep' && applied.mode.hard });
         setPicker(null); setDeep(true); return;
       }
-      if ((key === 'ironwake-redoubt' || key === 'cinder-aerie') && raidManagement && ['choose-solo', 'choose-party', 'view-booking'].includes(applied.kind)) {
-        // The raids keep today's route until Task 6: their schedule, whose Back returns to this slot's Change once.
+      const route = raidRoute(applied);
+      if (route && raidManagement) {
         setPicker(null);
-        raidManagement.open(key, returnId(picker.phase, picker.target), `${panelId}-date-${Math.floor(picker.target / PHASES.length)}`);
+        raidManagement.open(key as RaidContent, pickerReturn.current ?? returnId(picker.phase, picker.target),
+          `${panelId}-date-${Math.floor(picker.target / PHASES.length)}`, route);
         return;
       }
       const choice = applied.choice;
@@ -608,6 +638,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       phases={PHASES.map(phase => ({ phase, disabled: days && !slotOpen(entryOf(phase)) ? SLOT_CLOSED : null }))} onPhase={onPhase}
       owner={owner} rules={rules} clock={clock} current={days ? entry?.choice ?? null : draft?.days[picker.target][picker.phase] ?? null} booked={bookedHere}
       nextAfternoon={nextAfternoon} bookings={{ deep: days && !!gateway.deep, raids: days && !!raidManagement }}
+      deepRead={deepRead} raids={raidManagement?.read ?? null} partyRoute={partyRoute}
       hardMode={hardMode} hardModeFailed={hardModeFailed}
       bonusUsed={days && utcWeekStartMs(picker.target * rules.clock.slotMs) === hardMode?.dungeonBonusWeekStartMs}
       forecast={days && offset === 0 ? dayForecast : null}
@@ -616,7 +647,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       closed={days && !slotOpen(entry) ? SLOT_CLOSED : null}
       raidEnd={nextAfternoon ? timeOfDay((picker.target + 2) * rules.clock.slotMs, clock) : null}
       preparationOpen={preparationOpen} onPreparation={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan}
-      start={{ key: null, big: false }} onApply={apply} onLeave={leavePicker} />;
+      start={picker.start ?? { key: null, big: false }} onApply={apply} onLeave={leavePicker} />;
   };
   /** The v4 picker has the body: the section tabs, the plan's state and its notices give way (the card's status line says the outcome). */
   const picking = modern && !!picker && tab !== null && tab !== 'regular';
@@ -633,6 +664,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       {banner()}
       {tab === null || tab === 'regular' ? children : <div className={styles.panel}>
         {deep ? <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex} nowMs={nowMs} slot={slot} clock={clock}
+          initialDepth={deepStart.depth} initialHard={deepStart.hard}
           refresh={async () => { await Promise.all([refreshOwner(), refreshCalendar()]); }} onBack={() => { setDeep(false); restoreOpener(); }} onWatch={onWatchDeep}
           hardMode={hardMode} preparation={preparation('deep')} />
           : picking ? cardPicker()

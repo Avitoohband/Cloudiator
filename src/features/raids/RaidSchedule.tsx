@@ -47,7 +47,8 @@ export function RaidTimes({ site, slot, clock, now }: { site: RaidSite; slot: nu
 
 export function RaidSchedule({ state, initial, initialPanel = 'list', level, clock, now, parties, gateway, refreshOwner, refreshCalendar, onBack, onWatch, onHome }: {
   state: RaidReadState; initial: RaidTab; level: number; clock: ClockMode; now: number; parties?: ScheduleParties;
-  initialPanel?: 'list' | 'schedule'; refreshCalendar?(): Promise<unknown>;
+  /** The panel it opens on: the tab's list, the solo panel (Ironwake's Choose solo on a schedule card) or the booking's schedule. */
+  initialPanel?: 'list' | 'schedule' | 'solo'; refreshCalendar?(): Promise<unknown>;
   gateway: GameGateway; refreshOwner(): Promise<void>; onBack(): void; onWatch(id: string): void; onHome?(): void;
 }) {
   const [tab, setTab] = useState(initial);

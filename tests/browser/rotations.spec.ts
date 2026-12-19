@@ -1,7 +1,7 @@
 import { noHorizontalScroll } from './a11y-helpers';
 import { expect, test } from './fixtures';
 import { FALLBACK, MORNING, PHASES, REST, ROTATION, button, morningText, rotationsFixture, section, tab } from './rotations-fixture';
-import { openCard } from './schedule-helpers';
+import { openCard, pickerBar, pickerRoot } from './schedule-helpers';
 import { openMenu, quietArrivals } from './shell-helpers';
 import { storeClock } from './slot-time';
 
@@ -179,35 +179,46 @@ test.describe('live Schedule rotations', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
+  // 2.0.4 part 3 (Task 6, design Decision 4): the next afternoon's bookings are the Book next afternoon row under the day's cards; a link
+  // opens the slot's picker on its card, big (a locked card too: locked cards stay browsable).
   test('next_afternoon_offers_bookings_on_a_dungeon', async ({ page, context }) => {
     await rotationsFixture(context, { level: 25, afternoon: { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'standard' } });
+    await page.route('**/functions/v1/game-command', route => {
+      if (route.request().method() !== 'POST' || (route.request().postDataJSON() as { kind?: string }).kind !== 'read-deep') return route.fallback();
+      return route.fulfill({ json: { ok: true, value: { slotIndex: MORNING + 1, weekStartMs: Date.UTC(2026, 9, 5), attemptUsed: false, booking: null } },
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    });
     await page.goto('/game/');
     const schedule = await openMenu(page, 'Schedule');
     await tab(page, 'Day plans').click();
     const afternoon = section(page, 'afternoon');
     await expect(afternoon.getByRole('button', { name: 'Change once Afternoon' })).toBeVisible();
     await expect(afternoon.getByRole('button', { name: 'Choose party', exact: true })).toBeVisible();
-    await expect(afternoon.getByText('Or book this afternoon:', { exact: true })).toBeVisible();
-    await expect(afternoon.getByRole('button', { name: /^The Cinder Aerie/ })).toBeDisabled();
-    await expect(afternoon.getByRole('button', { name: /^The Cinder Aerie/ })).toContainText('Level 30 needed');
-    await expect(afternoon.getByRole('button', { name: /^Raids/ })).toBeDisabled();
-    await expect(afternoon.getByRole('button', { name: /^Raids/ })).toContainText('Level 27 needed');
-    await afternoon.getByRole('button', { name: 'The Deep', exact: true }).click();
+    const row = schedule.locator('[data-book-next]');
+    await expect(row.getByText('Book next afternoon', { exact: true })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'The Cinder Aerie · Level 30 needed', exact: true })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Raids · Level 27 needed', exact: true })).toBeVisible();
+    await row.getByRole('button', { name: 'The Deep', exact: true }).click();
+    await expect(pickerRoot(schedule)).toHaveAttribute('data-activity-picker', 'big');
+    await expect(schedule.getByText('Schedule · Today', { exact: true })).toBeVisible();
+    await pickerBar(schedule).getByRole('button', { name: 'Plan The Deep', exact: true }).click();
     await expect(schedule.getByRole('region', { name: 'The Deep' })).toBeVisible();
   });
 
   test('level_30_opens_raid_pages', async ({ page, context }) => {
     await rotationsFixture(context, { level: 30, afternoon: { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'standard' } });
     await page.goto('/game/');
-    await openMenu(page, 'Schedule');
+    const schedule = await openMenu(page, 'Schedule');
     await tab(page, 'Day plans').click();
-    const afternoon = section(page, 'afternoon');
-    await afternoon.getByRole('button', { name: 'Raids', exact: true }).click();
+    const row = schedule.locator('[data-book-next]');
+    await row.getByRole('button', { name: 'Raids', exact: true }).click();
+    await pickerBar(schedule).getByRole('button', { name: 'Choose solo', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Ironwake Redoubt' })).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await expect(afternoon.getByRole('button', { name: 'Raids', exact: true })).toBeFocused();
-    await afternoon.getByRole('button', { name: 'The Cinder Aerie', exact: true }).click();
+    await expect(row.getByRole('button', { name: 'Raids', exact: true })).toBeFocused();
+    await row.getByRole('button', { name: 'The Cinder Aerie', exact: true }).click();
+    await pickerBar(schedule).getByRole('button', { name: 'Choose party', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'The Cinder Aerie' })).toBeVisible();
   });
 
@@ -218,7 +229,7 @@ test.describe('live Schedule rotations', () => {
     await tab(page, 'Day plans').click();
     const afternoon = section(page, 'afternoon');
     await expect(afternoon.getByRole('button', { name: 'Dungeon party', exact: true })).toBeVisible();
-    await expect(afternoon.getByText('Or book this afternoon:')).toHaveCount(0);
+    await expect(page.locator('[data-book-next]')).toHaveCount(0);
     await expect(afternoon.getByRole('button', { name: /^The Deep|Cinder Aerie|^Raids/ })).toHaveCount(0);
   });
 
@@ -229,7 +240,7 @@ test.describe('live Schedule rotations', () => {
     await tab(page, 'Day plans').click();
     await button(page, 'Next game day').click();
     await expect(section(page, 'afternoon')).toContainText('Booked for this afternoon.');
-    await expect(section(page, 'afternoon').getByText('Or book this afternoon:')).toHaveCount(0);
+    await expect(page.locator('[data-book-next]')).toHaveCount(0);
     await expect(section(page, 'afternoon').getByRole('button', { name: /Cinder Aerie|^Raids/ })).toHaveCount(0);
   });
 

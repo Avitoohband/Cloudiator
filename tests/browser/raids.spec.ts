@@ -67,10 +67,12 @@ async function player(context: BrowserContext, page: Page, locked = false, quest
 
 async function openRaids(page: Page) {
   const schedule = await openMenu(page, 'Schedule');
-  // 2.0.4 part 3: the raids are a booking card in the afternoon's picker; Choose solo opens their schedule on Raids, as before.
+  // 2.0.4 part 3: the raids are a booking card in the afternoon's picker. Choose solo opens their schedule on Raids at the solo panel
+  // (Task 6, design Decision 7); these cases start from the Raids list, one Back away.
   await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
   await openCard(schedule, 'Ironwake Redoubt');
   await pickerBar(schedule).getByRole('button', { name: 'Choose solo', exact: true }).click();
+  await schedule.getByRole('button', { name: 'Back to Raids', exact: true }).click();
   return schedule;
 }
 

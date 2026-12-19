@@ -162,7 +162,7 @@ function Modes({ id, card, mode, level, hardMode, currentMode, previewOnly, full
 
 export function BigCard(props: BigCardProps) {
   const { offer: { card, lockedLevel }, mode, level, rules, view, compact } = props;
-  const modesId = useId();
+  const modesId = useId(), primaryId = useId();
   const rewards = cardRewards(card, { mode, level, earnedAttributePoints: props.earnedAttributePoints, restMaximum: props.restMaximum }, rules);
   const foes = cardFoes(card, mode.depth);
   const previewOnly = view.primary.kind === 'locked' || view.primary.kind === 'attempt-used';
@@ -213,9 +213,11 @@ export function BigCard(props: BigCardProps) {
       <div className={styles.bar} data-picker-bar="">
         <p role="status" className={styles.status} data-warn={warn ? '' : undefined}>{view.status}</p>
         <div className={styles.barButtons}>
-          <button type="button" className="primary-button" disabled={view.primary.disabled}
+          <button type="button" id={primaryId} className="primary-button" disabled={view.primary.disabled}
             onClick={event => props.onPress(view.primary.kind, event.currentTarget)}>{view.primary.label}</button>
-          {view.extras.map(extra => <button key={extra.kind} type="button" className="outline-button"
+          {/* 2.0.4 part 3 (Task 6): a read can take an outlined button away while it has the focus (a booking made elsewhere removes
+              Ironwake's Choose party); the shell's focus rescue then gives the focus to the card's own button. */}
+          {view.extras.map(extra => <button key={extra.kind} type="button" className="outline-button" data-focus-fallback={primaryId}
             onClick={event => props.onPress(extra.kind, event.currentTarget)}>{extra.label}</button>)}
         </div>
       </div>

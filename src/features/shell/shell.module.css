@@ -28,6 +28,8 @@
   --raised: #1d2b41;
   --line: #3a4b64;
   --frame: #997545;
+  /* The panels' cards (brief Step 6): the later tasks' cards take this, or compose `.cardFace`. */
+  --card-bg: linear-gradient(110deg, #202e44, #152035);
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -35,6 +37,13 @@
   color: var(--ink);
   font-size: 14px;
   line-height: 1.4;
+}
+
+/* The panels' card face (brief Step 6), for later tasks to compose. */
+.cardFace {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
 }
 
 .sr {
@@ -2229,11 +2238,11 @@ html body .shell :where(:focus-visible) {
     left: 0;
     right: 0;
     /* 12 px under the chip row and the notices, measured (--menu-window-top): 1112 x 640 at 1280 x 720; shorter under notices or on a short
-       screen, where the body scrolls inside. */
+       screen, where the body scrolls inside. Fix round 1: the top holds while a menu is open (useBannerPlace), and the window keeps 280 px. */
     top: var(--menu-window-top, 148px);
     z-index: 8;
     width: min(1112px, 100vw - 24px);
-    height: min(640px, 100dvh - var(--menu-window-top, 148px) - 12px);
+    height: max(280px, min(640px, 100dvh - var(--menu-window-top, 148px) - 12px));
     margin-inline: auto;
     display: grid;
     grid-template-areas: 'rail panel';
@@ -2303,6 +2312,14 @@ html body .shell :where(:focus-visible) {
   /* The away button sits under the window: it waits for the menu to close. */
   .shell:has(> .window:not([hidden])) .away {
     visibility: hidden;
+  }
+
+  /* Fix round 1: while the window is open the notices column ends 12 px above it and scrolls, so a notice never squeezes or covers it
+     (its top is the column's own, `.notices`). */
+  .shell:has(> .window:not([hidden])) .notices {
+    max-height: max(0px, calc(var(--menu-window-top, 148px) - 12px - max(58px, calc(var(--chip-bottom, 0px) + 2px))));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 

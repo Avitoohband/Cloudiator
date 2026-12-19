@@ -421,18 +421,24 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // 2.0.4 part 3: the navigation (the pointer layout's rails, or the chooser layout's Menu chooser) and whether the chooser is open.
   const chooserLayout = useChooserLayout();
   const [chooserOpen, setChooserOpen] = useState(false);
+  // Fix round 1: leaving the chooser layout closes the chooser, so it never opens by itself when the window narrows again.
+  if (chooserOpen && !chooserLayout) setChooserOpen(false);
   const chooserShown = chooserOpen && chooserLayout;
   // The button that opened the chooser (☰, or an open sheet's "☰ Menu") takes the focus back when it closes; ☰ when that one is gone.
+  // Fix round 1: only those buttons count. Safari does not focus a button on a click or a tap, so the focus may be on the body or the sheet
+  // then; the focus goes to the open sheet's "☰ Menu" (☰ is hidden under a sheet), else ☰.
   const chooserOpener = useRef<HTMLElement | null>(null);
   const openChooser = useCallback(() => {
-    chooserOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    chooserOpener.current = active instanceof HTMLElement && active.matches('[data-menu-burger], [data-menu-surface] button[aria-haspopup="dialog"][aria-label="Menu"]') ? active : null;
     setChooserOpen(true);
   }, []);
   const closeChooser = useCallback(() => {
     setChooserOpen(false);
     const opener = chooserOpener.current;
     chooserOpener.current = null;
-    (opener?.isConnected && shown(opener) ? opener : document.querySelector<HTMLElement>('[data-menu-burger]'))?.focus({ preventScroll: true });
+    const sheetMenu = document.querySelector<HTMLElement>('[data-menu-surface]:not([hidden]) button[aria-haspopup="dialog"][aria-label="Menu"]');
+    [opener, sheetMenu, document.querySelector<HTMLElement>('[data-menu-burger]')].find(target => target?.isConnected && shown(target))?.focus({ preventScroll: true });
   }, []);
 
   const account = game.session.userId;
@@ -1074,7 +1080,15 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // not while a scene covers the camp. Find is the Gladiators list's Find: the camp view's centre, the menu closed, the camp keyboard.
   const arrivals = useArrivals(world, ownerId);
   const place = useBannerPlace(shellRef, game.viewer, open, prefs.place);
-  const arrival = arrivals.banner !== null && scene === null && !promo.visible && !practising && !summaryOpen && game.viewer !== 'loading' && !(place.coversPanel && open !== null) ? arrivals.banner : null;
+  // 2.0.4 part 3 fix round 1: the framed window's top holds while it is open (useBannerPlace). The banner showing when it opened has its
+  // room above it (`roomFor`, kept while a scene hides it); any other banner, a new or merged one, waits for it to close, as one that would
+  // cover a panel does.
+  const arrivalKey = arrivals.banner ? `${arrivals.banner.kind}:${arrivals.banner.ids.join(',')}` : null;
+  const windowOpen = open !== null && !chooserLayout;
+  const [roomFor, setRoomFor] = useState<{ open: boolean; key: string | null }>({ open: false, key: null });
+  if (roomFor.open !== windowOpen) setRoomFor({ open: windowOpen, key: windowOpen && place.bannerRoom ? arrivalKey : null });
+  const bannerWaits = open !== null && (place.coversPanel || (windowOpen && (roomFor.key === null || roomFor.key !== arrivalKey)));
+  const arrival = arrivals.banner !== null && scene === null && !promo.visible && !practising && !summaryOpen && game.viewer !== 'loading' && !bannerWaits ? arrivals.banner : null;
   const { dismiss: dismissArrival } = arrivals;
   const arrivalSlot = (
     <ArrivalSlot stacked={place.stacked}>

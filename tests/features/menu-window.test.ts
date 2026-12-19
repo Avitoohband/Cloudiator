@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -106,4 +107,13 @@ it('chrome_swaps_header_and_hides_rail', () => {
   expect(escapes).toBe(1);
   expect(fresh.preventDefault).toHaveBeenCalled();
   expect(fresh.stopPropagation).toHaveBeenCalled();
+});
+
+it('card_gradient_is_a_shared_token', () => {
+  // Fix round 1 (brief Step 6): the card gradient is a token on the shell root, beside the others, so the panels' cards in later tasks take it,
+  // and a shared rule draws a card face with it.
+  const css = readFileSync('src/features/shell/shell.module.css', 'utf8');
+  const root = css.slice(css.indexOf('.shell {'), css.indexOf('}', css.indexOf('.shell {')));
+  expect(root).toContain('--card-bg: linear-gradient(110deg, #202e44, #152035);');
+  expect(css).toMatch(/\.cardFace \{[^}]*background: var\(--card-bg\);/);
 });

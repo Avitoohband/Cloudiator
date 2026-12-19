@@ -685,6 +685,42 @@ test.describe('Patch A: a new player is announced', () => {
     expect(await seenOnDevice(page)).toEqual([IDS.ursa, IDS.nero, IDS.vita]);
   });
 
+  test('an open menu window holds still while a banner goes, and a banner that comes while it is open waits for it to close', async ({ page, context }, testInfo) => {
+    // 2.0.4 part 3 fix round 1: the window's top is measured when it opens (and when the screen is resized), never on a banner's coming or
+    // going, so nothing under the pointer jumps while the player reads.
+    test.skip(testInfo.project.name !== 'desktop', 'The framed menu window: a pointer layout.');
+    const world = worldOf(ursa);
+    const live = await routeLiveReads(context, { world });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/game/');
+    await waitForCamp(page, world.actors.length);
+    await expect(banner(page)).toBeVisible();
+    // Opened with the banner showing: the window starts under it.
+    const roster = await openMenu(page, 'Gladiators');
+    const frame = page.locator('[data-menu-window]');
+    const still = () => frame.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(a => a.finished))
+      .then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))).then(() => {
+        const r = el.getBoundingClientRect(); return { top: r.top, height: r.height };
+      }));
+    const before = await still();
+    expect(clear(await boxOf(banner(page)), await boxOf(frame)), 'the banner and the window').toBe(true);
+    // The banner goes: the window neither moves nor grows.
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect(banner(page)).toHaveCount(0);
+    expect(await still()).toEqual(before);
+    // A newcomer arrives while it is open: the banner waits, so it covers nothing, and the window still holds still.
+    live.setWorld({ ...world, revision: 'arrivals-2', actors: [aster, ursa, vita] });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.waitForFunction(r => window.__cloudiatorCamp?.world()?.revision === r, 'arrivals-2', { timeout: 15_000 });
+    await expect(banner(page)).toHaveCount(0);
+    expect(await still()).toEqual(before);
+    // Closing the menu shows it.
+    await roster.locator('[data-menu-close]').click();
+    await page.mouse.move(40, 650);
+    await expect(banner(page)).toBeVisible();
+    expect(await shown(page)).toContain('Vita');
+  });
+
   test('follows the world while it shows: a newcomer who settles leaves it, a new one joins it, and nothing is stored until it closes', async ({ page, context }) => {
     // AGENTS.md's async-state rule: the banner is the latest world's, never a flag kept from an earlier read.
     const world = worldOf(ursa, nero);

@@ -27,7 +27,7 @@ export function MenuChooser({ menus, open, onChoose, onShop, zoom, onClose }: {
     if (!element) return;
     if (!element.open) element.showModal();
     // The open menu's entry (else the first destination) takes the focus, not the × before them.
-    element.querySelector<HTMLElement>('[data-menu-icon][aria-current="page"]')?.focus() ?? element.querySelector<HTMLElement>('[data-menu-icon]')?.focus();
+    (element.querySelector<HTMLElement>('[data-menu-icon][aria-current="page"]') ?? element.querySelector<HTMLElement>('[data-menu-icon]'))?.focus();
   }, []);
   // The dialog leaves the top layer first, so the focus the shell gives back to ☰ is not refused by the inert page.
   const finish = () => {

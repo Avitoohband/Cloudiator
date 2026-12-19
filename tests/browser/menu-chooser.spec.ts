@@ -51,6 +51,8 @@ test.describe('the Menu chooser', () => {
     await schedule.getByRole('button', { name: 'Menu', exact: true }).click();
     await expect(menuChooser(page)).toBeVisible();
     await expect(choices(page).filter({ hasText: 'Schedule' })).toHaveAttribute('aria-current', 'page');
+    // Fix round 1: the open menu's entry takes the focus (the first destination only when no menu is open).
+    await expect(choices(page).filter({ hasText: 'Schedule' })).toBeFocused();
     await choices(page).filter({ hasText: 'Arena' }).click();
     await expect(menuChooser(page)).toHaveCount(0);
     await expect(menuDialog(page, 'Arena')).toBeVisible();
@@ -69,6 +71,39 @@ test.describe('the Menu chooser', () => {
     await expect(burger(page)).toHaveAttribute('aria-expanded', 'false');
     // Escape closed only the chooser: no menu opened, and a second Escape changes nothing.
     await expect(page.locator('[data-menu-surface]:visible')).toHaveCount(0);
+  });
+
+  test('chooser_focus_returns_to_burger_from_an_unfocused_opener', async ({ page }) => {
+    // Fix round 1: Safari does not focus a button on a click or a tap, so the chooser can open with the focus on the body (or on the sheet);
+    // closing it then gives the focus to ☰, never to the body. A script's click() presses the button without focusing it, as Safari does.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await burger(page).evaluate(element => (element as HTMLElement).click());
+    await expect(menuChooser(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menuChooser(page)).toHaveCount(0);
+    await expect(burger(page)).toBeFocused();
+    // The same from an open sheet's "☰ Menu": the chooser's × closes it, and the focus goes to that "☰ Menu" (☰ is hidden under the sheet).
+    const schedule = await openMenu(page, 'Schedule');
+    const sheetMenu = schedule.getByRole('button', { name: 'Menu', exact: true });
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await sheetMenu.evaluate(element => (element as HTMLElement).click());
+    await expect(menuChooser(page)).toBeVisible();
+    await menuChooser(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(menuChooser(page)).toHaveCount(0);
+    await expect(sheetMenu).toBeFocused();
+  });
+
+  test('chooser_stays_closed_after_the_window_grows_and_narrows', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'A pointer window that grows past 700 px and back.');
+    // Fix round 1: the chooser closes when the window leaves the chooser layout, and does not open by itself when it comes back.
+    await burger(page).click();
+    await expect(menuChooser(page)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(menuChooser(page)).toHaveCount(0);
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect(burger(page)).toBeVisible();
+    await expect(burger(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(menuChooser(page)).toHaveCount(0);
   });
 
   test('chooser_camera_zooms', async ({ page }) => {

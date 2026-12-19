@@ -64,6 +64,27 @@ test.describe('the framed menu window', () => {
     expect(await body.evaluate(el => el.scrollHeight > el.clientHeight), 'the Inventory body scrolls inside the window').toBe(true);
   });
 
+  test('short_window_with_notices', async ({ page }) => {
+    // Review Focus 10 (fix round 1): on a short screen the notices under the chip never squeeze the window. It keeps 280 px, under the chip
+    // and inside the screen; the notices column ends 12 px above it and scrolls.
+    await page.setViewportSize({ width: 1280, height: 380 });
+    await page.goto('/game/?mode=fixture&signin=cancelled');
+    const notice = page.getByRole('status').filter({ hasText: 'Google sign-in was canceled' });
+    await expect(notice).toBeVisible();
+    await openMenu(page, 'Schedule');
+    await settled(page);
+    const box = await boxOf(frame(page));
+    const chip = await boxOf(cornerChip(page));
+    expect(box.height, `the window's height ${box.height}`).toBeGreaterThanOrEqual(279);
+    expect(box.y).toBeGreaterThanOrEqual(chip.y + chip.height + 11);
+    expect(box.y + box.height, 'inside the screen, 12 px from its bottom').toBeLessThanOrEqual(380 - 11);
+    const column = page.locator('[data-notices]');
+    const notices = await column.evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, scrolls: el.scrollHeight > el.clientHeight, overflow: getComputedStyle(el).overflowY }));
+    expect(notices.bottom, 'the notices end above the window').toBeLessThanOrEqual(box.y - 11);
+    expect(notices.scrolls, 'the notices scroll in their room').toBe(true);
+    expect(notices.overflow).toBe('auto');
+  });
+
   test('one_rail_at_a_time', async ({ page }) => {
     await page.goto('/game/?mode=fixture');
     await expect(page.getByTestId('menu-rail')).toHaveCount(1);

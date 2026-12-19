@@ -54,6 +54,12 @@
       "body": "In Inventory you will be able to tick several different items and sell or salvage them all with one confirm."
     },
     {
+      "id": "try-other-points",
+      "title": "Try other points before you change them",
+      "patch": "2.0.4",
+      "body": "In Plan a build you will be able to try a different spread of your points, even lower ones, see how your stats change, and fight the practice dummy with them. Nothing is saved until you choose."
+    },
+    {
       "id": "feedback-follow-ups",
       "title": "Follow up on an answered report",
       "patch": "2.0.4",

@@ -246,3 +246,41 @@
   color: var(--muted);
   font-size: 0.82rem;
 }
+
+/* ---- 2.0.4 part 3 (design Decision 3, panel 4; the menus mockup's `.rank-layout`): the Arena section beside the standings' rows at 36%
+   of the menu's width, stacked when the menu is 680 px wide or less. The menu's own box is the size container. The type scale of the
+   menus style table: 23 px Georgia section titles (18 px on phones), 19 px card titles (17 px), 15 px text; the rows keep their 13 px. */
+.arenaMenu {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.rankLayout {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+@container (max-width: 680px) {
+  .rankLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.arenaMenu .rankLayout h2 {
+  font: 700 23px/1.12 Georgia, serif;
+  color: var(--heading, #fff0cf);
+}
+
+.arenaMenu .rankLayout > :nth-child(2) h3 {
+  font: 700 19px/1.12 Georgia, serif;
+  color: var(--heading, #fff0cf);
+}
+
+@media (hover: none), (max-width: 480px) {
+  .arenaMenu .rankLayout h2 { font-size: 18px; }
+  .arenaMenu .rankLayout > :nth-child(2) h3 { font-size: 17px; }
+}

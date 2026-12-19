@@ -298,8 +298,8 @@ test.describe('the camp shell on any device', () => {
       const menu = await openMenu(page, label);
       if (GOLD_SAID[label]) await expect(menu, label).toContainText(GOLD_SAID[label], { useInnerText: true });
       // Patch 1.9 Task 33: My gladiator and Inventory and shops show one named section at a time: every section's selects, each in turn.
-      const circles = menu.getByRole('navigation', { name: 'Sections', exact: true }).getByRole('button', { name: /^Go to section: / });
-      const sections = await circles.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')!.slice('Go to section: '.length)));
+      const tabs = menu.getByRole('navigation', { name: 'Sections', exact: true }).getByRole('tab');
+      const sections = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')!));
       for (const section of sections.length ? sections : [null]) {
         if (section) await openSection(menu, section);
         const where = section ? `${label}, ${section}` : label;

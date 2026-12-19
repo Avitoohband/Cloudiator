@@ -9,7 +9,7 @@ import { salvageYield } from '../../supabase/functions/_shared/domain/forge';
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
 import { SLOT_MS, emptyWorld, isPresence, routeLiveReads } from './live-routes';
 import { menuDialog, openMenu, pageTo } from './shell-helpers';
-import { openSection } from './section-helpers';
+import { openSection, sectionTab, shownSection } from './section-helpers';
 import { slotTime } from './slot-time';
 import { contrastIssues, focusDrops, focusedElement, watchFocus } from './a11y-helpers';
 
@@ -384,7 +384,7 @@ test('the arrow keys in the discard confirmation leave the section alone', async
   await expect(confirm.getByRole('button', { name: 'Keep item' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  await expect(menu.getByRole('navigation', { name: 'Sections', exact: true }).locator('b').first()).toHaveText('Inventory');
+  await expect(shownSection(menu)).toHaveText('Inventory');
   await confirm.getByRole('button', { name: 'Keep item' }).click();
   await expect(confirm).toBeHidden();
   await expect(axe.getByRole('button', { name: 'Discard' })).toBeVisible();
@@ -441,7 +441,7 @@ test('on a phone the chosen item’s card opens over the grid, closes with ×, E
   // A tap outside (the strip's name) closes it.
   await tap(tile(grid, axe));
   await expect(details.getByRole('heading', { name: 'Axe', exact: true })).toBeVisible();
-  await tap(strip.locator('b').first());
+  await tap(shownSection(menu));
   await expect(details).toBeHidden();
   // Sell works from the card, and its line shows there.
   await tap(tile(grid, axe));
@@ -453,7 +453,7 @@ test('on a phone the chosen item’s card opens over the grid, closes with ×, E
   await expect(details).toBeHidden();
   await expect(menu).toBeVisible();
   // The Shops: a cell's card opens over the shop grid, and Buy works from it.
-  await strip.getByRole('button', { name: 'Go to section: Shops', exact: true }).click();
+  await sectionTab(menu, 'Shops').click();
   const shops = shopsRegion(menu), offers = offerDetails(shops);
   await expect(offers).toBeHidden();
   await tap(offerCell(shops, 'sword:1:common'));
@@ -564,7 +564,7 @@ test('on a phone the page and section keys pressed in an open card never turn th
   const tap = (locator: Locator) => (info.project.name === 'mobile' ? locator.tap() : locator.click());
   const grid = menu.getByTestId('inventory-grid'), details = menu.getByRole('region', { name: 'Item details' });
   const label = menu.getByRole('navigation', { name: 'Pages', exact: true }).locator('b').first();
-  const shown = menu.getByRole('navigation', { name: 'Sections', exact: true }).locator('b').first();
+  const shown = shownSection(menu);
   await expect(label).toHaveText('Page 1 of 2');
   const [first] = flow.state.inventory;
   await tap(tile(grid, first));
@@ -900,10 +900,40 @@ for (const [rulesVersion, unit] of [['v1', 10], ['v2', 4]] as const) {
   });
 }
 
+// 2.0.4 part 3 (design Decision 3, panel 3; the menus mockup's Shops page): the shop card's one main action is the gold Buy (no second action,
+// so no More), and on a phone the chosen card stacks over the grid and its close gives the focus back to its tile.
+test('shop_card_one_action_and_focus_back: one gold Buy on the Shops card; on a phone its close gives the focus back to its tile', async ({ page, context }, info) => {
+  await inventoryFlow(context);
+  const phone = info.project.name === 'mobile';
+  if (phone) await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/game/');
+  const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Shops');
+  const shops = shopsRegion(menu), offers = offerDetails(shops), cell = offerCell(shops, 'sword:1:common');
+  await (phone ? cell.tap() : cell.click());
+  await expect(offers).toBeVisible();
+  // One action besides the phone card's close: Buy, the gold `.primary-button` (the mockup's gradient, dark words).
+  const actions = offers.getByRole('button', { name: /^(?!Close item card$)/ });
+  await expect(actions).toHaveCount(1);
+  await expect(actions).toHaveAccessibleName('Buy Sword');
+  await expect(actions).toHaveClass(/\bprimary-button\b/);
+  const look = await actions.evaluate(element => { const style = getComputedStyle(element); return { image: style.backgroundImage, color: style.color }; });
+  expect(look.image).toContain('linear-gradient');
+  expect(look.color).toBe('rgb(33, 22, 5)');
+  // The price and the quantity stay in view beside it, never under a More.
+  await expect(offers.locator('details')).toHaveCount(0);
+  await expect(offers.getByText(/^\d[\d,]* gold each$/)).toBeVisible();
+  await expect(offers.getByRole('spinbutton', { name: 'Purchase quantity' })).toBeVisible();
+  if (phone) {
+    await offers.getByRole('button', { name: 'Close item card', exact: true }).click();
+    await expect(offers).toBeHidden();
+    await expect(cell).toBeFocused();
+  }
+});
+
 test('fixture inventory and shops remain read-only alongside the camp', async ({ page }) => {
   await page.goto('/game/?mode=fixture');
   const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Shops');
-  await expect(page.getByRole('heading', { name: 'Shops', exact: true })).toBeVisible();
+  await expect(menu.getByRole('region', { name: 'Shops', exact: true }).getByRole('heading', { name: 'Shops', exact: true })).toBeVisible();
   await openCard(menu);
   await page.getByRole('button', { name: 'Buy Sword', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'unavailable in this preview' })).toBeVisible();

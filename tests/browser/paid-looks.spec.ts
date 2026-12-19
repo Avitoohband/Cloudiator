@@ -11,7 +11,7 @@ test.describe('paid Looks in Worn equipment › Cosmetics', () => {
     const flow = await supporterFlow(context); await page.goto('/game/');
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
     // Six since 2.0.3 (Potions); the shop links add none.
-    await expect(sectionStrip(menu).getByRole('button', { name: /^Go to section:/ })).toHaveCount(6);
+    await expect(sectionStrip(menu).getByRole('tab')).toHaveCount(6);
     const looks = await openCosmetics(menu);
     await expect(wornSlot(looks, 'pet')).toContainText('None'); await expect(looks.getByRole('button', { name: 'Wear, Camp dog', exact: true })).toHaveCount(0);
     await expect(looks.getByRole('button', { name: 'Wear, Normal look', exact: true })).toHaveCount(0); await expect(looks.getByText('Arena banner', { exact: true })).toHaveCount(0);

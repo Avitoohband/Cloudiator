@@ -830,7 +830,7 @@ test.describe('equip from My gladiator (live)', () => {
       expect(Math.abs(box.width - surface.width)).toBeLessThan(3);
       await expect(dialog.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
       // (Task 33: the gladiator's name is on the Overview; what the sheet covers here is the Worn equipment section under it.)
-      await expect(menu.getByRole('heading', { name: 'Worn equipment', exact: true })).toBeHidden();
+      await expect(wornRegion(menu).getByRole('heading', { name: 'Worn equipment', exact: true })).toBeHidden();
       const before = (await wear.boundingBox())!;
       expect(before.y + before.height).toBeGreaterThan(box.y + box.height - 70);
       await dialog.locator('[data-picker-body]').evaluate(element => { element.scrollTop = element.scrollHeight; });
@@ -845,7 +845,7 @@ test.describe('equip from My gladiator (live)', () => {
     else await dialog.getByRole('button', { name: 'Close Weapon choices', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(weapon).toBeFocused();
-    await expect(menu.getByRole('heading', { name: 'Worn equipment', exact: true })).toBeVisible();
+    await expect(wornRegion(menu).getByRole('heading', { name: 'Worn equipment', exact: true })).toBeVisible();
   });
 
   // Patch 1.9.2 (Avi, 2026-11-20; the diagnosis is logs/p191-attr-check-20261120/findings.md): on 1.9 and 1.9.1 a desktop player who left a

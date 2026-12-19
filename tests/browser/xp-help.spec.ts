@@ -6,7 +6,7 @@ import type { OwnerState } from '../../supabase/functions/_shared/contracts/read
 import { contrastIssues, expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { routeLiveReads, seedSession } from './live-routes';
 import { cornerChip, expectOwnerShown, openMenu } from './shell-helpers';
-import { openSection } from './section-helpers';
+import { openSection, shownSection } from './section-helpers';
 
 // Patch 1.9 Task 10 (the approved xp-help mockups): My gladiator's XP bar under Stamina with the next expedition's XP as a ghost segment and
 // its line, a thin unlabeled XP line under the name in the corner chip, and the Attributes and Stats blocks with help on every label. Live mode
@@ -288,7 +288,7 @@ test.describe('help on stats and attributes (live)', () => {
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
-    await expect(menu.getByRole('navigation', { name: 'Sections', exact: true }).locator('b').first()).toHaveText('Worn equipment');
+    await expect(shownSection(menu)).toHaveText('Worn equipment');
     const tooltips = menu.locator('[role="tooltip"]');
     await expect(tooltips).toHaveCount(1);
     await expect(tooltips).toContainText('Base 90, plus 2 for each Endurance.');

@@ -1,14 +1,14 @@
 import { expect, test, type Locator, type Page } from './fixtures';
 import { noHorizontalScroll } from './a11y-helpers';
 import { closeMenu, cornerChip, openMenu, quietArrivals } from './shell-helpers';
-import { openSection, sectionBar, sectionStrip, shownSection } from './section-helpers';
+import { openSection, sectionBar, sectionStrip, sectionTab, shownSection } from './section-helpers';
 import { emptyWorld, routeLiveReads, seedSession } from './live-routes';
 import { ownerFixture } from '../fixtures/domain';
 
 // Patch 1.9 Task 33 (menus with Back and Next, the approved paged-menus mockup): My gladiator opens as five named sections and Inventory and
-// shops as three; the strip under the title is the section navigation (its name, the circles, previous and next, ← and →), and a section with
-// no paged list of its own also has the bottom bar "‹ Level and stamina · 3 of 5 · Worn equipment ›". The inventory grid and the shop grid
-// page whole rows: 24 tiles on a desktop panel (six columns), 15 on a phone (five). The fixture preview's demo bag holds 16 tiles.
+// shops as three; the strip under the title is the section navigation (2.0.4 part 3: its heading, ‹ 3 / 6 ›, its tabs, ← and →), and a
+// section with no paged list of its own also has the bottom bar "‹ Level and stamina · 3 of 5 · Worn equipment ›". The inventory grid and the
+// shop grid page whole rows: 24 tiles on a desktop panel (six columns), 15 on a phone (five). The fixture preview's demo bag holds 16 tiles.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 // 2.0.3: Potions after Level and stamina (the approved Potions place mockup), so six sections.
 const SECTIONS = ['Overview', 'Level and stamina', 'Potions', 'Attributes and stats', 'Worn equipment', 'History'];
@@ -17,7 +17,8 @@ async function openCamp(page: Page) {
   await quietArrivals(page.context());
   await page.goto('/game/?mode=fixture&bag=demo');
 }
-const circles = (menu: Locator) => sectionStrip(menu).getByRole('button', { name: /^Go to section: / });
+/** The strip's section tabs (2.0.4 part 3: they replaced its circles). */
+const tabs = (menu: Locator) => sectionStrip(menu).getByRole('tab');
 const pages = (menu: Locator) => menu.getByRole('navigation', { name: 'Pages', exact: true });
 /** The page label ("Page 2 of 3"). */
 const pageLabel = (menu: Locator) => pages(menu).locator('b').first();
@@ -29,16 +30,17 @@ const pageSize = (page: Page) => page.evaluate(() => (matchMedia('(hover: none),
 test.describe('named sections and paged grids (fixture preview)', () => {
   test.skip(production, 'The camp harness runs on the fixture preview only.');
 
-  test('My gladiator opens as six sections; the strip, its circles, the bottom bar and ← → move between them, each control in its section', async ({ page }, info) => {
+  test('My gladiator opens as six sections; the strip, its tabs, the bottom bar and ← → move between them, each control in its section', async ({ page }, info) => {
     const phone = info.project.name === 'mobile';
     if (phone) await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
     const menu = await openMenu(page, 'My gladiator');
     const strip = sectionStrip(menu), bar = sectionBar(menu);
     await expect(shownSection(menu)).toHaveText('Overview');
-    await expect(circles(menu)).toHaveCount(6);
-    for (const [n, name] of SECTIONS.entries()) await expect(circles(menu).nth(n)).toHaveAccessibleName(`Go to section: ${name}`);
-    await expect(circles(menu).first()).toHaveAttribute('aria-current', 'step');
+    await expect(tabs(menu)).toHaveCount(6);
+    for (const [n, name] of SECTIONS.entries()) await expect(tabs(menu).nth(n)).toHaveAccessibleName(name);
+    await expect(tabs(menu).first()).toHaveAttribute('aria-selected', 'true');
+    await expect(strip).toContainText('1 / 6');
     // The Overview: the name, the Title button, the class, the activity, gold and renown with the gold laurel (fix 3).
     await expect(menu.getByRole('heading', { name: 'Aster', exact: true })).toBeVisible();
     await expect(menu.getByRole('button', { name: /^Title/ })).toBeVisible();
@@ -62,10 +64,10 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(menu.getByRole('switch', { name: /^Drink one by itself before an activity/ })).toBeDisabled();
     await expect(menu.getByRole('switch', { name: /^Drink one by itself in a fight/ })).toBeDisabled();
     await expect(menu.getByText('This preview cannot change it.', { exact: true })).toHaveCount(2);
-    // The strip's next: Attributes and stats, with the attribute and stat help and ⚔ Practice fight. (A phone's strip has no ‹ ›, fix round 2
-    // ruling: its circle goes there.)
-    if (phone) await strip.getByRole('button', { name: 'Go to section: Attributes and stats', exact: true }).click();
-    else await strip.getByRole('button', { name: 'Next section: Attributes and stats', exact: true }).click();
+    // The strip's next: Attributes and stats, with the attribute and stat help and ⚔ Practice fight. (2.0.4 part 3: a phone's strip has its
+    // small ‹ › too.)
+    await strip.getByRole('button', { name: 'Next section: Attributes and stats', exact: true }).click();
+    await expect(strip).toContainText('4 / 6');
     await expect(shownSection(menu)).toHaveText('Attributes and stats');
     await expect(bar).toContainText('4 of 6');
     await expect(menu.getByRole('region', { name: 'Attributes', exact: true })).toBeVisible();
@@ -85,15 +87,14 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(shownSection(menu)).toHaveText('Attributes and stats');
     await page.keyboard.press('ArrowRight');
     await expect(shownSection(menu)).toHaveText('Worn equipment');
-    // A circle: History, with the gladiator's own history and no section bar (its list pages with its own bar).
-    await circles(menu).nth(5).click();
+    // A tab: History, with the gladiator's own history and no section bar (its list pages with its own bar).
+    await tabs(menu).nth(5).click();
     await expect(shownSection(menu)).toHaveText('History');
-    await expect(circles(menu).nth(5)).toHaveAttribute('aria-current', 'step');
+    await expect(tabs(menu).nth(5)).toHaveAttribute('aria-selected', 'true');
     await expect(menu.getByRole('heading', { name: 'My history', exact: true })).toBeVisible();
     await expect(menu.getByRole('group', { name: 'Show history', exact: true })).toBeVisible();
     await expect(bar).toHaveCount(0);
-    if (phone) await expect(strip.getByRole('button', { name: /^(Previous|Next) section/ })).toHaveCount(0);
-    else await expect(strip.getByRole('button', { name: 'Next section', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(strip.getByRole('button', { name: 'Next section', exact: true })).toHaveAttribute('aria-disabled', 'true');
     expect(await noHorizontalScroll(page)).toBe(true);
     // The menu reopens on the last section seen in this visit; a reload starts at the Overview.
     await closeMenu(page);
@@ -145,12 +146,11 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     const menu = await openMenu(page, 'Inventory and shops');
     await expect(shownSection(menu)).toHaveText('Inventory');
     // 2.0: Inventory, Shops, Forge and the Supporter shop, which always ends the strip.
-    await expect(sectionStrip(menu).getByRole('button', { name: 'Go to section: Forge', exact: true })).toHaveCount(1);
-    await expect(circles(menu)).toHaveCount(4);
-    await expect(circles(menu).last()).toHaveAccessibleName('Go to section: Supporter shop');
-    // ‹ › are the pointer layout's; a phone's strip has its circles only (fix round 2 ruling).
-    if (info.project.name === 'mobile') await expect(sectionStrip(menu).getByRole('button', { name: 'Next section: Shops', exact: true })).toHaveCount(0);
-    else await expect(sectionStrip(menu).getByRole('button', { name: 'Next section: Shops', exact: true })).toBeVisible();
+    await expect(sectionTab(menu, 'Forge')).toHaveCount(1);
+    await expect(tabs(menu)).toHaveCount(4);
+    await expect(tabs(menu).last()).toHaveAccessibleName('Supporter shop');
+    // 2.0.4 part 3: the small ‹ › on every layout, a phone's too.
+    await expect(sectionStrip(menu).getByRole('button', { name: 'Next section: Shops', exact: true })).toBeVisible();
     // A section with a paged grid: its bottom bar is the grid's, never the section bar.
     await expect(sectionBar(menu)).toHaveCount(0);
     const size = await pageSize(page);
@@ -179,61 +179,63 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  // 2.0.3: six sections leave the name too little room beside six 44 px circles, so on a phone the circles have their own row under the
-  // name (the approved Potions mockup's phone); the strip stays compact and Attributes and stats still fits above the bar.
-  test('a phone’s section strip: the name, then the circles in one row; Attributes and stats fits above the bar on the 360 × 780 sheet', async ({ page }) => {
+  // 2.0.4 part 3 (design Decision 3, the menus mockup's phone page head): on a phone the strip is the section's name with ‹ 4 / 6 › beside
+  // it, then one row of 44 px tabs, as compact as that allows. Ruling: the tab row is taller than the 2.0.3 circles' row, so on the
+  // 360 × 780 sheet Attributes and stats keeps everything through ⚔ Practice fight above the bar unscrolled, and the note under it scrolls.
+  test('a phone’s section strip: the name and ‹ n / 6 › on one row, the tabs in one row under them; Practice fight shows above the bar on the 360 × 780 sheet', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
     const strip = sectionStrip(menu);
-    // One row: the name and the circles; no ‹ › on a phone (fix round 2 ruling: the bottom bar has Back and Next with the neighbours' names).
-    await expect(strip.getByRole('button', { name: /^(Previous|Next) section/ })).toHaveCount(0);
+    await expect(strip.getByRole('button', { name: /^(Previous|Next) section/ })).toHaveCount(2);
+    await expect(strip).toContainText('4 / 6');
     await expect(sectionBar(menu).getByRole('button', { name: 'Previous section: Potions', exact: true })).toBeVisible();
     await expect(sectionBar(menu).getByRole('button', { name: 'Next section: Worn equipment', exact: true })).toBeVisible();
     const middle = async (locator: Locator) => { const box = (await locator.boundingBox())!; return box.y + box.height / 2; };
-    const row = await middle(circles(menu).first()), name = (await shownSection(menu).boundingBox())!;
-    for (const n of [2, 5]) expect(Math.abs((await middle(circles(menu).nth(n))) - row)).toBeLessThan(2);
-    // The circles' row may tuck 3 px into the name's descender room.
-    expect(name.y + name.height).toBeLessThanOrEqual((await circles(menu).first().boundingBox())!.y + 3.5);
-    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(76);
-    // The whole section (Attributes, Stats and Practice fight) above the bottom bar, with no scroll.
-    const practice = menu.getByRole('button', { name: /Practice fight/ });
+    // The name and the arrows share a row; the tabs are one row under it.
+    const name = (await shownSection(menu).boundingBox())!, next = strip.getByRole('button', { name: /^Next section/ });
+    expect(Math.abs((await middle(next)) - (name.y + name.height / 2))).toBeLessThan(4);
+    const row = await middle(tabs(menu).first());
+    for (const n of [1, 2, 3]) expect(Math.abs((await middle(tabs(menu).nth(n))) - row)).toBeLessThan(2);
+    expect((await next.boundingBox())!.y + (await next.boundingBox())!.height).toBeLessThanOrEqual((await tabs(menu).first().boundingBox())!.y);
+    // paging.module.css: a 44 px heading row, a 6 px gap, the 44 px tabs in their well (3 px padding, 1 px border).
+    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(44 + 6 + 44 + 8 + 0.5);
+    // Attributes, Stats and Practice fight above the bottom bar, the body unscrolled.
+    const body = menu.getByTestId('menu-body'), practice = menu.getByRole('button', { name: /Practice fight/ });
+    expect(await body.evaluate(element => element.scrollTop)).toBe(0);
     expect((await practice.boundingBox())!.y + (await practice.boundingBox())!.height).toBeLessThanOrEqual((await sectionBar(menu).boundingBox())!.y);
-    expect(await menu.getByTestId('menu-body').evaluate(body => body.scrollHeight <= body.clientHeight + 1)).toBe(true);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  // Task 33 fix round 2 (re-review I-1, the coordinator's rulings): on a phone the one-line strip is the section's name and its circles, each
-  // circle a 44 px target (its dot may stay small) with its accessible name unchanged, and no ‹ ›. The name ellipsizes only when it does not
-  // fit: at 360 px "Worn equipment" and "Level and stamina" show at least eight characters. 2.0.3: with six circles the name has its own row
-  // above them, so it shows whole.
-  for (const width of [320, 359, 360]) test(`on a phone the strip’s six circles are 44 px targets under a readable section name (${width} × 780)`, async ({ page }) => {
+  // Task 33 fix round 2 (re-review I-1, the coordinator's rulings), 2.0.4 part 3: on a phone every control in the strip is a 44 px target (the
+  // ‹ › and each tab, its accessible name the full section name), the tabs sit in one row in order, and the name ellipsizes only when it does
+  // not fit: at 360 px "Worn equipment" and "Level and stamina" show at least eight characters, at 320 px the first word.
+  for (const width of [320, 359, 360]) test(`on a phone the strip’s ‹ › and six tabs are 44 px targets under a readable section name (${width} × 780)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     await openCamp(page);
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
     const strip = sectionStrip(menu);
-    await expect(circles(menu)).toHaveCount(6);
-    await expect(strip.getByRole('button', { name: /^(Previous|Next) section/ })).toHaveCount(0);
-    const controls = SECTIONS.map(name => strip.getByRole('button', { name: `Go to section: ${name}`, exact: true }));
-    const boxes: { x: number; y: number; width: number; height: number }[] = [];
-    for (const control of controls) {
-      const box = (await control.boundingBox())!;
-      expect(box.width, await control.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(44);
-      expect(box.height, await control.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(44);
-      boxes.push(box);
+    await expect(tabs(menu)).toHaveCount(6);
+    for (const arrow of await strip.getByRole('button', { name: /^(Previous|Next) section/ }).all()) {
+      const box = (await arrow.boundingBox())!;
+      expect(Math.min(box.width, box.height), await arrow.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(44);
     }
-    // The circles, left to right, none over another, on one line under the name.
+    const boxes = await tabs(menu).evaluateAll(list => list.map(tab => { const r = tab.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; }));
+    for (const [n, box] of boxes.entries()) {
+      expect(box.width, SECTIONS[n]).toBeGreaterThanOrEqual(44);
+      expect(box.height, SECTIONS[n]).toBeGreaterThanOrEqual(44);
+    }
+    // The tabs, left to right, none over another, in one row under the name.
     for (let n = 1; n < boxes.length; n++) expect(boxes[n].x).toBeGreaterThanOrEqual(boxes[n - 1].x + boxes[n - 1].width - 0.5);
     const middles = boxes.map(box => box.y + box.height / 2);
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
     const name = (await shownSection(menu).boundingBox())!;
-    expect(name.y + name.height).toBeLessThanOrEqual(boxes[0].y + 3.5);
+    expect(name.y + name.height).toBeLessThanOrEqual(boxes[0].y);
     expect(await shownSection(menu).evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis');
-    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(76);
     expect(await noHorizontalScroll(page)).toBe(true);
     // At 320 px the ellipsis must leave the first word readable. The Task 33 eight-character check remains at 359/360 px.
     for (const section of ['Worn equipment', 'Level and stamina']) {
-      await strip.getByRole('button', { name: `Go to section: ${section}`, exact: true }).click();
+      await sectionTab(menu, section).click();
       await expect(shownSection(menu)).toHaveText(section);
       const room = await shownSection(menu).evaluate((element, width) => {
         const style = getComputedStyle(element), context = document.createElement('canvas').getContext('2d')!;
@@ -264,24 +266,27 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  test('a wide touch tablet keeps the section arrows; only phone widths hide them', async ({ page }, info) => {
+  // 2.0.4 part 3: the strip's ‹ › show at every width now, a phone's included; the touch boundary keeps the strip to its two rows.
+  test('a wide touch tablet keeps the section arrows, and so do phone widths', async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'Uses the touch project to cover the tablet hover query.');
     await page.setViewportSize({ width: 768, height: 1024 });
     expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
     await openCamp(page);
     const menu = await openMenu(page, 'My gladiator');
     const strip = sectionStrip(menu), arrows = strip.getByRole('button', { name: /^(Previous|Next) section/ });
-    await expect(arrows).toHaveCount(2);
-    for (const arrow of await arrows.all()) await expect(arrow).toBeVisible();
-    await page.setViewportSize({ width: 480, height: 780 });
-    await expect(arrows).toHaveCount(0);
+    for (const width of [768, 480]) {
+      await page.setViewportSize({ width, height: width === 768 ? 1024 : 780 });
+      await expect(arrows).toHaveCount(2);
+      for (const arrow of await arrows.all()) await expect(arrow).toBeVisible();
+    }
     await page.setViewportSize({ width: 481, height: 780 });
     await expect(arrows).toHaveCount(2);
     for (const section of SECTIONS) {
       await openSection(menu, section);
       expect(await noHorizontalScroll(page)).toBe(true);
-      // paging.module.css .strip has a name row, one 44 px touch-control row, 6 px bottom padding and a 1 px border.
-      expect((await strip.boundingBox())!.height).toBeLessThanOrEqual((await shownSection(menu).boundingBox())!.height + 44 + 6 + 1);
+      // paging.module.css .strip: the heading row (the name or the 44 px arrows, the taller), an 8 px gap and the tabs' row.
+      const [head, row] = [Math.max((await shownSection(menu).boundingBox())!.height, 44), (await strip.getByRole('tablist').boundingBox())!.height];
+      expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(head + 8 + row + 0.5);
     }
   });
 
@@ -392,7 +397,7 @@ test.describe('named sections and paged grids (fixture preview)', () => {
   // Worn section. Only the Worn section's own picker locks the section navigation, so the strip, ← → and the bottom bar move the section again,
   // and the picker is still open when the player comes back to Worn equipment. Patch 1.9.2: a desktop popover closes on a click outside it, so
   // there the click on Messages closes it, and Worn equipment comes back with no picker and its navigation free; a phone's sheet stays open.
-  for (const returnBy of ['circle', 'bar', 'arrow'] as const) test(`a Worn equipment picker left open under "Choose a title" does not lock the sections elsewhere, return by ${returnBy}`, async ({ page }, info) => {
+  for (const returnBy of ['tab', 'bar', 'arrow'] as const) test(`a Worn equipment picker left open under "Choose a title" does not lock the sections elsewhere, return by ${returnBy}`, async ({ page }, info) => {
     const phone = info.project.name === 'mobile';
     if (phone) await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
@@ -410,19 +415,19 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(shownSection(menu)).toHaveText('Overview');
     await titles.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(titles).toBeHidden();
-    // ← and → move the section from the Title button, the strip's circles move it, and so does the bottom bar.
+    // ← and → move the section from the Title button, the strip's tabs move it, and so does the bottom bar.
     await expect(menu.locator('[data-title-button]')).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(shownSection(menu)).toHaveText('Level and stamina');
-    await circles(menu).nth(3).click();
+    await tabs(menu).nth(3).click();
     await expect(shownSection(menu)).toHaveText('Attributes and stats');
     await sectionBar(menu).getByRole('button', { name: 'Previous section: Potions', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Potions');
     // Back on Worn equipment a phone's picker is still open, focus goes back into it, and the section navigation waits for it again; the
     // desktop's closed on the click.
-    if (returnBy === 'circle') await circles(menu).nth(4).click();
+    if (returnBy === 'tab') await tabs(menu).nth(4).click();
     else {
-      await circles(menu).nth(3).click();
+      await tabs(menu).nth(3).click();
       if (returnBy === 'bar') await sectionBar(menu).getByRole('button', { name: 'Next section: Worn equipment', exact: true }).click();
       else { await menu.focus(); await page.keyboard.press('ArrowRight'); }
     }
@@ -473,53 +478,76 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     // A currency goes back to page 1.
     await shops.getByRole('group', { name: 'Shop currency', exact: true }).getByRole('button', { name: 'Renown', exact: true }).click();
     await expect(pages(menu).locator('b').first()).toHaveText(/^Page 1 of \d+$/);
-    // The strip's previous section (its circle on a phone, which has no ‹ ›): the inventory, as it was left.
-    if (info.project.name === 'mobile') await sectionStrip(menu).getByRole('button', { name: 'Go to section: Inventory', exact: true }).click();
-    else await sectionStrip(menu).getByRole('button', { name: 'Previous section: Inventory', exact: true }).click();
+    // The strip's previous section (2.0.4 part 3: ‹ on a phone too): the inventory, as it was left.
+    await sectionStrip(menu).getByRole('button', { name: 'Previous section: Inventory', exact: true }).click();
     await expect(menu.getByTestId('inventory-grid')).toBeVisible();
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  // 1.9.1 (Avi's phone, 2026-11-15): the strip is the first thing in the part of the menu that scrolls, right under the title, so the hint
-  // bubble of its circles shows below them. Above them the menu's top cut it off: only its lower half showed, under "My gladiator". Every
-  // circle's bubble is wholly inside the visible box of the menu's body, below the title and below the circles; a tap's bubble is gone after
-  // its 1.2 s flash, and a hover's when the pointer leaves.
-  for (const [label, first] of [['My gladiator', 'Attributes and stats'], ['Inventory and shops', 'Inventory']] as const) {
-    test(`${label}: the strip circles' hint bubble shows below them, inside the menu (360 × 780 phone, desktop panel)`, async ({ page }, info) => {
-      const phone = info.project.name === 'mobile';
-      if (phone) await page.setViewportSize({ width: 360, height: 780 });
+  // 2.0.4 part 3 (design Decision 3; replaces the 1.9.1 circles' bubble check, as the tabs have no bubble): a chosen tab is never cut off. In a
+  // row that scrolls (a phone) every tab chosen comes wholly into the row's view, and the row stays inside the menu's body.
+  for (const label of ['My gladiator', 'Inventory and shops'] as const) {
+    test(`${label}: every tab chosen is wholly inside the tab row and the menu (360 × 780 phone, desktop panel)`, async ({ page }, info) => {
+      if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
       await openCamp(page);
-      const menu = await openSection(await openMenu(page, label), first);
-      await menu.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
-      const tip = sectionStrip(menu).getByRole('tooltip');
-      const names = await circles(menu).evaluateAll(list => list.map(circle => circle.getAttribute('aria-label')!.replace('Go to section: ', '')));
-      // The section shown first: its own circle, as Avi tapped it (the review shot), then every other circle.
-      for (const name of [first, ...names.filter(other => other !== first)]) {
-        const circle = sectionStrip(menu).getByRole('button', { name: `Go to section: ${name}`, exact: true });
-        if (phone) await circle.tap();
-        else await circle.hover();
-        await expect(tip).toHaveText(name);
-        if (name === first && label === 'My gladiator' && phone && process.env.TASK_SHOTS) await page.screenshot({ path: `${process.env.TASK_SHOTS}/hotfix-1.9.1-phone.png` });
-        const where = await stripBubble(menu);
-        const why = `${label} → ${name}: ${JSON.stringify(where)}`;
-        expect(where.tip.left, why).toBeGreaterThanOrEqual(where.body.left);
-        expect(where.tip.right, why).toBeLessThanOrEqual(where.body.right);
-        expect(where.tip.top, why).toBeGreaterThanOrEqual(where.body.top);
-        expect(where.tip.bottom, why).toBeLessThanOrEqual(where.body.bottom);
-        expect(where.tip.top, why).toBeGreaterThanOrEqual(where.title);
-        expect(where.tip.top, why).toBeGreaterThanOrEqual(where.row.bottom);
-        if (phone) {
-          await page.waitForTimeout(1_600);
-          expect(await tip.count(), `${name}: a tap's bubble is gone after 1.6 s`).toBe(0);
-          await expect(shownSection(menu)).toHaveText(name);
-        } else {
-          const size = page.viewportSize()!;
-          await page.mouse.move(size.width - 4, size.height - 4);
-          await expect(tip).toHaveCount(0);
-        }
+      const menu = await openMenu(page, label);
+      await expect(sectionStrip(menu)).toBeVisible({ timeout: 45_000 });
+      const names = await tabs(menu).evaluateAll(list => list.map(tab => tab.getAttribute('aria-label')!));
+      for (const name of [...names.slice(1), names[0]]) {
+        await openSection(menu, name);
+        await expect.poll(() => sectionTab(menu, name).evaluate(tab => {
+          const row = tab.closest('[role="tablist"]')!.getBoundingClientRect(), box = tab.getBoundingClientRect();
+          const body = tab.closest('[data-testid="menu-body"]')!.getBoundingClientRect();
+          return box.left >= row.left - 0.5 && box.right <= row.right + 0.5 && row.left >= body.left - 0.5 && row.right <= body.right + 0.5;
+        }), name).toBe(true);
       }
+      expect(await noHorizontalScroll(page)).toBe(true);
     });
   }
+
+  // 2.0.4 part 3 (Review Focus 2, "tabs with roving focus"): one tab in the tab order; ← → wrap and Home End jump, each showing its section and
+  // taking the focus (the nav's own ← → never move a second time); Tab leaves the row. On a phone the chosen tab comes to the row's middle.
+  test('tabs_roving_focus: one tab in the tab order; ← → Home End show the section and focus its tab; Tab leaves the row; a phone centres the tab', async ({ page }, info) => {
+    await openCamp(page);
+    const menu = await openMenu(page, 'My gladiator');
+    const strip = sectionStrip(menu), row = strip.getByRole('tablist', { name: 'Section tabs', exact: true });
+    await expect(row.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+    await sectionTab(menu, 'Overview').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(shownSection(menu)).toHaveText('Level and stamina');
+    await expect(sectionTab(menu, 'Level and stamina')).toBeFocused();
+    await expect(sectionTab(menu, 'Level and stamina')).toHaveAttribute('aria-selected', 'true');
+    await expect(row.locator('[role="tab"][tabindex="0"]')).toHaveAccessibleName('Level and stamina');
+    await expect(strip.getByRole('status')).toHaveText('Level and stamina, section 2 of 6');
+    // ← back one (not two), then ← wraps to the last.
+    await page.keyboard.press('ArrowLeft');
+    await expect(shownSection(menu)).toHaveText('Overview');
+    await page.keyboard.press('ArrowLeft');
+    await expect(shownSection(menu)).toHaveText('History');
+    await expect(sectionTab(menu, 'History')).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(shownSection(menu)).toHaveText('Overview');
+    await expect(sectionTab(menu, 'Overview')).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(shownSection(menu)).toHaveText('History');
+    await expect(sectionTab(menu, 'History')).toBeFocused();
+    if (info.project.name === 'mobile') {
+      // The row scrolls on a phone: History's centre within its own width of the strip's centre.
+      await expect.poll(async () => {
+        const [tab, nav] = [(await sectionTab(menu, 'History').boundingBox())!, (await strip.boundingBox())!];
+        return Math.abs(tab.x + tab.width / 2 - (nav.x + nav.width / 2)) <= tab.width;
+      }).toBe(true);
+    }
+    await page.keyboard.press('Home');
+    await expect(sectionTab(menu, 'Overview')).toBeFocused();
+    // Only one tab is in the tab order: Tab leaves the row, and Shift+Tab comes back to the chosen tab.
+    await page.keyboard.press('Tab');
+    expect(await row.evaluate(element => element.contains(document.activeElement))).toBe(false);
+    expect(await menu.evaluate(element => element.contains(document.activeElement) && document.activeElement !== document.body)).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    await expect(sectionTab(menu, 'Overview')).toBeFocused();
+    await expect(shownSection(menu)).toHaveText('Overview');
+  });
 });
 
 // 1.9.2 review (Minor): on a desktop the Worn equipment popover lies over the section's own content only, and a press outside it closes it, so the
@@ -530,7 +558,7 @@ test.describe('a desktop picker leaves the section navigation and Retry usable (
   const feetSlot = (menu: Locator) => menu.getByRole('region', { name: 'Worn equipment', exact: true }).getByRole('button', { name: /^Feet:/ });
   test.beforeEach(({}, info) => { test.skip(info.project.name === 'mobile', 'A phone’s sheet covers the strip, the bar and the notice.'); });
 
-  test('one click on the bottom bar or a strip circle closes the picker and moves the section', async ({ page }) => {
+  test('one click on the bottom bar or a strip tab closes the picker and moves the section', async ({ page }) => {
     test.skip(production, 'The camp harness runs on the fixture preview only.');
     await openCamp(page);
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
@@ -542,11 +570,11 @@ test.describe('a desktop picker leaves the section navigation and Retry usable (
     await sectionBar(menu).getByRole('button', { name: 'Next section: History', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('History');
     await expect(feet).toHaveCount(0);
-    await circles(menu).nth(4).click();
+    await tabs(menu).nth(4).click();
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     await feetSlot(menu).click();
     await expect(feet).toBeVisible();
-    await circles(menu).nth(0).click();
+    await tabs(menu).nth(0).click();
     await expect(shownSection(menu)).toHaveText('Overview');
     await expect(feet).toHaveCount(0);
   });
@@ -572,19 +600,4 @@ test.describe('a desktop picker leaves the section navigation and Retry usable (
     await expect(stale).toHaveCount(0);
     await expect(feet).toHaveCount(0);
   });
-});
-
-/** A box in page pixels. */
-type Box = { left: number; top: number; right: number; bottom: number };
-/**
- * The strip's shown hint bubble, the visible box of the menu's body (its client box: under the title, not scrolled out of sight), the bottom
- * of the menu's title and the circles' row.
- */
-const stripBubble = (menu: Locator) => sectionStrip(menu).getByRole('tooltip').evaluate(tip => {
-  const box = (rect: DOMRect): Box => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
-  const body = tip.closest<HTMLElement>('[data-testid="menu-body"]')!, outer = body.getBoundingClientRect();
-  const left = outer.left + body.clientLeft, top = outer.top + body.clientTop;
-  const title = tip.closest('[data-menu-surface]')!.querySelector('[data-testid="menu-title"]')!.getBoundingClientRect().bottom;
-  return { tip: box(tip.getBoundingClientRect()), body: { left, top, right: left + body.clientWidth, bottom: top + body.clientHeight }, title,
-    row: box(tip.closest('[data-page-dots]')!.getBoundingClientRect()) };
 });

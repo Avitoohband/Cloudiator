@@ -212,12 +212,16 @@ describe('the open phone card follows layout', () => {
   });
 });
 
-it('uses width alone for the phone section strip while retaining touch sizing for pagers', () => {
+// 2.0.4 part 3 (design Decision 3, the menus mockup's page head): the strip's small ‹ › show at every width (a phone's too, where the
+// width-only rule used to hide them), and the touch-or-phone query keeps them and the tabs 44 px targets, as it keeps the pagers.
+it('shows the section strip’s ‹ › at every width and keeps them and the tabs 44 px under the touch sizing for pagers', () => {
   const css = readFileSync('src/features/paging/paging.module.css', 'utf8');
-  const stripRule = css.indexOf('.stripMove {\n    display: none;');
-  const media = css.slice(0, stripRule).match(/@media[^\{]+/g)?.at(-1);
-  expect(media).toBe('@media (max-width: 480px) ');
-  expect(css).toContain('@media (hover: none), (max-width: 480px)');
+  expect(css).not.toMatch(/\.stripMove\s*\{[^}]*display:\s*none/);
+  const touch = css.indexOf('@media (hover: none), (max-width: 480px)');
+  expect(touch).toBeGreaterThan(-1);
+  const block = css.slice(touch);
+  expect(block).toMatch(/\.stripMove\s*\{\s*width:\s*44px;\s*min-height:\s*44px;/);
+  expect(block).toMatch(/\.tab\s*\{\s*min-height:\s*44px;/);
 });
 
 describe('section strip browser coverage', () => {

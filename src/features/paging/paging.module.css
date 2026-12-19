@@ -250,62 +250,145 @@
   white-space: nowrap;
 }
 
-/* ---- Sections: the strip under the title is the section navigation (fix round 1, I5). */
+/* ---- Sections: the strip under the title is the section navigation (fix round 1, I5). 2.0.4 part 3 (design Decision 3, the menus
+   mockup's page head): the section's name and "‹ 3 / 9 ›" on one row, then a well of labelled tabs; the chosen tab is gold, as a
+   `.primary-button`. The strip is a size container, so a narrow strip (a phone, a narrow window) lays its tabs out to scroll. */
 .strip {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'name name name' 'prev dots next';
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name turn' 'tabs tabs';
   align-items: center;
-  column-gap: 8px;
-  margin: 0 0 8px;
-  padding: 0 0 6px;
-  border-bottom: 1px solid var(--glass-line, #ffffff21);
+  gap: 8px 10px;
+  margin: 0 0 10px;
+  container-type: inline-size;
 }
 
 .stripName {
   grid-area: name;
-  font: 600 15px Georgia, serif;
-  color: var(--gold);
+  min-width: 0;
+  margin: 0;
+  /* The type scale's section title (Task 1): Georgia bold, 23 px (18 px on phones). */
+  font: 700 23px/1.12 Georgia, serif;
+  color: var(--heading, #fff0cf);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.strip .dots {
-  margin: 0;
+.turn {
+  grid-area: turn;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font: 650 13px system-ui, sans-serif;
+  white-space: nowrap;
 }
 
 .stripMove {
-  min-height: 32px;
-  max-width: 10rem;
-  padding: 0 10px;
-  overflow: hidden;
-  font: 600 12.5px system-ui, sans-serif;
+  flex: none;
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  font: 600 1.35rem/1 system-ui, sans-serif;
   color: var(--ink);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  background: var(--glass-2, #ffffff12);
-  border: 1px solid var(--glass-line, #ffffff21);
-  border-radius: 8px;
+  background: var(--raised, #1d2b41);
+  border: 1px solid var(--line);
+  border-radius: 5px;
   cursor: pointer;
 }
 
-.stripMove:first-of-type {
-  grid-area: prev;
-  justify-self: start;
+.stripMove:hover:not([aria-disabled='true']) {
+  color: var(--heading, #fff0cf);
+  background: #26364d;
+  border-color: var(--gold);
 }
 
-.stripMove:last-of-type {
-  grid-area: next;
-  justify-self: end;
+.stripMove:active:not([aria-disabled='true']),
+.tab:active {
+  transform: translateY(1px);
 }
 
 .stripMove[aria-disabled='true'] {
-  opacity: 0.35;
+  color: #a4b2c7;
+  background: #192437;
+  border-color: #354356;
   cursor: default;
 }
 
-.stripMove:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
+.tabs {
+  grid-area: tabs;
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: var(--well, #0b1321);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  scrollbar-width: thin;
+}
+
+.tab {
+  flex: 1 0 max-content;
+  min-height: 37px;
+  padding: 4px 13px;
+  font: 650 14px/1.25 system-ui, sans-serif;
+  color: var(--muted);
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.tab:not([aria-selected='true']):hover {
+  color: var(--heading, #fff0cf);
+  background: #26364d;
+  border-color: var(--gold);
+}
+
+.tab[aria-selected='true'] {
+  color: #211605;
+  background: linear-gradient(#ffe3a1, #eab056);
+  border-color: #ffd37b;
+  box-shadow: inset 0 -2px 0 #d39137;
+}
+
+/* The shell's cyan ring, pulled in by 1 px so the row's 3-4 px padding never clips it (the row scrolls, so it clips what overflows). */
+.tab:focus-visible {
+  outline: 3px solid var(--focus, #97e3ff);
+  outline-offset: -1px;
+}
+
+/* A section with something new (Cosmetics' unseen looks). */
+.tabBadge {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: #ff8a6b;
+  border-radius: 50%;
+}
+
+/* A narrow strip (a phone, a narrow window): up to three tabs share the row and wrap their words; with more, each takes 40% of the row
+   and the row scrolls, so a cut tab shows there are more and the chosen one can come to the middle (with the mockup's three a row, the
+   last tab stopped 3 px further from the middle than its own width). */
+@container (max-width: 560px) {
+  .tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .tabs[data-many] .tab {
+    flex: 0 0 40%;
+  }
 }
 
 /* ---- Phone (the shell's touch layout): the circles' own 44 px row, 44 px buttons, the safe area. */
@@ -334,10 +417,37 @@
   }
 
   .back,
-  .next,
-  .stripMove {
+  .next {
     min-height: 44px;
     font-size: 14px;
+  }
+
+  /* The strip's ‹ › and tabs: 44 px targets; tighter gaps keep the strip (heading row and tab row) as short as it can be. */
+  .strip {
+    gap: 6px 8px;
+    margin-bottom: 6px;
+  }
+
+  .stripMove {
+    width: 44px;
+    min-height: 44px;
+  }
+
+  .tabs {
+    padding: 3px;
+  }
+
+  .tab {
+    min-height: 44px;
+  }
+
+  .stripName {
+    font-size: 18px;
+  }
+
+  .turn {
+    gap: 6px;
+    font-size: 12px;
   }
 
   /* 2.0.3: between two long names (Potions: Level and stamina, Attributes and stats) each button ellipsizes before the place label. */
@@ -360,66 +470,6 @@
     height: 44px;
     font-size: 14px;
   }
-}
-
-@media (max-width: 480px) {
-  /* Task 33: the section strip is one line on a phone, as the approved drawing (`my-gladiator-sections-phone.png`) has it: the section's
-     name and quiet circles, no ‹ › (fix round 2 ruling, after the 44 px targets left the name one letter). Sections without their own list
-     bar have Back and Next with the neighbours' names; every section keeps its circles and ← →. Each circle is a 44 px target (its dot
-     stays small inside), and the name ellipsizes only when it does not fit (its full text stays for assistive technology). Wider screens,
-     including touch tablets, keep ‹ ›. */
-  /* 2.0.3 (Potions place): when the name has less than 6.5em beside the circles (My gladiator's six on a phone), the circles wrap to
-     their own row under the name, as the approved Potions mockup's phone has it, and keep their 44 px targets. */
-  .strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 0;
-    /* No space under the 44 px circle row: its dots sit in its middle, so the row itself leaves room above the line. */
-    margin-bottom: 0;
-    padding-bottom: 0;
-  }
-
-  .stripName {
-    flex: 1 1 6.5em;
-    min-width: 0;
-    /* The circles' row may tuck 3 px into the name's descender room (their targets are transparent; their dots sit lower), so My
-       gladiator's sections still fit the 360 x 780 sheet with the circles on their own row. */
-    margin-bottom: -3px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .stripMoveName {
-    display: none;
-  }
-
-  .stripName {
-    padding: 0 4px 0 0;
-  }
-
-  .stripMove {
-    display: none;
-  }
-
-  .strip .dots {
-    flex: none;
-    height: 44px;
-    margin: 0;
-    gap: 0;
-  }
-
-  .strip .dot {
-    width: 44px;
-    min-width: 44px;
-  }
-
-  .strip .dot i {
-    width: 7px;
-    height: 7px;
-  }
-
 }
 
 /* Under 360 px: at most 7 circles (MAX_DOTS.narrow), a little narrower. */

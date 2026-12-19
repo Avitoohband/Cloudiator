@@ -1,5 +1,5 @@
 // Patch 1.9 Task 33: My gladiator and Inventory and shops show one named section at a time (the approved paged-menus mockup). Specs reach
-// a section the way a player does, with the strip's circles under the menu's title.
+// a section the way a player does, with the strip under the menu's title: 2.0.4 part 3, its tabs (named by the full section names).
 import { expect, type Locator, type Page } from '@playwright/test';
 import { openMenu } from './shell-helpers';
 
@@ -7,21 +7,20 @@ import { openMenu } from './shell-helpers';
 export const sectionStrip = (menu: Locator) => menu.getByRole('navigation', { name: 'Sections', exact: true });
 /** The bottom bar of a section with no paged list of its own (`SectionPager`, the `nav` "Section bar"). */
 export const sectionBar = (menu: Locator) => menu.getByRole('navigation', { name: 'Section bar', exact: true });
-/** The name of the section shown, as the strip says it. */
-export const shownSection = (menu: Locator) => sectionStrip(menu).locator('b').first();
+/** The strip's tab of the section named `name` (its accessible name is the full name; it may show a short one). */
+export const sectionTab = (menu: Locator, name: string) => sectionStrip(menu).getByRole('tab', { name, exact: true });
+/** The name of the section shown, as the strip's heading says it. */
+export const shownSection = (menu: Locator) => sectionStrip(menu).locator('[data-section-name]');
 
-/** Shows `menu`'s section named `name` with its circle in the strip (nothing happens when it shows already), and returns the menu. */
+/** Shows `menu`'s section named `name` with its tab in the strip (nothing happens when it shows already), and returns the menu. */
 export async function openSection(menu: Locator, name: string): Promise<Locator> {
   // The strip comes with the owner (My gladiator says "Loading your gladiator…" before). Every menu with sections has it, so a strip that does
   // not come fails here, never a silent pass on the section already shown (final review M8).
   await expect(sectionStrip(menu)).toBeVisible({ timeout: 45_000 });
-  const circle = sectionStrip(menu).getByRole('button', { name: `Go to section: ${name}`, exact: true });
-  if ((await circle.getAttribute('aria-current')) !== 'step') {
-    await circle.click();
-    // The circle's hint bubble (a tooltip, shown under the pointer and for 1.2 s after a tap) goes before the section is read.
-    const page = menu.page(), size = page.viewportSize();
-    if (size) await page.mouse.move(size.width - 4, size.height - 4);
-    await expect(sectionStrip(menu).getByRole('tooltip')).toHaveCount(0);
+  const tab = sectionTab(menu, name);
+  if ((await tab.getAttribute('aria-selected')) !== 'true') {
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
   }
   await expect(shownSection(menu)).toHaveText(name);
   return menu;

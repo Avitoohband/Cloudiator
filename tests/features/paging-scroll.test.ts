@@ -123,8 +123,9 @@ it('shows every row on one page with no bar in Scroll mode (menus 2.0)', () => {
   expect(renderToStaticMarkup(createElement(SectionPager, { sections, index: 0, onGo() {} }))).toBe('');
   hooks.reset(); hooks.start();
   const strip = renderToStaticMarkup(createElement(SectionStrip, { sections, index: 0, onGo() {} }));
-  expect(strip).toContain('Go to section: Shops');
-  expect(strip).toContain('data-page-dots');
+  // 2.0.4 part 3: the strip's tabs stay in Scroll mode (they replaced its circles).
+  expect(strip).toMatch(/role="tab"[^>]*aria-label="Shops"/);
+  expect(strip).toContain('role="tablist"');
 });
 
 it('still loads older rows when the end of the list scrolls into view (menus 2.0)', async () => {

@@ -20,7 +20,9 @@ export type ShopPurchase = { owner: OwnerState; busy: boolean; preview: boolean;
 export const spendable = (owner: OwnerState, currency: ShopCurrency) => owner.wallets[currency] - owner.reservedFees[currency];
 
 /**
- * The chosen offer in the inventory's detail card: its stats, merchant, price, NPC value, the quantity and Buy. Buy follows
+ * The chosen offer in the inventory's detail card: its stats, merchant, price, NPC value, the quantity and Buy. 2.0.4 part 3 (design
+ * Decision 3): Buy is the card's one main action, the gold `.primary-button`; the card has no other action, so no More, and the price, the
+ * quantity, the limits and the reasons stay in view beside it (the menus mockup's Shops page). Buy follows
  * today's rules: a whole quantity from 1 to 60, room in the inventory, the level and the spendable currency (a preview
  * enables it and says so when pressed); while a command is sent it stays focusable, aria-disabled.
  */
@@ -42,10 +44,10 @@ export function OfferCard({ offer, quantity, setQuantity, owner, busy, preview, 
   const quantityId = `${ids}-quantity`, factsId = `${ids}-facts`, priceId = `${ids}-price`, fullId = `${ids}-full`, levelId = `${ids}-level`, moneyId = `${ids}-money`;
   const shared = [!validQuantity && quantityId, full && fullId].filter(Boolean).join(' ');
   const described = [factsId, priceId, shared, levelLocked && levelId, poor && moneyId].filter(Boolean).join(' ');
-  return <article className={inventory.card} data-rarity={entry.rarity}>
+  return <article className={`${inventory.card} ${styles.offer}`} data-rarity={entry.rarity}>
     <div className={inventory.cardHead}>
       <ItemIcon catalogId={offer.catalogId} size={48} />
-      <div><h3>{entry.name}</h3><p id={factsId}>{potion ? 'Potion' : `Level ${entry.tier} · ${entry.rarity}`} · {entry.binding === 'bound' ? 'Account-bound' : 'Tradable'}</p></div>
+      <div><h3>{entry.name}</h3><p id={factsId} className={styles.facts}>{potion ? 'Potion' : `Level ${entry.tier} · ${entry.rarity}`} · {entry.binding === 'bound' ? 'Account-bound' : 'Tradable'}</p></div>
     </div>
     <ItemStats item={{ catalogId: offer.catalogId, stats: entry.stats }} rules={rules} />
     <p>{'slot' in entry ? SLOT_LABELS[entry.slot] : 'Potion'} · sold by the {MERCHANT_NAMES[offer.merchant]}</p>
@@ -58,7 +60,7 @@ export function OfferCard({ offer, quantity, setQuantity, owner, busy, preview, 
     {!validQuantity && <p id={quantityId} role="status">Choose a whole quantity from 1 to {maximum}.</p>}
     {full && <p id={fullId} role="status">Inventory full for this purchase. Clear enough slots first.</p>}
     <div className={`item-actions ${inventory.actions}`}>
-      <button type="button" className={styles.buy} disabled={!validQuantity || (!preview && (levelLocked || full || poor))} aria-disabled={busy || undefined}
+      <button type="button" className={`primary-button ${styles.buy}`} disabled={!validQuantity || (!preview && (levelLocked || full || poor))} aria-disabled={busy || undefined}
         aria-describedby={described} onClick={() => { if (!busy) buy(offer.catalogId, quantity); }}>Buy {entry.name}</button>
     </div>
   </article>;
@@ -69,17 +71,17 @@ export function BannerCard({ owner, busy, preview, buy }: ShopPurchase) {
   const owned = owner.ownedCosmetics.some(item => item.catalogId === BANNER.id);
   const poor = spendable(owner, 'renown') < BANNER.renownPrice;
   const moneyId = `${useId()}-money`;
-  return <article className={inventory.card}>
+  return <article className={`${inventory.card} ${styles.offer}`}>
     <div className={inventory.cardHead}>
       <BannerArt size={48} />
-      <div><h3>{BANNER.name}</h3><p>Sold by the {MERCHANT_NAMES.armorer}</p></div>
+      <div><h3>{BANNER.name}</h3><p className={styles.facts}>Sold by the {MERCHANT_NAMES.armorer}</p></div>
     </div>
     <p>Cosmetic · Account-bound · Shown on your profile card · No inventory slot or combat bonus</p>
     <p className={styles.priceLine}><CurrencyIcon currency="renown" size={16} />{BANNER.renownPrice} renown</p>
     {owned ? <p>{BANNER.name} · Owned · Shown on your profile card</p> : <>
       {poor && <p id={moneyId} className={styles.warn}>Not enough available renown</p>}
       <div className={`item-actions ${inventory.actions}`}>
-        <button type="button" className={styles.buy} disabled={!preview && poor} aria-disabled={busy || undefined} aria-describedby={poor ? moneyId : undefined}
+        <button type="button" className={`primary-button ${styles.buy}`} disabled={!preview && poor} aria-disabled={busy || undefined} aria-describedby={poor ? moneyId : undefined}
           onClick={() => { if (!busy) buy(BANNER.id, 1); }}>Buy Arena banner</button>
       </div>
     </>}

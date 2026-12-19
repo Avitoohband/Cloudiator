@@ -948,6 +948,32 @@ test.describe('the Arena card and league standings', () => {
     await expect(watch).toBeFocused();
   });
 
+  // 2.0.4 part 3 (design Decision 3, panel 4; the menus mockup's `.rank-layout`): the Arena section beside the standings' rows at 36% of the
+  // menu's width on a desktop, above them when the menu is 680 px wide or less (a phone).
+  test('arena_scene_beside_rows: the Arena section is 36% of the layout, left of the standings on a desktop and above them on a phone', async ({ page }, testInfo) => {
+    const phone = testInfo.project.name === 'mobile';
+    if (!phone) await page.setViewportSize({ width: 1280, height: 720 });
+    await openGame(page);
+    const menu = menuDialog(page, 'Arena');
+    const layout = menu.locator('[data-rank-layout]');
+    const scene = menu.getByRole('region', { name: 'Arena bouts', exact: true });
+    const rows = menu.getByRole('region', { name: 'Arena standings', exact: true });
+    await expect(layout).toBeVisible();
+    await expect(rows.getByRole('table', { name: 'Bronze league standings' }).locator('tbody tr')).toHaveCount(10);
+    await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)));
+    const [whole, left, right] = [(await layout.boundingBox())!, (await scene.boundingBox())!, (await rows.boundingBox())!];
+    if (phone) {
+      expect(left.y + left.height).toBeLessThanOrEqual(right.y);
+      expect(Math.abs(left.width - whole.width)).toBeLessThanOrEqual(1);
+    } else {
+      expect(Math.abs(left.width / whole.width - 0.36), JSON.stringify({ whole, left })).toBeLessThanOrEqual(0.02);
+      expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+      expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+    }
+    // "In the rings now" (when bouts are in the rings) stays above both; nothing scrolls sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
   test('fits a 360 px phone with reduced motion', async ({ page, context }, testInfo) => {
     // Show 50 puts the widest table the panel can hold on the page: the width check covers every row read.
     await showChoice(context, { standings: 50 });

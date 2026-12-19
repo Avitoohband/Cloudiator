@@ -130,8 +130,17 @@
 .priceLine { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .warn { color: #ffb4a8; }
 
-/* Buy is the card's main action: gold fill, dark text, as Wear is in the inventory. */
-.panel .buy:enabled { color: #101625; background: var(--gold); border: 1px solid #ffdf97; border-radius: 6px; font-weight: 700; }
+/* Buy is the card's one main action (2.0.4 part 3, design Decision 3): the gold `.primary-button` (globals.css), its own size in the card. */
+.panel .buy { width: auto; margin: 0; font-size: 14px; }
+
+/* 2.0.4 part 3 (design Decision 3, panel 3; the menus style table): a shop card takes the menus' card face (`--card-bg`, the shell's) and
+   the type scale: a 19 px Georgia name, 15 px lines, 13 px for the facts under the name and the quiet notes. The rarity edge stays. */
+.panel .offer { border-radius: 8px; background: var(--card-bg, linear-gradient(110deg, #202e44, #152035)); font-size: 15px; line-height: 1.35; }
+.panel .offer:not([data-rarity="uncommon"], [data-rarity="rare"]) { border-color: var(--line); }
+.panel .offer h3 { font: 700 19px/1.12 Georgia, 'Palatino Linotype', serif; color: var(--heading, #fff0cf); }
+.panel .offer p { font-size: 15px; }
+.panel .offer .facts { font-size: 13px; }
+.panel .offer label { font-size: 14px; }
 
 @media (hover: none), (max-width: 480px) {
   .panel .scroll { min-height: 194px; }
@@ -156,12 +165,11 @@
 .soldLine { margin-top: 9px !important; }
 .soldLine b { color: var(--ink); }
 .soft { color: #acb7cc; }
-.small { font-size: .78rem !important; margin-top: 4px !important; }
-.buyBackNote { min-height: 1.1em; margin: 6px 0 0 !important; color: #ffd9a0; font-size: .78rem !important; }
+.small { font-size: 13px !important; margin-top: 4px !important; }
+.buyBackNote { min-height: 1.1em; margin: 6px 0 0 !important; color: #ffd9a0; font-size: 13px !important; }
 .panel .buy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 /* The mockup's Buy back is the card's full width. */
 .panel .buyBack { width: 100%; }
-.panel .buy:disabled { border: 1px solid #655847; border-radius: 6px; background: #292526; color: #cbbfae; }
 
 .empty { display: grid; place-items: center; gap: 8px; min-height: 100%; padding: 20px 14px; box-sizing: border-box; text-align: center; color: #b9b2a5; font-size: .9rem; }
 .emptyIcon { display: inline-block; opacity: .5; image-rendering: pixelated; background-repeat: no-repeat; }

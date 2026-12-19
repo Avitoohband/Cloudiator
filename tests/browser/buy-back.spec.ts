@@ -10,7 +10,7 @@ import { worldToScreen } from '../../src/game/iso';
 import { emptyWorld, isPresence, routeLiveReads, seedSession, SUPABASE_URL } from './live-routes';
 import { contrastIssues, noHorizontalScroll } from './a11y-helpers';
 import { closeMenu, expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
-import { openSection } from './section-helpers';
+import { openSection, shownSection } from './section-helpers';
 
 // Patch 1.9 Task 23: Buy back in the Shops (the approved mockup, .superpowers/design/2026-11-12-feedback-buyback, notes.md "Buy back"). The owner
 // read lists the gladiator's last 10 gear sales of the current game day (`OwnerState.buyBack`, Task 22's M34); the Shops show them behind a
@@ -499,7 +499,7 @@ test('the empty state, then a sale: the after-sale line and Open Buy back', asyn
   await expect(itemDetails.getByRole('status').filter({ hasText: 'Sold for 10 gold. You can buy it back in Shops until the next game day.' })).toBeVisible();
   await shot(page, info, 'after-sale');
   await itemDetails.getByRole('button', { name: 'Open Buy back' }).click();
-  await expect(menu.getByRole('navigation', { name: 'Sections', exact: true }).locator('b').first()).toHaveText('Shops');
+  await expect(shownSection(menu)).toHaveText('Shops');
   await expect(chip(shops)).toHaveAttribute('aria-pressed', 'true');
   await expect(chip(shops)).toHaveAccessibleName('Buy back (1)');
   await expect(chip(shops)).toBeFocused();

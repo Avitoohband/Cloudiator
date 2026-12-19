@@ -588,7 +588,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       {inCard && held && held.place !== 'sale' && tile.items.some(piece => piece.id === held.place) && heldAt(held.place)}
     </article>;
   }
-  // The strip sits outside the panel's own box, so the panel's large button style (`.inventory-panel button`) leaves its circles alone.
+  // The strip sits outside the panel's own box, so the panel's large button style (`.inventory-panel button`) leaves its tabs alone.
   return <><SectionStrip sections={sections} index={section} onGo={setSection} />
   <div className={`inventory-panel ${styles.panel}`}>
     <div ref={sectionsRef} className={styles.sections}>

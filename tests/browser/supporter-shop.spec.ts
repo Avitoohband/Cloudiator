@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import { openShopTab, shopTab, supporterFlow } from './supporter-helpers';
 import { openMenu } from './shell-helpers';
-import { openSection, sectionBar, sectionStrip, shownSection } from './section-helpers';
+import { openSection, sectionBar, sectionStrip, sectionTab, shownSection } from './section-helpers';
 import { expectNamedControls, noHorizontalScroll, watchFocus, focusDrops } from './a11y-helpers';
 import { SUPABASE_URL } from './live-routes';
 
@@ -12,9 +12,9 @@ test.describe('Supporter shop on routed owner reads', () => {
     await supporterFlow(context, { skins: true }); await page.goto('/game/');
     const menu = await openMenu(page, 'Inventory and shops'); await menu.getByRole('button', { name: 'More bag slots ›', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Supporter shop');
-    const circles = sectionStrip(menu).getByRole('button', { name: /^Go to section:/ });
-    const forge = await sectionStrip(menu).getByRole('button', { name: 'Go to section: Forge', exact: true }).count();
-    await expect(circles).toHaveCount(forge ? 4 : 3); await expect(sectionBar(menu)).toContainText(forge ? '4 of 4' : '3 of 3');
+    const tabs = sectionStrip(menu).getByRole('tab');
+    const forge = await sectionTab(menu, 'Forge').count();
+    await expect(tabs).toHaveCount(forge ? 4 : 3); await expect(sectionBar(menu)).toContainText(forge ? '4 of 4' : '3 of 3');
     const shop = menu.getByRole('region', { name: 'Supporter shop', exact: true });
     // Patch 2.0.2: the bag shortcut opens Bag slots; each price is on its own tab.
     await expect(shopTab(menu, 'Bag slots')).toHaveAttribute('aria-selected', 'true');

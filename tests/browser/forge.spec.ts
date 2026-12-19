@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { item, itemsFlow, selectItem, withinPhone, closeItemCard } from './items-flow';
 import { ownerFixture } from '../fixtures/domain';
 import { openMenu } from './shell-helpers';
-import { openSection, sectionStrip, shownSection } from './section-helpers';
+import { openSection, sectionStrip, sectionTab, shownSection } from './section-helpers';
 
 function forgeOwner() {
   const state = structuredClone(ownerFixture);
@@ -59,9 +59,9 @@ test.describe('salvage and Forge through the live client transport', () => {
     await card.getByRole('button', { name: 'Open the Forge ›', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Forge');
     // 2.0 payments: the Supporter shop follows the Forge as the fourth and last section.
-    const circles = sectionStrip(menu).getByRole('button', { name: /^Go to section:/ });
-    await expect(circles).toHaveCount(4); await expect(circles.nth(2)).toHaveAccessibleName('Go to section: Forge');
-    await expect(sectionStrip(menu).getByRole('button', { name: 'Go to section: Forge', exact: true })).toHaveAttribute('aria-current', 'step');
+    const tabs = sectionStrip(menu).getByRole('tab');
+    await expect(tabs).toHaveCount(4); await expect(tabs.nth(2)).toHaveAccessibleName('Forge');
+    await expect(sectionTab(menu, 'Forge')).toHaveAttribute('aria-selected', 'true');
   });
 
   // R14: itemsFlow routes world_revision.rules_version = v3, so the client uses displayRules('v3').

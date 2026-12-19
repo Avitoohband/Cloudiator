@@ -30,8 +30,24 @@ main[tabindex="-1"]:focus { outline: none; }
 .welcome { border-top: 1px solid var(--line); padding-top: 1.2rem; }
 .welcome h3 { font-size: 1.1rem; }
 .welcome p { font-size: .8rem; }
-.primary-button, .primary-link { display: inline-flex; justify-content: center; gap: 2rem; background: var(--gold); color: #222536; padding: .8rem 1.2rem; border: 1px solid #ffdf97; font-weight: 700; font-size: .85rem; box-shadow: 3px 3px 0 #715d39; }
+/* 2.0.4 part 3 (design Decision 3, "Buttons"; the menus mockup): solid gold commits, the amber outline navigates. Each presses down 1 px;
+   off, either is the mockup's quiet grey on navy (no fading: the words keep their contrast). */
+.primary-button, .primary-link { display: inline-flex; justify-content: center; gap: 2rem; color: #211605; background: linear-gradient(#ffe3a1, #eab056); padding: .8rem 1.2rem; border: 1px solid #ffd37b; border-radius: 5px; box-shadow: inset 0 -2px 0 #d39137; font-weight: 700; font-size: .85rem; }
 .primary-button { width: 100%; margin: .5rem 0 1rem; }
+.primary-button:hover:enabled, .primary-link:hover { filter: brightness(1.08); }
+.outline-button { display: inline-flex; justify-content: center; align-items: center; gap: .5rem; color: var(--gold); background: transparent; border: 1px solid #ad8148; border-radius: 5px; font-weight: 700; }
+.outline-button:hover:enabled { color: #fff0cf; background: #26364d; border-color: var(--gold); }
+.primary-button:active:enabled, .outline-button:active:enabled { transform: translateY(1px); }
+.primary-button:disabled, .outline-button:disabled { color: #a4b2c7; background: #192437; border-color: #354356; box-shadow: none; filter: none; opacity: 1; }
+/* The shared disclosures (`More` and `Details`, Disclosure.tsx): a rule above, a gold summary, the content under it. Prices, limits,
+   blocked reasons and confirmations never go inside. */
+.more, .details { border-top: 1px solid var(--line); padding: 4px 0; }
+.more > summary, .details > summary { min-height: 37px; padding: 8px 3px; color: var(--gold); font-size: .92rem; font-weight: 650; cursor: pointer; }
+.more > summary:hover, .details > summary:hover { color: #fff0cf; }
+.more[open] > summary, .details[open] > summary { margin-bottom: 5px; }
+.more > .disclosure-body { display: flex; flex-wrap: wrap; gap: 8px; }
+.details > .disclosure-body { display: grid; gap: 8px; color: var(--muted); }
+@media (hover: none), (max-width: 480px) { .more > summary, .details > summary { min-height: 44px; } }
 .schedule-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.25rem; }
 .schedule-slot { padding: 1.1rem; border: 1px solid #696045; background: #302d2e; border-top: 3px solid #dfb56a; }
 .schedule-slot .eyebrow { display: block; }

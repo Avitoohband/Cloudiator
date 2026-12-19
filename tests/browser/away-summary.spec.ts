@@ -6,6 +6,7 @@ import { worldFixture, ownerFixture } from '../fixtures/domain';
 import { arenaActivityId } from '../fixtures/arena-ids';
 import { emptyWorld, routeLiveReads, seedSession, SLOT_MS, SUPABASE_URL, type LiveNotification } from './live-routes';
 import { campReady, menuDialog, openMenu, spendSuggestedPoints } from './shell-helpers';
+import { sectionTab } from './section-helpers';
 
 test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses the fixture camp or development-only player transport.');
 
@@ -522,15 +523,15 @@ test('My gladiator opens Overview when the previous visit left a different secti
   await seedVisit(page, now - 2 * minute);
   await visit(page, '/game/');
   const menu = await openMenu(page, 'My gladiator');
-  await menu.getByRole('button', { name: 'Go to section: History' }).click();
-  await expect(menu.getByRole('button', { name: 'Go to section: History' })).toHaveAttribute('aria-current', 'step');
+  await sectionTab(menu, 'History').click();
+  await expect(sectionTab(menu, 'History')).toHaveAttribute('aria-selected', 'true');
   await menu.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(menu).toBeHidden();
   serverNow += 45 * minute;
   live.setNotifications([result('expedition', now + 30 * minute)]);
   await page.evaluate(end => window.__cloudiatorShell!.clock.freeze(end), serverNow);
   await away(page).getByRole('button', { name: /^(Open )?My gladiator$/ }).click();
-  await expect(menu.getByRole('button', { name: 'Go to section: Overview' })).toHaveAttribute('aria-current', 'step');
+  await expect(sectionTab(menu, 'Overview')).toHaveAttribute('aria-selected', 'true');
 });
 
 // Patch 1.9.2: when the Training line says points wait ("to spend"), Open My gladiator opens Worn equipment at Plan a build, where they are spent:
@@ -553,7 +554,7 @@ test('Open My gladiator opens Worn equipment at Plan a build when Training left 
   await away(page).getByRole('button', { name: /^(Open )?My gladiator$/ }).click();
   await expect(away(page)).toBeHidden();
   const menu = menuDialog(page, 'My gladiator');
-  await expect(menu.getByRole('button', { name: 'Go to section: Worn equipment' })).toHaveAttribute('aria-current', 'step');
+  await expect(sectionTab(menu, 'Worn equipment')).toHaveAttribute('aria-selected', 'true');
   const heading = menu.getByRole('heading', { name: 'Plan a build', exact: true });
   await expect(heading).toBeFocused();
   // (Read once the phone sheet has risen: boxes measured during its rise move between two reads.)

@@ -11,6 +11,23 @@
   --ink-dim: rgba(243, 238, 221, 0.66);
   --accent: #e6b450;
   --accent-ink: #2a1d05;
+  /* 2.0.4 part 3 (the menus style table): the tokens of the framed menu window, on the shell root so the dialogs outside the window take
+     them too. */
+  --bg: #11192a;
+  --rail-bg: #0f1726;
+  --well: #0b1321;
+  --foot-bg: #101724;
+  --heading: #fff0cf;
+  --ink: #f5f2e9;
+  --muted: #b5c5da;
+  --gold: #ffcf79;
+  --good: #a5e6b3;
+  --bad: #ffa094;
+  --focus: #97e3ff;
+  --panel: #202e44;
+  --raised: #1d2b41;
+  --line: #3a4b64;
+  --frame: #997545;
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -103,6 +120,8 @@
   color: var(--ink);
   font-size: 19px;
   line-height: 1;
+  /* The 27 px pixel icons stay inside a button the rail shrinks below them on a very short window. */
+  overflow: hidden;
 }
 
 .railButton:hover,
@@ -119,8 +138,15 @@
 .create:focus-visible,
 .dismiss:focus-visible,
 .chipMenu button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 2.0.4 part 3: the shell's focus ring, 3 px cyan at a 2 px offset. It outranks the page's own button ring (globals.css, 0-1-1) whatever the
+   order the style sheets load in, but not a panel's own ring (two classes, such as the Tournaments panel's gold, which its test pins). */
+html body .shell :where(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .railButton[aria-expanded='true'] {
@@ -180,10 +206,6 @@
   animation: pop 0.16s ease;
 }
 
-@media (min-width: 761px) {
-  .surface[data-menu-surface='home'] { width: min(960px, calc(100vw - 144px)); }
-}
-
 .surface[data-menu-size='small'] {
   --menu-zoom: 0.8;
   --menu-height-limit: 440px;
@@ -194,21 +216,8 @@
   --menu-height-limit: 540px;
 }
 
+/* 2.0.4 part 3 (Decision 1): the framed window sets every menu's width now (Wide included); My gladiator's overview keeps its reading width. */
 @media (hover: hover) and (min-width: 1220px) {
-  /* Patch 1.9 (Task 26): the Marketplace list is as wide as the Inventory, for everyone who browses it. */
-  .shell[data-owner-menu] .surface:is([data-menu-surface='inventory'], [data-menu-surface='gladiator']),
-  .shell .surface[data-menu-surface='market'] {
-    width: 704px;
-  }
-
-  .shell[data-owner-menu] .surface:is([data-menu-surface='inventory'], [data-menu-surface='gladiator'])[data-menu-width='wide'],
-  .shell .surface[data-menu-surface='market'][data-menu-width='wide'] {
-    /* The fixed shell fills the viewport. Convert its available rendered width to local menu pixels. */
-    --camp-space: calc(100vw - 240px);
-    --rail-space: calc(100vw - var(--menu-side-inset) * var(--menu-zoom) - 32px);
-    width: clamp(704px, calc(min(var(--camp-space), var(--rail-space)) / var(--menu-zoom)), 960px);
-  }
-
   .shell[data-owner-menu] .surface[data-menu-surface='gladiator'][data-menu-width='wide'] [data-section='overview'] {
     max-width: 674px;
   }
@@ -218,14 +227,8 @@
   display: none;
 }
 
-/* Patch 1.9 Task 33: a menu of named sections (a player's My gladiator, Inventory and shops) keeps one height as its sections change, so
-   its bottom bar stays in place, as the approved mockup draws it: as tall as the panel may be where it is pinned (its max-height). The
-   touch layout's sheet is tall already. */
-@media (hover: hover) and (min-width: 481px) {
-  .shell[data-owner-menu] .surface:is([data-menu-surface='inventory'], [data-menu-surface='gladiator'])[data-menu-size='large'] {
-    height: 100%;
-  }
-}
+/* Patch 1.9 Task 33 (a menu of named sections keeps one height as its sections change): the framed window's panel fills the window, and the
+   phone sheet is tall already (2.0.4 part 3). */
 
 /* A profile card that replaces the panel (no room beside it, Task 21): the panel keeps its box under the card, unseen and inert. */
 .surface[data-covered] {
@@ -260,7 +263,8 @@
 
 .top {
   flex: none;
-  border-bottom: 1px solid var(--glass-line);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(105deg, #202b40, #151e30);
 }
 
 .grab {
@@ -271,25 +275,105 @@
   background: none;
 }
 
+/* 2.0.4 part 3 (Decision 1, "Header"): the menu's pixel icon in a framed well, "Cloudiator · Camp" over the menu's name, the owner's figures,
+   then ☰ Menu (the chooser layout) and × (or a panel's back button). */
 .head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 10px 8px 14px;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+}
+
+.headIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 53px;
+  height: 53px;
+  border: 1px solid var(--frame);
+  border-radius: 9px;
+  background: var(--well);
+}
+
+.brand {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.brandLabel {
+  /* Long names wrap rather than end in an ellipsis: the shell never cuts words short (the frame readout's rule, perf-overlay.test). */
+  color: var(--muted);
+  font: 700 11px/1.3 'Segoe UI', Arial, sans-serif;
+  letter-spacing: 1.45px;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 .title {
-  flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  white-space: nowrap;
-  font: 600 1.05rem/1.2 Georgia, 'Palatino Linotype', serif;
-  letter-spacing: 0.02em;
+  color: var(--heading);
+  font: 700 29px/1.12 Georgia, 'Palatino Linotype', serif;
+  overflow-wrap: anywhere;
 }
 
-.title span {
-  margin-right: 0.4rem;
+.headExtra {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font: 400 14px/1.35 'Segoe UI', Arial, sans-serif;
+}
+
+.facts {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+.fact {
+  display: grid;
+  min-width: 82px;
+  margin: 0;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+}
+
+.fact small {
+  color: var(--muted);
+  font: 700 11px/1.3 'Segoe UI', Arial, sans-serif;
+  letter-spacing: 1.45px;
+  text-transform: uppercase;
+}
+
+.fact b {
+  color: var(--heading);
+  font: 700 15px/1.35 'Segoe UI', Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.menuButton {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--raised);
+  color: var(--ink);
+  font: 600 14px/1 'Segoe UI', Arial, sans-serif;
+  white-space: nowrap;
+}
+
+.menuButton:hover {
+  border-color: var(--gold);
+  color: var(--heading);
 }
 
 .headActions {
@@ -318,14 +402,14 @@
 
 .close {
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--ink-dim);
-  font-size: 20px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 22px;
   line-height: 1;
 }
 
@@ -343,13 +427,37 @@
   padding: 12px 14px 16px;
 }
 
-/* Patch 1.9 Task 30: a paged list's bar, at the panel's own bottom edge outside the part that scrolls (empty for other menus). */
+/* Patch 1.9 Task 30: a paged list's bar, at the panel's own bottom edge outside the part that scrolls (empty for other menus). 2.0.4 part 3
+   (Decision 1): the footer holds that bar and, beside it, the Lists and Size choices. */
 .foot {
   flex: none;
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--line);
+  background: var(--foot-bg);
 }
 
-.foot:empty {
-  display: none;
+.footSlot {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* A phone's paging bar leaves the choices room beside its Back and Next (paging.module.css; set in the phone block below). */
+  --pager-aside: 0px;
+  --pager-room: 0px;
+}
+
+/* The footer draws the line above the bar. */
+.footSlot :global([data-pager]) {
+  border-top: 0;
+  border-radius: 0;
+}
+
+.footChoices {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 5px 10px 5px 4px;
 }
 
 /* A menu of pages ends at its bar: less empty space under the last row (fix round 1, I6). */
@@ -1034,8 +1142,9 @@
   }
 }
 
-/* ---- Touch (and very narrow windows): a ☰ button, the icons as a row, bottom sheets, and a smaller chip. */
-@media (hover: none), (max-width: 480px) {
+/* ---- 2.0.4 part 3 (Decision 2), the chooser layout (no hover, or a window of 700 px or less): no rail; ☰ opens the Menu chooser, and the
+   menus are bottom sheets (6 px gutters, 9 px corners, the window's frame and header). */
+@media (hover: none), (max-width: 700px) {
   .edge,
   .grip,
   .tip {
@@ -1059,70 +1168,32 @@
     font-size: 20px;
   }
 
-  .rail {
-    display: none;
-    left: 70px;
-    right: auto;
-    max-width: calc(100% - 80px);
-    top: auto;
-    bottom: 14px;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 6px;
-    padding: 5px;
-    border-radius: 14px;
-    transform: none;
-    transition: none;
-    /* One row of icons, scrolling sideways inside its own box when it does not fit. */
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    scrollbar-width: thin;
-  }
-
-  .rail[data-revealed='true'] {
-    display: flex;
-    transform: none;
-  }
-
-  .menus {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 6px;
-  }
-
-  /* 44 px targets (Patch 2.0.2: the row gained a player's Shop button; every button in it keeps the touch target size). */
-  .railButton {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    font-size: 20px;
-  }
-
-  /* Touch zooms by pinching (and windows this narrow by the wheel and keys): the row holds the menu icons only. */
-  .sep,
-  .camera {
-    display: none;
-  }
-
-  .shell[data-sheet='open'] .burger,
-  .shell[data-sheet='open'] .rail {
+  .shell[data-sheet='open'] .burger {
     visibility: hidden;
+  }
+
+  /* The window is only a wrapper here: each sheet is placed on the shell as before. */
+  .window {
+    display: contents;
   }
 
   .surface {
     --sheet-large-height: 62dvh;
-    left: 0;
-    right: 0;
+    /* 6 px on the screen: the sheet's own Size zoom scales its offsets too. */
+    left: calc(6px / var(--menu-zoom));
+    right: calc(6px / var(--menu-zoom));
     top: auto;
-    bottom: 0;
+    bottom: calc(6px / var(--menu-zoom));
     width: auto;
     height: 62%;
     max-height: none;
     z-index: 10;
-    border-width: 1px 0 0;
-    border-radius: 18px 18px 0 0;
-    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    border: 2px solid var(--frame);
+    border-radius: 9px;
+    background: var(--bg);
+    box-shadow: 0 0 0 3px #070e1b, 0 -8px 30px rgba(0, 0, 0, 0.45);
+    backdrop-filter: none;
     animation: rise 0.2s ease;
   }
 
@@ -1139,7 +1210,7 @@
 
   .grab {
     display: block;
-    padding-top: 8px;
+    padding-top: 5px;
   }
 
   .grab span {
@@ -1149,6 +1220,41 @@
     margin: 0 auto;
     border-radius: 3px;
     background: rgba(255, 255, 255, 0.3);
+  }
+
+  .head {
+    gap: 8px;
+    padding: 0 8px 4px 10px;
+  }
+
+  /* The icon without its well, so the sheet's header stays one 44 px row. */
+  .headIcon {
+    width: auto;
+    height: auto;
+    border: 0;
+    background: none;
+  }
+
+  .brand {
+    gap: 0;
+  }
+
+  .footChoices {
+    padding: 3px 6px 3px 2px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+
+  .facts {
+    display: none;
+  }
+
+  .close,
+  .menuChoice {
+    width: 44px;
+    height: 44px;
   }
 
   .body {
@@ -1172,6 +1278,15 @@
   .surface[data-menu-size='medium']:not([data-sheet-expanded]) {
     height: calc(62dvh / var(--menu-zoom));
   }
+
+  /* Patch 1.9 Task 30 fix round 3: while an arrival banner shows under the chip, the tall sheet starts below it (see the end of the file). */
+  .shell[data-arrival] .surface[data-sheet-tall] {
+    --sheet-large-height: max(62dvh, calc(100dvh - var(--menu-clear-top, 148px)));
+  }
+}
+
+/* ---- Touch (and very narrow windows): a smaller chip and the notices under it. */
+@media (hover: none), (max-width: 480px) {
 
   .chipButton,
   .chipNote,
@@ -1505,11 +1620,40 @@
 }
 
 /*
- * The away button on a phone (the mockup): beside ☰ (its left 70 px, as the icon row's, its right 12 px, its bottom as ☰'s), without the
- * icon, with the phone's shorter words; the touch targets are 44 px. A sheet, the revealed icon row or a profile card takes its place, so
- * it is hidden under them (as ☰ and the row are under a sheet).
+ * 2.0.4 part 3: on a phone the paging bar takes the footer's whole width (its circles need it), and Lists and Size sit at its bottom right,
+ * beside Back and Next, which leave them room (paging.module.css: Back and Next each give up --pager-aside, half the choices' 100 px and the
+ * sheet's gutters and frame, and Next keeps --pager-room clear on its right). While a panel's own sheet covers its foot and makes the bar
+ * there inert (My gladiator's Worn equipment picker), the choices beside it hide too, so Tab never lands under that sheet.
  */
 @media (hover: none), (max-width: 480px) {
+  .foot {
+    position: relative;
+  }
+
+  .footSlot:not(:empty) {
+    flex: 1 1 100%;
+    --pager-aside: 58px;
+    --pager-room: 100px;
+  }
+
+  .footSlot:not(:empty) + .footChoices {
+    position: absolute;
+    right: 0;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 0 6px 0 2px;
+  }
+
+  .footSlot:has(> [inert]) + .footChoices {
+    visibility: hidden;
+  }
+}
+
+/*
+ * The away button on a phone (the mockup): beside ☰ (its left 70 px, its right 12 px, its bottom as ☰'s), without the icon, with the
+ * phone's shorter words; the touch targets are 44 px. A sheet, the Menu chooser or a profile card takes its place, so it is hidden under
+ * them (as ☰ is under a sheet). 2.0.4 part 3: wherever ☰ is (the chooser layout, up to 700 px); the chooser replaced the icon row.
+ */
+@media (hover: none), (max-width: 700px) {
   .away {
     left: 70px;
     right: 12px;
@@ -1547,7 +1691,7 @@
 
   /* The profile card is a sheet above ☰ here (bottom 76 px, z-index 11): it would cover the top of the pill, so the pill waits. */
   .shell[data-sheet='open'] .away,
-  .shell[data-rail='shown'] .away,
+  .shell[data-chooser='open'] .away,
   .shell[data-card='open'] .away {
     visibility: hidden;
   }
@@ -1559,7 +1703,7 @@
  * rest), panels open to its left and start at that line. Bottom: a horizontal bar centred 8 px from the bottom, tooltips above, panels
  * above it. The reveal zone and the grip move to the same edge. The left rail is the base style above.
  */
-@media (hover: hover) and (min-width: 481px) {
+@media (hover: hover) and (min-width: 701px) {
   /* The rail never leaves its space: its buttons shrink (down to 24 px) to fit between its limits, 8 px from each edge. The top
      limit on the right is the measured bottom of the chip and the notices (--menu-clear-top, set by the shell; 148 px at least). The
      rail's length is N buttons + N + 1 gaps of 4 px + 28 px of padding, borders and separators: N is --rail-buttons, set by the shell
@@ -1666,26 +1810,6 @@
     top: auto;
     bottom: calc(100% + 12px);
     transform: translateX(-50%);
-  }
-
-  .shell[data-menu-place='right'] .surface {
-    --menu-side-inset: 78px;
-    left: auto;
-    right: var(--menu-side-inset);
-    top: var(--menu-clear-top, 148px);
-    max-height: min(calc(var(--menu-height-limit) / var(--menu-zoom)), calc(100% - var(--menu-clear-top, 148px) - 12px));
-    animation-name: popRight;
-  }
-
-  .shell[data-menu-place='bottom'] .surface {
-    --menu-side-inset: 0px;
-    left: 0;
-    right: 0;
-    margin-inline: auto;
-    top: auto;
-    bottom: 74px;
-    max-height: min(calc(var(--menu-height-limit) / var(--menu-zoom)), calc(100% - var(--menu-clear-top, 148px) - 74px));
-    animation-name: popUp;
   }
 
   /* The away pill steps beside a panel on the right, and above a bar at the bottom (hidden while a panel is open above it). */
@@ -2075,8 +2199,334 @@
   .chip[data-popover] {
     z-index: 12;
   }
+}
 
-  .shell[data-arrival] .surface[data-sheet-tall] {
-    --sheet-large-height: max(62dvh, calc(100dvh - var(--menu-clear-top, 148px)));
+/*
+ * ---- 2.0.4 part 3 (Decision 1): the framed menu window (pointer layout, wider than 700 px). An open menu is one window under the corner
+ * chip row and the notices (--menu-clear-top), 1112 x 640 at most (1420 wide with Wide), centred, over a veil that dims the camp; its own
+ * rail (217 px, 66 px of icons from 701 to 1010 px) follows the Place choice. The window gets shorter on a short screen, and the panel's
+ * body scrolls inside it. Size (S, M, L) zooms the body and the footer only, not the frame, the header or the rail.
+ */
+.window[hidden],
+.veil {
+  display: none;
+}
+
+@media (hover: hover) and (min-width: 701px) {
+  .veil {
+    display: block;
+    position: absolute;
+    inset: 0;
+    /* Over the camp and the away button, under the window, the arrival banner, the notices and the corner chip. */
+    z-index: 7;
+    background: linear-gradient(#040918b5, #03091db3);
+    box-shadow: inset 0 0 90px 28px #0709198c;
+    animation: veilIn 0.16s ease;
   }
+
+  .window {
+    position: fixed;
+    left: 0;
+    right: 0;
+    /* 12 px under the chip row and the notices, measured (--menu-window-top): 1112 x 640 at 1280 x 720; shorter under notices or on a short
+       screen, where the body scrolls inside. */
+    top: var(--menu-window-top, 148px);
+    z-index: 8;
+    width: min(1112px, 100vw - 24px);
+    height: min(640px, 100dvh - var(--menu-window-top, 148px) - 12px);
+    margin-inline: auto;
+    display: grid;
+    grid-template-areas: 'rail panel';
+    grid-template-columns: 217px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+    border: 2px solid var(--frame);
+    border-radius: 12px;
+    background: var(--bg);
+    box-shadow: 0 0 0 3px #070e1b, 0 15px 62px #030712a8;
+    animation: pop 0.16s ease;
+  }
+
+  .window[data-menu-width='wide'] {
+    width: min(1420px, 100vw - 24px);
+  }
+
+  .window[data-place='right'] {
+    grid-template-areas: 'panel rail';
+    grid-template-columns: minmax(0, 1fr) 217px;
+    animation-name: popRight;
+  }
+
+  .window[data-place='bottom'] {
+    grid-template-areas: 'panel' 'rail';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    animation-name: popUp;
+  }
+
+  /* A panel's own view (the chrome, `useMenuChrome`) takes the whole window: the rail hides. */
+  .window:has([data-rail-hidden]:not([hidden])) {
+    grid-template-areas: 'panel';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .window:has([data-rail-hidden]:not([hidden])) [data-testid='menu-rail'] {
+    display: none;
+  }
+
+  .window .surface {
+    grid-area: panel;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    max-height: none;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    zoom: 1;
+    z-index: auto;
+    border: 0;
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: none;
+    backdrop-filter: none;
+    animation: none;
+  }
+
+  .window .surface .body,
+  .window .surface .foot {
+    zoom: var(--menu-zoom);
+  }
+
+  /* The away button sits under the window: it waits for the menu to close. */
+  .shell:has(> .window:not([hidden])) .away {
+    visibility: hidden;
+  }
+}
+
+@keyframes veilIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.windowRail {
+  grid-area: rail;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+  background: var(--rail-bg);
+  scrollbar-width: thin;
+}
+
+.window[data-place='right'] .windowRail {
+  border-right: 0;
+  border-left: 1px solid var(--line);
+}
+
+.window[data-place='bottom'] .windowRail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 8px;
+  border-right: 0;
+  border-top: 1px solid var(--line);
+}
+
+.routes {
+  display: grid;
+  gap: 3px;
+}
+
+.window[data-place='bottom'] .routes {
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+}
+
+.route {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: 600 14px/1.2 'Segoe UI', Arial, sans-serif;
+  text-align: left;
+}
+
+.route:hover {
+  background: var(--raised);
+}
+
+.route[aria-current='page'] {
+  border-color: #ad8148;
+  background: linear-gradient(100deg, #493727, #302c2a);
+  box-shadow: inset 3px 0 #ffca6e;
+  color: var(--heading);
+}
+
+.route[aria-current='page']::after {
+  content: '›';
+  margin-left: auto;
+  color: var(--gold);
+  font-size: 19px;
+  line-height: 1;
+}
+
+.routeLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* From 701 to 1010 px the rail is 66 px of icons (named by `aria-label` and `title`), and the header's figures give way to the name. */
+@media (hover: hover) and (min-width: 701px) and (max-width: 1010px) {
+  .window {
+    grid-template-columns: 66px minmax(0, 1fr);
+  }
+
+  .window[data-place='right'] {
+    grid-template-columns: minmax(0, 1fr) 66px;
+  }
+
+  .windowRail {
+    padding: 8px 5px;
+  }
+
+  .route {
+    justify-content: center;
+    padding: 6px 4px;
+  }
+
+  .routeLabel,
+  .route[aria-current='page']::after {
+    display: none;
+  }
+}
+
+@media (max-width: 1010px) {
+  .facts {
+    display: none;
+  }
+}
+
+/*
+ * ---- 2.0.4 part 3 (Decision 2): the Menu chooser, a modal dialog of the destinations in two columns, then the Camera row; it fills the
+ * width with 6 px gutters, at the bottom where ☰ is.
+ */
+.chooser {
+  width: auto;
+  max-width: none;
+  max-height: calc(100dvh - 12px);
+  margin: auto 6px 6px;
+  padding: 0;
+  overflow: auto;
+  border: 2px solid var(--frame);
+  border-radius: 9px;
+  background: var(--bg);
+  box-shadow: 0 0 0 3px #070e1b, 0 -8px 30px rgba(0, 0, 0, 0.45);
+  color: var(--ink);
+  font: 400 15px/1.35 'Segoe UI', Arial, sans-serif;
+  animation: rise 0.2s ease;
+}
+
+.chooser::backdrop {
+  background: linear-gradient(#040918b5, #03091db3);
+}
+
+.chooserBox {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+}
+
+.chooserHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chooserTitle {
+  margin: 0;
+  color: var(--heading);
+  font: 700 20px/1.12 Georgia, 'Palatino Linotype', serif;
+}
+
+.chooserHead .close {
+  width: 44px;
+  height: 44px;
+}
+
+.chooserMenus {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.chooserEntry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  font: 600 14px/1.2 'Segoe UI', Arial, sans-serif;
+  text-align: left;
+}
+
+.chooserEntry span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chooserEntry[aria-current='page'] {
+  border-color: #ad8148;
+  background: linear-gradient(100deg, #493727, #302c2a);
+  box-shadow: inset 3px 0 #ffca6e;
+  color: var(--heading);
+}
+
+.chooserCamera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.chooserLabel {
+  flex-basis: 100%;
+  color: var(--muted);
+  font: 700 11px/1.3 'Segoe UI', Arial, sans-serif;
+  letter-spacing: 1.45px;
+  text-transform: uppercase;
+}
+
+.chooserCamera button {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  font: 600 14px/1 'Segoe UI', Arial, sans-serif;
+}
+
+.chooserEntry:hover,
+.chooserCamera button:hover {
+  border-color: var(--gold);
 }

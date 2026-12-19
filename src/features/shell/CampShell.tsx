@@ -45,6 +45,11 @@
 // scene, with one history entry of its own and the camp paused beneath (`usePractice`: the state, kept here so Change dummy reopens the dialog
 // as it was). Nothing is sent or saved. Like a scene, a practice fight holds back the arrival banner and the away button until the camp is back
 // (Task 19). Task 19: a player's profile cards offer ⚔ Spar a copy, which starts a spar at once.
+//
+// 2.0.4 part 3 (Decisions 1 and 2): an open menu is a framed window (`data-menu-window`) under the corner chip, over a veil that closes it
+// like a camp click; in the pointer layout the window holds its own rail and the edge rail is not rendered while a menu is open, so the page
+// has one "Game menus" at a time. In the chooser layout (no hover, or 700 px or less) there is no rail: ☰ (and an open menu's "☰ Menu")
+// opens the Menu chooser, and the menus are sheets.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { DailyRewardValue, Phase, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
 import type { DailyRewardActions, GiftSeasonRequest } from '../daily-reward/DailyRewardButton';
@@ -125,6 +130,10 @@ import { WelcomeGiftCard } from '../welcome-gift/WelcomeGiftCard';
 import { useWelcomeGift } from '../welcome-gift/useWelcomeGift';
 import type { PromoSource } from '../promo/source';
 import { MenuRail } from './MenuRail';
+import { MenuChooser } from './MenuChooser';
+import { WindowRail } from './WindowRail';
+import { headerFacts } from './window-header';
+import { useChooserLayout } from '../paging/useCompactLayout';
 import { SettingsPanel } from './SettingsPanel';
 import { setSeasonalDecorations, useSeasonalDecorations } from './seasonal-preference';
 import type { FeedbackActions } from '../messages/feedback';
@@ -409,6 +418,22 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const lost = rail.open !== null && open === null;
   useEffect(() => { if (lost) send('escape'); }, [lost, send]);
   const show = useCallback((id: MenuId) => { if (openRef.current !== id) send({ toggle: id }); }, [send]);
+  // 2.0.4 part 3: the navigation (the pointer layout's rails, or the chooser layout's Menu chooser) and whether the chooser is open.
+  const chooserLayout = useChooserLayout();
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const chooserShown = chooserOpen && chooserLayout;
+  // The button that opened the chooser (☰, or an open sheet's "☰ Menu") takes the focus back when it closes; ☰ when that one is gone.
+  const chooserOpener = useRef<HTMLElement | null>(null);
+  const openChooser = useCallback(() => {
+    chooserOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setChooserOpen(true);
+  }, []);
+  const closeChooser = useCallback(() => {
+    setChooserOpen(false);
+    const opener = chooserOpener.current;
+    chooserOpener.current = null;
+    (opener?.isConnected && shown(opener) ? opener : document.querySelector<HTMLElement>('[data-menu-burger]'))?.focus({ preventScroll: true });
+  }, []);
 
   const account = game.session.userId;
   const { ownerCreated } = game;
@@ -925,8 +950,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // 8 px more, at the side or along the bottom it sits on; measured again when the window resizes (Task 11 review) or the rail's
   // box changes (Task 21).
   const [talkInsets, setTalkInsets] = useState<TalkInsets | undefined>(undefined);
+  // 2.0.4 part 3: the edge rail is not rendered while a menu is open (the window's rail is not an edge), so the insets wait for it to come back.
+  const menuOpen = open !== null;
   useEffect(() => {
     if (!prefs.pinned) { setTalkInsets(undefined); return; }
+    if (menuOpen) return;
     const measure = () => {
       const shell = shellRef.current;
       const rail = shell?.querySelector<HTMLElement>('[data-testid="menu-rail"]');
@@ -945,8 +973,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     const observer = rail && typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     if (rail) observer?.observe(rail);
     return () => { window.removeEventListener('resize', measure); observer?.disconnect(); };
-  }, [prefs.pinned, prefs.place]);
-  const railShown = railVisible(rail, prefs.pinned);
+  }, [prefs.pinned, prefs.place, menuOpen]);
+  // 2.0.4 part 3: the chooser layout has no rail, so nothing waits for one there (the away pill hid under the old icon row).
+  const railShown = !chooserLayout && railVisible(rail, prefs.pinned);
   const [patchLater, setPatchLater] = useState<string | null>(null);
   const patchNotice = noticeFor({ latest: game.latestPatch, build: PATCH, blocked: scene !== null || modal || summaryOpen || joining.creating || lookOpen || titleOpen,
     later: patchLater });
@@ -1016,6 +1045,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
 
   const press = useRef<{ x: number; y: number } | null>(null);
   const sceneUnavailable = game.sceneStatus === 'unavailable';
+  const cameraZoom = (direction: 'in' | 'out' | 'reset') => bridge.emit('camera-zoom', { direction });
   const openedSurface = open !== null || card !== null || (scene !== null && scene !== initialScene);
   const promo = usePromoWelcome(fixture || fixtureRefused ? null : promoSource, game.session,
     promoWelcomeBlocked({ openedSurface, sceneOpen: scene !== null, sceneStatus: game.sceneStatus, modal, patchNotice: patchNotice !== null, signInNotice: signInNotice !== null }),
@@ -1141,16 +1171,19 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   };
 
   return (
-    <div ref={shellRef} className={styles.shell} data-rail={railShown ? 'shown' : 'hidden'} data-menu-place={prefs.place} data-sheet={open || summaryOpen ? 'open' : undefined} data-arrival={arrival ? 'shown' : undefined}
+    <div ref={shellRef} className={styles.shell} data-rail={railShown ? 'shown' : 'hidden'} data-menu-place={prefs.place} data-sheet={open || summaryOpen ? 'open' : undefined}
+      data-chooser={chooserShown ? 'open' : undefined} data-arrival={arrival ? 'shown' : undefined}
       data-card={card ? 'open' : undefined} data-owner-menu={owner ? '' : undefined} data-pill={fixture || fixtureRefused ? 'shown' : undefined}
       style={{ '--chip-w': `${place.chipWidth}px`, '--chip-bottom': `${place.chipBottom}px`,
-        '--panel-clear-left': `${place.panelClearLeft}px`, '--panel-clear-right': `${place.panelClearRight}px`, '--menu-clear-top': `${place.menuClearTop}px`,
+        '--panel-clear-left': `${place.panelClearLeft}px`, '--panel-clear-right': `${place.panelClearRight}px`, '--menu-clear-top': `${place.menuClearTop}px`, '--menu-window-top': `${place.windowTop}px`,
         // The pointer rail's buttons (its menus, a player's Shop, the three camera buttons), never fewer than the 12 it was sized for.
         '--rail-buttons': Math.max(12, menus.length + 3 + (viewer === 'player' ? 1 : 0)) } as CSSProperties}>
       <h1 className={styles.sr}>Cloudiator — Hearthstone Camp</h1>
-      <MenuRail menus={menus} state={{ revealed: railShown, open }} place={prefs.place} send={send} onToggle={id => send({ toggle: id })}
+      {/* 2.0.4 part 3: the edge rail only while no menu is open (the window has its own); in the chooser layout only its ☰. */}
+      {(chooserLayout || open === null) && <MenuRail menus={menus} state={{ revealed: railShown, open }} place={prefs.place} send={send} onToggle={id => send({ toggle: id })}
         onShop={viewer === 'player' ? openShop : undefined}
-        zoom={sceneUnavailable ? null : direction => bridge.emit('camera-zoom', { direction })} />
+        zoom={sceneUnavailable ? null : cameraZoom}
+        chooser={chooserLayout ? { open: chooserShown, onOpen: openChooser } : undefined} />}
       <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={ownerMessaging} daily={daily} messagesRequest={currentMessagesRequest}
         season={seasonScope && owner && viewer === 'player' ? { view: season, scope: seasonScope, gladiatorId: owner.gladiatorId, gateway,
           request: seasonGift, onShop: openSeasonShop, onLooks: openLooks, onTitle: openTitlePicker,
@@ -1203,15 +1236,23 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         : raidOwner && questLevel && raids.read !== null && raids.read.questStep !== 4 && <div className={styles.away}>
           <button type="button" className={styles.awayMain} onClick={() => { setRaidRequest(request => request + 1); show('schedule'); }}>
             <span className={styles.awayText}>{QUEST_NAME}</span></button></div>)}
-      {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
-        <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
-          paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} wide={menu.id === 'schedule' && game.rules.version === 'v4'}
-          onClose={() => {
-            if (menu.id === 'schedule') { setDeepRequest(0); setRaidRequest(0); }
-            if (menu.id === 'inventory' && seasonShopFocus) openSeasonGift();
-            else close(menu.id);
-          }}>{content(menu.id)}</MenuSurface>
-      ))}
+      {/* 2.0.4 part 3 (Decision 1): the veil over the camp while a menu window is open; a click on it closes the menu, as a camp click does. */}
+      {open !== null && !chooserLayout && <div className={styles.veil} data-menu-veil="" onClick={() => { send('camp-click'); closeCard(false); }} />}
+      <div className={styles.window} data-menu-window="" data-place={prefs.place} data-menu-width={prefs.width} hidden={open === null}>
+        {open !== null && !chooserLayout && <WindowRail menus={menus} open={open} place={prefs.place} onOpen={show} onShop={viewer === 'player' ? openShop : undefined} />}
+        {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
+          <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
+            paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} facts={headerFacts(menu.id, viewer === 'player' ? owner : null)}
+            onMenu={chooserLayout ? openChooser : undefined}
+            onClose={() => {
+              if (menu.id === 'schedule') { setDeepRequest(0); setRaidRequest(0); }
+              if (menu.id === 'inventory' && seasonShopFocus) openSeasonGift();
+              else close(menu.id);
+            }}>{content(menu.id)}</MenuSurface>
+        ))}
+      </div>
+      {chooserShown && <MenuChooser menus={menus} open={open} onChoose={id => { show(id); }} onShop={viewer === 'player' ? openShop : undefined}
+        zoom={sceneUnavailable ? null : cameraZoom} onClose={closeChooser} />}
       {shownHomeRequest && homeGateway && <HomeGuestDialog key={shownHomeRequest.notice.id} notice={shownHomeRequest.notice}
         gateway={homeGateway} visitor={ownActor} onClose={closeHomeVisit} />}
       {friendsOpen && friends.view && socialGateway && <FriendsPanel key={friends.view.serial} view={friends.view} gateway={socialGateway} compact={compact}

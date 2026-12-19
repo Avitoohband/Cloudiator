@@ -11,6 +11,11 @@ export const RAIL_HIDE_MS = 300;
  * There the ☰ button shows and hides the icons; the pointer and focus do not.
  */
 export const COMPACT_QUERY = '(hover: none), (max-width: 480px)';
+/**
+ * The chooser layout (2.0.4 part 3, Decision 2): no hover, or a window of 700 px or less. There is no rail: ☰ opens the Menu chooser,
+ * and the menus open as sheets. Only the navigation reads it; every other compact rule keeps `COMPACT_QUERY`.
+ */
+export const CHOOSER_QUERY = '(hover: none), (max-width: 700px)';
 
 export type RailState = { revealed: boolean; open: MenuId | null; inventoryBehindSettings?: true };
 export type RailEvent = 'edge-enter' | 'leave' | 'leave-timeout' | 'focus-in' | 'focus-out' | { toggle: MenuId } | 'escape' | 'camp-click';

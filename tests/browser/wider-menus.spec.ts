@@ -45,17 +45,24 @@ test('Settings starts at Standard, switches width with the radio keys, and remem
   await expect(wide).toBeFocused();
   expect(await renderedWidth(settings)).toBeCloseTo(settingsWidth, 0);
 
+  // 2.0.4 part 3 (Decision 1): the framed window sets every menu's width, Settings too, and Wide is for every menu: at 1280 px Wide is the
+  // window with 12 px gutters (1256 px) and Standard 1112 px, so Settings narrows as Standard is chosen (it kept 380 px before), and
+  // the Inventory is as wide as Settings (704 x 0.9 before).
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.reload();
   await campReady(page);
   await openMenu(page, 'Settings');
   await expect(wide).toBeChecked();
+  const frame = page.locator('[data-menu-window]');
+  expect(await renderedWidth(frame)).toBeCloseTo(1256, 0);
   const largeSettingsWidth = await renderedWidth(settings);
   await standard.check();
   await expect(standard).toBeChecked();
-  expect(await renderedWidth(settings)).toBeCloseTo(largeSettingsWidth, 0);
+  expect(await renderedWidth(frame)).toBeCloseTo(1112, 0);
+  const standardSettingsWidth = await renderedWidth(settings);
+  expect(largeSettingsWidth - standardSettingsWidth).toBeCloseTo(1256 - 1112, 0);
   const inventory = await openMenu(page, 'Inventory and shops');
-  expect(await renderedWidth(inventory)).toBeCloseTo(704 * 0.9, 0);
+  expect(await renderedWidth(inventory)).toBeCloseTo(standardSettingsWidth, 0);
   await expect(inventory.getByRole('radio', { name: 'Wide', exact: true })).toHaveCount(0);
 });
 
@@ -108,11 +115,15 @@ test('Wide fits 32 Inventory tiles in Pages and keeps the selected tile through 
   await selected.click();
   await expect(selected).toHaveAttribute('aria-pressed', 'true');
   await expect(selected).toBeFocused();
-  await page.setViewportSize({ width: 1219, height: 720 });
-  await expect.poll(() => renderedWidth(menu)).toBeLessThan(400);
+  // 2.0.4 part 3 (Decision 1): Wide no longer stops at 1220 px (the window grows to 1420 px with 12 px gutters); a 1000 px window is narrow
+  // enough for the grid (beside the chosen item's card) to show fewer tiles a page, and the selection survives the reflow both ways.
+  const wideWidth = await renderedWidth(menu);
+  await page.setViewportSize({ width: 1000, height: 720 });
+  await expect.poll(() => renderedWidth(menu)).toBeLessThan(wideWidth - 100);
+  await expect.poll(() => tiles.count()).toBeLessThan(32);
   await expect(selected).toHaveAttribute('aria-pressed', 'true');
   await expect(selected).toBeFocused();
-  await page.setViewportSize({ width: 1220, height: 720 });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(tiles).toHaveCount(32);
   await expect(selected).toBeFocused();
 
@@ -167,16 +178,25 @@ for (const [size, zoom, position] of [['Small', 0.8, 'Right'], ['Medium', 0.9, '
   });
 }
 
+/**
+ * 2.0.4 part 3 (Decision 1): the menu fills the framed window beside (or above) the window's rail. The window is 1112 px wide (Standard) or
+ * the viewport less two 12 px gutters, up to 1420 px (Wide), centred, at every Size (Size zooms the body, not the window); the panel is the
+ * window's inside (2 px frame) less the rail's 217 px on the Left or Right, or the whole inside above a Bottom rail. (Before: 704 or 960 px
+ * x the zoom, 66 or 78 px x the zoom from the rail's edge.)
+ */
 async function expectMenuWidth(menu: Locator, choice: 'Standard' | 'Wide', zoom: number, viewport: number, position: 'Left' | 'Right' | 'Bottom') {
+  const frame = (await menu.page().locator('[data-menu-window]').boundingBox())!;
   const box = (await menu.boundingBox())!;
-  const expected = (choice === 'Wide' ? 960 : 704) * zoom;
-  expect(Math.abs(box.width - expected)).toBeLessThan(2);
-  expect(box.x).toBeGreaterThanOrEqual(16);
-  expect(viewport - box.x - box.width).toBeGreaterThanOrEqual(16);
-  expect(viewport - box.width).toBeGreaterThanOrEqual(240);
-  const inset = position === 'Right' ? viewport - box.x - box.width : box.x;
-  const expectedInset = position === 'Bottom' ? (viewport - box.width) / 2 : (position === 'Right' ? 78 : 66) * zoom;
-  expect(Math.abs(inset - expectedInset)).toBeLessThan(2);
+  const windowWidth = choice === 'Wide' ? Math.min(1420, viewport - 24) : Math.min(1112, viewport - 24);
+  expect(Math.abs(frame.width - windowWidth)).toBeLessThan(2);
+  expect(Math.abs(frame.x - (viewport - windowWidth) / 2)).toBeLessThan(2);
+  expect(frame.x).toBeGreaterThanOrEqual(12 - 1);
+  expect(viewport - frame.x - frame.width).toBeGreaterThanOrEqual(12 - 1);
+  const rail = position === 'Bottom' ? 0 : 217;
+  expect(Math.abs(box.width - (windowWidth - 4 - rail))).toBeLessThan(2);
+  const expectedX = position === 'Left' ? frame.x + 2 + rail : frame.x + 2;
+  expect(Math.abs(box.x - expectedX)).toBeLessThan(2);
+  expect(await menu.getByTestId('menu-body').evaluate(element => Number(getComputedStyle(element).zoom))).toBeCloseTo(zoom, 5);
 }
 
 test('a 360 px phone keeps the same sheets and 15-tile page with Wide saved', async ({ page }, info) => {
@@ -189,7 +209,8 @@ test('a 360 px phone keeps the same sheets and 15-tile page with Wide saved', as
   const tiles = grid.getByRole('button');
   await expect(tiles).toHaveCount(15);
   const standardWidth = await renderedWidth(inventory);
-  expect(standardWidth).toBeCloseTo(360, 0);
+  // 2.0.4 part 3 (Decision 2): the phone sheet has 6 px gutters (it spanned the whole 360 px before).
+  expect(standardWidth).toBeCloseTo(360 - 12, 0);
 
   // Model a Wide setting saved before the browser entered a touch layout.
   await page.evaluate(key => {

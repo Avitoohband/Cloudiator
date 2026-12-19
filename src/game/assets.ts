@@ -213,6 +213,8 @@ export type AssetManifest = {
   /** Data file of each map, for provenance checks. */
   mapFiles: MapFile[];
   icons: Record<string, string>;
+  /** The menu rail's pixel icons (2.0.4): each menu id (and `shop`) to its frame in `atlas` (the UI icon atlas). */
+  menus: { atlas: string; icons: Record<string, string> };
   looks: Record<string, { icon: string; banner?: string; pet?: string }>;
   audio: Record<import('../features/audio/sound-manifest').SoundId, string>;
   maps: MapData[];

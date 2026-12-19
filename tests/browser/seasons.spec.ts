@@ -205,7 +205,9 @@ test.describe('seasons in the fixture preview', () => {
     const lucilla = profileCard(page, 'Lucilla');
     await expect(lucilla.getByText('Champion · Season 1 Silver', { exact: true })).toBeVisible();
     await expect(lucilla.getByRole('list', { name: 'Season badges' }).getByRole('listitem')).toHaveText(['🥇 Season 1 · Silver']);
-    await shot(page, testInfo, 'profile', { top: standings(page) });
+    // 2.0.4 part 3 (Decision 1): beside the 1112 px menu window there is no room for the card, so it covers the panel and the standings
+    // are hidden while it is open; the picture then starts at the card.
+    await shot(page, testInfo, 'profile', { top: await standings(page).isVisible() ? standings(page) : lucilla });
     await lucilla.getByRole('button', { name: 'Close profile' }).click();
     // A third place: a bronze badge and no title.
     await standings(page).getByRole('group', { name: 'League' }).getByRole('button', { name: 'Bronze' }).click();
@@ -215,11 +217,12 @@ test.describe('seasons in the fixture preview', () => {
     await expect(aster).not.toContainText('Champion ·');
     await aster.getByRole('button', { name: 'Close profile' }).click();
     // Varro qualified in Bronze but placed fifth: no award, so no title line and no badge list.
+    // 2.0.4 part 3 (Decision 1): the card covers the standings while it is open, so his row's record is read before it opens.
+    const closedRecord = (await rowOf(page, 'Bronze', 'Varro').locator('td').nth(2).textContent())!.trim();
     await rowOf(page, 'Bronze', 'Varro').getByRole('button', { name: 'Profile: Varro', exact: true }).click();
     const varro = profileCard(page, 'Varro');
     await expect(varro).toContainText(/Rating\s*\d+/);
     // The closed season's standings name that season (Avi, 2026-10-30: "Season 1 · 12–3"), never "This season".
-    const closedRecord = (await rowOf(page, 'Bronze', 'Varro').locator('td').nth(2).textContent())!.trim();
     await expect(varro.getByRole('region', { name: 'Record' })).toContainText(new RegExp(`Season 1\\s*${closedRecord}`));
     await expect(varro).not.toContainText('This season');
     await expect(varro.getByRole('list', { name: 'Season badges' })).toHaveCount(0);

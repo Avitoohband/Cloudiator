@@ -6,6 +6,7 @@ import { useGameState, type GameUiState } from '@/features/character/useGameStat
 import { CampShell } from '@/features/shell/CampShell';
 import { MenuRail } from '@/features/shell/MenuRail';
 import { MenuSurface } from '@/features/shell/MenuSurface';
+import { WindowRail } from '@/features/shell/WindowRail';
 import { InventoryPanel } from '@/features/inventory/InventoryPanel';
 import { OwnShowoff } from '@/features/showoff/ShowoffCard';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
@@ -57,7 +58,12 @@ it('preserves the My gladiator panel identity when the signed-in owner resolves'
 it('keeps the owner’s Inventory mounted through Settings and releases it after returning and closing it', () => {
   vi.mocked(useGameState).mockReturnValue({ ...loadingState(), viewer: 'player', owner: ownerFixture });
   const inventory = () => find(render(), MenuSurface, props => props.menu.id === 'inventory');
-  const open = (menu: 'inventory' | 'settings') => find(render(), MenuRail)!.props.onToggle(menu);
+  // 2.0.4 part 3 (Decision 1): the edge rail opens a menu while none is open; the open menu's window rail swaps to another.
+  const open = (menu: 'inventory' | 'settings') => {
+    const tree = render(), windowRail = find(tree, WindowRail);
+    if (windowRail) windowRail.props.onOpen(menu);
+    else find(tree, MenuRail)!.props.onToggle(menu);
+  };
   open('inventory');
   const before = inventory()!;
   expect(before.props.open).toBe(true);

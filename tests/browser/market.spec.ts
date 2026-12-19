@@ -46,8 +46,8 @@ const ownList = (market: Locator) => market.getByRole('list', { name: 'Your open
 const part = (scope: Locator, name: 'icon' | 'details' | 'deal' | 'seller') => scope.locator(`[data-part="${name}"]`);
 /** Waits until the menu has stopped animating (its fade-in or rise), so a capture for the visual review shows it as it stays. */
 const settledMenu = (market: Locator) => market.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
-/** The game's gold (`--gold`), as computed styles give it. */
-const GOLD = 'rgb(242, 198, 107)';
+/** The game's gold (`--gold`), as computed styles give it: inside the camp shell the 2.0.4 part 3 token, #ffcf79 (#f2c66b before). */
+const GOLD = 'rgb(255, 207, 121)';
 /** A tile's border colour and box shadow (its chosen ring and, for a stack, the layers behind it). */
 const tileLook = (tile: Locator) => tile.evaluate(el => { const style = getComputedStyle(el); return { border: style.borderTopColor, shadow: style.boxShadow }; });
 const itemName = (listing: MarketListing) => CATALOG_V1.items[listing.item.catalogId].name;
@@ -534,8 +534,12 @@ test('shows each listing as a row: the big icon, the details, the price and acti
   await marketFlow(context);
   const market = await openMarket(page);
   const phone = info.project.name === 'mobile';
-  // A desktop gets the Inventory's 704 px; a phone keeps its bottom sheet.
-  if (!phone) expect(Math.round((await market.boundingBox())!.width)).toBe(704);
+  // A desktop gets the Inventory's width; a phone keeps its bottom sheet. 2.0.4 part 3 (Decision 1): every menu is the panel of the framed
+  // window, so the Marketplace fills the window beside its 217 px rail, as the Inventory does (704 px beside the edge rail before).
+  if (!phone) {
+    const frame = (await page.locator('[data-menu-window]').boundingBox())!;
+    expect(Math.round((await market.boundingBox())!.width)).toBe(Math.round(frame.width) - 4 - 217);
+  }
   await expect(market.getByRole('group', { name: 'Marketplace filters' }).getByRole('button')).toHaveText(['All', 'Weapons', 'Armor', /^My listings/]);
   await expect(market.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(myListings(market)).toHaveAccessibleName('My listings (1)');

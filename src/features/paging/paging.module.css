@@ -343,7 +343,13 @@
   /* 2.0.3: between two long names (Potions: Level and stamina, Attributes and stats) each button ellipsizes before the place label. */
   .back,
   .next {
-    max-width: min(9.5rem, calc(50vw - 50px));
+    /* 2.0.4 part 3: a menu's footer puts its Lists and Size beside Back and Next (`--pager-aside`, half their room and the sheet's frame). */
+    max-width: min(9.5rem, calc(50vw - 50px - var(--pager-aside, 0px)));
+  }
+
+  /* ... and keeps their room clear right of Next (`--pager-room`; the circles' row above keeps the whole width). */
+  .next {
+    margin-right: var(--pager-room, 0px);
   }
 
   .label {

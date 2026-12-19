@@ -15,7 +15,7 @@ import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { a11yShot, contrastIssues, expectNamedControls, focusDrops, focusedElement, noHorizontalScroll, watchFocus } from './a11y-helpers';
 import { SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession, testUser } from './live-routes';
 import { reviewShot, reviewShot360 } from './review-shots';
-import { campReady, chipToggle, cornerChip, creationDialog, everyoneResults, expectOwnerShown, joinButton, menuDialog, openMenu, quietArrivals, railMenus, revealRail, touchLayout, pageTo } from './shell-helpers';
+import { campReady, chipToggle, chooserLayout, cornerChip, creationDialog, everyoneResults, expectOwnerShown, joinButton, menuChooser, menuDialog, openMenu, quietArrivals, railMenus, revealRail, touchLayout, pageTo } from './shell-helpers';
 import { openItemCard, openSection } from './section-helpers';
 import { showChoice } from './show-choice';
 
@@ -294,7 +294,8 @@ test.describe('release accessibility in the fixture preview', () => {
     await expect(burger).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(burger).toHaveAttribute('aria-expanded', 'true');
-    await page.keyboard.press('Tab');
+    // 2.0.4 part 3 (Decision 2): ☰ opens the Menu chooser, a modal dialog that puts the focus on its first destination itself (the row of
+    // icons needed a Tab before).
     const first = railMenus(page).getByRole('button', { name: 'My gladiator', exact: true });
     await expect(first).toBeFocused();
     await page.keyboard.press('Enter');
@@ -603,7 +604,8 @@ test.describe('release accessibility in the fixture preview', () => {
     }));
     expect(rings.filter(ring => ring.pressed === 'true')).toHaveLength(3);
     for (const ring of rings) {
-      if (ring.pressed === 'true') expect(ring.ring).toContain('rgb(242, 198, 107)');
+      // The shell's gold (2.0.4 part 3: the --gold token is #ffcf79, #f2c66b before).
+      if (ring.pressed === 'true') expect(ring.ring).toContain('rgb(255, 207, 121)');
       else expect(ring.ring).toBe('none');
       expect(ring.width).toBe('2px');
     }
@@ -746,7 +748,10 @@ test.describe('release accessibility in the fixture preview', () => {
     await openFixtureCamp(page);
     await revealRail(page);
     const rail = page.getByTestId('menu-rail');
-    await expect(rail.getByRole('navigation', { name: 'Game menus' })).toMatchAriaSnapshot(`
+    // 2.0.4 part 3 (Decision 2): the phone's Menu chooser is itself the "Game menus" navigation (the page has one at a time), with Settings as
+    // its last destination; the pointer rail keeps the gear after its camera buttons, outside the list.
+    const chooser = await touchLayout(page);
+    await expect(page.getByRole('navigation', { name: 'Game menus', exact: true })).toMatchAriaSnapshot(`
       - navigation "Game menus":
         - /children: equal
         - button "My gladiator"
@@ -757,7 +762,7 @@ test.describe('release accessibility in the fixture preview', () => {
         - button "Arena"
         - button "Tournaments"
         - button "Results"
-        - button "Gladiators"
+        - button "Gladiators"${chooser ? '\n        - button "Settings"' : ''}
     `);
     // The gear is the rail's last entry, after the camera buttons, so it is its own button and not in the menus' list.
     await expect(rail.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
@@ -1077,8 +1082,10 @@ test.describe('release accessibility in the fixture preview', () => {
     await railMenus(page).getByRole('button', { name: 'Results', exact: true }).click();
     const sheet = await settled(menuDialog(page, 'Results'));
     const box = (await sheet.boundingBox())!;
-    expect([box.x, box.width]).toEqual([0, 470]);
-    expect(Math.abs(box.y + box.height - 760)).toBeLessThanOrEqual(1);
+    // 2.0.4 part 3 (Decision 2): the sheet keeps a 6 px gutter (it spanned the width and sat on the bottom edge before).
+    expect(Math.abs(box.x - 6)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.width - (470 - 12))).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.y + box.height - (760 - 6))).toBeLessThanOrEqual(1);
     // The pointer leaving the row never hides it while the sheet is open, and Escape returns the focus to ☰ or the icon.
     await page.mouse.move(400, 100);
     await page.waitForTimeout(400);
@@ -1249,6 +1256,11 @@ test('offers Reload when the camp cannot load and recovers after it', async ({ p
   // no backend here, so its viewer gets the public menus).
   await revealRail(page);
   await expect(railMenus(page).getByRole('button', { name: production ? 'Tournaments' : 'Schedule', exact: true })).toBeEnabled();
+  // 2.0.4 part 3 (Decision 2): the phone's Menu chooser is a modal dialog, so it closes (Escape) before Reload can take the focus.
+  if (await chooserLayout(page)) {
+    await page.keyboard.press('Escape');
+    await expect(menuChooser(page)).toBeHidden();
+  }
   // The art is back: Reload starts the camp again, and the keyboard stays on the camp view (never on <body>).
   failing = false;
   await reload.focus();

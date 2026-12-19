@@ -99,7 +99,9 @@ test.describe('Choose your dungeon party', () => {
       expect(box?.x).toBe(0);
       expect(box?.width).toBe(360);
     } else {
-      await expect(schedule).toBeVisible();
+      // 2.0.4 part 3 (Decision 1): at 1280 px the framed menu window leaves no side free for the picker, so it replaces the Schedule
+      // panel while it is open (it sat beside the 380 px panel before), and Back to Schedule brings the panel back (below).
+      await expect(schedule).toBeHidden();
     }
     flow.fail();
     await send.click();

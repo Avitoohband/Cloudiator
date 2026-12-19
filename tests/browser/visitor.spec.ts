@@ -217,7 +217,9 @@ test('closes a private menu and shows no private value when the session ends', {
   if (await touchLayout(page)) {
     const burger = page.getByRole('button', { name: 'Menus', exact: true });
     if ((await burger.getAttribute('aria-expanded')) === 'true') await burger.click();
-    await expect(rail).toHaveAttribute('data-revealed', 'false');
+    // 2.0.4 part 3 (Decision 2): the chooser layout has no rail, only ☰, and the Menu chooser is closed.
+    await expect(burger).toHaveAttribute('aria-expanded', 'false');
+    await expect(rail).toHaveCount(0);
     await expect(railMenus(page)).toBeHidden();
   } else {
     await page.mouse.move(2, 360);

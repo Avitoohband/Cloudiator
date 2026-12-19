@@ -46,6 +46,19 @@ it('marks the panel with the chosen size (menus 2.0)', () => {
   }
 });
 
+it('marks_every_menu_with_the_width_choice', () => {
+  // 2.0.4 part 3 (Decision 1): Wide is for every menu now, the Schedule too.
+  const draw = () => {
+    hooks.start();
+    const tree = elements(MenuSurface({ menu: MENUS[1], open: true, onClose() {}, children: null })) as ReactElement<Props & { 'data-menu-width'?: string }>[];
+    hooks.flush();
+    return tree[0];
+  };
+  expect(draw().props['data-menu-width']).toBe('standard');
+  writeMenuPrefs({ width: 'wide' });
+  expect(draw().props['data-menu-width']).toBe('wide');
+});
+
 it('keeps the handle decorative, expands by pointer and forgets it on close (menus review M2)', () => {
   writeMenuPrefs({ size: 'small' });
   const host = sheet();

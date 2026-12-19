@@ -105,8 +105,13 @@ test('Medium Pages: the inventory page size matches its drawn columns across the
   const grid = menu.getByTestId('inventory-grid');
   const compact = await touchLayout(page);
   // Probe the actual CSS container-query boundary while retaining the real scaled menu, grid and observer.
+  // 2.0.4 part 3 (Decision 1): in the framed window Size zooms the body, not the panel, and the panel has no side borders, so the panel's
+  // width that gives the body the same local width as a 390 or 420 px zoomed panel did is (width - 2) x the zoom. The sheet keeps its zoom.
   for (const width of compact ? [390] : [390, 420]) {
-    await menu.evaluate((element, value) => { (element as HTMLElement).style.width = `${value}px`; }, width);
+    await menu.evaluate((element, value) => {
+      const framed = element.closest('[data-menu-window]') && getComputedStyle(element.closest('[data-menu-window]')!).display !== 'contents';
+      (element as HTMLElement).style.width = framed ? `${(value - 2) * 0.9}px` : `${value}px`;
+    }, width);
     const columns = compact || width === 390 ? 5 : 6;
     await expect.poll(() => grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(/\s+/).length)).toBe(columns);
     await expect(grid.getByRole('button')).toHaveCount(columns === 5 ? 15 : 16);

@@ -2,7 +2,7 @@
 // Christmas skins under Limited time), has a tab for each kind of item, and a Shop button on the menu rail opens it.
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 import { SUPABASE_URL } from './live-routes';
-import { closeMenu, expectOwnerShown, menuDialog, openMenu, railMenus, revealRail } from './shell-helpers';
+import { chooserLayout, closeMenu, expectOwnerShown, menuDialog, openMenu, railMenus, revealRail } from './shell-helpers';
 import { openSection, shownSection } from './section-helpers';
 import { noHorizontalScroll } from './a11y-helpers';
 import { openShopTab, shopTab, supporterFlow } from './supporter-helpers';
@@ -271,7 +271,11 @@ test.describe('the featured Supporter shop', () => {
     await openShop(page);
     await region(page).getByRole('button', { name: 'Open the Season pass', exact: true }).click();
     await expect(menuDialog(page, 'Inventory and shops')).toBeHidden();
-    await expect(page.getByTestId('menu-rail')).toHaveAttribute('data-revealed', 'false');
+    if (await chooserLayout(page)) {
+      // 2.0.4 part 3 (Decision 2): the chooser layout has no rail, only ☰; nothing of the navigation is left out: the Menu chooser is closed.
+      await expect(page.getByTestId('menu-rail')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Menus', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    } else await expect(page.getByTestId('menu-rail')).toHaveAttribute('data-revealed', 'false');
   });
 
   test('bag_slots_shortcut_opens_bag_slots_tab', async ({ page, context }) => {

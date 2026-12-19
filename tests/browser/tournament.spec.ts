@@ -348,7 +348,8 @@ test.describe('tournament registration and brackets', () => {
       const style = getComputedStyle(el);
       return { focusVisible: el.matches(':focus-visible'), style: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset, color: style.outlineColor };
     });
-    const panelRing = { focusVisible: true, style: 'solid', width: '3px', offset: '2px', color: 'rgb(242, 198, 107)' };
+    // The gold is the shell's --gold token (2.0.4 part 3: #ffcf79, #f2c66b before).
+    const panelRing = { focusVisible: true, style: 'solid', width: '3px', offset: '2px', color: 'rgb(255, 207, 121)' };
     const tabs = card(page).getByRole('tablist', { name: 'Rounds' });
     await tabs.getByRole('tab', { name: 'Semifinals', exact: true }).click();
     // The keyboard moves the focus, so it shows its ring.

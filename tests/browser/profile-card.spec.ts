@@ -60,12 +60,15 @@ test.describe('the richer profile card', () => {
     await openCamp(page);
     const lucilla = await openFromList(page, 'Lucilla');
     await expect(section(page, 'Lucilla', 'Stats')).toContainText('Health');
-    // A pointer window: 520 px beside the menus. (The mobile project has no hover, so its card is the touch sheet, checked below.)
+    // A pointer window (the mobile project has no hover, so its card is the touch sheet, checked below). 2.0.4 part 3 (Decision 1): at
+    // 1440 px the framed menu window leaves no side free for the card, so it replaces the panel on the panel's box (520 px beside the
+    // 380 px panel, at 458 px, before).
     const box = (await lucilla.boundingBox())!;
     if (!(await touchLayout(page))) {
-      expect(Math.round(box.width)).toBe(520);
-      expect(Math.round(box.x)).toBe(458);
-      expect(Math.round(box.y)).toBe(64);
+      const panel = (await page.locator('[data-menu-surface="gladiators"]').boundingBox())!;
+      expect(Math.abs(box.width - panel.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.x - panel.x)).toBeLessThanOrEqual(1);
+      expect(box.y).toBeLessThanOrEqual(panel.y + 1);
       expect(box.y + box.height).toBeLessThan(900);
     } else {
       // A wide touch screen: the sheet keeps the card's 520 px, centred (fix round).

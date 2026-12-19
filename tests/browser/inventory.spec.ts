@@ -2723,7 +2723,14 @@ test('on a phone a tapped tile or shop cell opens its card in view; a pointer le
     // into view before). Here the menu is scrolled to its end. A pointer window shows the card beside the grid, from the grid's top row up:
     // the grid goes to the menu's top.
     if (mobile) {
-      await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      // 2.0.4 part 3 (Decision 2): the sheet's 6 px gutters and frame make the body 16 px narrower, and the text under the bag grid wraps
+      // taller (444 px, was 383), so at the body's end no tile is wholly in view: it then scrolls back only until its last row is.
+      await cells.last().evaluate((el, scroller) => {
+        const box = scroller as HTMLElement;
+        box.scrollTop = box.scrollHeight;
+        const below = box.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+        if (el.getBoundingClientRect().top < box.getBoundingClientRect().top && below > 0) box.scrollTop -= below;
+      }, await body.elementHandle());
       await expect(card).toBeHidden();
     } else {
       await toTop(body, grid);

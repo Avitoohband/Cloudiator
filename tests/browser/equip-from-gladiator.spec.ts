@@ -190,7 +190,9 @@ test.describe('equip from My gladiator (live)', () => {
     await weapon.click();
     // A click in the phone emulation is a mouse's, and the mouse left where the slot was is over the sheet that rose under it, where it would
     // preview the tile under it, which a finger never does (Task 33 fix round 1: the one-line strip moved the slot over the Remove tile).
-    if (hasTouch) await page.mouse.move(0, 0);
+    // 2.0.4 part 3 (Decision 1): on a desktop too, the framed window's wider panel puts a tile of the picker where the slot was, so the
+    // pointer moves off it before the hint is read.
+    await page.mouse.move(0, 0);
     const dialog = picker(menu, 'Weapon');
     await expect(dialog).toBeVisible();
     // (A CSS locator: on a phone the sheet hides the slot row under it, so the slot is out of the accessibility tree meanwhile.)
@@ -819,7 +821,10 @@ test.describe('equip from My gladiator (live)', () => {
       await expect(dialog.getByRole('button', { name: 'Back', exact: true })).toBeHidden();
     } else {
       // Over the panel body (the menu's title stays), with Back; the Wear bar at the sheet's foot, also after the list scrolls.
-      const body = (await menu.getByTestId('menu-body').boundingBox())!, box = (await dialog.boundingBox())!, surface = (await menu.boundingBox())!;
+      // 2.0.4 part 3 (Decision 2): the sheet has a 2 px frame now, so the picker fills the sheet inside it.
+      const body = (await menu.getByTestId('menu-body').boundingBox())!, box = (await dialog.boundingBox())!, outer = (await menu.boundingBox())!;
+      const frame = await menu.evaluate(el => el.clientLeft);
+      const surface = { x: outer.x + frame, y: outer.y + frame, width: outer.width - 2 * frame, height: outer.height - 2 * frame };
       expect(Math.abs(box.y - body.y)).toBeLessThan(2);
       expect(Math.abs(box.y + box.height - (surface.y + surface.height))).toBeLessThan(2);
       expect(Math.abs(box.width - surface.width)).toBeLessThan(3);

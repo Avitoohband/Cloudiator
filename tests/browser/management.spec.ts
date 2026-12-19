@@ -209,10 +209,10 @@ test.describe('profile cards and merchants in the fixture preview', () => {
     // Task 33: the Shops section starts at the menu's top; its heading is read, not shown (the strip names the section), so its chips are what is in view.
     await expect(inventory.getByRole('heading', { name: 'Shops', exact: true })).toBeAttached();
     await expect(shopFilters).toBeInViewport();
-    // On desktop pan the stall into the camp beside the open panel. Close the phone sheet before tapping camp.
-    const touch = await touchLayout(page);
-    if (touch) await closeMenu(page);
-    await clickStall(page, 'stall-armor', touch ? undefined : inventory);
+    // Close the menu before the camp click. 2.0.4 part 3 (Decision 1): on a desktop too, the framed menu window and its veil cover the whole
+    // camp (the stall was panned into the camp beside the 380 px panel before), as the phone sheet does.
+    await closeMenu(page);
+    await clickStall(page, 'stall-armor');
     await expect(inventory).toBeVisible();
     await expect(shopFilters.getByRole('button', { pressed: true })).toHaveText(['Armor']);
     await expect(inventory.getByTestId('offer-round-shield:1:common')).toHaveAttribute('aria-pressed', 'true');

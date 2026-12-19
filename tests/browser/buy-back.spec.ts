@@ -9,7 +9,7 @@ import { itemFixture, ownerFixture } from '../fixtures/domain';
 import { worldToScreen } from '../../src/game/iso';
 import { emptyWorld, isPresence, routeLiveReads, seedSession, SUPABASE_URL } from './live-routes';
 import { contrastIssues, noHorizontalScroll } from './a11y-helpers';
-import { expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
+import { closeMenu, expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
 import { openSection } from './section-helpers';
 
 // Patch 1.9 Task 23: Buy back in the Shops (the approved mockup, .superpowers/design/2026-11-12-feedback-buyback, notes.md "Buy back"). The owner
@@ -137,14 +137,17 @@ async function choose(scope: Locator, cell: Locator) {
 type Prop = { frame: string; x: number; y: number };
 const stallProps = (JSON.parse(readFileSync('public/assets/camp/map.json', 'utf8')) as { props: Prop[] }).props;
 /**
- * Clicks (or taps) a merchant's stall on its awning while the Inventory and shops menu stays open: the camera puts the awning on a point of
- * the camp the menu does not cover (right of the panel on a desktop, above the tall sheet on a phone).
+ * Clicks (or taps) a merchant's stall on its awning: on a phone while the Inventory and shops sheet stays open (the camera puts the awning
+ * above the tall sheet), on a desktop on the open camp with the menu closed first. 2.0.4 part 3 (Decision 1): a desktop's open menu is the
+ * framed window over a veil, which covers the whole camp (the 380 px panel left the camp on its right before).
  */
 async function clickStallBeside(page: Page, frame: 'stall-weapons' | 'stall-armor') {
   await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
   const prop = stallProps.find(p => p.frame === frame)!;
   const box = (await page.locator('canvas').boundingBox())!;
-  const target = (await page.evaluate(() => matchMedia('(hover: none), (max-width: 480px)').matches))
+  const phone = await page.evaluate(() => matchMedia('(hover: none), (max-width: 480px)').matches);
+  if (!phone) await closeMenu(page);
+  const target = phone
     // Patch 1.9 Task 30: the Inventory and shops sheet opens tall (top 96 px from the window's top), so on a phone the open camp is the
     // strip above it, beside the chip row's left end.
     ? { x: box.x + 24, y: box.y + 84 } : { x: box.x + box.width - 260, y: box.y + box.height / 2 };
@@ -558,7 +561,7 @@ test('after Open Buy back, a stall opens its merchant shop, not Buy back', async
   await openSection(menu, 'Inventory');
   await openCard(menu);
   await expect(menu.getByRole('region', { name: 'Item details' }).getByRole('button', { name: 'Open Buy back' })).toBeVisible();
-  // And a real click on each stall (the camp's click closes and reopens the menu).
+  // And a real click on each stall (the camp's click closes and reopens the menu; a desktop closes the menu first, `clickStallBeside`).
   for (const [frame, filter] of [['stall-weapons', 'Weapons'], ['stall-armor', 'Armor']] as const) {
     await clickStallBeside(page, frame);
     await expect(inventory).toBeVisible();

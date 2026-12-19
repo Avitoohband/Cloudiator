@@ -10,8 +10,9 @@
   top: var(--card-top, 64px);
   z-index: 11;
   width: var(--card-width, 520px);
-  /* A narrow pointer window (481-597 px): never past the right edge, so × stays in view (fix round). */
-  max-width: calc(100% - 78px);
+  /* A narrow pointer window (481-597 px): never past the right edge, so × stays in view (fix round). 2.0.4 part 3: measured from the card's
+     own left, so a card that replaces a panel of the framed window (up to its 12 px gutter) keeps the panel's width. */
+  max-width: calc(100% - var(--card-left, 458px) - 12px);
   max-height: calc(100% - 76px);
   overflow-y: auto;
   overscroll-behavior: contain;

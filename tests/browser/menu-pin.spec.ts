@@ -60,12 +60,16 @@ test.describe('the menu pin and position (pointer layout)', () => {
 
   test('has no pin or position buttons on the rail; Settings holds a Menu section with a switch and Left, Right, Bottom', async ({ page }) => {
     await openCamp(page);
-    await openSettings(page);
-    await expect(rail(page).getByRole('button', { name: /^(Pin|Unpin) menu$|^Menu position$/ })).toHaveCount(0);
-    // The gear is the last rail entry, below the zoom buttons.
+    // The gear is the last rail entry, below the zoom buttons. 2.0.4 part 3 (Decision 1): the edge rail (which has them) is not rendered
+    // while a menu is open, so it is read before Settings opens.
+    await page.mouse.move(2, 400);
+    await expect(rail(page)).toHaveAttribute('data-revealed', 'true');
     const gear = await boxOf(rail(page).getByRole('button', { name: 'Settings', exact: true }));
     const reset = await boxOf(rail(page).getByRole('button', { name: 'Reset zoom', exact: true }));
     expect(gear.y).toBeGreaterThan(reset.y);
+    await expect(rail(page).getByRole('button', { name: /^(Pin|Unpin) menu$|^Menu position$/ })).toHaveCount(0);
+    await openSettings(page);
+    await expect(rail(page).getByRole('button', { name: /^(Pin|Unpin) menu$|^Menu position$/ })).toHaveCount(0);
     // Ordered by where the menu goes: Left, Bottom, Right.
     expect(await positions(page).getByRole('radio').evaluateAll(els => els.map(e => (e as HTMLInputElement).value))).toEqual(['left', 'bottom', 'right']);
     await expect(settings(page).getByText('Off: it slides away when you move off it.')).toBeVisible();
@@ -104,20 +108,27 @@ test.describe('the menu pin and position (pointer layout)', () => {
     await openSettings(page);
     if (!(await pinSwitch(page).isChecked())) await pinSwitch(page).click();
     await choose(page, 'right');
-    await rail(page).getByRole('button', { name: 'Inventory and shops', exact: true }).click();
-    const panel = await settled(menuDialog(page, 'Inventory and shops'));
-    await expect(panel).toBeVisible();
-    const r = await boxOf(rail(page));
-    const p = await boxOf(panel);
+    // 2.0.4 part 3 (Decision 1): the edge rail on the right is read while no menu is open (it is not rendered while one is); the open
+    // menu's framed window has its own rail, to the right of the panel.
+    await settings(page).getByRole('button', { name: 'Close' }).click();
+    await expect(rail(page)).toHaveAttribute('data-revealed', 'true');
     const chip = await boxOf(cornerChip(page));
     const arrival = await boxOf(banner(page));
     const column = await boxOf(notices(page));
     // Two things stack under the chip: the banner and the sign-in notice, so the column is taller than the banner alone.
     expect(column.height).toBeGreaterThan(arrival.height + 20);
-    expect(r.x + r.width).toBeLessThanOrEqual(1280 - 8 + 1);
-    expect(r.x + r.width).toBeGreaterThan(1280 - 70);
+    const edge = await boxOf(rail(page));
+    expect(edge.x + edge.width).toBeLessThanOrEqual(1280 - 8 + 1);
+    expect(edge.x + edge.width).toBeGreaterThan(1280 - 70);
+    for (const above of [chip.y + chip.height, arrival.y + arrival.height, column.y + column.height]) expect(edge.y).toBeGreaterThanOrEqual(above + 8);
+    await rail(page).getByRole('button', { name: 'Inventory and shops', exact: true }).click();
+    const panel = await settled(menuDialog(page, 'Inventory and shops'));
+    await expect(panel).toBeVisible();
+    await settled(page.locator('[data-menu-window]'));
+    const r = await boxOf(rail(page));
+    const p = await boxOf(panel);
     for (const above of [chip.y + chip.height, arrival.y + arrival.height, column.y + column.height]) {
-      expect(r.y).toBeGreaterThanOrEqual(above + 8);
+      expect(r.y).toBeGreaterThanOrEqual(above);
       expect(p.y).toBeGreaterThanOrEqual(above);
     }
     expect(p.x + p.width).toBeLessThanOrEqual(r.x);
@@ -198,6 +209,7 @@ test.describe('the menu pin and position (pointer layout)', () => {
 });
 
 test.describe('the phone layout', () => {
+  // 2.0.4 part 3 (Decision 2): ☰ opens the Menu chooser at the bottom of the phone (6 px from its edges), not a row of icons beside ☰.
   test('keeps the ☰ menu, without the pin and the position, whatever was saved', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'The phone layout is the mobile project.');
     await openCamp(page, '{"pinned":true,"place":"right"}');
@@ -209,8 +221,10 @@ test.describe('the phone layout', () => {
     await expect(rail(page)).toHaveAttribute('data-revealed', 'true');
     await expect(railMenus(page)).toBeVisible();
     const r = await boxOf(rail(page));
+    const chooser = await boxOf(await settled(page.getByRole('dialog', { name: 'Camp menus', exact: true })));
+    const view = page.viewportSize()!;
     expect(r.x).toBeLessThan(200);
-    expect(r.y).toBeGreaterThan(600);
+    expect(Math.abs(chooser.y + chooser.height - (view.height - 6))).toBeLessThanOrEqual(1);
     await expect(rail(page).getByRole('button', { name: /^(Pin|Unpin) menu$|^Menu position$/ })).toHaveCount(0);
     await rail(page).getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(settings(page).getByText('Menu options are available with a mouse or trackpad.')).toHaveCount(0);
@@ -246,6 +260,9 @@ for (const place of ['left', 'right', 'bottom'] as const) {
 
 for (const place of ['right', 'bottom'] as const) {
   test.describe(`a profile card opened from a list, menu on the ${place}`, () => {
+    // 2.0.4 part 3 (Decision 1): the framed window (1112 px, centred) leaves room beside it on a wide screen only (none at 1280 px, where
+    // the card replaces the panel, below).
+    test.use({ viewport: { width: 1920, height: 1080 } });
     test.beforeEach(({}, testInfo) => { test.skip(testInfo.project.name !== 'desktop', 'The pointer layout.'); });
 
     test('sits beside the open panel, never over it or the rail', async ({ page }) => {
@@ -264,6 +281,8 @@ for (const place of ['right', 'bottom'] as const) {
       expect(c.x + c.width).toBeLessThanOrEqual(1280);
       expect(c.y + c.height).toBeLessThanOrEqual(page.viewportSize()!.height);
       if (place === 'right') expect(c.x + c.width).toBeLessThanOrEqual(panelBox.x);
+      // Beside the window, not over its frame.
+      expect(intersects(c, await boxOf(page.locator('[data-menu-window]')))).toBe(false);
     });
   });
 }
@@ -289,8 +308,10 @@ test.describe('a very tall notice on a short window (1280×640), menu on the rig
   });
 });
 
+// 2.0.4 part 3 (Decision 2): a window of 700 px or less is the chooser layout now (sheets, no rail), so the narrowest pointer window is 720 px
+// (600 px before).
 for (const place of ['left', 'right', 'bottom'] as const) {
-  test.describe(`a profile card opened from a list on a pointer window 600 to 1000 px wide, menu on the ${place}`, () => {
+  test.describe(`a profile card opened from a list on a pointer window 720 to 1000 px wide, menu on the ${place}`, () => {
     test.use({ viewport: { width: 1000, height: 800 } });
     test.beforeEach(({}, testInfo) => { test.skip(testInfo.project.name !== 'desktop', 'The pointer layout.'); });
 
@@ -302,7 +323,7 @@ for (const place of ['left', 'right', 'bottom'] as const) {
       await list.getByRole('button', { name: /^Profile: / }).first().click();
       const card = page.getByRole('dialog', { name: /^Profile: / });
       await expect(card).toBeVisible();
-      for (const width of [1000, 800, 600]) {
+      for (const width of [1000, 800, 720]) {
         await page.setViewportSize({ width, height: 800 });
         await expect.poll(async () => (await boxOf(list)).x + (await boxOf(list)).width <= width).toBe(true);
         const p = await boxOf(list);
@@ -325,7 +346,8 @@ for (const place of ['left', 'right', 'bottom'] as const) {
 
 // Task 21 fix round 1: where no side holds the card, it replaces the panel while it is open: the panel is hidden and inert (no
 // Tab stop under the card), and comes back, with the focus on the row that opened the card, when the card closes.
-for (const [place, width] of [['left', 600], ['bottom', 900]] as const) {
+// 2.0.4 part 3 (Decision 2): 600 px is the chooser layout now; 720 px is a pointer window where no side holds the card.
+for (const [place, width] of [['left', 720], ['bottom', 900]] as const) {
   test.describe(`a profile card that covers its panel (${width} px, menu on the ${place})`, () => {
     test.use({ viewport: { width, height: 800 } });
     test.beforeEach(({}, testInfo) => { test.skip(testInfo.project.name !== 'desktop', 'The pointer layout.'); });
@@ -367,6 +389,7 @@ for (const [place, width] of [['left', 600], ['bottom', 900]] as const) {
 test.describe('the Settings panel', () => {
   test.beforeEach(({}, testInfo) => { test.skip(testInfo.project.name !== 'desktop', 'The pointer layout.'); });
 
+  // 2.0.4 part 3 (Decision 1): the framed window pops in (the panel inside it no longer animates on its own), from its rail's side.
   test('opens from the side its menu is on: left, right or bottom (Task 21 item 7)', async ({ page }) => {
     const from: Record<'left' | 'right' | 'bottom', string> = { left: 'translateX(-8px)', right: 'translateX(8px)', bottom: 'translateY(8px)' };
     for (const place of ['left', 'right', 'bottom'] as const) {
@@ -375,8 +398,8 @@ test.describe('the Settings panel', () => {
       await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
       await expect(rail(page)).toHaveAttribute('data-place', place);
       await openSettings(page);
-      // The panel's opening animation, read from its keyframes: where it starts from.
-      const start = await settings(page).evaluate(el => {
+      // The window's opening animation, read from its keyframes: where it starts from.
+      const start = await page.locator('[data-menu-window]').evaluate(el => {
         const name = getComputedStyle(el).animationName;
         for (const sheet of Array.from(document.styleSheets)) {
           let rules: CSSRuleList;

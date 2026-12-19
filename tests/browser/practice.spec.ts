@@ -12,7 +12,7 @@ import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4';
 import { withRareSpear } from '../fixtures/evening-v3';
 import { noHorizontalScroll } from './a11y-helpers';
 import { SLOT_MS, SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
-import { creationDialog, expectOwnerShown, menuDialog, openMenu, quietArrivals, touchLayout, pageTo } from './shell-helpers';
+import { closeMenu, creationDialog, expectOwnerShown, menuDialog, openMenu, quietArrivals, touchLayout, pageTo } from './shell-helpers';
 // Patch 1.9 Task 33: ⚔ Practice fight is in My gladiator's Attributes and stats section, under Stats.
 import { openSection } from './section-helpers';
 
@@ -299,7 +299,8 @@ test.describe('practice fights from My gladiator (fixture)', () => {
     await expect(card.getByRole('list', { name: 'Practice', exact: true }).getByRole('listitem')).toHaveText(['No rewards · no rating · not saved']);
     await expect(card.getByRole('list', { name: 'Rewards' })).toHaveCount(0);
     await expect(card.getByRole('button')).toHaveText([touch ? '↺ Again' : '↺ Watch again', '⚔ Fight again', 'Change dummy']);
-    await expect(card.getByRole('button', { name: 'Fight again', exact: true })).toHaveCSS('background-color', 'rgb(242, 198, 107)');
+    // The shell's gold (2.0.4 part 3: the --gold token is #ffcf79, #f2c66b before).
+    await expect(card.getByRole('button', { name: 'Fight again', exact: true })).toHaveCSS('background-color', 'rgb(255, 207, 121)');
     const result = scene.getByRole('region', { name: 'Result', exact: true });
     await expect(result).toContainText(NOTE);
     await expect(result).toContainText(`${winner} wins`);
@@ -719,9 +720,12 @@ test.describe('practice in the live camp', () => {
     await expect(away).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(resultScene(page)).toHaveCount(0);
-    // Back on the camp it is there again. A phone keeps it out of sight while its menu sheet or row of icons is open, as always.
+    // Back on the camp it is there again. A phone keeps it out of sight while its menu sheet is open, as always; 2.0.4 part 3
+    // (Decision 1): so does a desktop's framed menu window, which covers it, and it shows once the menu closes.
     await expect(away).toHaveCount(1);
-    if (!(await touchLayout(page))) await expect(away).toBeVisible();
+    await expect(away).toBeHidden();
+    await closeMenu(page);
+    await expect(away).toBeVisible();
   });
 });
 

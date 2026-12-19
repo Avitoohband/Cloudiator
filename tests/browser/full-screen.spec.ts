@@ -3,7 +3,7 @@ import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 import { MENUS } from '../../src/features/shell/menus';
 import { SUPABASE_URL, dungeonLiveData, emptyWorld, routeLiveReads, seedSession } from './live-routes';
-import { cornerChip, expectOwnerShown, joinButton, menuDialog, openMenu, railIcons, railMenus, revealRail, touchLayout, closeMenu } from './shell-helpers';
+import { chooserLayout, cornerChip, expectOwnerShown, joinButton, menuChooser, menuDialog, openMenu, railIcons, railMenus, revealRail, touchLayout, closeMenu } from './shell-helpers';
 import { openSection } from './section-helpers';
 import { showChoice } from './show-choice';
 
@@ -202,7 +202,10 @@ test.describe('the camp shell with a pointer', () => {
     await expect(rail(page)).toHaveAttribute('data-revealed', 'true');
   });
 
-  test('opens one panel at a time; the camp, Escape or the same icon closes it', { tag: '@render' }, async ({ page }) => {
+  // 2.0.4 part 3 (Decision 1): an open menu is the framed window, whose own rail marks the open menu as the current page and opens or swaps
+  // a menu, never closes it (× and the veil do); the edge rail is not rendered while it is open. The window sits under the chip row,
+  // 1112 px wide and centred at 1280 x 720 (the panel beside its 217 px rail; 66, 64 and 704 px before).
+  test('opens one panel at a time; the camp, Escape or × closes it', { tag: '@render' }, async ({ page }) => {
     await openCamp(page);
     const schedule = await openMenu(page, 'Schedule');
     await expect(schedule.getByRole('heading', { name: 'Regular schedule' })).toBeVisible();
@@ -210,24 +213,30 @@ test.describe('the camp shell with a pointer', () => {
     await inventoryIcon.click();
     await expect(menuDialog(page, 'Inventory and shops')).toBeVisible();
     await expect(openSurfaces(page)).toHaveCount(1);
-    await expect(inventoryIcon).toHaveAttribute('aria-expanded', 'true');
-    // Panels sit beside the rail, below the chip row, and scroll internally.
+    await expect(inventoryIcon).toHaveAttribute('aria-current', 'page');
+    // The window sits below the chip row, centred, and the panel scrolls internally.
+    const frame = await boxOf(await settled(page.locator('[data-menu-window]')));
     const panel = await boxOf(await settled(menuDialog(page, 'Inventory and shops')));
-    expect([panel.x, panel.y, panel.width]).toEqual([66, 64, 704]);
-    expect(panel.y + panel.height).toBeLessThanOrEqual(720);
-    // The same icon closes it.
+    expect([frame.x, frame.width]).toEqual([84, 1112]);
+    const chip = await boxOf(cornerChip(page));
+    expect(frame.y).toBeGreaterThanOrEqual(chip.y + chip.height);
+    expect([panel.x, panel.width]).toEqual([84 + 2 + 217, 1112 - 4 - 217]);
+    expect(frame.y + frame.height).toBeLessThanOrEqual(720);
+    // The same entry keeps it open; × closes it.
     await inventoryIcon.click();
+    await expect(openSurfaces(page)).toHaveCount(1);
+    await expect(inventoryIcon).toHaveAttribute('aria-current', 'page');
+    await menuDialog(page, 'Inventory and shops').locator('[data-menu-close]').click();
     await expect(openSurfaces(page)).toHaveCount(0);
-    await expect(inventoryIcon).toHaveAttribute('aria-expanded', 'false');
-    // The rail stays while a panel is open, even after the pointer leaves.
+    // The window's rail stays while a panel is open, even after the pointer leaves.
     await openMenu(page, 'Results');
     await page.mouse.move(700, 300);
     await page.waitForTimeout(600);
     await expect(rail(page)).toHaveAttribute('data-revealed', 'true');
-    // A click on the camp closes it and hides the rail.
+    // A click on the camp (the veil over it, beside the window) closes it and hides the rail.
     await page.evaluate(() => window.__cloudiatorCamp!.centerOn(2, 2, 1));
     await nextFrames(page);
-    await page.mouse.click(1100, 600);
+    await page.mouse.click(40, 600);
     await expect(openSurfaces(page)).toHaveCount(0);
     await expect.poll(() => railRight(page)).toBeLessThanOrEqual(0);
     // Escape closes it.
@@ -335,12 +344,9 @@ test.describe('the camp shell on any device', () => {
       const r = range.getBoundingClientRect();
       return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[data-camp-fallback]');
     });
-    if (await touchLayout(page)) {
-      await closeMenu(page);
-      expect(await noticeInView()).toBe(true);
-    } else {
-      expect(await noticeInView()).toBe(true);
-    }
+    // 2.0.4 part 3 (Decision 1): on a desktop the framed window and its veil now cover the camp too, so the notice is read with the menu closed there as well.
+    await closeMenu(page);
+    expect(await noticeInView()).toBe(true);
     const schedule = await openMenu(page, 'Schedule');
     await expect(schedule.getByRole('heading', { name: 'Regular schedule' })).toBeVisible();
     await revealRail(page);
@@ -381,33 +387,41 @@ test.describe('the camp shell on any device', () => {
     await openCamp(page);
     expect(await page.evaluate(() => 'checkVisibility' in Element.prototype)).toBe(false);
     const touch = await touchLayout(page);
+    // 2.0.4 part 3 (Decision 2): the chooser layout has no row of icons, so the focus goes back to ☰ there.
+    const chooser = await chooserLayout(page);
+    const burger = page.getByRole('button', { name: 'Menus', exact: true });
+    const iconOf = (label: string) => chooser ? burger : railMenus(page).getByRole('button', { name: label, exact: true });
     const menu = await openMenu(page, 'Results');
     await menu.locator('[data-menu-close]').click();
     await expect(menu).toBeHidden();
     await nextFrames(page);
     // The focus goes back to the menu's icon, and the camp and the menu control stay: no error page replaced them.
-    await expect(railMenus(page).getByRole('button', { name: 'Results', exact: true })).toBeFocused();
+    await expect(iconOf('Results')).toBeFocused();
     await expect(page.getByRole('application')).toBeVisible();
-    if (touch) await expect(page.getByRole('button', { name: 'Menus', exact: true })).toBeVisible();
+    if (touch || chooser) await expect(burger).toBeVisible();
     else await expect(rail(page)).toHaveAttribute('data-revealed', 'true');
     // Escape and the first Tab use the same visibility check.
     await openMenu(page, 'Gladiators');
     await page.keyboard.press('Escape');
-    await expect(railMenus(page).getByRole('button', { name: 'Gladiators', exact: true })).toBeFocused();
+    await expect(iconOf('Gladiators')).toBeFocused();
     expect(errors).toEqual([]);
   });
 
+  // 2.0.4 part 3: the edge rail is not rendered while a menu is open, so its slide is read before the menu opens (Decision 1), and on a
+  // desktop the framed window pops in, not the panel; the phone has the Menu chooser instead of a rail (Decision 2) and its sheet rises.
   test('shows the rail and panels without sliding when reduced motion is preferred', async ({ page }, testInfo) => {
+    const desktop = testInfo.project.name === 'desktop';
     await openCamp(page);
     await revealRail(page);
-    // The pointer layout slides the rail in (the touch row simply appears).
-    if (testInfo.project.name === 'desktop') expect(await rail(page).evaluate(el => getComputedStyle(el).transitionDuration)).not.toBe('0s');
+    // The pointer layout slides the rail in.
+    if (desktop) expect(await rail(page).evaluate(el => getComputedStyle(el).transitionDuration)).not.toBe('0s');
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    if (desktop) expect(await rail(page).evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
     const panel = await openMenu(page, 'Arena');
-    expect(await rail(page).evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
-    expect(await panel.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+    const moving = desktop ? page.locator('[data-menu-window]') : panel;
+    expect(await moving.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    expect(await panel.evaluate(el => getComputedStyle(el).animationName)).not.toBe('none');
+    expect(await moving.evaluate(el => getComputedStyle(el).animationName)).not.toBe('none');
   });
 });
 
@@ -426,8 +440,10 @@ test.describe('the camp shell on touch', () => {
     const view = page.viewportSize()!;
     const sheet = await settled(await openMenu(page, 'Arena'));
     const b = await boxOf(sheet);
-    expect([b.x, b.width]).toEqual([0, view.width]);
-    expect(Math.abs(b.y + b.height - view.height)).toBeLessThanOrEqual(1);
+    // 2.0.4 part 3 (Decision 2): the sheet keeps 6 px gutters (it spanned the width and sat on the bottom edge before).
+    expect(Math.abs(b.x - 6)).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.width - (view.width - 12))).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.y + b.height - (view.height - 6))).toBeLessThanOrEqual(1);
     // Task 30: the paged menus (Arena is one) open tall, 62% of the height at least, with 96 px of the camp left above (see the Schedule below).
     expect(b.y).toBeGreaterThanOrEqual(90);
     expect(b.height).toBeGreaterThanOrEqual(view.height * 0.62 - 1);
@@ -448,28 +464,27 @@ test.describe('the camp shell on touch', () => {
     expect((await boxOf(schedule)).y).toBeGreaterThan(view.height * 0.2);
   });
 
-  test('shows the menu icons as one row that scrolls sideways when it does not fit, without zoom buttons', async ({ page }) => {
-    // Spec "Phones and touch": tapping ☰ shows the icons as a row. Touch zooms by pinching, so the row has no zoom buttons.
+  // 2.0.4 part 3 (Decision 2): ☰ opens the Menu chooser, the destinations in two columns and then the Camera row (the row of icons, with no
+  // zoom buttons, before). At 360 x 640 it fits the phone: nothing scrolls sideways, and its last destination opens.
+  test('shows the menu destinations in the chooser’s two columns, all in the phone’s width', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await openCamp(page);
     await revealRail(page);
     const icons = railIcons(page);
     await expect(icons).toHaveCount(RAIL.length);
-    const tops = await icons.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
-    expect(new Set(tops).size, `icon tops ${tops.join(', ')}`).toBe(1);
-    await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
-    // At 360 px the row scrolls inside its own box; the page never scrolls sideways.
-    const row = rail(page);
-    const [scrollWidth, clientWidth] = await row.evaluate(el => [el.scrollWidth, el.clientWidth]);
-    expect(scrollWidth).toBeGreaterThan(clientWidth);
-    const box = await boxOf(row);
+    const lefts = await icons.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
+    expect(new Set(lefts).size, `icon lefts ${lefts.join(', ')}`).toBe(2);
+    await expect(menuChooser(page).getByRole('group', { name: 'Camera' })).toBeVisible();
+    const box = await boxOf(await settled(menuChooser(page)));
+    expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(360);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(640);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await row.evaluate(el => { el.scrollLeft = el.scrollWidth; });
-    await expect.poll(() => row.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
-    const last = await boxOf(icons.last());
-    expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width + 1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const icon of await icons.all()) {
+      const b = await boxOf(icon);
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+    }
     await icons.last().click();
     await expect(menuDialog(page, LABELS.at(-1)!)).toBeVisible();
   });
@@ -524,7 +539,8 @@ test('opens the same camp at / and /game/', async ({ page, context }) => {
   for (const path of ['/', '/game/']) {
     await page.goto(path);
     await expect(page.getByRole('application').or(page.getByLabel('Camp view unavailable'))).toBeVisible({ timeout: 45_000 });
-    await expect(rail(page)).toBeAttached();
+    // 2.0.4 part 3 (Decision 2): the chooser layout's navigation is ☰ alone (the Menu chooser opens from it).
+    await expect(rail(page).or(page.getByRole('button', { name: 'Menus', exact: true }))).toBeAttached();
     await expect(cornerChip(page)).toBeVisible();
     await expect(page.locator('header:visible, footer:visible')).toHaveCount(0);
   }

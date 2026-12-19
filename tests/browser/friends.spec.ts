@@ -196,7 +196,9 @@ test.describe('Friends and free spar from the live camp', () => {
     const { sends } = await social(context, page, 'empty');
     const directory = await openFriends(page);
     await expect(pane(page).getByText('No friends yet.', { exact: true })).toBeVisible();
-    await expect(directory).toBeVisible({ visible: !(await touchLayout(page)) });
+    // 2.0.4 part 3 (Decision 1): at 1280 px the framed menu window leaves no side free for the 520 px pane, so on a desktop too it replaces
+    // the directory until Find a gladiator (it sat beside the 380 px panel before), as it always has on a phone.
+    await expect(directory).toBeHidden();
     await button(pane(page), 'Find a gladiator').click();
     const opener = button(directory, 'Profile: Lucilla');
     await opener.click();

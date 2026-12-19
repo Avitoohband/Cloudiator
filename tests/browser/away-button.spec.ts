@@ -421,7 +421,9 @@ test.describe('the away button on the camp', () => {
     await expect(awayButton(page)).toHaveCount(0);
   });
 
-  test('desktop: bottom centre, and beside an open menu panel, never under it', async ({ page, context }) => {
+  // 2.0.4 part 3 (Decision 1): an open menu is the framed window over a veil, which covers the camp and the pill's place at any width (the
+  // 380 px panel left room beside it before), so with a menu open the pill always waits for it to close, as it did in a narrow window.
+  test('desktop: bottom centre, and never under an open menu window', async ({ page, context }) => {
     const start = startOf('woodland');
     await live(context, { key: 'woodland', state: 'running', at: start + 30 * MIN });
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -433,13 +435,9 @@ test.describe('the away button on the camp', () => {
     expect(Math.abs(away.x + away.width / 2 - 640), 'centred in the window').toBeLessThanOrEqual(1.5);
     expect(720 - (away.y + away.height), 'its distance from the bottom edge').toBeGreaterThanOrEqual(20);
     expect(720 - (away.y + away.height)).toBeLessThanOrEqual(28);
-    // With a panel open it keeps clear of it, on its right.
+    // With a menu open it waits for the menu to close, at 1280 px and in a narrower window alike.
     const panel = await openMenu(page, 'My gladiator');
-    await expect(awayButton(page)).toBeVisible();
-    const beside = await boxOf(awayButton(page));
-    expect(clear(beside, await boxOf(panel))).toBe(true);
-    expect(beside.x).toBeGreaterThanOrEqual((await boxOf(panel)).x + (await boxOf(panel)).width);
-    // In a window too narrow to hold it beside the panel, it waits for the panel to close.
+    await expect(awayButton(page)).toBeHidden();
     await page.setViewportSize({ width: 800, height: 720 });
     await expect(awayButton(page)).toBeHidden();
     await panel.locator('[data-menu-close]').click();
@@ -449,7 +447,7 @@ test.describe('the away button on the camp', () => {
     expect(narrow.x + narrow.width).toBeLessThanOrEqual(800 - 11.5);
   });
 
-  test('phone: beside ☰, hidden under a sheet or the icon row', async ({ page, context }) => {
+  test('phone: beside ☰, hidden under a sheet or the Menu chooser', async ({ page, context }) => {
     const start = startOf('woodland');
     const ursa: PublicActor = { ...worldFixture.actors[0], gladiatorId: 'a0000000-0000-4000-8000-000000000001', name: 'Ursa', classId: 'guardian', location: 'orientation',
       activityId: null, activityStatus: 'active', startsAtMs: start + 28 * MIN, endsAtMs: start + 28 * MIN + SLOT_MS };
@@ -491,20 +489,18 @@ test.describe('the away button on the camp', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
     await page.keyboard.press('Escape');
 
-    // Under a sheet it is hidden (it is not in the way of the sheet). Closing the sheet leaves the icon row, which takes its place: the
-    // button is back when ☰ hides the row.
+    // Under a sheet it is hidden (it is not in the way of the sheet). 2.0.4 part 3 (Decision 2): closing the sheet leaves no icon row (the
+    // Menu chooser replaced it), so the button is back at once.
     await openMenu(page, 'Results');
     await expect(awayButton(page)).toBeHidden();
     await closeMenu(page);
-    await expect(railMenus(page)).toBeVisible();
-    await expect(awayButton(page)).toBeHidden();
-    await burger(page).click();
-    await expect(railMenus(page)).toBeHidden();
+    await expect(railMenus(page)).toHaveCount(0);
     await expect(awayButton(page)).toBeVisible();
-    // Under the icon row ☰ reveals: the row takes its place.
+    // Under the Menu chooser ☰ opens: the chooser takes its place, and Escape brings it back.
     await revealRail(page);
     await expect(awayButton(page)).toBeHidden();
-    await burger(page).click();
+    await page.keyboard.press('Escape');
+    await expect(railMenus(page)).toHaveCount(0);
     await expect(awayButton(page)).toBeVisible();
     expect(await noHorizontalScroll(page)).toBe(true);
   });
@@ -560,7 +556,9 @@ test.describe('the away button on the camp', () => {
     await expect(awayButton(page)).toBeVisible();
   });
 
-  test('desktop: at 830 px the back state fits beside an open panel with its ×, and below that it waits', async ({ page, context }) => {
+  // 2.0.4 part 3 (Decision 1): the framed menu window covers the pill's place, so an open menu always makes it wait (it fitted beside the
+  // 380 px panel from 830 px before); with the menu closed the back state fits an 830 px window with its ×.
+  test('desktop: at 830 px the back state fits with its ×, and it waits while a menu is open', async ({ page, context }) => {
     const start = startOf('woodland');
     const at = start + SLOT_MS + 10 * MIN;
     await live(context, { key: 'woodland', state: 'after', at });
@@ -568,13 +566,14 @@ test.describe('the away button on the camp', () => {
     await openCamp(page, at);
     test.skip(await touchLayout(page), 'The touch layout has its own placement (the phone tests).');
     const panel = await openMenu(page, 'My gladiator');
+    await expect(awayButton(page)).toBeHidden();
+    await panel.locator('[data-menu-close]').click();
     await expect(awayButton(page)).toBeVisible();
-    // The panel takes the left 458 px (its 66 px start, its 380 px width, and 12 px of air): the pill is what is left, 360 px with 12 px of margin.
-    const away = await boxOf(awayButton(page)), beside = await boxOf(panel);
-    expect(Math.abs(away.x - 458), 'its left edge').toBeLessThanOrEqual(1);
-    expect(Math.abs(away.width - 360), 'its width').toBeLessThanOrEqual(1);
-    expect(Math.abs(away.x + away.width - (830 - 12)), 'its right edge, 12 px from the window').toBeLessThanOrEqual(1);
-    expect(clear(away, beside)).toBe(true);
+    // Centred, 12 px or more from each edge of the window.
+    const away = await boxOf(awayButton(page));
+    expect(away.x, 'its left edge').toBeGreaterThanOrEqual(11.5);
+    expect(away.x + away.width, 'its right edge').toBeLessThanOrEqual(830 - 11.5);
+    expect(Math.abs(away.x + away.width / 2 - 415), 'centred').toBeLessThanOrEqual(1.5);
     // Everything in it fits: the × inside the pill, the text and the action not cut off.
     const cross = await boxOf(dismiss(page)), main = await boxOf(awayMain(page));
     expect(cross.x).toBeGreaterThanOrEqual(away.x - 0.5);
@@ -582,11 +581,9 @@ test.describe('the away button on the camp', () => {
     expect(main.x + main.width).toBeLessThanOrEqual(cross.x + 0.5);
     expect(await awayMain(page).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     expect(await noHorizontalScroll(page)).toBe(true);
-    // One pixel less and there is no room beside the panel: it waits for the panel to close.
-    await page.setViewportSize({ width: 829, height: 720 });
+    // Opening a menu again makes it wait again.
+    await openMenu(page, 'Results');
     await expect(awayButton(page)).toBeHidden();
-    await page.setViewportSize({ width: 830, height: 720 });
-    await expect(awayButton(page)).toBeVisible();
   });
 });
 

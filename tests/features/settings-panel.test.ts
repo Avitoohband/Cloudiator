@@ -72,7 +72,9 @@ it('switches Menu width independently in the labelled desktop Settings group', (
   expect(prefs.width).toBe('standard');
 });
 
-it('offers Wide on only the approved menu surfaces, with no header control', () => {
+// 2.0.4 part 3 (Decision 1): Wide widens the framed menu window, so every menu carries the choice (only My gladiator, Inventory and
+// Market did before).
+it('offers Wide on every menu surface, with no header control', () => {
   vi.stubGlobal('localStorage', { getItem: () => '{"width":"wide"}' });
   const wide = MENUS.filter(menu => {
     hooks.reset();
@@ -80,7 +82,7 @@ it('offers Wide on only the approved menu surfaces, with no header control', () 
     expect(tree.some(node => node.props['aria-label']?.includes('Menu width'))).toBe(false);
     return tree[0].props['data-menu-width'] === 'wide';
   });
-  expect(wide.map(menu => menu.id)).toEqual(['gladiator', 'inventory', 'market']);
+  expect(wide.map(menu => menu.id)).toEqual(MENUS.map(menu => menu.id));
 });
 
 it('shows Lists and Menu size on every layout and saves them (menus 2.0)', () => {

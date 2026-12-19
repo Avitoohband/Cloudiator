@@ -2,16 +2,18 @@
 
 // The edge rail (left, or on the right or bottom edge by the Settings choice): a 12 px reveal zone and a 5 px grip at rest; the pointer near the edge, over the grip or the
 // rail (or keyboard focus) slides in the menu icons with the zoom buttons at the bottom; it slides away 300 ms after
-// the pointer leaves unless a panel is open. Hovering or focusing an icon names it. On touch (no hover) a ☰ button
-// shows the same buttons as a row. The state lives in `railReducer`; this component turns pointer, focus and timer
-// signals into its events.
+// the pointer leaves unless a panel is open. Hovering or focusing an icon names it. The state lives in `railReducer`; this component
+// turns pointer, focus and timer signals into its events.
+// 2.0.4 part 3 (Decisions 1 and 2): the icons are the menus' pixel icons (`MenuIcon`). The shell renders this rail only while no menu is
+// open (the open window has its own rail). In the chooser layout (`chooser`) it is only the ☰ button, which opens the Menu chooser.
 import { useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent } from 'react';
 import type { MenuDef, MenuId } from './menus';
 import type { MenuPlace } from './menu-prefs';
-import { COMPACT_QUERY, RAIL_HIDE_MS, type RailEvent, type RailState } from './rail-reveal';
+import { MenuIcon } from './MenuIcon';
+import { CHOOSER_QUERY, RAIL_HIDE_MS, type RailEvent, type RailState } from './rail-reveal';
 import styles from './shell.module.css';
 
-export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = 'left' }: {
+export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = 'left', chooser }: {
   menus: readonly MenuDef[];
   state: RailState;
   send(event: RailEvent): void;
@@ -20,8 +22,10 @@ export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = '
   onShop?(): void;
   /** The camera buttons, while the camp view is not unavailable. */
   zoom: ((direction: 'in' | 'out' | 'reset') => void) | null;
-  /** The edge the rail sits on (the pointer layout; the touch layout ignores it). `state.revealed` already counts a pinned menu. */
+  /** The edge the rail sits on (the pointer layout). `state.revealed` already counts a pinned menu. */
   place?: MenuPlace;
+  /** The chooser layout: only ☰, which opens the Menu chooser (`open` while it is shown). */
+  chooser?: { open: boolean; onOpen(): void };
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const hovering = useRef(false);
@@ -30,8 +34,13 @@ export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = '
   const railId = useId();
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  // Touch pointers have no hover, and in the touch layout the ☰ button decides.
-  const hoverless = (event?: PointerEvent) => event?.pointerType === 'touch' || window.matchMedia(COMPACT_QUERY).matches;
+  if (chooser) {
+    return <button type="button" className={styles.burger} aria-label="Menus" aria-haspopup="dialog" aria-expanded={chooser.open} data-menu-burger=""
+      data-sound-click="" onClick={() => chooser.onOpen()}><span aria-hidden="true">☰</span></button>;
+  }
+
+  // Touch pointers have no hover; the chooser layout has no rail.
+  const hoverless = (event?: PointerEvent) => event?.pointerType === 'touch' || window.matchMedia(CHOOSER_QUERY).matches;
   const enter = (event: PointerEvent) => {
     if (hoverless(event)) return;
     hovering.current = true;
@@ -61,21 +70,19 @@ export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = '
     <button key={menu.id} type="button" className={styles.railButton} aria-label={menu.label} aria-expanded={state.open === menu.id}
       aria-controls={`menu-${menu.id}`} data-menu-icon={menu.id} data-sound-click="" onClick={() => onToggle(menu.id)}
       onPointerEnter={name(menu.label)} onFocus={name(menu.label)} onPointerLeave={() => setTip(null)}>
-      <span aria-hidden="true">{menu.icon}</span>
+      <MenuIcon id={menu.id} size={27} />
     </button>
   );
 
   // Shop opens a section of Inventory and shops, not a panel of its own: it controls that panel and has no expanded state.
   const shopButton = onShop && <button key="shop" type="button" className={styles.railButton} aria-label="Shop" aria-controls="menu-inventory"
     data-menu-icon="shop" data-sound-click="" onClick={() => onShop()} onPointerEnter={name('Shop')} onFocus={name('Shop')} onPointerLeave={() => setTip(null)}>
-    <span aria-hidden="true">🛒</span>
+    <MenuIcon id="shop" size={27} />
   </button>;
 
   return <>
     <div className={styles.edge} data-place={place} onPointerEnter={enter} onPointerLeave={leave} aria-hidden="true" />
     <div className={styles.grip} data-place={place} onPointerEnter={enter} onPointerLeave={leave} data-testid="menu-grip" aria-hidden="true" />
-    <button type="button" className={styles.burger} aria-label="Menus" aria-expanded={state.revealed} aria-controls={railId} data-menu-burger="" data-sound-click=""
-      onClick={() => send(state.revealed ? 'leave-timeout' : 'edge-enter')}><span aria-hidden="true">☰</span></button>
     <div ref={rail} id={railId} className={styles.rail} data-revealed={state.revealed} data-place={place} data-testid="menu-rail"
       onPointerEnter={enter} onPointerLeave={event => { setTip(null); leave(event); }} onFocus={() => send('focus-in')} onBlur={focusOut}>
       <nav className={styles.menus} aria-label="Game menus">
@@ -89,7 +96,7 @@ export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = '
           <button type="button" className={`${styles.railButton} ${styles.zoom} ${styles.zoomReset}`} aria-label="Reset zoom" onClick={() => zoom('reset')}>1:1</button>
         </div>
       </>}
-      {/* The gear is the rail's last entry, after the camera buttons (and ends the touch row). */}
+      {/* The gear is the rail's last entry, after the camera buttons. */}
       {settings && <>
         <div className={styles.sep} aria-hidden="true" />
         {iconButton(settings)}

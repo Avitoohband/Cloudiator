@@ -149,8 +149,9 @@ test.describe('menus with Back and Next: the Gladiators list', () => {
     await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
     const menu = await gladiators(page);
+    // 2.0.4 part 3: the panel's footer slot sits in the menu's footer (`data-menu-footer`) beside Lists and Size, so that footer moves up.
     await page.addStyleTag({ content: '[data-menu-surface="gladiators"] { overflow-y: auto } [data-menu-surface="gladiators"] > :first-child { display: none }'
-      + ' [data-menu-surface="gladiators"] > [data-panel-footer] { order: -1 }' });
+      + ' [data-menu-surface="gladiators"] > [data-menu-footer] { order: -1 }' });
     const bar = pager(menu);
     const circle = bar.getByRole('button', { name: 'Go to page 4', exact: true });
     if (info.project.name === 'mobile') await circle.tap();

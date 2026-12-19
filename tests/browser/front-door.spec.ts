@@ -477,7 +477,10 @@ test.describe('the live campaign welcome', () => {
 test.describe('the welcome card while the camp loads (2.0.4)', () => {
   test.skip(production, 'The visitor cases use the development-only intercepted transport.');
 
-  /** Holds the camp's art (every atlas PNG) until the returned release is called. */
+  /**
+   * Holds the camp's art (every atlas PNG) until the returned release is called. 2.0.4 part 3: the edge rail's pixel icons come from the
+   * item atlas, one of those PNGs, so the page's load event waits for the release too, and the cases go to the page without waiting for it.
+   */
   async function holdArt(page: Page) {
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -496,7 +499,7 @@ test.describe('the welcome card while the camp loads (2.0.4)', () => {
     await page.setViewportSize(isMobile ? { width: 360, height: 740 } : { width: 1280, height: 720 });
     await routeLiveReads(context, { world: emptyWorld() });
     const art = await holdArt(page);
-    await page.goto(PROFILE);
+    await page.goto(PROFILE, { waitUntil: 'domcontentloaded' });
     try {
       await expect(welcome(page)).toBeVisible();
       await expect.poll(art.held).toBeGreaterThan(0);
@@ -521,7 +524,7 @@ test.describe('the welcome card while the camp loads (2.0.4)', () => {
   test('Escape closes the card before the camp is ready', async ({ page, context }) => {
     await routeLiveReads(context, { world: emptyWorld() });
     const art = await holdArt(page);
-    await page.goto(PROFILE);
+    await page.goto(PROFILE, { waitUntil: 'domcontentloaded' });
     try {
       await expect(welcome(page)).toBeVisible();
       expect(await sceneReady(page)).toBe(false);
@@ -548,7 +551,7 @@ test.describe('the welcome card while the camp loads (2.0.4)', () => {
     });
     const art = await holdArt(page);
     const release = live.hold('owner_state');
-    await page.goto(PROFILE);
+    await page.goto(PROFILE, { waitUntil: 'domcontentloaded' });
     try {
       await expect.poll(() => live.count('owner_state')).toBeGreaterThan(0);
       await expect(welcome(page)).toHaveCount(0);

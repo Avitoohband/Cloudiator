@@ -2,13 +2,17 @@
 // bottom sheets on touch. Specs open menus through these helpers instead of relying on any page layout.
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { ARRIVALS_KEY } from '../../src/features/arrivals/arrivals';
-import { COMPACT_QUERY } from '../../src/features/shell/rail-reveal';
+import { CHOOSER_QUERY, COMPACT_QUERY } from '../../src/features/shell/rail-reveal';
 import { isNewcomer } from '../../src/game/actors';
 import { createDemoWorld } from '../../src/game/demo-world';
 import { worldFixture } from '../fixtures/domain';
 
 /** The shell's touch layout: no hover (plan Decision 3, the Playwright mobile project) or a window under 481 px. */
 export const touchLayout = (page: Page) => page.evaluate(query => matchMedia(query).matches, COMPACT_QUERY);
+/** 2.0.4 part 3 (Decision 2): the chooser layout, no hover or a window of 700 px or less, where ☰ opens the Menu chooser (no rail). */
+export const chooserLayout = (page: Page) => page.evaluate(query => matchMedia(query).matches, CHOOSER_QUERY);
+/** The Menu chooser (the chooser layout's destinations and camera buttons). */
+export const menuChooser = (page: Page) => page.getByRole('dialog', { name: 'Camp menus', exact: true });
 
 /** Waits until the camp scene is ready. */
 export const campReady = (page: Page) => page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
@@ -31,12 +35,18 @@ export const creationDialog = (page: Page) => page.getByRole('dialog', { name: '
  */
 export const spendSuggestedPoints = (page: Page) => creationDialog(page).getByRole('button', { name: /^Suggested for / }).click();
 
-/** Shows the rail: the pointer at the left edge on desktop, the ☰ button on touch (an open sheet hides it, so it closes). */
+/**
+ * Shows the rail: the pointer at the left edge on desktop, the Menu chooser in the chooser layout (2.0.4 part 3: ☰ opens it; an open
+ * sheet hides ☰, so it closes first). With a menu window open on desktop the window's own rail is the shown one (the edge rail is not
+ * rendered then), so the move to the edge changes nothing.
+ */
 export async function revealRail(page: Page) {
-  if (await touchLayout(page)) {
-    await closeMenu(page);
-    const burger = page.getByRole('button', { name: 'Menus', exact: true });
-    if ((await burger.getAttribute('aria-expanded')) !== 'true') await burger.click();
+  if (await chooserLayout(page)) {
+    if (!(await menuChooser(page).isVisible())) {
+      await closeMenu(page);
+      await page.getByRole('button', { name: 'Menus', exact: true }).click();
+    }
+    await expect(menuChooser(page)).toBeVisible();
   } else {
     // Seen once, 2026-11-14 (stamina-notices, under a heavy run): the rail did not show after one move to the edge. The cause is not known (the
     // pointer may already have been at x = 2, or the strip not ready); a real player moves the mouse again, so this does the same: move off and in
@@ -65,8 +75,10 @@ export async function openMenu(page: Page, label: string): Promise<Locator> {
   await revealRail(page);
   await page.getByTestId('menu-rail').getByRole('button', { name: label, exact: true }).click();
   await expect(dialog).toBeVisible();
-  // The panel's own animations only (not its content's, which may loop); a canceled one counts as done.
-  await dialog.evaluate(panel => Promise.allSettled(panel.getAnimations().map(animation => animation.finished)).then(() => undefined));
+  // The panel's own animations and its window's (2.0.4 part 3: the framed window pops in), not its content's, which may loop; a canceled
+  // one counts as done.
+  await dialog.evaluate(panel => Promise.allSettled([...panel.getAnimations(), ...(panel.closest('[data-menu-window]')?.getAnimations() ?? [])]
+    .map(animation => animation.finished)).then(() => undefined));
   return dialog;
 }
 

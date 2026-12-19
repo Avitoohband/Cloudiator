@@ -89,17 +89,23 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
     return () => { active.current = false; readTicket.current++; friendTicket.current++; };
   }, [reload]);
 
-  const endCloseUp = useCallback(() => {
-    setCloseUp(null);
-    requestAnimationFrame(() => {
-      const opener = closeUpOpener.current;
-      if (opener?.isConnected) { opener.focus({ preventScroll: true }); return; }
-      // The opener left (the last placed trophy was put away): the selected tab button, or the panel, keeps the keyboard in the menu.
-      const root = panel.current;
-      if (!root || root.contains(document.activeElement)) return;
-      (root.querySelector<HTMLElement>('nav button[aria-pressed="true"]') ?? root).focus({ preventScroll: true });
-    });
-  }, []);
+  /**
+   * Ending the close-up asks for the focus to go back; the effect below gives it once the page behind is shown again and not busy. A
+   * disabled tab button (the save was still settling when the last placed trophy was put away) or the hidden room cannot take the
+   * focus, so a frame callback would miss it under load.
+   */
+  const [focusBack, setFocusBack] = useState(false);
+  const endCloseUp = useCallback(() => { setCloseUp(null); setFocusBack(true); }, []);
+  useEffect(() => {
+    if (!focusBack || closeUp || busy) return;
+    setFocusBack(false);
+    const opener = closeUpOpener.current;
+    if (opener?.isConnected) { opener.focus({ preventScroll: true }); return; }
+    // The opener left (the last placed trophy was put away): the selected tab button, or the panel, keeps the keyboard in the menu.
+    const root = panel.current;
+    if (!root || root.contains(document.activeElement)) return;
+    (root.querySelector<HTMLElement>('nav button[aria-pressed="true"]') ?? root).focus({ preventScroll: true });
+  }, [focusBack, closeUp, busy]);
 
   const loadFriends = useCallback(async (cursor?: string) => {
     if (!gateway.friends) { setFriends({ players: [], cursor: null }); return; }

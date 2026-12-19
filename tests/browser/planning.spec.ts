@@ -184,6 +184,15 @@ const levelled = (state: OwnerState) => {
   state.progression = { ...state.progression, level: 2, earnedAttributePoints: 12, unspentAttributePoints: 3 };
 };
 const points = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true });
+/**
+ * 2.0.4 part 2: a phone shows one attribute at a time (a picker, then that attribute's stepper), so a test that works on another
+ * attribute picks it first. A desktop shows all five and the picker is absent, so this does nothing there.
+ */
+const show = async (page: Page, name: string) => {
+  const picker = page.getByRole('group', { name: 'Choose an attribute', exact: true });
+  if (await picker.count() === 0) return;
+  await picker.getByRole('button', { name: new RegExp(` · ${name[0].toUpperCase()}${name.slice(1)}$`) }).click();
+};
 const spentNote = "Adding points is free. Points can't be taken back once this build takes effect, and your class is fixed. Respec and class changes will come later as paid options.";
 
 test('shows the points left, caps a typed number and never goes below the saved build', async ({ page, context }, testInfo) => {
@@ -203,8 +212,10 @@ test('shows the points left, caps a typed number and never goes below the saved 
   await expect(build.getByText('3 of 12 left', { exact: true })).toBeVisible();
   await expect(strength).toHaveAttribute('min', '4');
   await expect(strength).toHaveAttribute('max', '7');
+  await show(page, 'agility');
   await expect(agility).toHaveAttribute('min', '2');
   await expect(agility).toHaveAttribute('max', '5');
+  await show(page, 'strength');
   // Typing below the saved value raises it back when the field is left (Tab), with the line that says why.
   await strength.fill('0');
   await page.keyboard.press('Tab');
@@ -220,12 +231,14 @@ test('shows the points left, caps a typed number and never goes below the saved 
   await expect(build.getByText('All 12 spent', { exact: true })).toBeVisible();
   await expect(build.getByText(/of 12 left/)).toHaveCount(0);
   await expect(strength).toHaveAttribute('max', '7');
+  await show(page, 'agility');
   await expect(agility).toHaveAttribute('max', '2');
   // Nothing is left to add.
   await agility.fill('9');
   await page.keyboard.press('Tab');
   await expect(agility).toHaveValue('2');
   await expect(build.getByText('No points left to add, so Agility stays at 2.', { exact: true })).toBeVisible();
+  await show(page, 'strength');
   // For Avi's visual review (the panel scrolls, so viewport shots): the class, the counter and the points; then the status line and the note.
   await build.getByText('Class: Berserker', { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('build-points-top.png') });
@@ -320,7 +333,9 @@ test('types over a build point after a tap or click, waits for Tab out of range,
   await expect(lines).toHaveCount(0);
   await expect(add).toHaveAttribute('aria-disabled', 'true');
   await expect(addFive).toHaveAttribute('aria-disabled', 'true');
+  await show(page, 'agility');
   await expect(build.getByRole('button', { name: 'Add 5 points to Agility', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await show(page, 'strength');
   await addFive.click({ force: true });
   await expect(strength).toHaveValue('7');
   await expect(lines).toHaveCount(0);
@@ -467,7 +482,7 @@ test('commits a waiting number against the floor of a pending build that took ef
   await expect(build.getByText('1 of 12 left', { exact: true })).toBeVisible();
 });
 
-test('fits the build points on a 360 x 740 phone: no sideways scroll, 44 px controls, five whole rows', async ({ page, context }, testInfo) => {
+test('fits the build points on a 360 x 740 phone: no sideways scroll, 44 px controls, the picker and one whole row for each attribute', async ({ page, context }, testInfo) => {
   await planningFlow(context, levelled);
   await page.goto('/game/');
   const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
@@ -476,10 +491,26 @@ test('fits the build points on a 360 x 740 phone: no sideways scroll, 44 px cont
   await reviewShot(page, testInfo, 'points-build-wide');
   await page.setViewportSize({ width: 360, height: 740 });
   await page.waitForTimeout(500);
-  await expectPointsFit(page, group, ['strength', 'agility', 'vitality', 'endurance', 'precision'], ['Strength', 'Agility', 'Vitality', 'Endurance', 'Precision'], { minus: false });
-  // The field, +1 and +5 for each attribute, then Respec; it too fits the phone and is a 44 px target. With 3 points left the
+  // 2.0.4 part 2: a phone shows the picker (five 44 px buttons in one row) and the picked attribute's row; each attribute's row fits in turn.
+  const picker = group.getByRole('group', { name: 'Choose an attribute', exact: true });
+  await expect(picker).toBeVisible();
+  const pickerBox = (await picker.boundingBox())!, area0 = (await group.boundingBox())!;
+  expect(pickerBox.x >= area0.x - 0.5 && pickerBox.x + pickerBox.width <= area0.x + area0.width + 0.5, 'the picker is inside the points').toBe(true);
+  const tops = new Set<number>();
+  for (const button of await picker.getByRole('button').all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.height, 'a picker button is 44 px tall').toBeGreaterThanOrEqual(43.5);
+    expect(box.x >= pickerBox.x - 0.5 && box.x + box.width <= pickerBox.x + pickerBox.width + 0.5, 'a picker button is inside the picker').toBe(true);
+    tops.add(Math.round(box.y));
+  }
+  expect(tops.size, 'the five picker buttons share one row').toBe(1);
+  for (const [field, name] of [['strength', 'Strength'], ['agility', 'Agility'], ['vitality', 'Vitality'], ['endurance', 'Endurance'], ['precision', 'Precision']] as const) {
+    await show(page, field);
+    await expectPointsFit(page, group, [field], [name], { minus: false });
+  }
+  // The picker's five buttons, one field with +1 and +5, then Respec; it too fits the phone and is a 44 px target. With 3 points left the
   // counter row also offers "Suggested for Berserker" (Patch A Task 5).
-  expect(await group.locator('button, input').count()).toBe(5 * 3 + 1 + 1);
+  expect(await group.locator('button, input').count()).toBe(5 + 3 + 1 + 1);
   const respec = (await group.getByRole('button', { name: 'Respec', exact: true }).boundingBox())!, area = (await group.boundingBox())!;
   expect(respec.x >= area.x && respec.x + respec.width <= area.x + area.width && respec.height >= 44 && respec.width >= 44, JSON.stringify(respec)).toBe(true);
   await group.scrollIntoViewIfNeeded();
@@ -654,7 +685,11 @@ const guardianWithThreeLeft = (state: OwnerState) => {
   state.currentBuild = { ...state.currentBuild, classId: 'guardian', allocations: { strength: 2, agility: 0, vitality: 5, endurance: 2, precision: 1 } };
   state.progression = { ...state.progression, level: 2, earnedAttributePoints: 13, unspentAttributePoints: 3 };
 };
-const fieldValues = async (page: Page) => Promise.all((['strength', 'agility', 'vitality', 'endurance', 'precision'] as const).map(name => points(page, name).inputValue()));
+const fieldValues = async (page: Page) => {
+  const values: string[] = [];
+  for (const name of ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const) { await show(page, name); values.push(await points(page, name).inputValue()); }
+  return values;
+};
 const suggestButton = (build: Locator) => build.getByRole('button', { name: /^Suggested for /});
 const undoSplit = (build: Locator) => build.getByRole('button', { name: 'Undo', exact: true });
 const splitSentence = '+1 Strength, +1 Vitality, +1 Endurance: the Guardian split.';
@@ -706,6 +741,7 @@ test('spends the points left the class way with Suggested, and Undo puts them ba
   // Any other edit takes the line and Undo away too: the fields are then what the player typed, not a suggestion to undo.
   await suggestButton(build).click();
   await expect(undoSplit(build)).toBeVisible();
+  await show(page, 'strength');
   await points(page, 'strength').fill('2');
   await expect(undoSplit(build)).toHaveCount(0);
   await expect(build.getByText(splitSentence, { exact: true })).toHaveCount(0);
@@ -718,7 +754,9 @@ test('spends the points left the class way with Suggested, and Undo puts them ba
   await undoSplit(build).click();
   expect(await fieldValues(page)).toEqual(['2', '0', '6', '3', '1']);
   // Queue build sends what the fields hold, as always, after the suggestion.
+  await show(page, 'vitality');
   await points(page, 'vitality').fill('5');
+  await show(page, 'endurance');
   await points(page, 'endurance').fill('2');
   await expect(build.getByText('3 of 13 left', { exact: true })).toBeVisible();
   await suggestButton(build).click();
@@ -811,15 +849,19 @@ test('keeps the keyboard focus on the split controls: Suggested hands it to Undo
   await page.goto('/game/');
   const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
   const build = mine.locator('.planning-form');
-  await points(page, 'strength').focus();
+  // Desktop: the Strength field's Shift+Tab walk goes back to Suggested; a phone has the picker between them, so the walk starts on its first button.
+  const picker = build.getByRole('group', { name: 'Choose an attribute', exact: true });
+  if (await picker.count()) await picker.getByRole('button').first().focus(); else await points(page, 'strength').focus();
   await page.keyboard.press('Shift+Tab');
   await expect(suggestButton(build)).toBeFocused();
   await page.keyboard.press('Enter');
-  expect(await fieldValues(page)).toEqual(['3', '0', '6', '3', '1']);
+  // (Reading the fields on a phone picks each attribute, which moves the focus: so the values are read after the focus checks.)
+  await expect(build.getByText('All 13 spent', { exact: true })).toBeVisible();
   await expect(undoSplit(build)).toBeFocused();
   await page.keyboard.press('Enter');
-  expect(await fieldValues(page)).toEqual(['2', '0', '5', '2', '1']);
+  await expect(build.getByText('3 of 13 left', { exact: true })).toBeVisible();
   await expect(suggestButton(build)).toBeFocused();
+  expect(await fieldValues(page)).toEqual(['2', '0', '5', '2', '1']);
 });
 
 // The split's line and its Undo belong to the draft they were made on (AGENTS.md: a flag that outlives a reload is scoped to the record version that set it).
@@ -861,6 +903,7 @@ test('drops the split line and Undo when a pending build takes effect under the 
   await expect(undoSplit(build)).toBeVisible();
   // The boundary applies the pending build: the floor moves under the draft (the build version does not), and the old line and Undo go; the fields stay as typed.
   await takeEffect(page, flow);
+  await show(page, 'vitality');
   await expect(points(page, 'vitality')).toHaveAttribute('min', '6');
   await expect(undoSplit(build)).toHaveCount(0);
   await expect(build.getByText('+1 Strength, +1 Vitality: the Guardian split.', { exact: true })).toHaveCount(0);
@@ -1924,6 +1967,7 @@ test('offers the free reset in Plan a build, lowers points with it, and queues i
   await expect(use).toBeVisible();
   await expect(use).toHaveAccessibleDescription('Free with 2.0, once: points can go down. Your class stays.');
   await expect(group.getByRole('button', { name: 'Respec', exact: true })).toHaveCount(0);
+  await show(page, 'agility');
   await expect(removeButton(page, 'Agility')).toHaveCount(0);
   await expect(points(page, 'agility')).toHaveAttribute('min', '2');
   await use.click();
@@ -1933,17 +1977,19 @@ test('offers the free reset in Plan a build, lowers points with it, and queues i
   await expect(cancel).toHaveAccessibleDescription('Free reset on: points can go down. Spent when this build takes effect.');
   await expect(group.getByText('Free reset: take points from any attribute and place them again. Your class is fixed. The reset is spent when this build takes effect; until then you can change or cancel it.', { exact: true })).toBeVisible();
   await expect(points(page, 'agility')).toHaveAttribute('min', '0');
-  for (const name of ['Strength', 'Agility', 'Vitality', 'Endurance', 'Precision']) await expect(removeButton(page, name)).toBeVisible();
+  for (const name of ['Strength', 'Agility', 'Vitality', 'Endurance', 'Precision']) { await show(page, name); await expect(removeButton(page, name)).toBeVisible(); }
   // The mockup's reset: 2 back from Agility and 2 from Precision, then 2 on Strength and 1 on Vitality.
-  for (const name of ['Agility', 'Agility', 'Precision', 'Precision']) await removeButton(page, name).click();
+  for (const name of ['Agility', 'Agility', 'Precision', 'Precision']) { await show(page, name); await removeButton(page, name).click(); }
+  await show(page, 'agility');
   await expect(removeButton(page, 'Agility')).toHaveAttribute('aria-disabled', 'true');
   await expect(build.locator('.build-counter')).toHaveText('4 of 10 left');
-  for (const name of ['Strength', 'Strength', 'Vitality']) await addButton(page, name).click();
+  for (const name of ['Strength', 'Strength', 'Vitality']) { await show(page, name); await addButton(page, name).click(); }
   await expect(build.locator('.build-counter')).toHaveText('1 of 10 left');
   await expect(build.locator('.build-points-note')).toHaveText('4 points taken back: 2 from Agility, 2 from Precision.');
   await expect(build.getByText('Class: Guardian', { exact: true })).toBeVisible();
   if (phone) {
     expect(await noHorizontalScroll(page)).toBe(true);
+    await show(page, 'strength');
     expect((await removeButton(page, 'Strength').boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   expect(await contrastIssues(group.locator('.build-respec'))).toEqual([]);
@@ -1957,8 +2003,11 @@ test('offers the free reset in Plan a build, lowers points with it, and queues i
   await expect(pending.locator('.build-reset-spent')).toHaveText(/^The free reset is spent (at )?.+, when this build takes effect\. Change or cancel the build before then and you keep it\.$/);
   await expect(build.getByRole('heading', { name: 'Revise pending build', exact: true })).toBeVisible();
   await expect(page.getByTestId('reset-pending')).toHaveText('This pending build uses your free reset: points can go down until it takes effect.');
+  await show(page, 'strength');
   await expect(points(page, 'strength')).toHaveValue('4');
+  await show(page, 'agility');
   await expect(points(page, 'agility')).toHaveValue('0');
+  await show(page, 'strength');
   await expect(removeButton(page, 'Strength')).toBeVisible();
   await expect(group.getByRole('button', { name: /free reset/ })).toHaveCount(0);
   // Attributes and stats counts the point the reset build leaves (Patch 1.9.2's line).
@@ -1969,6 +2018,7 @@ test('offers the free reset in Plan a build, lowers points with it, and queues i
   await page.getByRole('button', { name: 'Cancel pending build', exact: true }).click();
   await expect(page.getByTestId('pending-build')).toHaveCount(0);
   await expect(group.getByRole('button', { name: 'Use free reset (once)', exact: true })).toBeVisible();
+  await show(page, 'agility');
   await expect(removeButton(page, 'Agility')).toHaveCount(0);
   await expect(points(page, 'agility')).toHaveValue('2');
   expect(flow.commands.map(command => command.kind)).toEqual(['queue-build', 'cancel-build']);
@@ -1984,6 +2034,7 @@ test('Cancel free reset puts the points back by keyboard on the same button, and
   await page.keyboard.press('Enter');
   const cancel = build.getByRole('button', { name: 'Cancel free reset', exact: true });
   await expect(cancel).toBeFocused();
+  await show(page, 'agility');
   await removeButton(page, 'Agility').click();
   await expect(build.locator('.build-points-note')).toHaveText('1 point taken back: 1 from Agility.');
   await cancel.focus();
@@ -1996,6 +2047,7 @@ test('Cancel free reset puts the points back by keyboard on the same button, and
   await expect(points(page, 'agility')).toHaveValue(String(levelledPoints.agility));
   // On again, a point added and none taken back: the build goes without the reset, which stays available.
   await build.getByRole('button', { name: 'Use free reset (once)', exact: true }).click();
+  await show(page, 'strength');
   await addButton(page, 'Strength').click();
   await page.getByRole('button', { name: 'Queue build', exact: true }).click();
   await expect(page.getByTestId('pending-build')).toBeVisible();

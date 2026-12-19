@@ -259,6 +259,10 @@ test.describe('Friends and free spar from the live camp', () => {
     const panel = await openNotifications(page);
     const shortcut = button(panel, /^See request.*Galen/);
     await expect(shortcut).toBeVisible();
+    // Opening Notifications marks them seen, and that reply refreshes the inbox, which can read the list again. Let it settle first:
+    // a re-read after the request expired would (rightly) drop the shortcut before the click, and the case wants the expiry after the click's target is on screen.
+    await page.waitForLoadState('networkidle');
+    await expect(shortcut).toBeVisible();
     state.expireRequest();
     await shortcut.click();
     await expect(pane(page).getByText('This request is no longer open.', { exact: true })).toBeVisible();

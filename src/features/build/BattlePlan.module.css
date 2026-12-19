@@ -120,6 +120,6 @@
 .live td b { font-size: .68rem; }
 .liveStale { opacity: .5; }
 .picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: .4rem 0; }
-.picker button { min-height: 44px; padding: 4px 2px; font-size: .85rem; }
-.picker button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+.picker button { min-height: 44px; padding: 4px 2px; font-size: .85rem; color: var(--ink); background: #111b2d; border: 1px solid var(--field-line); touch-action: manipulation; }
+.picker button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); background: #1d2a44; font-weight: 700; }
 @media (max-width: 420px) { .live { font-size: .84rem; } .live th, .live td { padding: 2px 3px; } }

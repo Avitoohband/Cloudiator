@@ -363,7 +363,11 @@ test.describe('release accessibility in the fixture preview', () => {
       await expect(mine.getByText("Strength can't go below 2: added points are permanent.", { exact: true }), value).toBeVisible();
       await expect(mine.getByText(/^Review your build:/), value).toHaveCount(0);
       await expect(strength, value).not.toHaveAttribute('aria-invalid', 'true');
+      // A phone shows one attribute at a time (2.0.4 part 2): pick Agility to read it, then Strength again.
+      const picker = mine.getByRole('group', { name: 'Choose an attribute', exact: true });
+      if (await picker.count()) await picker.getByRole('button', { name: / · Agility$/ }).click();
       await expect(agility, value).not.toHaveAttribute('aria-invalid', 'true');
+      if (await picker.count()) await picker.getByRole('button', { name: / · Strength$/ }).click();
     }
     await strength.fill('2');
     await expect(mine.getByText(/^Review your build:/)).toHaveCount(0);

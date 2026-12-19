@@ -216,7 +216,7 @@ test.describe('Live stats in Plan a build', () => {
     return openMenuSection(page, 'My gladiator', 'Worn equipment');
   }
   const choose = async (menu: import('@playwright/test').Locator, mobile: boolean, name: string) => {
-    if (mobile) await menu.getByRole('group', { name: 'Choose an attribute' }).getByRole('button', { name: new RegExp(`^${name} `) }).click();
+    if (mobile) await menu.getByRole('group', { name: 'Choose an attribute' }).getByRole('button', { name: new RegExp(` · ${name}$`) }).click();
   };
 
   test('live_stats_change_with_each_point', async ({ context, page }, info) => {
@@ -258,8 +258,8 @@ test.describe('Live stats in Plan a build', () => {
     await expect(steppers).toHaveCount(1);
     const picker = menu.getByRole('group', { name: 'Choose an attribute' });
     await expect(picker.getByRole('button')).toHaveCount(5);
-    await expect(picker.getByRole('button', { name: /^Strength · / })).toHaveAttribute('aria-pressed', 'true');
-    await picker.getByRole('button', { name: /^Endurance · / }).click();
+    await expect(picker.getByRole('button', { name: / · Strength$/ })).toHaveAttribute('aria-pressed', 'true');
+    await picker.getByRole('button', { name: / · Endurance$/ }).click();
     await expect(menu.getByRole('button', { name: 'Add a point to Endurance', exact: true })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Add a point to Strength', exact: true })).toHaveCount(0);
     const stepper = await menu.getByRole('button', { name: 'Add a point to Endurance', exact: true }).boundingBox();

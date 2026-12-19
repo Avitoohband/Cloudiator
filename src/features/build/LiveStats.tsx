@@ -22,6 +22,6 @@ export function LiveStats({ rows, stale }: { rows: readonly LiveStatRow[]; stale
 export function AttributePicker({ value, allocation, onChange }: { value: AttributeKey; allocation: Attributes; onChange(key: AttributeKey): void }) {
   return <div role="group" aria-label="Choose an attribute" className={styles.picker}>
     {ATTRIBUTES.map(([key, short]) => <button key={key} type="button" aria-pressed={key === value}
-      aria-label={`${key[0].toUpperCase()}${key.slice(1)} · ${allocation[key]} points`} onClick={() => onChange(key)}>{short} {allocation[key]}</button>)}
+      aria-label={`${short} ${allocation[key]} · ${key[0].toUpperCase()}${key.slice(1)}`} onClick={() => onChange(key)}>{short} {allocation[key]}</button>)}
   </div>;
 }

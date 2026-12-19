@@ -279,6 +279,8 @@ test.describe('Homes and trophies', () => {
     await openMenu(page, 'Home');
     const home = room(page);
     await button(home, 'View Wayfarer’s pack').click();
+    // A slow page keeps the tabs disabled (the save is still settling) when the close-up ends: the focus must wait for them, not for a frame.
+    await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 12 });
     await button(closeUp(page), 'Put away').click();
     await expect(closeUp(page)).toHaveCount(0);
     await expect(button(home, 'Room')).toBeFocused();

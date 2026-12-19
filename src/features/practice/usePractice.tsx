@@ -90,7 +90,7 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
     const current = ownerRef.current;
     if (!current || token.current !== null) return;
     let next: PracticeFight;
-    try { next = practiceFight(kind, ownSide(current, rulesRef.current, fightContext), opponent()); } catch { return; }
+    try { next = practiceFight(kind, ownSide(current, rulesRef.current, fightContext), opponent(), undefined, fightContext); } catch { return; }
     token.current = practiceSeed();
     leaving.current = false;
     opener.current = kind;
@@ -106,7 +106,7 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
   useLayoutEffect(() => { fightRef.current = fight; });
   const again = useCallback(() => {
     const shown = fightRef.current;
-    if (shown && token.current !== null && !leaving.current) setFight(practiceFight(shown.kind, shown.you, shown.opponent));
+    if (shown && token.current !== null && !leaving.current) setFight(practiceFight(shown.kind, shown.you, shown.opponent, undefined, shown.context));
   }, []);
 
   /** Leaves the fight's entry (its popstate closes the fight); without one, closes it at once. */

@@ -23,7 +23,7 @@ import {
 } from './practice';
 import {
   ATTRIBUTE_ORDER, DUMMY_SLOTS, PRESET_ORDER, SLOT_NAMES, STANCE_ORDER, changeLevel, dummySubline, fightable, footerText, gearChoices, gearLevels,
-  overloadText, pointsHelp, pointsText, presetLabel, summaryLine, withGear, withGearLevel, withPoint, withPreset, withStance,
+  overloadText, pointsHelp, pointsText, presetLabel, summaryLine, withGear, withGearLevel, withPoint, withPreset, MOST_POINTS, withStance,
 } from './practice-setup';
 import styles from './practice.module.css';
 
@@ -61,14 +61,20 @@ function DummyFigure({ silhouettes, scale }: { silhouettes: readonly string[]; s
   </div>;
 }
 
-/** − value + with names ("Less strength", "More strength"); a step that cannot be taken is aria-disabled and does nothing. */
-function Stepper({ less, more, value, testId, canLess, canMore, onLess, onMore }: {
+/**
+ * − value + with names ("Less strength", "More strength"); a step that cannot be taken is aria-disabled and does nothing. With `five`
+ * (the attribute rows) a −5 and a +5 sit beside them, named "5 less strength" and "5 more strength".
+ */
+function Stepper({ less, more, value, testId, canLess, canMore, onLess, onMore, five }: {
   less: string; more: string; value: number; testId: string; canLess: boolean; canMore: boolean; onLess(): void; onMore(): void;
+  five?: { less: string; more: string; canLess: boolean; canMore: boolean; onLess(): void; onMore(): void };
 }) {
   return <span className={styles.stepper}>
+    {five && <button type="button" aria-label={five.less} aria-disabled={!five.canLess || undefined} onClick={() => { if (five.canLess) five.onLess(); }}>−5</button>}
     <button type="button" aria-label={less} aria-disabled={!canLess || undefined} onClick={() => { if (canLess) onLess(); }}>−</button>
     <output data-testid={testId}>{value}</output>
     <button type="button" aria-label={more} aria-disabled={!canMore || undefined} onClick={() => { if (canMore) onMore(); }}>+</button>
+    {five && <button type="button" aria-label={five.more} aria-disabled={!five.canMore || undefined} onClick={() => { if (five.canMore) five.onMore(); }}>+5</button>}
   </span>;
 }
 
@@ -173,7 +179,9 @@ export function PracticeDialog({ owner, setup, context = 'arena', onContext, onC
       {ATTRIBUTE_ORDER.map(key => <div key={key} className={styles.attribute}>
         <span>{capital(key)}</span>
         <Stepper less={`Less ${key}`} more={`More ${key}`} value={setup.allocations[key]} testId={`practice-${key}`} canLess={setup.allocations[key] > 0} canMore
-          onLess={() => onChange(withPoint(setup, key, -1))} onMore={() => onChange(withPoint(setup, key, 1))} />
+          onLess={() => onChange(withPoint(setup, key, -1))} onMore={() => onChange(withPoint(setup, key, 1))}
+          five={{ less: `5 less ${key}`, more: `5 more ${key}`, canLess: setup.allocations[key] > 0, canMore: setup.allocations[key] < MOST_POINTS,
+            onLess: () => onChange(withPoint(setup, key, -5)), onMore: () => onChange(withPoint(setup, key, 5)) }} />
       </div>)}
     </div>
     <p className={`${styles.points} ${points.over ? styles.bad : ''}`} data-testid="practice-points" aria-live="polite">{points.text}</p>

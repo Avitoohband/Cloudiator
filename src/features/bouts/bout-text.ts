@@ -305,9 +305,9 @@ export function againLabel(compact: boolean): string {
 
 // ------------------------------------------------------------------ a practice fight in the viewer (Patch 1.9 Task 18)
 
-/** A practice fight's eyebrow: what it is and under which rules, never a time (it was fought just now and is kept nowhere). */
-export function practiceEyebrow(kind: 'dummy' | 'spar'): string {
-  return `PRACTICE${SEP}${kind === 'dummy' ? 'TRAINING DUMMY' : 'SPAR A COPY'}${SEP}ARENA RULES`;
+/** A practice fight's eyebrow: what it is and under which rules it ran (Arena unless it ran under Adventure rules), never a time (it was fought just now and is kept nowhere). */
+export function practiceEyebrow(kind: 'dummy' | 'spar', context: 'arena' | 'adventure' = 'arena'): string {
+  return `PRACTICE${SEP}${kind === 'dummy' ? 'TRAINING DUMMY' : 'SPAR A COPY'}${SEP}${context === 'adventure' ? 'ADVENTURE' : 'ARENA'} RULES`;
 }
 /** The tag beside a practice fight's title, in the fixture banner's amber (which already means "not saved"). */
 export const PRACTICE_TAG = 'Practice — not saved';

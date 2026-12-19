@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { OwnerState } from '../../supabase/functions/_shared/contracts/reads';
 import { ownerFixture } from '../fixtures/domain';
 import { NO_EXTRAS } from '../../src/game/dye-looks';
-import { expeditionBackdrop, fittingLook, fittingReducer, initialFitting, type FittingState } from '../../src/features/supporter/fitting-room';
+import { expeditionBackdrop, fittingLook, fittingReducer, fittingShown, initialFitting, type FittingState } from '../../src/features/supporter/fitting-room';
 import { FittingRoom } from '../../src/features/supporter/FittingRoom';
 import rawManifest from '../../public/assets/manifest.json';
 
@@ -44,6 +44,23 @@ describe('fitting room', () => {
     expect(fittingReducer(kept, { type: 'original', on: false }).armorDye).toBe('gold');
     expect(fittingReducer(state, { type: 'reset', to: start })).toEqual({ ...start, backdrop: 'camp' });
   });
+  it('Show original: the buttons show the worn look that is drawn, and any choice turns it off and applies just that choice', () => {
+    const owner = withLooksOf(wearing('axe:1:common'), { armorDye: RUN0, weaponDye: RUN0 });
+    let state: FittingState = initialFitting(owner, { weaponSkin: 'firebird-sword' });
+    state = fittingReducer(fittingReducer(state, { type: 'armor-dye', color: 'jade' }), { type: 'original', on: true });
+    expect(state).toMatchObject({ weaponKind: 'sword', weaponSkin: 'firebird-sword', original: true });
+    expect(fittingShown(owner, state)).toMatchObject({ weaponKind: 'axe', weaponSkin: null, armorDye: 'gold', weaponDye: 'gold' });
+    expect(fittingShown(owner, { ...state, original: false })).toMatchObject({ weaponKind: 'sword', weaponSkin: 'firebird-sword', armorDye: 'jade' });
+    const choices = [{ type: 'kind', kind: 'spear' }, { type: 'skin', id: 'wildthorn-spear' }, { type: 'skin', id: null }, { type: 'armor-dye', color: 'black' },
+      { type: 'weapon-dye', color: null }] as const;
+    for (const choice of choices) {
+      const next = fittingReducer(state, choice);
+      expect(next.original).toBe(false);
+      expect(next).toEqual(fittingReducer({ ...state, original: false }, choice));
+    }
+    expect(fittingReducer(state, { type: 'kind', kind: 'spear' })).toMatchObject({ weaponKind: 'spear', armorDye: 'jade', original: false });
+    expect(fittingReducer(state, { type: 'backdrop', backdrop: 'camp' }).original).toBe(true);
+  });
   it('picks the expedition backdrop for the gladiator level', () => {
     expect(expeditionBackdrop(14, byLevel)).toBe('slatewater-ford');
     expect(expeditionBackdrop(22, byLevel)).toBe('ashvault-foundry');
@@ -72,6 +89,8 @@ describe('fitting room', () => {
 });
 
 const NOW = 1_800_000_000_000;
+const RUN0 = { color: 'gold' as const, endsAtMs: Date.now() + 86_400_000 };
+const withLooksOf = (owner: OwnerState, looks: object): OwnerState => ({ ...owner, looks: { ...owner.looks!, ...looks } });
 const withLooks = (owner: OwnerState, looks: object): OwnerState => ({ ...owner, looks: { ...owner.looks!, ...looks } });
 const RUN = { color: 'gold', endsAtMs: NOW + 86_400_000 };
 

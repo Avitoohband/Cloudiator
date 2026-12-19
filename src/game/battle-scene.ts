@@ -12,6 +12,7 @@ import { dyeDetailsNow, keepDyeDetails, loadDyeDetails, type DyeDetails } from '
 import { acquireDyedTexture, dyedTextureKey, releaseTextures } from './dye-textures';
 import { POTION_ART } from './potion-art';
 import type { LookMap } from './replay-looks';
+import { serverNowMs } from './server-clock';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -75,7 +76,7 @@ const DYE_DETAILS = 'dye-details';
 
 export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: PhaserNS.Scene; handle: BattleSceneHandle } {
   const { manifest, log } = deps;
-  let plan: StagePlan = planStage(log, manifest, deps.looks, Date.now());
+  let plan: StagePlan = planStage(log, manifest, deps.looks, serverNowMs());
   /** When the stage plans its looks again (the next dye end, checked at least hourly); Infinity with no dye. */
   let relookAt = Infinity;
   let details: DyeDetails | null = dyeDetailsNow(deps.assetBase);
@@ -145,7 +146,7 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
           const sprites = this.fighterSprites(plan.looks[i]);
           fighters.push({ container: this.add.container(0, 0, sprites), sprites, pose: null });
         }
-        this.scheduleRelook(Date.now());
+        this.scheduleRelook(serverNowMs());
         this.askDetails(plan);
         flashRect = this.add.rectangle(0, 0, 10, 10, 0xffffff, 0).setOrigin(0, 0).setDepth(50);
         this.scale.on(P.Scale.Events.RESIZE, () => this.relayout());
@@ -191,7 +192,7 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
       detailsAsked = true;
       void loadDyeDetails(deps.assetBase).then(loaded => {
         details = loaded;
-        if (ready && !disposed && !failed) this.relook(Date.now());
+        if (ready && !disposed && !failed) this.relook(serverNowMs());
       }, () => { /* No details: the fighters stay undyed. */ });
     }
 
@@ -238,7 +239,7 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
     update() {
       if (!ready || failed || disposed) return;
       try {
-        const now = Date.now();
+        const now = serverNowMs();
         if (now >= relookAt) { this.relook(now); return; }
         this.draw(deps.position());
       } catch (error) {

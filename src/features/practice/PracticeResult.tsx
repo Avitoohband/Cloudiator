@@ -53,7 +53,7 @@ export function PracticeResult({ fight, back, again, change }: {
     kind: 'replay', selected: 0, summary: null,
     battles: [{ stage: { id: 'practice', kind: 'bout', revealedAtMs: 0, startedAtMs: 0, endsAtMs: log.durationMs, label: 'Practice' }, log }],
   }), [log]);
-  const practice = useMemo(() => ({ eyebrow: practiceEyebrow(fight.kind), again, change }), [fight.kind, again, change]);
+  const practice = useMemo(() => ({ eyebrow: practiceEyebrow(fight.kind, fight.context), again, change }), [fight.kind, fight.context, again, change]);
 
   return (
     <dialog ref={dialog} className={shell.scene} aria-label="Practice replay" data-practice-seed={fight.seed}

@@ -11,6 +11,7 @@ import { activeExtras, NO_EXTRAS, type ActiveExtras } from './dye-looks';
 import { atlasLayer, gearRecord, type GearRecord, type GearSlot } from './gear-looks';
 import { crowding, spreadOut } from './crowd';
 import { spectatorSpots, type SpectatorSpot } from './tournament-camp';
+import { serverNowMs } from './server-clock';
 
 export type RoutineKind = 'training' | 'rest' | 'arena' | 'tournament' | 'away' | 'orientation' | 'idle';
 export type ZoneId = 'training' | 'rest' | 'arena' | 'merchants' | 'expedition-gate';
@@ -501,7 +502,7 @@ export function lookFor(appearance: Appearance | null, gladiatorId: string, silh
  * A gladiator's camp routine for the slot. Its look wears the actor's public extras as they stand at `nowMs`: a dye that has
  * ended by then is not drawn. A Ludus Nimbus bot wears no skin and no extras.
  */
-export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest, nowMs: number = Date.now()): ActorRoutine {
+export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest, nowMs: number = serverNowMs()): ActorRoutine {
   const kind = locationKind(actor.location);
   const seed = hashString(`${actor.gladiatorId}/${slotIndex}`);
   const variants = VARIANTS[kind];

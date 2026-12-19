@@ -24,6 +24,7 @@ import { createMapCamera, createMapLayer, NAME_LABEL_DEPTH, NAME_LABEL_STYLE, ty
 import { groupPartyReplay, reducePartyReplay } from './party-replay';
 import { REPLAY_OUTRO_MS } from './replay';
 import { lookIdsFor, replayLookOf, type LookMap, type ReplayLook } from './replay-looks';
+import { serverNowMs } from './server-clock';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -258,7 +259,7 @@ export function dungeonLeaderRelookAt(dungeon: ScenicDungeon, departure: string 
 
 /** `nowMs` (2.0.4) is when the leader's dyes are judged (a dye that has ended is not drawn). */
 export function dungeonLeaderLook(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, fight: DungeonSceneState['fight'], snapshot?: LookMap, manifest?: AssetManifest,
-  nowMs: number = Date.now()): GladiatorLook {
+  nowMs: number = serverNowMs()): GladiatorLook {
   const unit = dungeonLeader(dungeon, departure, world, fight, snapshot);
   const key = unit?.id ?? 'dungeon-party';
   const gladiator = unit?.role === 'gladiator';
@@ -352,7 +353,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
         const input = deps.input();
         const first = dungeonFrame(dungeon, journey, input.state, input.departure, input.world, gladiator.walk.tilesPerSecond,
           { groups, reduced: input.reduced, replay: input.replay, snapshot: input.snapshot });
-        return dungeonArt(first, manifest, Date.now());
+        return dungeonArt(first, manifest, serverNowMs());
       } catch {
         return { atlases: lookAtlasKeys(manifest, []), dyes: false };
       }
@@ -382,7 +383,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
     tick() {
       const next = deps.input();
       // 2.0.4: a dye ended (or the hourly check is due): the same picture is painted again with the looks of now.
-      if (Date.now() >= relookAt && frame) { relookAt = Infinity; this.paint(frame, next.state.displayNowMs, next.reduced); }
+      if (serverNowMs() >= relookAt && frame) { relookAt = Infinity; this.paint(frame, next.state.displayNowMs, next.reduced); }
       if (next !== current || !frame) {
         current = next;
         frame = dungeonFrame(dungeon, journey, next.state, next.departure, next.world, gladiator.walk.tilesPerSecond,
@@ -403,7 +404,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
         destroyView(view); sprites.delete(id);
       }
       const labels: LabelBox[] = [];
-      const wallNow = Date.now();
+      const wallNow = serverNowMs();
       for (const unit of drawn) this.drawUnit(unit, labels, reduced, wallNow);
       const dyeEnd = nextDyeEndMs(drawn.filter(unit => unit.role === 'gladiator').map(unit => unit.extras), wallNow);
       const wait = dyeWait(dyeEnd, wallNow);

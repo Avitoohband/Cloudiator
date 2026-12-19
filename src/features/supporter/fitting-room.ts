@@ -5,6 +5,7 @@ import { WEAPON_SKINS, type WeaponKind, type WeaponSkinId } from '@domain/weapon
 import type { DyeId } from '@domain/dyes';
 import { equippedWeapon } from '../../game/actors';
 import { activeExtras, type ActiveExtras } from '../../game/dye-looks';
+import { serverNowMs } from '../../game/server-clock';
 
 export type FittingBackdrop = 'hall' | 'camp' | 'expedition';
 export type FittingState = { weaponKind: WeaponKind; weaponSkin: WeaponSkinId | null; armorDye: DyeId | null; weaponDye: DyeId | null;
@@ -39,7 +40,7 @@ export function wornWeaponKind(owner: OwnerState): WeaponKind | null {
  * A target overrides only what it names (a target dye fills both slots); the kind is the target skin's, else the worn weapon's,
  * else a sword.
  */
-export function initialFitting(owner: OwnerState, target: FittingTarget = {}, nowMs: number = Date.now()): FittingState {
+export function initialFitting(owner: OwnerState, target: FittingTarget = {}, nowMs: number = serverNowMs()): FittingState {
   const kind = wornWeaponKind(owner), extras = activeExtras(owner.looks, nowMs);
   const wornSkin = extras.weaponSkin && kind && WEAPON_SKINS[extras.weaponSkin].kind === kind ? extras.weaponSkin : null;
   const weaponSkin = target.weaponSkin ?? wornSkin;
@@ -48,16 +49,22 @@ export function initialFitting(owner: OwnerState, target: FittingTarget = {}, no
     armed: kind !== null || target.weaponSkin !== undefined };
 }
 
+/** Choosing a weapon, skin or dye while Show original is on turns it off and applies that one choice to the tried look. */
 export function fittingReducer(state: FittingState, action: FittingAction): FittingState {
   switch (action.type) {
-    case 'kind': return { ...state, armed: true, weaponKind: action.kind, weaponSkin: state.weaponSkin && WEAPON_SKINS[state.weaponSkin].kind === action.kind ? state.weaponSkin : null };
-    case 'skin': return action.id === null ? { ...state, weaponSkin: null } : { ...state, armed: true, weaponKind: WEAPON_SKINS[action.id].kind, weaponSkin: action.id };
-    case 'armor-dye': return { ...state, armorDye: action.color };
-    case 'weapon-dye': return { ...state, weaponDye: action.color };
+    case 'kind': return { ...state, original: false, armed: true, weaponKind: action.kind, weaponSkin: state.weaponSkin && WEAPON_SKINS[state.weaponSkin].kind === action.kind ? state.weaponSkin : null };
+    case 'skin': return action.id === null ? { ...state, original: false, weaponSkin: null } : { ...state, original: false, armed: true, weaponKind: WEAPON_SKINS[action.id].kind, weaponSkin: action.id };
+    case 'armor-dye': return { ...state, original: false, armorDye: action.color };
+    case 'weapon-dye': return { ...state, original: false, weaponDye: action.color };
     case 'backdrop': return { ...state, backdrop: action.backdrop };
     case 'original': return { ...state, original: action.on };
     case 'reset': return { ...action.to, backdrop: state.backdrop };
   }
+}
+
+/** What the weapon, skin and dye buttons show: the tried choices, or the worn look while Show original draws it. */
+export function fittingShown(owner: OwnerState, state: FittingState, nowMs: number = serverNowMs()): FittingState {
+  return state.original ? { ...initialFitting(owner, {}, nowMs), backdrop: state.backdrop, original: true } : state;
 }
 
 /**
@@ -65,7 +72,7 @@ export function fittingReducer(state: FittingState, action: FittingAction): Fitt
  * its own; none for a weaponless player who has not chosen one), no full-body skin, and the chosen skin and dyes. Show original
  * draws the worn look: the worn gear with the worn skin and running dyes.
  */
-export function fittingLook(owner: OwnerState, state: FittingState, nowMs: number = Date.now()): { silhouettes: string[]; skin: null; extras: ActiveExtras } {
+export function fittingLook(owner: OwnerState, state: FittingState, nowMs: number = serverNowMs()): { silhouettes: string[]; skin: null; extras: ActiveExtras } {
   if (state.original) return { silhouettes: worn(owner, false), skin: null, extras: { ...activeExtras(owner.looks, nowMs), showWeapon: false, showShield: false } };
   const kind = wornWeaponKind(owner);
   const silhouettes = !state.armed || kind === state.weaponKind ? worn(owner, false) : [...worn(owner, true), `weapon-${state.weaponKind}`];

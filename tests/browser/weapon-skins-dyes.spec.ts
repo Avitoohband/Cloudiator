@@ -62,7 +62,8 @@ type DyeFlowOptions = { renown?: number; owned?: Sku[]; stock?: DyeStock; extras
  * by 30 days from its end, else 30 days from now).
  */
 async function dyeFlow(context: BrowserContext, options: DyeFlowOptions = {}) {
-  const flow = await supporterFlow(context, { skins: true, renown: options.renown ?? 25, owned: options.owned });
+  // The routed server's time is the test's now: the dyes' ends below are built from Date.now(), and dyes are judged by the server's clock.
+  const flow = await supporterFlow(context, { skins: true, renown: options.renown ?? 25, owned: options.owned, now: Date.now() });
   const { owner, world, live } = flow;
   flow.payments().catalog.push(...structuredClone(SHOP_ROWS));
   owner.looks!.dyes = structuredClone(options.stock ?? { unused: {}, running: {} });
@@ -99,7 +100,7 @@ async function dyeFlow(context: BrowserContext, options: DyeFlowOptions = {}) {
       value = { color, unused: unused + 1 };
     } else {
       if (unused < 1) return answer({ ok: false, code: 'not-found' }, 409);
-      const running = stock.running[color], now = Date.now();
+      const running = stock.running[color], now = world.serverNowMs; // the routed server's time (the display clock runs on from it)
       const endsAtMs = (running !== undefined && running > now ? running : now) + DYE_MS;
       stock.unused[color] = unused - 1; stock.running[color] = endsAtMs;
       value = { color, endsAtMs, unused: unused - 1 };
@@ -307,7 +308,20 @@ test.describe('the Supporter shop sells weapon skins and dyes, and Cosmetics use
     await expect.poll(() => has('armor-heavy', 'crimson'), { timeout: 20_000 }).toBe(true);
     expect(await has('skin-firebird-axe')).toBe(false);
     await shot(room, 'fitting-room-original', info);
-    await original.click();
+    // The buttons show what is drawn: the worn sword, Ice Shard and crimson, not the tried axe, Firewing and gold.
+    const pressed = (name: string) => room.getByRole('button', { name, exact: true });
+    await expect(pressed('Sword')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Axe')).toHaveAttribute('aria-pressed', 'false');
+    await expect(pressed('Ice Shard')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Armor dye: Crimson')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Armor dye: Gold')).toHaveAttribute('aria-pressed', 'false');
+    // Choosing anything turns Show original off and applies that one choice to the tried look (the axe stays).
+    await pressed('Armor dye: Gold').click();
+    await expect(original).toHaveAttribute('aria-pressed', 'false');
+    await expect(pressed('Armor dye: Gold')).toHaveAttribute('aria-pressed', 'true');
+    await expect(pressed('Axe')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => has('skin-firebird-axe'), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => has('armor-heavy', 'gold'), { timeout: 20_000 }).toBe(true);
     // Reset goes back to the start: the tried Sunflare over the worn look (crimson armor).
     await room.getByRole('button', { name: 'Reset', exact: true }).click();
     await expect(room.getByRole('button', { name: 'Sword', exact: true })).toHaveAttribute('aria-pressed', 'true');

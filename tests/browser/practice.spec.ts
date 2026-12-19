@@ -133,6 +133,36 @@ test.describe('practice fights from My gladiator (fixture)', () => {
       await expect(dialog.getByRole('button', { name: `More ${key}`, exact: true })).toBeVisible();
     }
     await expect(pointsLine(dialog)).toHaveText('Points left: 0 of 14');
+    // Five at a time (Avi, 19 Dec): +5 and -5 beside - and +, in the order -5, -, value, +, +5.
+    const strength = dialog.getByTestId('practice-strength'), agility = dialog.getByTestId('practice-agility');
+    expect(await strength.locator('xpath=..').getByRole('button').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))))
+      .toEqual(['5 less strength', 'Less strength', 'More strength', '5 more strength']);
+    // In every row the name, the five buttons and the row's edge stay clear of each other.
+    for (const key of ATTRIBUTES) {
+      const row = await dialog.getByTestId(`practice-${key}`).evaluate(output => {
+        const stepper = output.parentElement!, line = stepper.parentElement!;
+        const name = line.firstElementChild!.getBoundingClientRect(), buttons = stepper.getBoundingClientRect(), edge = line.getBoundingClientRect();
+        return { nameRight: name.right, buttonsLeft: buttons.left, buttonsRight: buttons.right, edge: edge.right };
+      });
+      expect(row.nameRight).toBeLessThanOrEqual(row.buttonsLeft + 0.5);
+      expect(row.buttonsRight).toBeLessThanOrEqual(row.edge + 0.5);
+    }
+    await shot(page, 'dummy-desktop');
+    await dialog.getByRole('button', { name: '5 more strength', exact: true }).click();
+    await expect(strength).toHaveText('8');
+    await expect(pointsLine(dialog)).toHaveText('5 points too many for level 1');
+    await dialog.getByRole('button', { name: '5 less strength', exact: true }).click();
+    await expect(strength).toHaveText('3');
+    await expect(pointsLine(dialog)).toHaveText('Points left: 0 of 14');
+    // A step that would pass 0 stops at 0; at 0 the 5-less button cannot be pressed.
+    await dialog.getByRole('button', { name: '5 less agility', exact: true }).click();
+    await expect(agility).toHaveText('0');
+    await expect(dialog.getByRole('button', { name: '5 less agility', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await dialog.getByRole('button', { name: '5 more agility', exact: true }).click();
+    await expect(agility).toHaveText('5');
+    await presets(dialog).getByRole('button', { name: 'Balanced', exact: true }).click();
+    await expect(agility).toHaveText('3');
+    await expect(pointsLine(dialog)).toHaveText('Points left: 0 of 14');
 
     await expect(gearSelect(dialog, 'Weapon').locator('option')).toHaveText(['None', 'Sword', 'Axe', 'Spear (two hands)', 'Bow (two hands)']);
     await expect(gearSelect(dialog, 'Off hand').locator('option')).toHaveText(['None', 'Round shield']);
@@ -411,7 +441,24 @@ test.describe('practice fights from My gladiator (fixture)', () => {
     await gearSelect(dialog, 'Gear level').scrollIntoViewIfNeeded();
     await expect(gearSelect(dialog, 'Gear level')).toBeInViewport();
     expect((await box(fightButton(dialog))).y).toBe(before.y);
-    for (const key of ATTRIBUTES) expect((await box(dialog.getByRole('button', { name: `More ${key}`, exact: true }))).height).toBeGreaterThanOrEqual(44);
+    // +5 and -5 at 360 px: the value moves by five and the points line follows.
+    const strength360 = dialog.getByTestId('practice-strength');
+    await dialog.getByRole('button', { name: '5 more strength', exact: true }).click();
+    await expect(strength360).toHaveText('8');
+    await expect(pointsLine(dialog)).toHaveText('5 points too many for level 1');
+    await dialog.getByRole('button', { name: '5 less strength', exact: true }).click();
+    await expect(strength360).toHaveText('3');
+    await expect(pointsLine(dialog)).toHaveText('Points left: 0 of 14');
+    await shot(page, 'dummy-phone-360');
+    // Each attribute row (name, -5, -, value, +, +5) stays inside the 360 px screen.
+    for (const key of ATTRIBUTES) for (const name of [`5 less ${key}`, `5 more ${key}`]) {
+      const edge = await box(dialog.getByRole('button', { name, exact: true }));
+      expect(edge.x).toBeGreaterThanOrEqual(0);
+      expect(edge.x + edge.width).toBeLessThanOrEqual(360);
+    }
+    for (const key of ATTRIBUTES) for (const name of [`More ${key}`, `5 more ${key}`, `Less ${key}`, `5 less ${key}`]) {
+      expect((await box(dialog.getByRole('button', { name, exact: true }))).height).toBeGreaterThanOrEqual(44);
+    }
 
     await fightToEnd(page, dialog);
     const scene = resultScene(page);
@@ -779,6 +826,22 @@ test.describe('the dummy in level 15 to 30 gear (2.0.4)', () => {
     await expect(dialog.getByText(ARENA_LINE)).toHaveCount(0);
     await fightToEnd(page, dialog);
     await expect(resultScene(page).locator('[data-end-card]')).toBeVisible();
+  });
+
+  test('the_result_names_adventure_rules_and_fight_again_keeps_them', async ({ page }) => {
+    await page.goto('/game/?mode=fixture&rules=v4');
+    await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
+    await expect(practiceButton(page)).toBeVisible({ timeout: 45_000 });
+    const dialog = await openPractice(page);
+    await gearSelect(dialog, 'Fight under').selectOption({ label: 'Adventure rules' });
+    await fightToEnd(page, dialog);
+    const scene = resultScene(page);
+    await expect(scene.locator('header p.eyebrow')).toHaveText('PRACTICE · TRAINING DUMMY · ADVENTURE RULES');
+    const first = await seedOf(page);
+    await scene.getByRole('button', { name: 'Fight again', exact: true }).click();
+    await expect.poll(() => seedOf(page)).not.toBe(first);
+    await replayReady(page);
+    await expect(scene.locator('header p.eyebrow')).toHaveText('PRACTICE · TRAINING DUMMY · ADVENTURE RULES');
   });
 
   test('a_lower_level_clamps_an_adventure_gear_level', async ({ page }) => {

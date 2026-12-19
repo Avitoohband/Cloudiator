@@ -12,7 +12,7 @@ import { atlasImage } from '../character/look-atlas';
 import { useAtlases } from '../character/use-atlases';
 import { AtlasIcon, hasAtlasFrame } from '../shops/ShopArt';
 import { SupporterDialog } from './SupporterDialog';
-import { expeditionBackdrop, fittingLook, fittingReducer, initialFitting, type FittingBackdrop, type FittingTarget } from './fitting-room';
+import { expeditionBackdrop, fittingLook, fittingReducer, fittingShown, initialFitting, type FittingBackdrop, type FittingTarget } from './fitting-room';
 import styles from './supporter.module.css';
 
 const ROOM = rawManifest.fittingRoom;
@@ -38,7 +38,9 @@ export function FittingRoom({ owner, target, open, focusFallbackId, onClose }: {
   const look = useMemo(() => fittingLook(owner, state), [owner, state]);
   const frame = state.backdrop === 'expedition' ? expeditionBackdrop(owner.progression.level, ROOM.expedition.byLevel)
     : ROOM[state.backdrop];
-  const skins = (Object.keys(WEAPON_SKINS) as WeaponSkinId[]).filter(id => WEAPON_SKINS[id].kind === state.weaponKind);
+  // Show original draws the worn look, so the buttons show it too (what is drawn is what is pressed).
+  const shown = useMemo(() => fittingShown(owner, state), [owner, state]);
+  const skins = (Object.keys(WEAPON_SKINS) as WeaponSkinId[]).filter(id => WEAPON_SKINS[id].kind === shown.weaponKind);
   const dyes = (label: string, current: DyeId | null, type: 'armor-dye' | 'weapon-dye') => <fieldset className={styles.fittingGroup}>
     <legend>{label}</legend>
     <div className={styles.fittingChoices}>
@@ -64,15 +66,15 @@ export function FittingRoom({ owner, target, open, focusFallbackId, onClose }: {
     <fieldset className={styles.fittingGroup}>
       <legend>Weapon</legend>
       <div className={styles.fittingChoices}>
-        {WEAPON_KINDS.map(kind => <button key={kind} type="button" aria-pressed={state.weaponKind === kind} onClick={() => dispatch({ type: 'kind', kind })}>{KIND_NAMES[kind]}</button>)}
+        {WEAPON_KINDS.map(kind => <button key={kind} type="button" aria-pressed={shown.weaponKind === kind} onClick={() => dispatch({ type: 'kind', kind })}>{KIND_NAMES[kind]}</button>)}
       </div>
       <div className={styles.fittingChoices}>
-        <button type="button" aria-pressed={state.weaponSkin === null} onClick={() => dispatch({ type: 'skin', id: null })}>Plain {KIND_NAMES[state.weaponKind].toLowerCase()}</button>
-        {skins.map(id => <button key={id} type="button" aria-pressed={state.weaponSkin === id} onClick={() => dispatch({ type: 'skin', id })}>{WEAPON_SKINS[id].name}</button>)}
+        <button type="button" aria-pressed={shown.weaponSkin === null} onClick={() => dispatch({ type: 'skin', id: null })}>Plain {KIND_NAMES[shown.weaponKind].toLowerCase()}</button>
+        {skins.map(id => <button key={id} type="button" aria-pressed={shown.weaponSkin === id} onClick={() => dispatch({ type: 'skin', id })}>{WEAPON_SKINS[id].name}</button>)}
       </div>
     </fieldset>
-    {dyes('Armor dye', state.armorDye, 'armor-dye')}
-    {dyes('Weapon dye', state.weaponDye, 'weapon-dye')}
+    {dyes('Armor dye', shown.armorDye, 'armor-dye')}
+    {dyes('Weapon dye', shown.weaponDye, 'weapon-dye')}
     <div className={styles.fittingRow}>
       <button type="button" aria-pressed={state.original} onClick={() => dispatch({ type: 'original', on: !state.original })}>Show original</button>
       <button type="button" onClick={() => dispatch({ type: 'reset', to: start })}>Reset</button>

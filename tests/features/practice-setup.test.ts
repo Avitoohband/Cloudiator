@@ -8,6 +8,7 @@ import {
   DUMMY_LOOK, DUMMY_NAME, cardFighter, comparisonRows, copySide, dummyFighter, dummyLoad, dummySide, ownSide, practiceFight, presetSetup, runPractice, type DummySetup,
 } from '@/features/practice/practice';
 import { ownBuild } from '@/features/character/profile-card';
+import { practiceEyebrow } from '@/features/bouts/bout-text';
 import type { PublicBuild } from '@/lib/api/reads';
 import {
   GEAR_CHOICES, PRESET_ORDER, gearChoices, changeLevel, dummySubline, fightable, footerText, gearLevels, overloadText, pointsHelp, pointsText, presetLabel,
@@ -39,6 +40,15 @@ describe('presets and Custom', () => {
     expect(setup.allocations.agility).toBe(0);
     setup = { ...setup, allocations: { ...setup.allocations, agility: 130 } };
     expect(withPoint(setup, 'agility', 1).allocations.agility).toBe(130);
+  });
+  it('steps an attribute five at a time, clamped to 0 and to the top level\'s points', () => {
+    const base: DummySetup = { ...balanced, allocations: { ...balanced.allocations, agility: 3, strength: 8 } };
+    expect(withPoint(base, 'strength', 5)).toMatchObject({ preset: 'custom', allocations: { ...base.allocations, strength: 13 } });
+    expect(withPoint(base, 'strength', -5).allocations.strength).toBe(3);
+    expect(withPoint(base, 'agility', -5).allocations.agility).toBe(0);
+    const near = { ...base, allocations: { ...base.allocations, agility: 128 } };
+    expect(withPoint(near, 'agility', 5).allocations.agility).toBe(130);
+    expect(withPoint({ ...near, allocations: { ...near.allocations, agility: 130 } }, 'agility', 5).allocations.agility).toBe(130);
   });
   it('keeps a gear level the level allows, and refuses one it does not', () => {
     expect(withGearLevel(balanced, 10).gearLevel).toBe(1);
@@ -136,6 +146,15 @@ describe('sides and fights', () => {
     const again = practiceFight('dummy', you, dummy);
     expect(again.seed).toMatch(/^[0-9a-f]{16}$/);
     expect(again.seed).not.toBe(fight.seed);
+  });
+
+  it('keeps the rules a practice fight ran under, and its top line names them', () => {
+    const you = ownSide(ownerFixture, RULES_V4, 'adventure'), dummy = dummySide(balanced, RULES_V4, 'adventure');
+    expect(practiceFight('dummy', you, dummy, 'abc', 'adventure').context).toBe('adventure');
+    expect(practiceFight('dummy', you, dummy, 'abc').context).toBe('arena');
+    expect(practiceEyebrow('dummy', 'adventure')).toBe('PRACTICE · TRAINING DUMMY · ADVENTURE RULES');
+    expect(practiceEyebrow('dummy', 'arena')).toBe('PRACTICE · TRAINING DUMMY · ARENA RULES');
+    expect(practiceEyebrow('spar')).toBe('PRACTICE · SPAR A COPY · ARENA RULES');
   });
 
   it('copies a gladiator from its card: its published build under Arena rules, its look, "(copy)" after its name', () => {

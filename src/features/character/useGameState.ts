@@ -12,6 +12,7 @@ import { refreshSession, signOut, useSession, type SessionState } from '../../li
 import { createSync, type SyncController, type SyncState } from '../../lib/api/sync';
 import { createPresence, type Presence, type PresenceInput } from '../../lib/api/presence';
 import { createDisplayClock, type DisplayClock } from '../../game/display-clock';
+import { registerServerClock } from '../../game/server-clock';
 import { withDemoCrowd } from '../../game/demo-world';
 import { displayRules } from '../../lib/rules-version';
 import type { LiveNotice } from '../shell/notices';
@@ -117,6 +118,10 @@ export function useGameState(gateway: GameGateway | null, options: { fixture: bo
   const { fixture, previewAs, clockOnly = false } = options;
   const session = useSession();
   const [clock] = useState(createDisplayClock);
+  // 2.0.4: dye checks (portraits, dungeon, trip camp) judge by this server-anchored clock, not the device's. Set while rendering so
+  // child screens read it on their first render; an unmount lets it go.
+  registerServerClock(clock);
+  useEffect(() => registerServerClock(clock), [clock]);
   const [sync, setSync] = useState<SyncState | null>(null);
   const [ownerRead, setOwnerRead] = useState<OwnerRead | null>(null);
   const ownerSnapshot = useRef<OwnerRead | null>(null);

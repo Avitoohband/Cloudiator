@@ -8,6 +8,9 @@
 // after the fight was closed, opens nothing. When the dialog or the result closes, the focus goes back to ⚔ Practice fight.
 // Task 19: ⚔ Spar a copy on a gladiator's card starts a spar at once (no dialog) with the same entry; its way back says Camp, its end card
 // offers ← Camp instead of Change dummy, and the focus goes back to the card's ⚔ Spar a copy.
+// 2.0.4 part 3 Task 12: Plan a build's ⚔ Fight the dummy with these points opens the dialog with the points the player is trying
+// (`triedPoints`): the dummy fight is fought with them (the current build's class, gear and stance), and the dialog's footer says so.
+import type { Attributes } from '@contracts/commands';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import type { Rules } from '@domain/types';
@@ -20,12 +23,16 @@ import { PracticeResult } from './PracticeResult';
 const MARK = 'cloudiatorPractice';
 const markOf = (state: unknown): unknown => (state && typeof state === 'object' ? (state as Record<string, unknown>)[MARK] : undefined);
 /**
- * What opened the fight, which takes the focus back: My gladiator's ⚔ Practice fight, or the card's ⚔ Spar a copy. My gladiator has two
- * (Attributes and stats, and Worn equipment's More since 2.0.4 part 3), one in a hidden section: the shown one is the one that opened it.
+ * What opened the fight, which takes the focus back: My gladiator's ⚔ Practice fight, or the card's ⚔ Spar a copy. My gladiator has three
+ * (Attributes and stats, Worn equipment's More, and Plan a build's Fight the dummy with these points, 2.0.4 part 3), each in its own section:
+ * the shown one is the one that opened it.
  */
 const OPENER: Record<PracticeFight['kind'], string> = { dummy: '[data-practice-button]', spar: '[data-spar-button]' };
 const focusOpener = (kind: PracticeFight['kind']) => [...document.querySelectorAll<HTMLElement>(OPENER[kind])]
   .find(element => element.getClientRects().length > 0)?.focus({ preventScroll: true });
+
+/** Plan a build's opening (Task 12): the points the player is trying, which fight the dummy in place of the current build's. */
+export type PracticeOpening = { triedPoints: Attributes };
 
 export type PracticeState = {
   /** The dummy as last set up for this owner (null before the first opening). */
@@ -35,12 +42,14 @@ export type PracticeState = {
   dialogOpen: boolean;
   /** The fight shown over the camp, or null. */
   fight: PracticeFight | null;
-  /** My gladiator's ⚔ Practice fight. */
-  open(): void;
+  /** The points the dialog fights with in place of the current build's (Plan a build's Try other points), or null. */
+  triedPoints: Attributes | null;
+  /** My gladiator's ⚔ Practice fight (the current build), or Plan a build's Fight the dummy with these points (`opening`). */
+  open(opening?: PracticeOpening): void;
   edit(setup: DummySetup): void;
   chooseContext(context: PracticeContext): void;
   cancel(): void;
-  /** ⚔ Fight: a new fight with the owner's current build; nothing happens while the dummy cannot fight. */
+  /** ⚔ Fight: a new fight with the owner's current build (or the points tried); nothing happens while the dummy cannot fight. */
   start(): void;
   /** ⚔ Spar a copy: a new fight with the owner's current build against a card's copy. */
   spar(copy: PracticeSide): void;
@@ -59,6 +68,10 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
   const [saved, setSaved] = useState<{ gladiatorId: string; setup: DummySetup; context: PracticeContext } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [fight, setFight] = useState<PracticeFight | null>(null);
+  /** The points the dialog was opened with (Task 12), until the next opening; a fight with the dummy reads them as it starts. */
+  const [triedPoints, setTriedPoints] = useState<Attributes | null>(null);
+  const triedRef = useRef(triedPoints);
+  useLayoutEffect(() => { triedRef.current = triedPoints; });
   /** The mark of the history entry the shown fight owns (null: none shown). */
   const token = useRef<string | null>(null);
   /** A Back through that entry is on its way: another would leave the camp. */
@@ -73,9 +86,10 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
   const contextRef = useRef(context);
   useLayoutEffect(() => { contextRef.current = context; });
 
-  const open = useCallback(() => {
+  const open = useCallback((opening?: PracticeOpening) => {
     const current = ownerRef.current;
     if (!current) return;
+    setTriedPoints(opening?.triedPoints ? { ...opening.triedPoints } : null);
     // The first opening for an owner: Balanced at the owner's level.
     setSaved(kept => (kept && kept.gladiatorId === current.gladiatorId ? kept : { gladiatorId: current.gladiatorId, setup: presetSetup('balanced', current.progression.level), context: 'arena' }));
     setDialogOpen(true);
@@ -94,7 +108,9 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
     const current = ownerRef.current;
     if (!current || token.current !== null) return;
     let next: PracticeFight;
-    try { next = practiceFight(kind, ownSide(current, rulesRef.current, fightContext), opponent(), undefined, fightContext); } catch { return; }
+    // A dummy fight opened from Try other points fights with the points tried; a spar is always the current build's.
+    const tried = kind === 'dummy' ? triedRef.current ?? undefined : undefined;
+    try { next = practiceFight(kind, ownSide(current, rulesRef.current, fightContext, tried), opponent(), undefined, fightContext); } catch { return; }
     token.current = practiceSeed();
     leaving.current = false;
     opener.current = kind;
@@ -144,6 +160,7 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
     if (shownFor.current === ownerId) return;
     shownFor.current = ownerId;
     setDialogOpen(false);
+    setTriedPoints(null);
     reopen.current = false;
     close();
   }, [ownerId, close]);
@@ -152,14 +169,15 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
   const sparring = fight?.kind === 'spar';
   const back = useMemo(() => ({ label: sparring ? 'Camp' : 'My gladiator', go: close }), [sparring, close]);
   const change = useMemo(() => (sparring ? { label: '← Camp', go: close } : { label: 'Change dummy', go: () => { reopen.current = true; close(); } }), [sparring, close]);
-  return { setup, context, dialogOpen, fight, open, edit, chooseContext, cancel, start, spar, again, back, change };
+  return { setup, context, dialogOpen, fight, triedPoints, open, edit, chooseContext, cancel, start, spar, again, back, change };
 }
 
 /** The dialog over My gladiator and the fight over the camp. */
 export function PracticeLayer({ practice, owner, rules }: { practice: PracticeState; owner: OwnerState | null; rules?: Rules }) {
   return <>
     {practice.dialogOpen && owner && practice.setup && (
-      <PracticeDialog key={owner.gladiatorId} owner={owner} setup={practice.setup} context={practice.context} onContext={practice.chooseContext} onChange={practice.edit} onFight={practice.start} onClose={practice.cancel} rules={rules} />
+      <PracticeDialog key={owner.gladiatorId} owner={owner} setup={practice.setup} context={practice.context} onContext={practice.chooseContext} onChange={practice.edit} onFight={practice.start} onClose={practice.cancel} rules={rules}
+        triedPoints={practice.triedPoints} />
     )}
     {practice.fight && <PracticeResult fight={practice.fight} back={practice.back} again={practice.again} change={practice.change} />}
   </>;

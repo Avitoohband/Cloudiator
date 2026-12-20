@@ -123,3 +123,9 @@
 .picker button { min-height: 44px; padding: 4px 2px; font-size: .85rem; color: var(--ink); background: #111b2d; border: 1px solid var(--field-line); touch-action: manipulation; }
 .picker button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); background: #1d2a44; font-weight: 700; }
 @media (max-width: 420px) { .live { font-size: .84rem; } .live th, .live td { padding: 2px 3px; } }
+
+/* 2.0.4 part 3 Task 12: the line when every point is placed (under the counter), and Try other points: its note at the top of the attribute
+   points (gold on a dark amber box, dashed: nothing here is saved) and its row of outlined buttons under the rows (44 px: .planning-form button). */
+.allPlaced { margin: 0 0 .65rem; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.tryNote { margin: 0 0 .75rem; padding: .45rem .65rem; border: 1px dashed var(--gold); border-radius: .35rem; background: #2a2418; color: #ffdf97; font-size: .85rem; line-height: 1.35; }
+.tryRow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .75rem 0 0; }

@@ -109,11 +109,14 @@ export function overloadText(setup: DummySetup, rules: Rules = RULES_V1): string
 const classWord = (classId: string) => classId.charAt(0).toUpperCase() + classId.slice(1);
 /**
  * The footer: who fights the dummy and under which rules (a phone's is short). Under rules v3 (2.0) renown armor still counts 10% more in
- * the Arena, and a renown weapon aims better instead of dealing more.
+ * the Arena, and a renown weapon aims better instead of dealing more. With `tried` (2.0.4 part 3 Task 12: opened from Plan a build's Try
+ * other points) the points being tried fight, and that line takes the current build's place (on a phone it is the whole footer).
  */
-export function footerText(owner: Pick<OwnerState, 'currentBuild' | 'progression'>, compact: boolean, rules: Rules = RULES_V1, context: PracticeContext = 'arena'): string {
-  if (compact) return `Your current build, ${context === 'adventure' ? 'Adventure' : 'Arena'} rules.`;
-  const who = `You fight with your current build (${classWord(owner.currentBuild.classId)}, level ${owner.progression.level}).`;
+export function footerText(owner: Pick<OwnerState, 'currentBuild' | 'progression'>, compact: boolean, rules: Rules = RULES_V1, context: PracticeContext = 'arena',
+  tried = false): string {
+  const triedLine = `You fight with the points you are trying (${classWord(owner.currentBuild.classId)}, level ${owner.progression.level}), not saved.`;
+  if (compact) return tried ? triedLine : `Your current build, ${context === 'adventure' ? 'Adventure' : 'Arena'} rules.`;
+  const who = tried ? triedLine : `You fight with your current build (${classWord(owner.currentBuild.classId)}, level ${owner.progression.level}).`;
   if (context === 'adventure') return `${who} Adventure rules: gear and points count in full, as on expeditions and in dungeons.`;
   if (isRulesV3(rules)) {
     const armor = Math.round((RULES_V3.shops.renownArenaMultiplier - 1) * 100), aim = Math.round(RULES_V3.shops.renownHitBonus * 10_000) / 100;

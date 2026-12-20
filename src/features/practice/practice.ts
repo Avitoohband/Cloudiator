@@ -200,9 +200,13 @@ export const DUMMY_NAME = 'Training dummy';
 /** A bald, cream-clothed man in the straw-coloured palette tone (palette indices only: Cream in `CLOTH_COLOURS`, Olive in `SKIN_TONES`). */
 export const DUMMY_LOOK: Appearance = { body: 'male', hair: 'bald', skin: 2, hairColor: 0, cloth: 7 };
 
-/** The owner's side: its current build (what My gladiator shows) under the Arena's rules (the active ones), and its own look. */
-export const ownSide = (owner: OwnerState, rules: Rules = RULES, context: PracticeContext = 'arena'): PracticeSide => ({
-  gladiatorId: owner.gladiatorId, name: owner.name, look: owner.appearance, snapshot: cardFighter(owner.currentBuild.classId, ownBuild(owner), rules, context),
+/**
+ * The owner's side: its current build (what My gladiator shows) under the Arena's rules (the active ones), and its own look. With
+ * `allocation` (2.0.4 part 3 Task 12: Plan a build's Try other points), the current build with those points: class, gear and stance unchanged.
+ */
+export const ownSide = (owner: OwnerState, rules: Rules = RULES, context: PracticeContext = 'arena', allocation?: Attributes): PracticeSide => ({
+  gladiatorId: owner.gladiatorId, name: owner.name, look: owner.appearance,
+  snapshot: cardFighter(owner.currentBuild.classId, allocation ? { ...ownBuild(owner), allocations: { ...allocation } } : ownBuild(owner), rules, context),
 });
 /**
  * A copy of a gladiator from its card (Task 19, Spar a copy): the build the card shows (points, gear, stance) under the Arena's rules, and

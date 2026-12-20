@@ -28,6 +28,7 @@ import { menuZoom } from '../shell/menu-zoom';
 // where the gladiator is, else disabled with the reason beside it), the gold "Worn equipment ›" and More (Plan a build). Worn equipment's
 // main action is "Plan a build ›", and More holds ⚔ Practice fight. The Cosmetics tab's dot (new looks unseen) is the panel's `useNewLooks`.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Attributes } from '@contracts/commands';
 import type { HistoryKind, OwnerState, PublicActor } from '@contracts/reads';
 import { maximumBasePoints, maximumProgressionLevel } from '@domain/economy';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -223,7 +224,7 @@ function FindButton({ target, onFind }: { target: FindTarget; onFind(target: Fin
   </div>;
 }
 
-function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, onOpenRoles, picking, setPicking, rules, location, hints, onPractice, gateway,
+function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, onOpenRoles, picking, setPicking, rules, location, hints, onPractice, onTryFight, gateway,
   refreshOwner, section, onSection, history, actor, findContext, onFind, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks, seasonPass,
   looksOnSale, openPass, cosmeticsRequest, onCosmeticsShown, onFriends }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
@@ -239,6 +240,8 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   setPicking(open: boolean): void;
   /** Opens the practice dialog (Patch 1.9 Task 18). */
   onPractice?: () => void;
+  /** Plan a build's Fight the dummy with these points (2.0.4 part 3 Task 12): the practice dialog with the points tried. */
+  onTryFight?(points: Attributes): void;
   gateway: GameGateway;
   refreshOwner(): Promise<void>;
   section: number;
@@ -482,7 +485,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       <SectionBox id="build" at={at}>
         <div className={styles.planner} data-build-planner="">
           {fixture ? <p className="panel-notice">This preview cannot change the build.</p>
-            : <BuildPanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} rules={rules} />}
+            : <BuildPanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} rules={rules} onTryFight={onTryFight} />}
         </div>
       </SectionBox>
       <SectionBox id="history" at={at}>
@@ -500,7 +503,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
 }
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
-  resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, actor = null, findContext, onFind, battlePlanRequest = 0,
+  resting = false, titles, rules = RULES_V2, location = null, onPractice, onTryFight, section, onSection, history, actor = null, findContext, onFind, battlePlanRequest = 0,
   planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks, seasonPass, looksOnSale, openPass, cosmeticsRequest, onCosmeticsShown, onOpenRoles, onFriends }: {
   viewer: Viewer;
   session: SessionState;
@@ -527,6 +530,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   location?: string | null;
   /** ⚔ Practice fight under Stats opens the practice dialog (Patch 1.9 Task 18); without it there is no button. */
   onPractice?: () => void;
+  /** Plan a build's ⚔ Fight the dummy with these points (2.0.4 part 3 Task 12) opens it with the points tried; without it there is no button. */
+  onTryFight?(points: Attributes): void;
   /** The section shown (0-based, `GLADIATOR_SECTIONS`) and its change: the shell's, so the menu reopens on it. Without them, the panel's own. */
   section?: number;
   onSection?(index: number): void;
@@ -569,8 +574,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   const [ownSection, setOwnSection] = useState(0);
   if (owner) {
     return <OwnerSections owner={owner} slotIndex={slotIndex} clock={clock} fixture={fixture} stale={ownerError !== null} resting={resting} onRetry={retry}
-      titles={titles} onOpenRoles={onOpenRoles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
-      refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
+      titles={titles} onOpenRoles={onOpenRoles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} onTryFight={onTryFight}
+      gateway={gateway} refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
       actor={viewer === 'player' ? actor : null} findContext={viewer === 'player' ? findContext : undefined} onFind={viewer === 'player' ? onFind : undefined}
       battlePlanRequest={battlePlanRequest}
       planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks} seasonPass={seasonPass} looksOnSale={looksOnSale} openPass={openPass} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={onCosmeticsShown}

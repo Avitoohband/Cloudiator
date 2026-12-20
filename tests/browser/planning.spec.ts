@@ -8,9 +8,11 @@ import type { GameCommand, Phase } from '../../supabase/functions/_shared/contra
 import type { OwnerState } from '../../supabase/functions/_shared/contracts/reads';
 import { SLOT_MS, emptyWorld, isPresence, routeLiveReads } from './live-routes';
 import { reviewShot, reviewShot360 } from './review-shots';
+import { captureTaskShot } from './task-shots';
 import { openMenu } from './shell-helpers';
 // Patch 1.9 Task 33: the build planner is in My gladiator's Worn equipment section, under the slots. 2.0.4 part 3: in its own Plan a build
-// section (whose strip heading also reads "Plan a build", so the planner's own heading is found by `[data-plan-heading]`).
+// section, whose strip heading reads "Plan a build"; the planner's own heading (Current build, or Revise pending build while one is pending,
+// Task 12) is found by `[data-plan-heading]`.
 import { openSection, shownSection } from './section-helpers';
 import { expectTimeOnOneLine, slotTime, storeClock } from './slot-time';
 import { contrastIssues, expectPointsFit, focusDrops, focusedElement, noHorizontalScroll, watchFocus } from './a11y-helpers';
@@ -509,11 +511,14 @@ test('fits the build points on a 360 x 740 phone: no sideways scroll, 44 px cont
     await show(page, field);
     await expectPointsFit(page, group, [field], [name], { minus: false });
   }
-  // The picker's five buttons, one field with +1 and +5, then Respec; it too fits the phone and is a 44 px target. With 3 points left the
-  // counter row also offers "Suggested for Berserker" (Patch A Task 5).
-  expect(await group.locator('button, input').count()).toBe(5 + 3 + 1 + 1);
-  const respec = (await group.getByRole('button', { name: 'Respec', exact: true }).boundingBox())!, area = (await group.boundingBox())!;
-  expect(respec.x >= area.x && respec.x + respec.width <= area.x + area.width && respec.height >= 44 && respec.width >= 44, JSON.stringify(respec)).toBe(true);
+  // The picker's five buttons, one field with +1 and +5, Try other points (2.0.4 part 3 Task 12), then Respec; they too fit the phone and are
+  // 44 px targets. With 3 points left the counter row also offers "Suggested for Berserker" (Patch A Task 5).
+  expect(await group.locator('button, input').count()).toBe(5 + 3 + 1 + 1 + 1);
+  const area = (await group.boundingBox())!;
+  for (const name of ['Respec', 'Try other points']) {
+    const box = (await group.getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(box.x >= area.x && box.x + box.width <= area.x + area.width && box.height >= 44 && box.width >= 44, `${name} ${JSON.stringify(box)}`).toBe(true);
+  }
   await group.scrollIntoViewIfNeeded();
   await reviewShot(page, testInfo, 'points-build-360');
   await group.getByRole('button', { name: 'Respec', exact: true }).scrollIntoViewIfNeeded();
@@ -647,7 +652,11 @@ test('raises an unsent lower edit to the new floor when a pending build takes ef
   await expect(points(page, 'strength')).toHaveAttribute('min', '6');
   await expect(points(page, 'strength')).toHaveValue('6');
   await expect(build.getByText('1 of 12 left', { exact: true })).toBeVisible();
-  await expect(build.getByRole('heading', { name: 'Plan a build', exact: true })).toBeVisible();
+  // The form plans a new build again: no Revise heading; 2.0.4 part 3 Task 12: under the section's one "Plan a build" title, the planner's
+  // heading is the current build's.
+  await expect(build.getByRole('heading', { name: 'Revise pending build', exact: true })).toHaveCount(0);
+  await expect(shownSection(mine)).toHaveText('Plan a build');
+  await expect(build.locator('[data-plan-heading]')).toHaveText('Current build');
   // Queue build is accepted at once: the draft holds the new floor, and nothing says the build was reloaded.
   await mine.getByLabel('Stance', { exact: true }).selectOption('defensive');
   await page.getByRole('button', { name: 'Queue build' }).click();
@@ -2114,6 +2123,165 @@ test('offers the free reset on Overview until it is used; Plan a build with it �
   const used = await openMenu(page, 'My gladiator');
   await openSection(used, 'Overview');
   await expect(used.getByTestId('reset-offer')).toHaveCount(0);
+  expect(flow.commands).toHaveLength(0);
+});
+
+// ---- 2.0.4 part 3 Task 12 (Avi, 2026-12-19, after a player report): Plan a build says when every point is placed, and Try other points ------
+// A level 30 gladiator with all 140 points placed and the free reset used thought the planner was broken: every change was raised back by the
+// permanent-points rule. The planner now says so, and Try other points lets the player try another spread of the points earned (down to 0)
+// and see the live stats, saving nothing: Back to my build leaves the draft as it was, and nothing is sent at any point.
+
+const ALL_PLACED = 'Every point is placed, and placed points stay. New points come from Training and new levels; Respec comes later as a paid option.';
+const TRY_NOTE = 'Trying other points: nothing is saved, and your build stays as it is.';
+/** The player report: a level 30 gladiator under rules v4, 140 of 140 points placed, the free reset used. */
+const allPlaced = (state: OwnerState) => {
+  state.currentBuild = { ...state.currentBuild, allocations: { strength: 40, agility: 20, vitality: 40, endurance: 20, precision: 20 } };
+  state.progression = { ...state.progression, level: 30, earnedAttributePoints: 140, unspentAttributePoints: 0 };
+  state.attributeReset = 'used';
+  state.attributeResetUsedAtMs = Date.UTC(2026, 11, 2, 12);
+};
+const attributeGroup = (build: Locator) => build.getByRole('group', { name: /^Attribute points/ });
+/** The live stats table's Before (1) or After (2) column, row by row. */
+const liveColumn = (build: Locator, column: 1 | 2) => build.getByRole('table', { name: 'Live stats', exact: true }).locator(`tbody tr td:nth-of-type(${column})`).allTextContents();
+
+test('all_points_placed_says_so: 140 of 140 placed with the reset used, the planner says so; a typed lower number is still raised back (2.0.4 part 3)', async ({ page, context }) => {
+  const flow = await planningFlow(context, allPlaced, { rulesVersion: 'v4' });
+  await page.goto('/game/');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+  const build = mine.locator('.planning-form'), group = attributeGroup(build);
+  const counter = build.locator('.build-counter');
+  await expect(counter).toHaveText('All 140 spent');
+  // The note under the counter, read out as a status.
+  const note = group.getByRole('status').filter({ hasText: ALL_PLACED });
+  await expect(note).toHaveText(ALL_PLACED);
+  expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual((await counter.boundingBox())!.y + (await counter.boundingBox())!.height - 1);
+  // The permanent-points rule is unchanged: a typed lower number is raised back with its line, and the note stays.
+  await show(page, 'strength');
+  await points(page, 'strength').fill('5');
+  await page.keyboard.press('Tab');
+  await expect(points(page, 'strength')).toHaveValue('40');
+  await expect(build.locator('.build-points-note')).toHaveText("Strength can't go below 40: added points are permanent.");
+  await expect(note).toBeVisible();
+  // Try other points sits under the rows; the section has one "Plan a build" heading, its own title (Task 7 carry-over).
+  const tryButton = group.getByRole('button', { name: 'Try other points', exact: true });
+  await expect(tryButton).toBeVisible();
+  await expect(tryButton).toHaveClass(/outline-button/);
+  const rows = (await build.locator('.build-points').boundingBox())!;
+  expect((await tryButton.boundingBox())!.y).toBeGreaterThanOrEqual(rows.y + rows.height - 1);
+  await expect(mine.getByRole('heading', { name: 'Plan a build', exact: true })).toHaveCount(1);
+  await expect(shownSection(mine)).toHaveText('Plan a build');
+  expect(flow.commands).toHaveLength(0);
+});
+
+test('try_other_points: − and +1 change After and not Before, no Queue build, Back to my build shows the earlier points, nothing is sent (2.0.4 part 3)', async ({ page, context }, testInfo) => {
+  const phone = testInfo.project.name === 'mobile';
+  if (phone) await page.setViewportSize({ width: 360, height: 780 });
+  const flow = await planningFlow(context, allPlaced, { rulesVersion: 'v4' });
+  await page.goto('/game/');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+  const build = mine.locator('.planning-form'), group = attributeGroup(build);
+  const before = await liveColumn(build, 1), after = await liveColumn(build, 2);
+  expect(after).toEqual(before);
+  // Started by keyboard: the same button becomes Back to my build and keeps the focus.
+  const tryButton = group.getByRole('button', { name: 'Try other points', exact: true });
+  await tryButton.focus();
+  await page.keyboard.press('Enter');
+  const back = group.getByRole('button', { name: 'Back to my build', exact: true });
+  await expect(back).toBeFocused();
+  await expect(group.getByText(TRY_NOTE, { exact: true })).toBeVisible();
+  // The note sits at the top of the attribute fieldset, above the counter.
+  expect((await group.getByText(TRY_NOTE, { exact: true }).boundingBox())!.y).toBeLessThan((await build.locator('.build-counter').boundingBox())!.y);
+  await expect(group.getByText(ALL_PLACED, { exact: true })).toHaveCount(0);
+  await expect(build.getByRole('button', { name: 'Queue build', exact: true })).toHaveCount(0);
+  await expect(group.getByRole('button', { name: 'Respec', exact: true })).toHaveCount(0);
+  await expect(group.getByRole('button', { name: 'Fight the dummy with these points', exact: true })).toBeVisible();
+  // − (down to 0 now) on Strength, then +5 on Agility with one point left: it lands on the most it can take, +1.
+  await show(page, 'strength');
+  await expect(points(page, 'strength')).toHaveAttribute('min', '0');
+  await removeButton(page, 'Strength').click();
+  await expect(points(page, 'strength')).toHaveValue('39');
+  await expect(build.locator('.build-counter')).toHaveText('1 of 140 left');
+  // One point left, no Suggested in the try mode.
+  await expect(build.getByRole('button', { name: /^Suggested for / })).toHaveCount(0);
+  await show(page, 'agility');
+  await page.getByRole('button', { name: 'Add 5 points to Agility', exact: true }).click();
+  await expect(points(page, 'agility')).toHaveValue('21');
+  await expect(build.locator('.build-counter')).toHaveText('All 140 spent');
+  await expect(points(page, 'agility')).toHaveAttribute('max', '21');
+  // The phone's one-attribute picker reads the tried points.
+  if (phone) await expect(page.getByRole('group', { name: 'Choose an attribute', exact: true }).getByRole('button')).toHaveText(['Str 39', 'Agi 21', 'Vit 40', 'End 20', 'Pre 20']);
+  // Before is the active build still; After is the tried points.
+  await expect.poll(() => liveColumn(build, 1)).toEqual(before);
+  await expect.poll(() => liveColumn(build, 2)).not.toEqual(after);
+  expect(await noHorizontalScroll(page)).toBe(true);
+  if (phone) expect((await removeButton(page, 'Agility').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The shot: the note, the rows and Back to my build with the dummy fight (a phone's live stats under them).
+  await back.evaluate((element, block) => element.scrollIntoView({ block }), phone ? 'center' as const : 'end' as const);
+  await captureTaskShot(page, phone ? 'try-points-phone-360.png' : 'try-points-desktop.png');
+  // Stance stays the real draft's and keeps working in the try mode.
+  await mine.getByLabel('Stance', { exact: true }).selectOption('offensive');
+  await expect(group.getByText(TRY_NOTE, { exact: true })).toBeVisible();
+  // Back to my build: the draft's points as they were, the permanent floor again, Queue build back, and the stance edit kept.
+  await back.click();
+  await expect(tryButton).toBeVisible();
+  await expect(group.getByText(TRY_NOTE, { exact: true })).toHaveCount(0);
+  await show(page, 'strength');
+  await expect(points(page, 'strength')).toHaveValue('40');
+  await expect(points(page, 'strength')).toHaveAttribute('min', '40');
+  await expect(removeButton(page, 'Strength')).toHaveCount(0);
+  await show(page, 'agility');
+  await expect(points(page, 'agility')).toHaveValue('20');
+  await expect(build.locator('.build-counter')).toHaveText('All 140 spent');
+  await expect(group.getByText(ALL_PLACED, { exact: true })).toBeVisible();
+  await expect(build.getByRole('button', { name: 'Queue build', exact: true })).toBeVisible();
+  await expect(mine.getByLabel('Stance', { exact: true })).toHaveValue('offensive');
+  expect(flow.commands).toHaveLength(0);
+});
+
+test('try_mode_survives_a_refresh_not_a_new_build: a same-version read keeps the tried points; a new build version ends it, the focus on Try other points (2.0.4 part 3)', async ({ page, context }) => {
+  const flow = await planningFlow(context, allPlaced, { rulesVersion: 'v4' });
+  await page.goto('/game/');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+  const build = mine.locator('.planning-form'), group = attributeGroup(build);
+  const tryButton = group.getByRole('button', { name: 'Try other points', exact: true });
+  await tryButton.click();
+  await show(page, 'strength');
+  await removeButton(page, 'Strength').click();
+  await removeButton(page, 'Strength').click();
+  await expect(points(page, 'strength')).toHaveValue('38');
+  const readAgain = () => { flow.publish(); return page.evaluate(() => window.dispatchEvent(new Event('focus'))); };
+  // A refresh with the same build version (the gold moved): the tried points stay.
+  flow.state().wallets.money = 250;
+  await readAgain();
+  await expect(mine.getByText(/^Available gold: 250\./)).toBeVisible();
+  await expect(points(page, 'strength')).toHaveValue('38');
+  await expect(group.getByText(TRY_NOTE, { exact: true })).toBeVisible();
+  // A new build version (a build queued in another tab) under the − a keyboard user is on (Shift+Tab from the Strength field): the try mode
+  // ends, the draft reloads, and the focus goes to Try other points, never to the page.
+  await points(page, 'strength').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(removeButton(page, 'Strength')).toBeFocused();
+  const state = flow.state();
+  state.buildVersion++;
+  state.pendingBuild = { build: { ...state.currentBuild, version: state.buildVersion, stance: 'defensive' }, effectiveSlotIndex: flow.processedSlotIndex + 1,
+    reservedMoney: 0, reservedItemIds: [], operationId: randomUUID() };
+  await readAgain();
+  await expect(page.getByTestId('pending-build')).toBeVisible();
+  await expect(group.getByText(TRY_NOTE, { exact: true })).toHaveCount(0);
+  await expect(points(page, 'strength')).toHaveValue('40');
+  await expect(tryButton).toBeFocused();
+  // The same from Fight the dummy with these points (Tab from Back to my build).
+  await page.keyboard.press('Enter');
+  const fight = group.getByRole('button', { name: 'Fight the dummy with these points', exact: true });
+  await expect(group.getByRole('button', { name: 'Back to my build', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(fight).toBeFocused();
+  state.buildVersion++;
+  state.pendingBuild = null;
+  await readAgain();
+  await expect(page.getByTestId('pending-build')).toHaveCount(0);
+  await expect(group.getByText(TRY_NOTE, { exact: true })).toHaveCount(0);
+  await expect(tryButton).toBeFocused();
   expect(flow.commands).toHaveLength(0);
 });
 

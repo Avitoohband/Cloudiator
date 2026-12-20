@@ -913,3 +913,81 @@ test.describe('the dummy in level 15 to 30 gear (2.0.4)', () => {
     await expect(gearSelect(dialog, 'Gear level').locator('option:checked')).toHaveText('Level 10');
   });
 });
+
+// 2.0.4 part 3 Task 12 (Avi, 2026-12-19: "Points, plus a dummy fight"): Plan a build's Try other points offers ⚔ Fight the dummy with these
+// points. The dialog opens with the tried points (the current build's class, gear and stance): its footer says so, and its "You" column is the
+// planner's After column under the Arena's rules. Closing the dialog or the fight gives the focus back to that button, and nothing is sent.
+// The planner is the live camp's (the fixture preview has none), so this group has its own production skip.
+test.describe('fight the dummy with the points tried in Plan a build (live)', () => {
+  test.skip(production, 'Live UI uses the development-only intercepted Supabase transport.');
+
+  test('fight_the_dummy_with_tried_points', async ({ page, context }) => {
+    await seedSession(context);
+    await quietArrivals(context);
+    const owner = structuredClone(ownerFixture);
+    await routeLiveReads(context, { world: emptyWorld(), owner, rulesVersion: 'v4' });
+    const commands: string[] = [];
+    await context.route(/\/functions\/v1\/game-command$/, async route => {
+      const request = route.request();
+      if (request.method() === 'POST' && !isPresence(request)) commands.push(request.postData() ?? '');
+      return route.fallback();
+    });
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    const touch = await touchLayout(page);
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+    const build = menu.locator('.planning-form');
+    await build.getByRole('button', { name: 'Try other points', exact: true }).click();
+    // Two points from Vitality to Strength (a phone picks the attribute first).
+    const pick = async (name: string) => {
+      const picker = page.getByRole('group', { name: 'Choose an attribute', exact: true });
+      if (await picker.count()) await picker.getByRole('button', { name: new RegExp(` · ${name}$`) }).click();
+    };
+    await pick('Vitality');
+    for (let n = 0; n < 2; n++) await build.getByRole('button', { name: 'Remove a point from Vitality', exact: true }).click();
+    await pick('Strength');
+    for (let n = 0; n < 2; n++) await build.getByRole('button', { name: 'Add a point to Strength', exact: true }).click();
+    const tried = { strength: 4, agility: 2, vitality: 0, endurance: 2, precision: 2 };
+    const live = build.getByRole('table', { name: 'Live stats', exact: true });
+    /** The planner's After for a row, without its arrow. */
+    const after = async (label: string) => (await live.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) })
+      .locator('td').nth(1).textContent())!.replace(/\s*[▲▼]$/, '').trim();
+    await expect.poll(() => after('Arena health')).not.toBe(String(ownSide(owner, RULES_V4).snapshot.maxHealth));
+
+    const fight = build.getByRole('button', { name: 'Fight the dummy with these points', exact: true });
+    await fight.click();
+    const dialog = practiceDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('practice-footer').locator('p')).toHaveText(touch
+      ? 'You fight with the points you are trying (Guardian, level 1), not saved.'
+      : 'You fight with the points you are trying (Guardian, level 1), not saved. Arena rules: armor counts half, slow weapons get more from Strength, '
+        + 'renown armor counts 10% more, and a renown weapon aims 1.25% better.');
+    // The comparison's "You" is the tried points under the Arena's rules, and it matches the planner's After.
+    const table = dialog.getByRole('table', { name: 'You vs the dummy under Arena rules' });
+    const rows = comparisonRows(ownSide(owner, RULES_V4, 'arena', tried).snapshot, dummyFighter(presetSetup('balanced', 1), RULES_V4));
+    await expect(table.locator('tbody tr')).toHaveText(rows.map(row => row.join('')));
+    const you = (label: string) => table.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).locator('td').first();
+    await expect(you('Health')).toHaveText(await after('Arena health'));
+    await expect(you('Damage')).toHaveText(await after('Arena damage'));
+    await expect(you('Armor blocks')).toHaveText((await after('Arena armor')).split(' · ')[1]);
+    expect(rows[0][1]).not.toBe(comparisonRows(ownSide(owner, RULES_V4).snapshot, dummyFighter(presetSetup('balanced', 1), RULES_V4))[0][1]);
+    // Cancel gives the focus back to the button that opened it.
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(fight).toBeFocused();
+    // A fight with those points, closed with Back: the focus comes back to it, and the planner is still trying them.
+    await fight.click();
+    await fightToEnd(page, dialog);
+    await page.keyboard.press('Escape');
+    await expect(resultScene(page)).toHaveCount(0);
+    await expect(fight).toBeFocused();
+    await expect(build.getByText('Trying other points: nothing is saved, and your build stays as it is.', { exact: true })).toBeVisible();
+    // My gladiator's own Practice fight fights with the current build again.
+    await openSection(menu, 'Attributes and stats');
+    await openPractice(page);
+    await expect(dialog.getByTestId('practice-footer').locator('p')).toHaveText(/^(You fight with your current build|Your current build)/);
+    await expect(table.locator('tbody tr').first()).toHaveText(comparisonRows(ownSide(owner, RULES_V4).snapshot, dummyFighter(presetSetup('balanced', 1), RULES_V4))[0].join(''));
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect(commands).toEqual([]);
+  });
+});

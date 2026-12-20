@@ -12,7 +12,7 @@ import { makeFighter } from '@domain/combat';
 import type { PublicBuild, PublicGear } from '@/lib/api/reads';
 import { cardRules, ownBuild } from '@/features/character/profile-card';
 import { ownerFixture } from '../fixtures/domain';
-import { withGearLevel } from '@/features/practice/practice-setup';
+import { footerText, withGearLevel } from '@/features/practice/practice-setup';
 import { cardSnapshot } from '@/features/character/profile-card';
 import {
   DUMMY_LOOK, DUMMY_NAME, DUMMY_PRESETS, PRACTICE_MAX_LEVEL, cardFighter, comparisonRows, dummyFighter, dummyPoints, levelRange, maxGearLevel,
@@ -190,6 +190,33 @@ describe('level 15 to 30 gear and Fight under (2.0.4 part 2)', () => {
     const setup = presetSetup('balanced', 30);
     expect(twoHanded({ gear: { ...setup.gear, weapon: 'horizon-bow' }, gearLevel: 30 })).toBe(true);
     expect(twoHanded({ gear: { ...setup.gear, weapon: 'sunbreak-blade' }, gearLevel: 30 })).toBe(false);
+  });
+});
+
+// 2.0.4 part 3 Task 12: Plan a build's Try other points fights the dummy with the points tried (the current build's class, gear and stance).
+describe('fight the dummy with the points tried (2.0.4 part 3)', () => {
+  const owner = structuredClone(ownerFixture);
+  const points = { strength: 4, agility: 2, vitality: 0, endurance: 2, precision: 2 };
+  it('own_side_with_an_allocation_is_the_current_build_with_those_points', () => {
+    const side = ownSide(owner, RULES_V4, 'arena', points);
+    expect(side.snapshot).toEqual(cardFighter(owner.currentBuild.classId, { ...ownBuild(owner), allocations: points }, RULES_V4, 'arena'));
+    expect(side.snapshot).not.toEqual(ownSide(owner, RULES_V4, 'arena').snapshot);
+    expect(side.snapshot.maxHealth).toBeLessThan(ownSide(owner, RULES_V4, 'arena').snapshot.maxHealth);
+    expect(side).toMatchObject({ gladiatorId: owner.gladiatorId, name: owner.name });
+    // The owner's build is not changed by it.
+    expect(owner.currentBuild.allocations).toEqual(ownerFixture.currentBuild.allocations);
+  });
+  it('own_side_without_an_allocation_is_unchanged', () => {
+    expect(ownSide(owner, RULES_V4, 'adventure', undefined).snapshot).toEqual(ownSide(owner, RULES_V4, 'adventure').snapshot);
+  });
+  it('the_tried_points_footer_line_verbatim', () => {
+    expect(footerText(ownerFixture, false, RULES_V4, 'arena', true)).toBe('You fight with the points you are trying (Guardian, level 1), not saved. '
+      + 'Arena rules: armor counts half, slow weapons get more from Strength, renown armor counts 10% more, and a renown weapon aims 1.25% better.');
+    expect(footerText(ownerFixture, false, RULES_V4, 'adventure', true)).toBe('You fight with the points you are trying (Guardian, level 1), not saved. '
+      + 'Adventure rules: gear and points count in full, as on expeditions and in dungeons.');
+    expect(footerText(ownerFixture, true, RULES_V4, 'arena', true)).toBe('You fight with the points you are trying (Guardian, level 1), not saved.');
+    // Without tried points the current-build line stays.
+    expect(footerText(ownerFixture, false, RULES_V4, 'arena')).toMatch(/^You fight with your current build \(Guardian, level 1\)\. /);
   });
 });
 

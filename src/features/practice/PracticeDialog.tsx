@@ -7,8 +7,10 @@
 // comparison, and ⚔ Fight is unavailable (aria-disabled: it keeps the focus, and a press does nothing; Review Focus 3). The focus starts on
 // the title, Tab stays inside, and Escape, × and Cancel close it (the shell gives the focus back to ⚔ Practice fight). A phone (the shell's
 // touch layout) shows a small preview under the presets, the comparison at the end, and the short footer.
+// 2.0.4 part 3 Task 12: opened from Plan a build's Try other points (`triedPoints`), "You" is the current build with the points tried, and
+// the footer says those points fight, not saved.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
-import type { Stance } from '@contracts/commands';
+import type { Attributes, Stance } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { isRulesV4 } from '@domain/rules';
 import type { FighterSnapshot, Rules } from '@domain/types';
@@ -102,8 +104,10 @@ function Comparison({ rows, over, context }: { rows: ReturnType<typeof compariso
   </table>;
 }
 
-export function PracticeDialog({ owner, setup, context = 'arena', onContext, onChange, onFight, onClose, rules }: {
+export function PracticeDialog({ owner, setup, context = 'arena', onContext, onChange, onFight, onClose, rules, triedPoints = null }: {
   owner: OwnerState;
+  /** Plan a build's Try other points (Task 12): the points "You" fights with, in place of the current build's; null for the current build. */
+  triedPoints?: Attributes | null;
   /** The active rules: the fighters, the table and the footer are theirs (2.0: rules v3's Arena). */
   rules?: Rules;
   /** The dummy as set up; the shell keeps it between openings. */
@@ -132,7 +136,7 @@ export function PracticeDialog({ owner, setup, context = 'arena', onContext, onC
     return () => { if (element.open) element.close(); };
   }, []);
 
-  const you = useMemo(() => attempt(() => ownSide(owner, rules, context).snapshot), [owner, rules, context]);
+  const you = useMemo(() => attempt(() => ownSide(owner, rules, context, triedPoints ?? undefined).snapshot), [owner, rules, context, triedPoints]);
   const points = pointsText(setup);
   const ready = fightable(setup);
   const dummy: FighterSnapshot | null = useMemo(() => (ready ? attempt(() => dummyFighter(setup, rules, context)) : null), [ready, setup, rules, context]);
@@ -260,7 +264,7 @@ export function PracticeDialog({ owner, setup, context = 'arena', onContext, onC
     </p>
     <div className={styles.body} data-practice-body="">{body}</div>
     <footer className={styles.foot} data-testid="practice-footer">
-      <p>{footerText(owner, compact, rules, context)}</p>
+      <p>{footerText(owner, compact, rules, context, triedPoints !== null)}</p>
       <button type="button" onClick={onClose}>Cancel</button>
       <button type="button" className={styles.gold} aria-disabled={!canFight || undefined} onClick={() => { if (canFight) onFight(); }}>
         <span aria-hidden="true">⚔</span> Fight

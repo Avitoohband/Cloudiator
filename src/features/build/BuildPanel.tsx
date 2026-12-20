@@ -30,6 +30,7 @@ import { AttributePicker, LiveStats } from './LiveStats';
 import { liveStatRows, type LiveStatRow } from './live-stats';
 import { fixedClassAndPoints, fixedKey, refloored, takenBackNote } from './fixed-build';
 import { targetPriorityOf } from './target-priority';
+import { ALL_PLACED_NOTE, TRY_NOTE, tryPoints } from './try-points';
 import styles from './BattlePlan.module.css';
 
 /** 2.0 (rules v3, ruling R2, approved with the balance mockup): an Arena evening's bouts drink from the potions set aside for them, in order. */
@@ -83,8 +84,10 @@ function BuildSummary({ build, inventory, freeReset = false, targetPriority }: {
     {equipmentSlots.map(slot => { const item = inventory.find(item => item.id === build.equipment[slot]); return <div key={slot}><dt>{slot}</dt><dd>{item ? itemName(item) : 'None'}</dd></div>; })}</dl></>;
 }
 
-export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRules(owner.rulesVersion) }: {
+export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRules(owner.rulesVersion), onTryFight }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; rules?: Rules;
+  /** Try other points' ⚔ Fight the dummy with these points (2.0.4 part 3 Task 12): the practice dialog with the points tried. Without it, no button. */
+  onTryFight?(points: Attributes): void;
 }) {
   /** The shared display clock's time to the minute: the pending build's effective time is shown against it (Task 23.10). */
   const nowMs = useMinuteNow(clock);
@@ -99,6 +102,14 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
   const [resetChosen, setResetChosen] = useState(false);
   const resetOn = resetPending || (resetChosen && owner.attributeReset === 'available');
   const [draft, setDraft] = useState(() => draftFrom(owner.pendingBuild?.build ?? owner.currentBuild, owner.currentBuild, resetPending));
+  /**
+   * 2.0.4 part 3 Task 12 (Avi, 2026-12-19): Try other points. The points tried, from the draft's when it starts (null outside the try mode):
+   * every attribute down to 0, never more than the points earned in all (`tryPoints`). The draft is left as it is, so Back to my build finds
+   * its points as they were; stance, the potion share, target and gear stay the draft's and keep working. Nothing is sent: Queue build,
+   * Suggested and the free reset are not shown. Offered only while the free reset is off (with it on, points go down for real). A new build
+   * version ends it as it reloads the draft; a same-version read keeps it; the menu closing unmounts the planner, which ends it too.
+   */
+  const [tried, setTried] = useState<Attributes | null>(null);
   /** The short status line after a typed number was capped or raised, or the split was suggested; any other edit, and a reload of the build, clears it. */
   const [pointsNote, setPointsNote] = useState<PointsNote>(NO_NOTE);
   /**
@@ -117,7 +128,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
   const draftFloor = useRef(fixedKey(owner.currentBuild));
   /** Whether the free reset was on at the last render: when it goes (Cancel free reset, the reset spent or gone), the draft is raised to the floor. */
   const resetWasOn = useRef(resetOn);
-  const reviewId = useId(), respecId = useId(), potionHelpId = useId(), targetId = useId();
+  const reviewId = useId(), respecId = useId(), potionHelpId = useId(), targetId = useId(), tryId = useId(), currentId = useId();
   const targeting = owner.dungeonTargetingAvailable === true;
   const currentPriority = targetPriorityOf(owner.currentBuild);
   const defaultPlan = draft.stance === 'balanced' && draft.healthPotionBelow === 40 && draft.targetPriority === 'lowest-health';
@@ -133,7 +144,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
     if (draftVersion.current !== owner.buildVersion) {
       draftVersion.current = owner.buildVersion; draftFloor.current = floor;
       setDraft(draftFrom(owner.pendingBuild?.build ?? owner.currentBuild, owner.currentBuild, owner.pendingBuild?.freeReset === true)); attempt.current = null;
-      setPointsNote(NO_NOTE); setResetChosen(false);
+      setPointsNote(NO_NOTE); setResetChosen(false); setTried(null);
     } else if (draftFloor.current !== floor) {
       // The boundary applied the pending build under the open form: the current build (so the class and the floor of every attribute) moved
       // while the build version did not. Compared by content, since every owner read brings a new object. The draft keeps its unsent edits
@@ -158,6 +169,10 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
     setFocusAfter(null);
   }, [focusAfter]);
   const valid = validateBuild(draft, owner.inventory, owner.progression.earnedAttributePoints, owner.progression.level, rules);
+  /** The points tried while the try mode is on (never with the free reset on), else null; the rows, the counter and the live stats show them. */
+  const trialPoints = resetOn ? null : tried;
+  const trying = trialPoints !== null;
+  const shownPoints = trialPoints ?? draft.allocation;
   // The review message names its fields: they are marked invalid and described by it (Task 23.5). More points than earned
   // marks every attribute; an attribute that is not a whole number in range (`invalid-input`) marks that one alone, or every
   // attribute when only their sum is over the cap.
@@ -171,8 +186,11 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
       : attributes.reduce((sum, k) => sum + draft.allocation[k], 0) > pointsCap)));
   const equipmentInvalid = !valid.ok && EQUIPMENT_REASONS.has(valid.reason);
   const reviewed = (invalid: boolean) => (invalid ? { 'aria-invalid': true, 'aria-describedby': reviewId } : {});
-  // Live stats (2.0.4 part 2): an invalid draft never reaches the rows; the table keeps the last good ones, marked stale.
-  const rows = useMemo(() => (valid.ok ? liveStatRows(owner, draft, rules) : null), [valid.ok, owner, draft, rules]);
+  // Live stats (2.0.4 part 2): an invalid draft never reaches the rows; the table keeps the last good ones, marked stale. In the try mode
+  // (Task 12) After is the draft with the points tried; Before is the active build, as always.
+  const shownDraft = useMemo(() => (trialPoints ? { ...draft, allocation: trialPoints } : draft), [draft, trialPoints]);
+  const shownValid = trialPoints ? validateBuild(shownDraft, owner.inventory, owner.progression.earnedAttributePoints, owner.progression.level, rules) : valid;
+  const rows = useMemo(() => (shownValid.ok ? liveStatRows(owner, shownDraft, rules) : null), [shownValid.ok, owner, shownDraft, rules]);
   const lastRows = useRef<readonly LiveStatRow[] | null>(null);
   if (rows) lastRows.current = rows;
   const shownRows = rows ?? lastRows.current;
@@ -180,9 +198,12 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
   const [picked, setPicked] = useState<typeof attributes[number]>('strength');
   const liveTable = shownRows && <div className={styles.liveBlock}><LiveStats rows={shownRows} stale={!rows} />
     <p>Raising Endurance increases capacity without restoring current stamina.</p></div>;
-  /** The points earned, how many are left of them, and the floor of each attribute: the current build's value (permanent), or 0 with the free reset on. */
-  const earned = owner.progression.earnedAttributePoints, left = pointsLeft(draft.allocation, earned);
-  const floorOf = (key: keyof Attributes) => (resetOn ? 0 : owner.currentBuild.allocations[key]);
+  /**
+   * The points earned, how many are left of them (of the points shown: the draft's, or the ones tried), and the floor of each attribute: the
+   * current build's value (permanent), or 0 with the free reset on or in the try mode.
+   */
+  const earned = owner.progression.earnedAttributePoints, left = pointsLeft(shownPoints, earned);
+  const floorOf = (key: keyof Attributes) => (resetOn || trying ? 0 : owner.currentBuild.allocations[key]);
   /** The pending build's effective time, or '' when it cannot be shown: its line is then left out. */
   const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * rules.clock.slotMs, nowMs, clockMode) : '';
   function update(next: BuildInput & Partial<Pick<BuildDraft, 'healthPotionBelow' | 'targetPriority'>>, note = '', undo: Attributes | null = null) {
@@ -201,6 +222,24 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
     const result = setPoints(draft.allocation, key, wanted, earned, floor);
     update({ ...draft, allocation: result.allocation }, result.raised ? raisedNote(title(key), floor)
       : result.capped && source === 'field' ? cappedNote(title(key), left, left + held, heldAtFocus.current[key] ?? held) : '');
+  }
+  /**
+   * A typed or stepped number for one attribute in the try mode (Task 12): down to 0, up to what is left (`tryPoints`); a typed number above
+   * that says so, as in the build (`cappedNote`). The draft is not touched.
+   */
+  function tryChange(key: keyof Attributes, wanted: number, source: PointsSource) {
+    if (!trialPoints) return;
+    const held = trialPoints[key], next = tryPoints(trialPoints, key, wanted, earned);
+    setTried(next);
+    setPointsNote({ text: source === 'field' && Math.floor(wanted) > next[key] ? cappedNote(title(key), left, next[key], heldAtFocus.current[key] ?? held) : '', undo: null });
+  }
+  /**
+   * Try other points and Back to my build (Task 12): one button whose words change, so a keyboard user keeps the focus on it (as the free
+   * reset's). It starts from the draft's points, and leaving puts nothing back: the draft was never changed. Either way the points line goes.
+   */
+  function toggleTry() {
+    setTried(trying ? null : { ...draft.allocation });
+    setPointsNote(NO_NOTE);
   }
   /**
    * Use free reset (once) and Cancel free reset: one button whose words change, so a keyboard user keeps the focus on it. Cancel puts the
@@ -253,7 +292,8 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
     } catch { if (mounted.current) setError('This change could not be confirmed. Retry to confirm the same request.'); }
     finally { sending.current = false; end(); if (mounted.current) setBusy(false); }
   }
-  function submit(event: FormEvent) { event.preventDefault(); if (!pressHold.take()) void send('queue-build'); }
+  // The try mode sends nothing: an Enter in a points field (a phone's one field submits the form by itself) does nothing there.
+  function submit(event: FormEvent) { event.preventDefault(); if (trying) return; if (!pressHold.take()) void send('queue-build'); }
   /** The status line: a capped, raised or suggested line, else, with the free reset on, the points taken back from the current build. */
   const pointsStatus = pointsNote.text || (resetOn ? takenBackNote(owner.currentBuild.allocations, draft.allocation) : '');
   /** The reset's time in the pending build: "at 4:00 AM" (a time alone takes "at"; "tomorrow 4:00 AM" stands as it is). */
@@ -261,7 +301,11 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
   const usedOn = typeof owner.attributeResetUsedAtMs === 'number' ? dayText(owner.attributeResetUsedAtMs) : '';
   return <div className="planning-form">
     <div className="build-comparison">
-      <section data-testid="current-build"><h2>Current build</h2><BuildSummary build={owner.currentBuild} inventory={owner.inventory}
+      {/* Patch 1.9.2: Spend points (My gladiator's Attributes and stats, the away summary) brings the planner's heading (`data-plan-heading`)
+          into view and gives it the focus. 2.0.4 part 3 Task 12: the section's own title is "Plan a build", so the form no longer repeats it;
+          the planner's heading is Current build, or Revise pending build while a build is pending (whose Tab goes on into the form). */}
+      <section data-testid="current-build"><h2 id={currentId} tabIndex={-1} data-plan-heading={owner.pendingBuild ? undefined : ''}>Current build</h2>
+        <BuildSummary build={owner.currentBuild} inventory={owner.inventory}
         targetPriority={targeting ? currentPriority : undefined} /></section>
       {owner.pendingBuild && <section data-testid="pending-build"><h2>Pending build</h2><BuildSummary build={owner.pendingBuild.build} inventory={owner.inventory} freeReset={resetPending}
         targetPriority={targeting ? targetPriorityOf(owner.pendingBuild.build, currentPriority) : undefined} />
@@ -272,8 +316,8 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
       </section>}
     </div>
     <form onSubmit={submit}>
-      {/* Patch 1.9.2: Spend points (My gladiator's Attributes and stats, the away summary) brings this heading into view and gives it the focus. */}
-      <h3 data-plan-heading="" tabIndex={-1}>{owner.pendingBuild ? 'Revise pending build' : 'Plan a build'}</h3>
+      {/* Should the pending build go while this heading has the focus, the focus goes to Current build. */}
+      {owner.pendingBuild && <h3 data-plan-heading="" tabIndex={-1} data-focus-fallback={currentId}>Revise pending build</h3>}
       <fieldset disabled={busy} className={styles.battlePlan}><legend className={styles.legend}>Class and battle plan
         {targeting && defaultPlan && <span className={styles.defaultPlan}>Default plan</span>}
       </legend>
@@ -301,27 +345,39 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
         </fieldset>}
       </fieldset>
       <fieldset disabled={busy}><legend>Attribute points · {owner.progression.earnedAttributePoints} earned</legend>
+        {trying && <p className={styles.tryNote} role="status">{TRY_NOTE}</p>}
         <div className="build-counter-row">
           <p className="build-counter" role="status" data-done={left === 0}>{left === 0 ? `All ${earned} spent` : `${left} of ${earned} left`}</p>
-          {left > 0 && <button type="button" ref={suggestButton} className="build-suggest" onClick={suggest}>Suggested for {title(draft.classId)}</button>}
+          {!trying && left > 0 && <button type="button" ref={suggestButton} className="build-suggest" onClick={suggest}>Suggested for {title(draft.classId)}</button>}
         </div>
+        {/* Task 12: a player with every point placed is told why the points cannot move (the raised line still says it for a typed number). */}
+        {!trying && !resetOn && left === 0 && <p className={styles.allPlaced} role="status">{ALL_PLACED_NOTE}</p>}
         {isRulesV3(rules) && <p className={styles.pveTip}>
           <strong>PvE build tip</strong><span>{PVE_BUILD_TIPS[draft.classId]}</span>
         </p>}
-        {compact && <AttributePicker value={picked} allocation={draft.allocation} onChange={setPicked} />}
-        <div className="build-points">{(compact ? [picked] : attributes).map(key => { const floor = floorOf(key), value = draft.allocation[key];
-          return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor} cap={Math.max(floor, value + left)} minus={resetOn} hold={pressHold} fieldProps={reviewed(pointsInvalid(key))}
-            onFocus={() => { heldAtFocus.current[key] = value; }} onChange={(wanted, source) => changePoints(key, wanted, source)} />; })}</div>
+        {compact && <AttributePicker value={picked} allocation={shownPoints} onChange={setPicked} />}
+        <div className="build-points">{(compact ? [picked] : attributes).map(key => { const floor = floorOf(key), value = shownPoints[key];
+          return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor} cap={Math.max(floor, value + left)} minus={resetOn || trying} hold={pressHold}
+            fieldProps={trying ? undefined : reviewed(pointsInvalid(key))} fallback={trying ? tryId : undefined} onFocus={() => { heldAtFocus.current[key] = value; }}
+            onChange={(wanted, source) => (trying ? tryChange(key, wanted, source) : changePoints(key, wanted, source))} />; })}</div>
         <div className="build-points-status">
           <p className="build-points-note" role="status">{pointsStatus}</p>
           {pointsNote.undo && <button type="button" ref={undoButton} className="build-undo" onClick={undoSuggestion}>Undo</button>}
         </div>
+        {/* Task 12: Try other points under the rows while the free reset is off; in the try mode it reads Back to my build, beside the dummy
+            fight with the points tried (an opener of the practice dialog: closing it gives the focus back here). Should a new build version
+            end the try mode under the focus, the focus goes to this button. */}
+        {!resetOn && <div className={styles.tryRow}>
+          <button type="button" id={tryId} className="outline-button" onClick={toggleTry}>{trying ? 'Back to my build' : 'Try other points'}</button>
+          {trialPoints && onTryFight && <button type="button" className="outline-button" data-practice-button="" data-focus-fallback={tryId}
+            onClick={() => onTryFight({ ...trialPoints })}><span><span aria-hidden="true">⚔</span> Fight the dummy with these points</span></button>}
+        </div>}
         {compact && liveTable}
         <p>{resetOn ? RESET_NOTE : POINTS_NOTE}</p>
         {/* 2.0 balance (the approved mockup): the free reset in place of Respec while it can be used; the pending reset build says it uses it;
             once spent, Respec again with the day it was used. Without a reset (none granted, or an older server): Respec, a paid option to
             come (Avi, change round 1): shown gray and aria-disabled with the line that says so; it does nothing. */}
-        {resetPending ? <div className="build-respec" data-testid="reset-pending"><span>This pending build uses your free reset: points can go down until it takes effect.</span></div>
+        {trying ? null : resetPending ? <div className="build-respec" data-testid="reset-pending"><span>This pending build uses your free reset: points can go down until it takes effect.</span></div>
           : owner.attributeReset === 'available' ? <div className="build-respec">
             <button type="button" className={resetOn ? 'build-reset-cancel' : 'build-reset-use'} aria-describedby={respecId} onClick={toggleReset}>{resetOn ? 'Cancel free reset' : 'Use free reset (once)'}</button>
             <span id={respecId}>{resetOn ? 'Free reset on: points can go down. Spent when this build takes effect.' : 'Free with 2.0, once: points can go down. Your class stays.'}</span></div>
@@ -331,7 +387,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
       <BuildEquipment draft={draft} owner={owner} busy={busy} reviewId={equipmentInvalid ? reviewId : undefined} onChange={update} rules={rules} />
       {!compact && liveTable}
       {!valid.ok && <p id={reviewId} role="status">Review your build: {valid.reason}.</p>}
-      <button className="primary-button" disabled={!valid.ok} aria-disabled={busy || undefined} type="submit" aria-describedby={!valid.ok ? reviewId : undefined}>Queue build</button>
+      {!trying && <button className="primary-button" disabled={!valid.ok} aria-disabled={busy || undefined} type="submit" aria-describedby={!valid.ok ? reviewId : undefined}>Queue build</button>}
       {targeting && <p className={styles.timing}>A fight already under way keeps its plan.</p>}
     </form>
     <p className="muted">Available gold: {owner.wallets.money - owner.reservedFees.money}. Reserved fees remain in your wallet until activation.</p>

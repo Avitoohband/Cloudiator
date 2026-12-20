@@ -49,7 +49,7 @@ export function usePressHold(): PressHold {
   }), []);
 }
 
-export function PointsStepper({ id, label, hint, name, value, floor, cap, minus = true, hold, onChange, onFocus, before, after, className, fieldProps }: {
+export function PointsStepper({ id, label, hint, name, value, floor, cap, minus = true, hold, onChange, onFocus, before, after, className, fieldProps, fallback }: {
   /** The number field's id (its label points at it); a generated one when left out. */
   id?: string;
   /** The label's content, which names the number field. */
@@ -76,6 +76,11 @@ export function PointsStepper({ id, label, hint, name, value, floor, cap, minus 
   after?: ReactNode;
   className?: string;
   fieldProps?: { 'aria-invalid'?: boolean; 'aria-describedby'?: string };
+  /**
+   * The id of the control the focus goes to when the − leaves while it has the focus (`data-focus-fallback`, the shell's focus rescue): Plan
+   * a build's Try other points (2.0.4 part 3 Task 12), whose − goes when a new build version ends it.
+   */
+  fallback?: string;
 }) {
   const generated = useId(), fieldId = id ?? generated;
   /**
@@ -109,7 +114,8 @@ export function PointsStepper({ id, label, hint, name, value, floor, cap, minus 
     <div className={styles.name}><label htmlFor={fieldId} className={styles.label}>{label}</label>{hint}</div>
     <div className={styles.controls}>
       {before}
-      {minus && <button type="button" className={styles.step} aria-label={`Remove a point from ${name}`} aria-disabled={atFloor || undefined} onClick={step(-1, atFloor)}>−</button>}
+      {minus && <button type="button" className={styles.step} aria-label={`Remove a point from ${name}`} aria-disabled={atFloor || undefined} data-focus-fallback={fallback}
+        onClick={step(-1, atFloor)}>−</button>}
       <input id={fieldId} className={styles.value} type="number" inputMode="numeric" min={floor} max={cap} step="1" value={waiting ?? value} {...fieldProps}
         // The focus selects the whole value, so the first digit typed replaces it (a phone types after the digits already there).
         onMouseDown={event => {

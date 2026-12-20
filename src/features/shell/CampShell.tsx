@@ -134,7 +134,7 @@ import { MenuRail } from './MenuRail';
 import { MenuChooser } from './MenuChooser';
 import { WindowRail } from './WindowRail';
 import { headerFacts } from './window-header';
-import { isChooserLayout, useChooserLayout } from '../paging/useCompactLayout';
+import { useChooserLayout } from '../paging/useCompactLayout';
 import { SettingsPanel } from './SettingsPanel';
 import { setSeasonalDecorations, useSeasonalDecorations } from './seasonal-preference';
 import type { FeedbackActions } from '../messages/feedback';
@@ -1115,12 +1115,16 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
    */
   const findContext = (gladiatorId: string) => ({ inCamp: !!roster?.inCamp.includes(gladiatorId), cameraReason: campViewReason(game.sceneStatus, roster !== null),
     raidActivityId: livingRaid, place: actorDestination(world, gladiatorId) ?? (livingRaid && raids.read?.booking ? raidName(raids.read.booking.content) : null) });
-  /** In the camp it does what the camera's Find does, and on a phone the menu closes so the camp shows; away it opens the live view. */
+  /**
+   * In the camp it does what the camera's Find does and hands the view back (the menu closes and the camp view takes the keyboard), on every
+   * layout as the Gladiators list's Find does: the desktop window covers the camp's middle, where the camera centres the gladiator (Task 7
+   * fix round 1). Away it opens the live view.
+   */
   const findGladiator = (target: FindTarget) => {
     if (target.kind === 'watch') openScene(target.view);
     else if (target.kind === 'find' && owner) {
       bridge.emit('find-character', { gladiatorId: owner.gladiatorId });
-      if (isChooserLayout()) handBack();
+      handBack();
     }
   };
   const seasonShop = { pass: season.pass, failed: season.failed, focused: seasonShopFocus, refreshPass: season.refresh, onBack: openSeasonGift };

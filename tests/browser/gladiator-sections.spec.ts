@@ -4,7 +4,7 @@ import { ownerFixture } from '../fixtures/domain';
 import { screenToWorld } from '../../src/game/iso';
 import { dungeonLiveData, routeLiveReads, seedSession } from './live-routes';
 import { campReady, openMenu, quietArrivals } from './shell-helpers';
-import { cosmeticsPanel, openSection, sectionStrip, sectionTab, shownSection } from './section-helpers';
+import { cosmeticsPanel, openSection, sectionBar, sectionStrip, sectionTab, shownSection } from './section-helpers';
 import { supporterFlow } from './supporter-helpers';
 import { watchSyncPoll } from './sync-poll';
 import { noHorizontalScroll } from './a11y-helpers';
@@ -95,8 +95,33 @@ test.describe('My gladiator Overview (fixture preview)', () => {
     await expect(shownSection(menu)).toHaveText('Worn equipment');
   });
 
-  test('find_in_camp: Find my gladiator centres the camera on the owner; the menu stays open on a desktop, closes on a phone', async ({ page }, info) => {
-    const phone = info.project.name === 'mobile';
+  // Fix round 1 (the controller's screenshot check): on a 360 px phone the bottom bar's Back and Next showed "Level…". They show the
+  // sections' short names there ("Level ›"), whole, and keep the full names as their accessible names.
+  test('section_bar_whole_at_360: the bottom bar’s Back and Next labels are never cut short on a 360 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await quietArrivals(page.context());
+    await page.goto('/game/?mode=fixture'); await campReady(page);
+    const menu = await openMenu(page, 'My gladiator');
+    let checked = 0;
+    for (const [index, name] of NAMES.entries()) {
+      await openSection(menu, name);
+      const bar = sectionBar(menu);
+      if (!(await bar.isVisible())) continue;
+      const back = bar.getByRole('button', { name: index > 0 ? `Previous section: ${NAMES[index - 1]}` : 'Previous section', exact: true });
+      const next = bar.getByRole('button', { name: index < NAMES.length - 1 ? `Next section: ${NAMES[index + 1]}` : 'Next section', exact: true });
+      for (const button of [back, next]) {
+        const fit = await button.evaluate(element => ({ scroll: element.scrollWidth, client: element.clientWidth, text: element.textContent }));
+        expect(fit.scroll, `${name}: ${fit.text}`).toBeLessThanOrEqual(fit.client);
+      }
+      if (index < NAMES.length - 1) await expect(next).toHaveText(`${SHORT[index + 1]} ›`);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThanOrEqual(4);
+  });
+
+  // Fix round 1 (review Important 1, controller ruling): the desktop window covers the camp's middle, where the camera centres the gladiator,
+  // so Find closes the menu on every layout (as the Gladiators list's Find does) and the camp view takes the keyboard.
+  test('find_in_camp: Find my gladiator centres the camera on the owner, closes the menu and gives the camp view the focus', async ({ page }) => {
     await quietArrivals(page.context());
     await page.goto('/game/?mode=fixture'); await campReady(page);
     const ownerId = await page.evaluate(() => window.__cloudiatorCamp!.world()!.actors[0].gladiatorId);
@@ -118,13 +143,8 @@ test.describe('My gladiator Overview (fixture preview)', () => {
     await expect.poll(tilesAway).toBeGreaterThan(4);
     await find.click();
     await expect.poll(tilesAway).toBeLessThanOrEqual(2);
-    if (phone) {
-      await expect(menu).toBeHidden();
-      await expect(page.locator('[data-camp-view] [role="application"]')).toBeFocused();
-    } else {
-      await expect(menu).toBeVisible();
-      await expect(shownSection(menu)).toHaveText('Overview');
-    }
+    await expect(menu).toBeHidden();
+    await expect(page.locator('[data-camp-view] [role="application"]')).toBeFocused();
   });
 });
 

@@ -19,9 +19,13 @@ import { PracticeResult } from './PracticeResult';
 /** Our mark on the result's history entry. */
 const MARK = 'cloudiatorPractice';
 const markOf = (state: unknown): unknown => (state && typeof state === 'object' ? (state as Record<string, unknown>)[MARK] : undefined);
-/** What opened the fight, which takes the focus back: My gladiator's ⚔ Practice fight, or the card's ⚔ Spar a copy. */
+/**
+ * What opened the fight, which takes the focus back: My gladiator's ⚔ Practice fight, or the card's ⚔ Spar a copy. My gladiator has two
+ * (Attributes and stats, and Worn equipment's More since 2.0.4 part 3), one in a hidden section: the shown one is the one that opened it.
+ */
 const OPENER: Record<PracticeFight['kind'], string> = { dummy: '[data-practice-button]', spar: '[data-spar-button]' };
-const focusOpener = (kind: PracticeFight['kind']) => document.querySelector<HTMLElement>(OPENER[kind])?.focus({ preventScroll: true });
+const focusOpener = (kind: PracticeFight['kind']) => [...document.querySelectorAll<HTMLElement>(OPENER[kind])]
+  .find(element => element.getClientRects().length > 0)?.focus({ preventScroll: true });
 
 export type PracticeState = {
   /** The dummy as last set up for this owner (null before the first opening). */

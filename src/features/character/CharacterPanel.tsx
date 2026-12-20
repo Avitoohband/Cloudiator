@@ -470,7 +470,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
           loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadHelp, statNumbers.Load), className: styles.loadRow }} />
         <div className={styles.wornActions} data-worn-actions="" data-covered={wornCovered || undefined} inert={wornCovered}>
           <button type="button" className="primary-button" onClick={spend}>Plan a build <span aria-hidden="true">›</span></button>
-          {canPractice && <More><button type="button" className={`outline-button ${styles.moreButton}`} onClick={onPractice}>
+          {canPractice && <More><button type="button" className={`outline-button ${styles.moreButton}`} data-practice-button="" onClick={onPractice}>
             <span aria-hidden="true">⚔</span> Practice fight</button></More>}
         </div>
       </SectionBox>

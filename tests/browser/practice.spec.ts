@@ -209,6 +209,63 @@ test.describe('practice fights from My gladiator (fixture)', () => {
     await expect(resultScene(page)).toHaveCount(0);
   });
 
+  // 2.0.4 part 3 Task 7 fix round 1 (review Important 2): Worn equipment's More holds ⚔ Practice fight too. Closing the dialog gives the focus
+  // back to the button that opened it, never to the one in the hidden Attributes and stats section. Chrome's modal dialogs give the focus
+  // back by themselves, so the practice layer's own return is watched too: each `focus()` it makes is on a practice button that is shown.
+  test('Practice fight from Worn equipment’s More: Cancel, Escape, a fight’s close and Change dummy’s Cancel give the focus back to it, and Stats’ button keeps its own', async ({ page }) => {
+    const menu = await openGladiator(page);
+    await openSection(menu, 'Worn equipment');
+    const worn = menu.locator('[data-worn-actions]');
+    await worn.locator('summary').click();
+    const fromWorn = worn.getByRole('button', { name: 'Practice fight', exact: true });
+    await expect(fromWorn).toBeVisible();
+    await page.evaluate(() => {
+      const calls: boolean[] = ((window as unknown as { __practiceFocus: boolean[] }).__practiceFocus = []);
+      const focus = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+        if (this.matches('[data-practice-button]')) calls.push(this.getClientRects().length > 0);
+        return focus.call(this, options);
+      };
+    });
+    /** Whether the practice layer's focus calls were each on a shown button (and how many it made). */
+    const practiceFocus = () => page.evaluate(() => (window as unknown as { __practiceFocus: boolean[] }).__practiceFocus);
+    const dialog = practiceDialog(page);
+    for (const leave of ['Cancel', 'Escape'] as const) {
+      await fromWorn.click();
+      await expect(dialog).toBeVisible();
+      if (leave === 'Cancel') await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      else await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(fromWorn, leave).toBeFocused();
+    }
+    // A fight over the camp, closed with Back: the focus comes back to the same button.
+    await fromWorn.click();
+    await fightButton(dialog).click();
+    await expect(resultScene(page)).toBeVisible();
+    await replayReady(page);
+    await page.evaluate(() => history.back());
+    await expect(resultScene(page)).toHaveCount(0);
+    await expect(fromWorn, 'after the fight').toBeFocused();
+    // Change dummy reopens the dialog from the result card, whose button is gone when it closes: Cancel still comes back to Worn's button
+    // (the browser has nothing to give the focus back to, so the practice layer's own return must find the visible opener).
+    await fromWorn.click();
+    await fightToEnd(page, dialog);
+    await resultScene(page).locator('[data-end-card]').getByRole('button', { name: 'Change dummy', exact: true }).click();
+    await expect(resultScene(page)).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(fromWorn, 'after Change dummy').toBeFocused();
+    const calls = await practiceFocus();
+    expect(calls.length).toBeGreaterThanOrEqual(4);
+    expect(calls.filter(shown => !shown), JSON.stringify(calls)).toEqual([]);
+    await openSection(menu, 'Attributes and stats');
+    await openPractice(page);
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(menu.locator('[data-section="attributes"] [data-practice-button]')).toBeFocused();
+  });
+
   test('any change makes the dummy Custom; a two-handed weapon empties the off hand; heavy gear overloads it', async ({ page }) => {
     await openGladiator(page);
     const dialog = await openPractice(page);

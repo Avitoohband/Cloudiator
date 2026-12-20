@@ -14,6 +14,7 @@
 // `index` is 0-based everywhere. `PageDots` stays for list paging only.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { usePageKeys } from './usePageKeys';
+import { useCompactLayout } from './useCompactLayout';
 import { useMenuPrefs } from '../shell/menu-prefs';
 import styles from './paging.module.css';
 
@@ -123,19 +124,25 @@ export function SectionStrip({ sections, index, onGo }: { sections: readonly Sec
   );
 }
 
-/** The bottom bar of a section with no paged list or grid of its own (put it in a `PanelFooter`). */
+/**
+ * The bottom bar of a section with no paged list or grid of its own (put it in a `PanelFooter`). 2.0.4 part 3 Task 7 fix round 1: in the
+ * touch layout its Back and Next show the sections' short names ("‹ Stats", "Level ›"), as the tabs do, so a 360 px phone shows them whole
+ * beside the footer's Lists and Size; their accessible names keep the full names.
+ */
 export function SectionPager({ sections, index, onGo }: { sections: readonly Section[]; index: number; onGo(index: number): void }) {
   const [{ lists }] = useMenuPrefs();
+  const phone = useCompactLayout();
   const count = sections.length;
   const { at, prev, next } = neighbours(sections, index);
   if (lists === 'scroll' || count <= 1) return null;
+  const shown = (section: Section) => (phone ? section.short ?? section.name : section.name);
   return (
     <nav className={`${styles.pager} ${styles.sectionBar}`} aria-label="Section bar" data-pager="">
       <button type="button" className={styles.back} aria-label={prev ? `Previous section: ${prev.name}` : 'Previous section'} aria-disabled={!prev}
-        onClick={() => { if (prev) onGo(at - 1); }}>‹ {prev ? prev.name : 'Back'}</button>
+        onClick={() => { if (prev) onGo(at - 1); }}>‹ {prev ? shown(prev) : 'Back'}</button>
       <div className={styles.where}><span className={styles.label}><b>{at + 1} of {count}</b></span></div>
       <button type="button" className={styles.next} aria-label={next ? `Next section: ${next.name}` : 'Next section'} aria-disabled={!next}
-        onClick={() => { if (next) onGo(at + 1); }}>{next ? next.name : 'Next'} ›</button>
+        onClick={() => { if (next) onGo(at + 1); }}>{next ? shown(next) : 'Next'} ›</button>
     </nav>
   );
 }

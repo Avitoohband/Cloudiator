@@ -60,10 +60,14 @@ test('Medium Pages: phone inventory and shop cards align with the grid and visib
     const anchor = section === 'Inventory' ? grid.locator('xpath=../..') : grid;
     const body = menu.getByTestId('menu-body');
     await expect(card).toBeVisible();
+    // The card starts at the grid's top, so it lies over nothing above the grid (the chips, the search). Task 7 fix round 1: since the taller
+    // section strip (2.0.4 part 3) the grid's top on this short sheet is nearer the bottom than the card's 120 px floor, and the menu scrolls
+    // up once as the card opens instead of the card climbing over the chips.
     await expect.poll(async () => {
       const [sheet, start, view] = await Promise.all([card.boundingBox(), anchor.boundingBox(), body.boundingBox()]);
       return Math.abs(sheet!.y - Math.max(start!.y, view!.y));
     }).toBeLessThan(2);
+    expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(120 * 0.9 - 1); // the floor, at Medium's 0.9 zoom
     await expect.poll(async () => {
       const [sheet, view] = await Promise.all([card.boundingBox(), body.boundingBox()]);
       return Math.abs(sheet!.y + sheet!.height - view!.y - view!.height);

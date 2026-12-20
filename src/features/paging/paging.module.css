@@ -483,6 +483,25 @@
     margin-right: var(--pager-room, 0px);
   }
 
+  /* 2.0.4 part 3 Task 7 fix round 1: the Section bar (it has no circles' row) shows the sections' short names on a phone ("‹ Overview",
+     "Cosmetics ›"). Its place label keeps its whole width and Back and Next share the rest by need, so a short "‹ Back" leaves a long Next
+     its room and a 360 px phone shows both whole; narrower, they ellipsize, never the place label. The room for Lists and Size is the bar's
+     own padding here, so Next's track holds only Next. */
+  .sectionBar {
+    grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) minmax(0, max-content);
+    padding-right: calc(12px + var(--pager-room, 0px));
+  }
+
+  .sectionBar .back,
+  .sectionBar .next {
+    max-width: none;
+    padding: 0 8px;
+  }
+
+  .sectionBar .next {
+    margin-right: 0;
+  }
+
   .label {
     flex-direction: column;
   }

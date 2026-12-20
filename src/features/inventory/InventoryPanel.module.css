@@ -473,10 +473,15 @@
 .selectRow button { flex: none; min-height: 36px; padding: 0 14px; }
 .grid .tile[role='checkbox'] { cursor: pointer; }
 .grid .tile[role='checkbox'][aria-checked='true'] { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+/* A picked stack keeps the layers drawn behind it (fix round 1), its pick ring inside. */
+.grid .tile[data-stack][role='checkbox'][aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--gold), 3px 3px 0 -0.5px #4a4036, 6px 6px 0 -1px #2c2620; }
 .grid .tile[role='checkbox'][aria-disabled='true'] { opacity: .42; cursor: not-allowed; }
 .grid .tile[role='checkbox'][aria-disabled='true']:hover { border-color: #655847; }
-.tick { position: absolute; inset: auto auto 3px 3px; display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid #cbbfae;
-  border-radius: 4px; background: #14120fcc; color: #211605; font-size: 12px; font-weight: 900; line-height: 1; pointer-events: none; }
+/* The tick box (fix round 1, review Minor 3): top-right, the corner of the Worn, Next and Listed tags. Only a tile that can be picked has one,
+   and none of those tagged pieces can, so it covers no tag: the level stays top-left, the upgrade bottom-left, the count bottom-right.
+   It is part of its tile (a click on it picks), so it takes the hit-testing as the tags do. */
+.tick { position: absolute; inset: 3px 3px auto auto; z-index: 1; display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid #cbbfae;
+  border-radius: 4px; background: #14120fcc; color: #211605; font-size: 12px; font-weight: 900; line-height: 1; }
 .tile[aria-checked='true'] .tick { border-color: #ffd37b; background: var(--gold); }
 .pickedCount { inset: auto 3px 2px auto; color: #211605; background: var(--gold); font-size: 10px; font-weight: 800; }
 .pickBar {

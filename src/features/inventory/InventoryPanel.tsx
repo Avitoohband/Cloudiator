@@ -32,6 +32,8 @@ import type { ShopTab } from '../supporter/shop-tabs';
 import type { SeasonShop } from '../season-pass/SeasonPassShop';
 import { pageOfIndex } from '../paging/paging';
 import { usePagedList } from '../paging/usePagedList';
+import { scroller } from '../paging/scroller';
+import { menuZoom } from '../shell/menu-zoom';
 import { gridColumns, rowFill, useGridPage } from './grid-page';
 import { useCloseOnTurn, usePhoneCard } from './phone-card';
 import { ItemIcon, ItemStats } from './ItemPresentation';
@@ -174,6 +176,10 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const pickDialog = useRef<HTMLDialogElement>(null), stalePickNotice = useRef<HTMLParagraphElement>(null);
   /** A picked run sent by keyboard, settled: its outcome takes the focus if the bar left with it (see the layout effect below). */
   const pickFocus = useRef(false);
+  /** A picked run is on its way (fix round 1, review I1): leaving the section keeps Select mode for it (the section-change effect). */
+  const pickRunning = useRef(false);
+  /** Select mode's bar, whose height the menu's body keeps clear when it scrolls a focused control into view (fix round 1). */
+  const pickBarRef = useRef<HTMLDivElement>(null);
   const selectId = `${panelId}-select`;
   // Identical pieces share a tile (`groupStacks`); search, the filters and every sort read a tile by its first piece, and "Newest" is the bag's order.
   const tiles = groupStacks(owner.inventory, item => isStackable(owner, item));
@@ -309,10 +315,26 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     if (focusLost()) outcome.current?.focus();
   });
   // Leaving the Inventory section (or its items, for Cosmetics) ends Select mode and clears the picks; closing the menu unmounts the panel.
+  // Fix round 1 (review I1), ruling: not during a picked run. Leaving then keeps Select mode, its picks and the bar, and the run goes on;
+  // back in Inventory the player finds its outcome there, and a run that stopped still has the pieces it did not reach picked. Leaving
+  // once the run has settled ends Select mode as before.
   useEffect(() => {
-    if (section === 0 && !looksOn) return;
+    if ((section === 0 && !looksOn) || pickRunning.current) return;
     setSelecting(false); setPicked(current => (current.size ? NO_PICKS : current)); setPickConfirm(null);
   }, [section, looksOn]);
+  // Fix round 1 (review Minor 4): while the bar shows, the menu's body keeps its height clear at the bottom when it scrolls a focused
+  // control into view (`scroll-padding-bottom`), so a tile reached by Tab never lies under the sticky bar.
+  const barShown = selecting && (totals.count > 0 || run?.key === PICKED_RUN);
+  useLayoutEffect(() => {
+    const bar = pickBarRef.current, body = bar && scroller(bar);
+    if (!barShown || !bar || !body) return;
+    const before = body.style.scrollPaddingBottom;
+    const fit = () => { body.style.scrollPaddingBottom = `${Math.ceil(bar.getBoundingClientRect().height / menuZoom(bar)) + 8}px`; };
+    fit();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+    observer?.observe(bar);
+    return () => { observer?.disconnect(); body.style.scrollPaddingBottom = before; };
+  }, [barShown]);
   /** `done` is what a gear change says once it is queued or canceled, and `place` where its outcome shows; the trades and the retry say their own. */
   async function send(intent: Intent | InventoryCommand | GearCommand, done?: string, place?: string, quiet = false): Promise<Sent> {
     if (sending.current || (sellLock.current && !quiet)) return null;
@@ -550,7 +572,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     // Called once the confirmation has closed, so the focus is back on the bar's button (as `begin` reads it): sent by keyboard or not.
     pickFocus.current = false;
     const keyboard = !!document.activeElement?.matches(':focus-visible');
-    sellLock.current = true; begin();
+    sellLock.current = true; pickRunning.current = true; begin();
     setRun({ kind, key: PICKED_RUN, name: 'items', done: 0, total: list.length }); setMessage(''); setError(''); setRetry(false); setSold(false); setWhere('picked');
     let finished = false;
     try {
@@ -571,7 +593,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         else { setMessage(pickedSalvageDone(list.length, gained, values[values.length - 1].salvageOwned)); finished = true; }
       }
     } finally {
-      sellLock.current = false; end();
+      sellLock.current = false; pickRunning.current = false; end();
       if (mounted.current) { if (finished) { endSelect(); pickFocus.current = keyboard; } setRun(null); }
     }
   }
@@ -586,7 +608,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const button = (kind: PickAction, label: string, className: string, reason: string, reasonId: string) =>
       <button type="button" className={className} data-focus-fallback={selectId} disabled={!picking && !supports(kind)} {...busyProps}
         aria-describedby={reason ? reasonId : undefined} onClick={() => askPicks(kind)}>{label}</button>;
-    return <div className={styles.pickBar} role="group" aria-label="Picked items">
+    return <div ref={pickBarRef} className={styles.pickBar} role="group" aria-label="Picked items">
       <p className={styles.pickCount} role="status">{pickedCount(picking ? picking.total : totals.count)}</p>
       {button('sell', pickedSellButton(totals.gold), 'primary-button', sellWhy, sellWhyId)}
       {button('salvage', pickedSalvageButton(totals.salvage), 'outline-button', salvageWhy, salvageWhyId)}
@@ -722,11 +744,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   return <><SectionStrip sections={sections} index={section} onGo={setSection} />
   <div className={`inventory-panel ${styles.panel}`}>
     <div ref={sectionsRef} className={styles.sections}>
-    {/* Escape leaves Select mode (and only it, the menu stays): not from a field, which has an Escape of its own (a typed search clears). */}
+    {/* Escape leaves Select mode (and only it, the menu stays): not from a field, which has an Escape of its own (a typed search clears).
+        While a command or a picked run is on its way it is held, as Done is (fix round 1, review I1): consumed, and nothing changes. */}
     <div className={styles.section} data-section="inventory" hidden={section !== 0} onKeyDown={event => {
       if (!selecting || event.key !== 'Escape' || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest('dialog, input, textarea, select')) return;
-      event.preventDefault(); event.stopPropagation(); endSelect();
+      event.preventDefault(); event.stopPropagation();
+      if (!locked) endSelect();
     }}>
     {/* The strip names the section; the heading stays for the outline and screen readers. */}
     <div className="section-title"><h2 className={styles.visuallyHidden}>Inventory</h2><span>{owner.inventory.length} / {owner.inventoryCapacity} slots</span>
@@ -770,7 +794,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
               const pick = selecting ? canPick(owner, item) : null, whyId = `${panelId}-why-${tile.key}`;
               const checked = !!pick?.ok && picked.has(tile.key);
               const pickedHere = checked ? pieces.filter(piece => tile.items.some(other => other.id === piece.id)).length : 0;
-              const modeProps = pick ? { role: 'checkbox', 'aria-checked': checked, 'aria-label': `Select ${itemLabel(item)}`, 'data-focus-fallback': selectId,
+              // A stack's tile says how many pieces it picks (fix round 1, review Minor 8): its "N picked" tag is drawn only.
+              const stackOf = pick?.ok && tile.items.length > 1 ? tile.items.filter(piece => canPick(owner, piece).ok).length : 0;
+              const modeProps = pick ? { role: 'checkbox', 'aria-checked': checked, 'aria-label': `Select ${itemLabel(item)}${stackOf > 1 ? `, ${stackOf} pieces` : ''}`, 'data-focus-fallback': selectId,
                 ...(pick.ok ? { 'aria-description': `Weight ${item.stats.weight}` } : { 'aria-disabled': true as const, title: pick.reason, 'aria-describedby': whyId }),
                 onClick: () => togglePick(tile) }
                 : { 'aria-label': [itemLabel(item), itemBinding(item), count > 1 && `${count} owned`, status].filter(Boolean).join(', '),
@@ -778,7 +804,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
                   onClick: (event: MouseEvent<HTMLButtonElement>) => { setSelectedId(tile.key); phoneCard.show(event.currentTarget); } };
               return <button key={tile.key} type="button" className={styles.tile} data-testid={`tile-${tile.key}`} data-rarity={item.rarity} data-stack={tile.items.length > 1 ? tile.items.length : undefined}
                 data-page-row="" tabIndex={0} {...modeProps}>
-                {pick && <span className={styles.tick} aria-hidden="true">{checked ? '✓' : ''}</span>}
+                {/* Only a tile that can be picked has a tick box (fix round 1): top-right, where Worn, Next and Listed go, none of which can. */}
+                {pick?.ok && <span className={styles.tick} aria-hidden="true">{checked ? '✓' : ''}</span>}
                 {pick && !pick.ok && <span id={whyId} hidden>{pick.reason}</span>}
                 <ItemIcon catalogId={item.catalogId} />
                 {/* As drawn: a potion tile has its count, no level tag (the shop's potion cells have none either). */}
@@ -851,7 +878,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {!inCard && section !== SHOPS && held && held.place !== 'trade' && held.place !== 'gear' && held.place !== 'buyback' && held.place !== 'forge' && held.place !== 'picked' && heldAt(held.place)}
     </div>
     {/* Select mode's bar (Task 11), fixed to the bottom of the section in view while anything is picked or a picked run goes on. */}
-    {selecting && (totals.count > 0 || run?.key === PICKED_RUN) && pickBar()}
+    {barShown && pickBar()}
     {section === 0 && !looksOn && !(visibleTiles.length === 0 && query.trim()) && <PanelFooter><Pager list={paged} /></PanelFooter>}
     </div>
     <div className={styles.section} data-section="shops" hidden={section !== SHOPS}>

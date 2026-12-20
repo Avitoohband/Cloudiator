@@ -2955,7 +2955,7 @@ test('select_many_and_salvage: a stack tile picks all its pieces; one confirm sa
   await selectToggle(inv).click();
   await pickBox(inv, 'Axe, level 1 common').click();
   await pickBox(inv, 'Spear, level 1 common').click();
-  const stack = pickBox(inv, 'Light boots, level 1 common');
+  const stack = pickBox(inv, 'Light boots, level 1 common, 2 pieces');
   await stack.click();
   await expect(stack).toHaveAttribute('aria-checked', 'true');
   await expect(stack).toContainText('2 picked');
@@ -3131,6 +3131,121 @@ test('select_bar_fits_phone: at 360 px the bar fits without sideways scroll, its
   await expect(selectToggle(inv)).toBeFocused();
 });
 
+test('select_run_holds_select: Escape and leaving the section during a picked run change nothing; the run ends with its outcome', async ({ page, context }) => {
+  await watchFocus(page);
+  const flow = await inventoryFlow(context);
+  const [axe, spear, helmet] = freshPieces('axe:1:common', 'spear:1:common', 'iron-helmet:1:common');
+  flow.state.inventory = [axe, spear, helmet];
+  const gold = sellValue(axe, spear, helmet), release = await holdCommand(context, 'sell-item', 2);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops'), inv = inventoryRegion(menu);
+  await settled(menu);
+  await selectToggle(inv).click();
+  for (const name of ['Axe', 'Spear', 'Iron helmet']) await pickBox(inv, `${name}, level 1 common`).click();
+  const bar = pickBar(inv), sell = bar.getByRole('button', { name: /^Sell · / });
+  await sell.click();
+  await page.getByRole('dialog', { name: `Sell 3 items for ${gold} gold?`, exact: true }).getByRole('button', { name: 'Sell 3 items', exact: true }).click();
+  const progress = bar.getByRole('status').filter({ hasText: 'Selling 1 of 3…' });
+  await expect(progress).toBeVisible();
+  await expect(sell).toBeFocused();
+  // Escape while the sales go on is held, as Done is: Select mode, the bar and its progress stay, and the menu stays open.
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeVisible();
+  await expect(selectToggle(inv)).toHaveAttribute('aria-pressed', 'true');
+  await expect(progress).toBeVisible();
+  // Leaving the section during the run keeps it too: back in Inventory, Select mode and the progress are there.
+  await openSection(menu, 'Shops');
+  await openSection(menu, 'Inventory');
+  await expect(selectToggle(inv)).toHaveAttribute('aria-pressed', 'true');
+  await expect(progress).toBeVisible();
+  release();
+  await expect(inv.getByRole('status').filter({ hasText: `Sold 3 items for ${gold} gold. You can buy them back in Shops until the next game day.` })).toBeVisible();
+  expect(flow.commands).toEqual([axe, spear, helmet].map(piece => ({ kind: 'sell-item', itemId: piece.id, quantity: 1, operationId: expect.any(String) })));
+  await expect(selectToggle(inv)).toHaveAttribute('aria-pressed', 'false');
+  await expect(pickBar(inv)).toHaveCount(0);
+  expect(await focusDrops(page)).toEqual([]);
+});
+
+test('select_run_stops: a refused sale stops the run; the sold part and why show, and Select mode keeps the rest of the picks', async ({ page, context }) => {
+  const flow = await inventoryFlow(context);
+  const [axe, spear, helmet] = freshPieces('axe:1:common', 'spear:1:common', 'iron-helmet:1:common');
+  flow.state.inventory = [axe, spear, helmet];
+  flow.refuseSale(2, 'conflict');
+  const gold = sellValue(axe, spear, helmet);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops'), inv = inventoryRegion(menu);
+  await settled(menu);
+  await selectToggle(inv).click();
+  for (const name of ['Axe', 'Spear', 'Iron helmet']) await pickBox(inv, `${name}, level 1 common`).click();
+  await pickBar(inv).getByRole('button', { name: `Sell · ${gold} gold`, exact: true }).click();
+  await page.getByRole('dialog', { name: `Sell 3 items for ${gold} gold?`, exact: true }).getByRole('button', { name: 'Sell 3 items', exact: true }).click();
+  await expect(inv.getByRole('alert')).toHaveText(`Sold 1 of 3 items for ${sellValue(axe)} gold. Sale 2 was refused: your inventory changed. Review the updated items and sell the rest again.`);
+  // It stopped there: the axe sold, no third command; Select mode stays with the spear and the helmet still picked.
+  expect(flow.commands).toEqual([axe, spear].map(piece => ({ kind: 'sell-item', itemId: piece.id, quantity: 1, operationId: expect.any(String) })));
+  await expect(tile(inv, axe)).toHaveCount(0);
+  await expect(selectToggle(inv)).toHaveAttribute('aria-pressed', 'true');
+  await expect(pickBar(inv).getByRole('status')).toHaveText('2 picked');
+  for (const name of ['Spear', 'Iron helmet']) await expect(pickBox(inv, `${name}, level 1 common`)).toHaveAttribute('aria-checked', 'true');
+  await expect(pickBar(inv).getByRole('button', { name: `Sell · ${sellValue(spear, helmet)} gold`, exact: true })).toBeEnabled();
+});
+
+test('select_tick_and_tags: a picked tile shows its tick and every tag; a piece that can’t be picked has no tick; a picked stack keeps its layers', async ({ page, context }) => {
+  const flow = await inventoryFlow(context, { gear: true });
+  const upgraded = { ...freshPieces('sword:1:common')[0], upgrade: 1 }, boots = bootsPieces(2);
+  flow.state.inventory.push(upgraded, ...boots);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops'), inv = inventoryRegion(menu);
+  await settled(menu);
+  await selectToggle(inv).click();
+  const box = pickBox(inv, 'Sword +1, level 1 common');
+  await box.click();
+  await expect(box).toHaveAttribute('aria-checked', 'true');
+  // What lies at the middle of each mark is the mark itself: nothing covers the tick, the level tag or the upgrade tag. (The tile is
+  // brought to the middle of the menu's body first, clear of the bar.)
+  const shows = (mark: Locator) => mark.evaluate(el => {
+    el.closest('button')!.scrollIntoView({ block: 'center' });
+    const { x, y, width, height } = el.getBoundingClientRect(), hit = document.elementFromPoint(x + width / 2, y + height / 2);
+    return width > 0 && height > 0 && !!hit && (hit === el || el.contains(hit)) ? true : hit?.outerHTML.slice(0, 120) ?? 'nothing';
+  });
+  for (const mark of ['✓', '+1', 'L1']) expect(await shows(box.getByText(mark, { exact: true })), mark).toBe(true);
+  // A worn piece can't be picked: no tick box, and its Worn tag shows.
+  const worn = pickBox(inv, 'Sword, level 1 common');
+  await expect(worn).toHaveAttribute('aria-disabled', 'true');
+  await expect(worn.locator('[class*="tick"]')).toHaveCount(0);
+  expect(await shows(worn.getByText('Worn', { exact: true }))).toBe(true);
+  // A picked stack keeps the layers drawn behind it, its pick ring inside.
+  const stack = pickBox(inv, 'Light boots, level 1 common, 2 pieces');
+  await stack.click();
+  await expect(stack).toHaveAttribute('aria-checked', 'true');
+  const shadow = await stack.evaluate(el => getComputedStyle(el).boxShadow);
+  expect(shadow).toMatch(/inset/);
+  expect(shadow).toMatch(/3px 3px 0px -0\.5px/);
+  expect(shadow).toMatch(/6px 6px 0px -1px/);
+});
+
+test('select_focus_above_bar: with three picked, every tile reached by Tab lies above the bar, never under it', async ({ page, context }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'mobile' ? 412 : 1280, height: 480 });
+  const flow = await inventoryFlow(context);
+  flow.state.inventory = freshPieces(...Object.keys(CATALOG_V1.items).filter(id => CATALOG_V1.items[id].slot).slice(0, 24));
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops'), inv = inventoryRegion(menu);
+  await settled(menu);
+  await selectToggle(inv).click();
+  const boxes = inv.getByTestId('inventory-grid').getByRole('checkbox');
+  for (const at of [0, 1, 2]) await boxes.nth(at).click();
+  await expect(pickBar(inv).getByRole('status')).toHaveText('3 picked');
+  await boxes.first().focus();
+  await menu.getByTestId('menu-body').evaluate(el => { el.scrollTop = 0; });
+  const count = await boxes.count();
+  expect(count).toBeGreaterThan(9);
+  for (let at = 1; at < count; at++) {
+    await page.keyboard.press('Tab');
+    await expect(boxes.nth(at)).toBeFocused();
+    const focused = (await boxes.nth(at).boundingBox())!, bar = (await pickBar(inv).boundingBox())!;
+    expect(focused.y + focused.height, `tile ${at + 1} of ${count}: its bottom against the bar's top`).toBeLessThanOrEqual(bar.y + 0.5);
+  }
+});
+
 test('item_card_more: Sell, Salvage and Discard are inside the card’s More; Wear is the one gold button outside; held and level lines stay outside', async ({ page, context }, info) => {
   const flow = await inventoryFlow(context, { gear: true });
   const [high] = freshPieces('sword:5:common');
@@ -3156,8 +3271,10 @@ test('item_card_more: Sell, Salvage and Discard are inside the card’s More; We
   await expect(spare.getByRole('button', { name: /^Salvage for \d+$/ })).toBeEnabled();
   await expect(more.getByText(/^NPC sell value: \d+ gold each$/)).toBeVisible();
   if (info.project.name === 'desktop') {
-    // The card's head at the top of the menu's body: the one gold Wear, then More open with the resale line, Sell, Salvage and Discard.
-    await spare.evaluate(el => el.scrollIntoView({ block: 'start' }));
+    // More open, scrolled to its end: the resale line, Sell, Salvage and Discard all in view.
+    await more.evaluate(el => el.scrollIntoView({ block: 'end' }));
+    await expect(spare.getByRole('button', { name: 'Discard', exact: true })).toBeInViewport();
+    await expect(spare.getByRole('button', { name: /^Salvage for \d+$/ })).toBeInViewport();
     await captureTaskShot(menu, 'item-card-more-desktop.png');
   }
   // A worn piece: "Change gear first…" outside More, without opening it.

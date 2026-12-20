@@ -248,9 +248,6 @@ main[tabindex="-1"]:focus { outline: none; }
 .gear-badge[data-badge="wears-from"] { color: #101625; background: var(--gold); }
 .gear-badge[data-badge="off-at"] { color: var(--ink); background: var(--line); }
 .gear-note { margin: 0 0 8px; color: var(--muted); }
-/* Wear is the card's main action (gold fill, dark text); Undo is its outline form, as in the approved mockup. */
-.inventory-panel .gear-wear:enabled { color: #101625; background: var(--gold); border: 1px solid #ffdf97; font-weight: 700; }
-.inventory-panel .gear-undo:enabled { color: var(--gold); background: transparent; border: 1px solid var(--gold); font-weight: 700; }
 /* A gear button is aria-disabled while its command is sent: it keeps the focus, and looks unavailable. */
 .inventory-panel button[aria-disabled="true"] { cursor: not-allowed; opacity: .7; }
 .shops-panel { margin-top: 32px; padding-top: 20px; border-top: 1px solid #475670; }

@@ -8,6 +8,11 @@ const ATTRIBUTES = ['strength', 'agility', 'vitality', 'endurance', 'precision']
 
 /** Under the counter when no point is left and the free reset is not on. */
 export const ALL_PLACED_NOTE = 'Every point is placed, and placed points stay. New points come from Training and new levels; Respec comes later as a paid option.';
+/**
+ * Under the counter in place of `ALL_PLACED_NOTE` while an unused free reset is offered (fix round 1, the controller's ruling on review
+ * Minor 1): beside "Use free reset (once)", the note never says that placed points stay.
+ */
+export const ALL_PLACED_RESET_NOTE = 'Every point is placed. Your free reset can move them once.';
 /** At the top of the attribute points while the player tries other points. */
 export const TRY_NOTE = 'Trying other points: nothing is saved, and your build stays as it is.';
 
@@ -21,4 +26,10 @@ export function tryPoints(allocation: Attributes, key: keyof Attributes, wanted:
   const most = Math.max(0, earned - others);
   const count = Number.isFinite(wanted) ? Math.floor(wanted) : 0;
   return { ...allocation, [key]: Math.max(0, Math.min(most, count)) };
+}
+
+/** The line under the counter when no point is left (`left` 0): the free reset's while one is offered, else the permanent-points one; '' otherwise. */
+export function allPlacedNote(left: number, resetOffered: boolean): string {
+  if (left > 0) return '';
+  return resetOffered ? ALL_PLACED_RESET_NOTE : ALL_PLACED_NOTE;
 }

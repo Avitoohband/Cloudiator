@@ -2133,6 +2133,7 @@ test('offers the free reset on Overview until it is used; Plan a build with it â
 
 const ALL_PLACED = 'Every point is placed, and placed points stay. New points come from Training and new levels; Respec comes later as a paid option.';
 const TRY_NOTE = 'Trying other points: nothing is saved, and your build stays as it is.';
+const ALL_PLACED_RESET = 'Every point is placed. Your free reset can move them once.';
 /** The player report: a level 30 gladiator under rules v4, 140 of 140 points placed, the free reset used. */
 const allPlaced = (state: OwnerState) => {
   state.currentBuild = { ...state.currentBuild, allocations: { strength: 40, agility: 20, vitality: 40, endurance: 20, precision: 20 } };
@@ -2170,6 +2171,36 @@ test('all_points_placed_says_so: 140 of 140 placed with the reset used, the plan
   expect((await tryButton.boundingBox())!.y).toBeGreaterThanOrEqual(rows.y + rows.height - 1);
   await expect(mine.getByRole('heading', { name: 'Plan a build', exact: true })).toHaveCount(1);
   await expect(shownSection(mine)).toHaveText('Plan a build');
+  expect(flow.commands).toHaveLength(0);
+});
+
+// Fix round 1 (the controller's ruling on review Minor 1): beside an unused free reset, the note never says placed points stay; it names the
+// reset instead. With the reset on, no note (points can go down); cancelled, the note is back.
+test('all_points_placed_with_an_unused_free_reset_names_the_reset: no "placed points stay" beside the offer (2.0.4 part 3)', async ({ page, context }) => {
+  const flow = await planningFlow(context, state => { allPlaced(state); resetAvailable(state); }, { rulesVersion: 'v4' });
+  await page.goto('/game/');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+  const build = mine.locator('.planning-form'), group = attributeGroup(build);
+  const counter = build.locator('.build-counter');
+  await expect(counter).toHaveText('All 140 spent');
+  const note = group.getByRole('status').filter({ hasText: ALL_PLACED_RESET });
+  await expect(note).toHaveText(ALL_PLACED_RESET);
+  expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual((await counter.boundingBox())!.y + (await counter.boundingBox())!.height - 1);
+  await expect(group.getByText(ALL_PLACED, { exact: true })).toHaveCount(0);
+  await expect(group.getByText(/placed points stay/)).toHaveCount(0);
+  const useReset = group.getByRole('button', { name: 'Use free reset (once)', exact: true });
+  await expect(useReset).toBeVisible();
+  await expect(group.getByRole('button', { name: 'Try other points', exact: true })).toBeVisible();
+  // The reset on: points can go down, so neither note, and no Try other points.
+  await useReset.click();
+  await expect(group.getByRole('button', { name: 'Cancel free reset', exact: true })).toBeVisible();
+  await expect(group.getByText(ALL_PLACED_RESET, { exact: true })).toHaveCount(0);
+  await expect(group.getByText(ALL_PLACED, { exact: true })).toHaveCount(0);
+  await expect(group.getByRole('button', { name: 'Try other points', exact: true })).toHaveCount(0);
+  // Cancelled: the reset note is back.
+  await group.getByRole('button', { name: 'Cancel free reset', exact: true }).click();
+  await expect(group.getByText(ALL_PLACED_RESET, { exact: true })).toBeVisible();
+  await expect(group.getByText(ALL_PLACED, { exact: true })).toHaveCount(0);
   expect(flow.commands).toHaveLength(0);
 });
 

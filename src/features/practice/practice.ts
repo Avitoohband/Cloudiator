@@ -201,12 +201,13 @@ export const DUMMY_NAME = 'Training dummy';
 export const DUMMY_LOOK: Appearance = { body: 'male', hair: 'bald', skin: 2, hairColor: 0, cloth: 7 };
 
 /**
- * The owner's side: its current build (what My gladiator shows) under the Arena's rules (the active ones), and its own look. With
- * `allocation` (2.0.4 part 3 Task 12: Plan a build's Try other points), the current build with those points: class, gear and stance unchanged.
+ * The owner's side: its current build (what My gladiator shows) under the Arena's rules (the active ones), and its own look. With `tried`
+ * (2.0.4 part 3 Task 12: Plan a build's Try other points), that build instead: the one the planner's After shows, the draft's stance and
+ * gear with the points tried (`draftBuild`; fix round 1, the controller's ruling on review I1), under the owner's class (fixed in the planner).
  */
-export const ownSide = (owner: OwnerState, rules: Rules = RULES, context: PracticeContext = 'arena', allocation?: Attributes): PracticeSide => ({
+export const ownSide = (owner: OwnerState, rules: Rules = RULES, context: PracticeContext = 'arena', tried?: PublicBuild): PracticeSide => ({
   gladiatorId: owner.gladiatorId, name: owner.name, look: owner.appearance,
-  snapshot: cardFighter(owner.currentBuild.classId, allocation ? { ...ownBuild(owner), allocations: { ...allocation } } : ownBuild(owner), rules, context),
+  snapshot: cardFighter(owner.currentBuild.classId, tried ?? ownBuild(owner), rules, context),
 });
 /**
  * A copy of a gladiator from its card (Task 19, Spar a copy): the build the card shows (points, gear, stance) under the Arena's rules, and

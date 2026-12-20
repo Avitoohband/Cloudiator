@@ -11,6 +11,7 @@ import { isRulesV3 } from '@domain/rules';
 import { HEALTH_POTION_SHARES, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
 import { TARGET_PRIORITIES, type TargetPriority } from '@domain/strategy';
 import type { GameGateway } from '../../lib/api/gateway';
+import type { PublicBuild } from '../../lib/api/reads';
 import { displayRules } from '../../lib/rules-version';
 import type { DisplayClock } from '../../game/display-clock';
 import { dayText } from '../../lib/time-format';
@@ -27,10 +28,10 @@ import { AtlasIcon } from '../shops/ShopArt';
 import { buildRefusal } from './build-refusal';
 import { BuildEquipment, equipmentSlots } from './EquipmentInspection';
 import { AttributePicker, LiveStats } from './LiveStats';
-import { liveStatRows, type LiveStatRow } from './live-stats';
+import { draftBuild, liveStatRows, type LiveStatRow } from './live-stats';
 import { fixedClassAndPoints, fixedKey, refloored, takenBackNote } from './fixed-build';
 import { targetPriorityOf } from './target-priority';
-import { ALL_PLACED_NOTE, TRY_NOTE, tryPoints } from './try-points';
+import { TRY_NOTE, allPlacedNote, tryPoints } from './try-points';
 import styles from './BattlePlan.module.css';
 
 /** 2.0 (rules v3, ruling R2, approved with the balance mockup): an Arena evening's bouts drink from the potions set aside for them, in order. */
@@ -86,8 +87,11 @@ function BuildSummary({ build, inventory, freeReset = false, targetPriority }: {
 
 export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRules(owner.rulesVersion), onTryFight }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; rules?: Rules;
-  /** Try other points' ⚔ Fight the dummy with these points (2.0.4 part 3 Task 12): the practice dialog with the points tried. Without it, no button. */
-  onTryFight?(points: Attributes): void;
+  /**
+   * Try other points' ⚔ Fight the dummy with these points (2.0.4 part 3 Task 12): the practice dialog with the build After shows (the
+   * draft's stance and gear with the points tried; fix round 1, the controller's ruling on review I1). Without it, no button.
+   */
+  onTryFight?(build: PublicBuild): void;
 }) {
   /** The shared display clock's time to the minute: the pending build's effective time is shown against it (Task 23.10). */
   const nowMs = useMinuteNow(clock);
@@ -350,8 +354,9 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
           <p className="build-counter" role="status" data-done={left === 0}>{left === 0 ? `All ${earned} spent` : `${left} of ${earned} left`}</p>
           {!trying && left > 0 && <button type="button" ref={suggestButton} className="build-suggest" onClick={suggest}>Suggested for {title(draft.classId)}</button>}
         </div>
-        {/* Task 12: a player with every point placed is told why the points cannot move (the raised line still says it for a typed number). */}
-        {!trying && !resetOn && left === 0 && <p className={styles.allPlaced} role="status">{ALL_PLACED_NOTE}</p>}
+        {/* Task 12: a player with every point placed is told why the points cannot move (the raised line still says it for a typed number);
+            beside an unused free reset, that the reset can move them once (fix round 1: never "placed points stay" beside the offer). */}
+        {!trying && !resetOn && left === 0 && <p className={styles.allPlaced} role="status">{allPlacedNote(left, owner.attributeReset === 'available')}</p>}
         {isRulesV3(rules) && <p className={styles.pveTip}>
           <strong>PvE build tip</strong><span>{PVE_BUILD_TIPS[draft.classId]}</span>
         </p>}
@@ -370,7 +375,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
         {!resetOn && <div className={styles.tryRow}>
           <button type="button" id={tryId} className="outline-button" onClick={toggleTry}>{trying ? 'Back to my build' : 'Try other points'}</button>
           {trialPoints && onTryFight && <button type="button" className="outline-button" data-practice-button="" data-focus-fallback={tryId}
-            onClick={() => onTryFight({ ...trialPoints })}><span><span aria-hidden="true">⚔</span> Fight the dummy with these points</span></button>}
+            onClick={() => onTryFight(draftBuild(owner, shownDraft))}><span><span aria-hidden="true">⚔</span> Fight the dummy with these points</span></button>}
         </div>}
         {compact && liveTable}
         <p>{resetOn ? RESET_NOTE : POINTS_NOTE}</p>

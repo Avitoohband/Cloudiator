@@ -13,6 +13,7 @@ import type { PublicBuild, PublicGear } from '@/lib/api/reads';
 import { cardRules, ownBuild } from '@/features/character/profile-card';
 import { ownerFixture } from '../fixtures/domain';
 import { footerText, withGearLevel } from '@/features/practice/practice-setup';
+import { draftBuild } from '@/features/build/live-stats';
 import { cardSnapshot } from '@/features/character/profile-card';
 import {
   DUMMY_LOOK, DUMMY_NAME, DUMMY_PRESETS, PRACTICE_MAX_LEVEL, cardFighter, comparisonRows, dummyFighter, dummyPoints, levelRange, maxGearLevel,
@@ -197,14 +198,23 @@ describe('level 15 to 30 gear and Fight under (2.0.4 part 2)', () => {
 describe('fight the dummy with the points tried (2.0.4 part 3)', () => {
   const owner = structuredClone(ownerFixture);
   const points = { strength: 4, agility: 2, vitality: 0, endurance: 2, precision: 2 };
-  it('own_side_with_an_allocation_is_the_current_build_with_those_points', () => {
-    const side = ownSide(owner, RULES_V4, 'arena', points);
+  it('own_side_with_a_tried_build_is_the_current_class_with_that_build', () => {
+    // The planner's After: the draft (here its stance and the current gear) with the points tried (`draftBuild`).
+    const tried = draftBuild(owner, { stance: owner.currentBuild.stance, allocation: points, equipment: owner.currentBuild.equipment });
+    const side = ownSide(owner, RULES_V4, 'arena', tried);
     expect(side.snapshot).toEqual(cardFighter(owner.currentBuild.classId, { ...ownBuild(owner), allocations: points }, RULES_V4, 'arena'));
     expect(side.snapshot).not.toEqual(ownSide(owner, RULES_V4, 'arena').snapshot);
     expect(side.snapshot.maxHealth).toBeLessThan(ownSide(owner, RULES_V4, 'arena').snapshot.maxHealth);
     expect(side).toMatchObject({ gladiatorId: owner.gladiatorId, name: owner.name });
     // The owner's build is not changed by it.
     expect(owner.currentBuild.allocations).toEqual(ownerFixture.currentBuild.allocations);
+  });
+  // Fix round 1 (I1, the controller's ruling): the fight is fought with what After shows, the draft's stance and gear included.
+  it('own_side_with_a_tried_build_takes_its_stance', () => {
+    const offensive = draftBuild(owner, { stance: 'offensive', allocation: points, equipment: owner.currentBuild.equipment });
+    const side = ownSide(owner, RULES_V4, 'arena', offensive);
+    expect(side.snapshot).toEqual(cardFighter(owner.currentBuild.classId, offensive, RULES_V4, 'arena'));
+    expect(side.snapshot).not.toEqual(cardFighter(owner.currentBuild.classId, { ...ownBuild(owner), allocations: points }, RULES_V4, 'arena'));
   });
   it('own_side_without_an_allocation_is_unchanged', () => {
     expect(ownSide(owner, RULES_V4, 'adventure', undefined).snapshot).toEqual(ownSide(owner, RULES_V4, 'adventure').snapshot);

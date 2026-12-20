@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Attributes } from '@contracts/commands';
-import { ALL_PLACED_NOTE, TRY_NOTE, tryPoints } from '@/features/build/try-points';
+import { ALL_PLACED_NOTE, ALL_PLACED_RESET_NOTE, TRY_NOTE, allPlacedNote, tryPoints } from '@/features/build/try-points';
 
 // 2.0.4 part 3 Task 12 (Avi, 2026-12-19): Plan a build says when every point is placed, and Try other points lets a player try another
 // spread of the points earned (nothing saved): floor 0, never more than the points earned in all.
@@ -38,5 +38,14 @@ describe('the planner words', () => {
   it('all_placed_and_try_notes_verbatim', () => {
     expect(ALL_PLACED_NOTE).toBe('Every point is placed, and placed points stay. New points come from Training and new levels; Respec comes later as a paid option.');
     expect(TRY_NOTE).toBe('Trying other points: nothing is saved, and your build stays as it is.');
+    expect(ALL_PLACED_RESET_NOTE).toBe('Every point is placed. Your free reset can move them once.');
+  });
+  // Fix round 1 (the controller's ruling on review Minor 1): beside an unused free reset, the note never says points stay.
+  it('all_placed_note_names_the_free_reset_when_one_is_offered', () => {
+    expect(allPlacedNote(0, true)).toBe(ALL_PLACED_RESET_NOTE);
+    expect(allPlacedNote(0, false)).toBe(ALL_PLACED_NOTE);
+    // Points still left: no note either way.
+    expect(allPlacedNote(3, true)).toBe('');
+    expect(allPlacedNote(1, false)).toBe('');
   });
 });

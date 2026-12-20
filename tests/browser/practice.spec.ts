@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import type { RevealedTimeline } from '../../supabase/functions/_shared/contracts/events';
 import type { OwnerState, PublicActor, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
+import type { Attributes, Stance } from '../../supabase/functions/_shared/contracts/commands';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { EXPEDITION_FIXTURES, EXPEDITION_GLADIATORS } from '../fixtures/expedition-ids';
 import { lookFor } from '../../src/game/actors';
 import { ownBuild } from '../../src/features/character/profile-card';
+import { draftBuild } from '../../src/features/build/live-stats';
 import { cardFighter, comparisonRows, dummyFighter, ownSide, presetSetup, type PracticeContext } from '../../src/features/practice/practice';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3';
 import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4';
@@ -915,11 +917,14 @@ test.describe('the dummy in level 15 to 30 gear (2.0.4)', () => {
 });
 
 // 2.0.4 part 3 Task 12 (Avi, 2026-12-19: "Points, plus a dummy fight"): Plan a build's Try other points offers ⚔ Fight the dummy with these
-// points. The dialog opens with the tried points (the current build's class, gear and stance): its footer says so, and its "You" column is the
-// planner's After column under the Arena's rules. Closing the dialog or the fight gives the focus back to that button, and nothing is sent.
-// The planner is the live camp's (the fixture preview has none), so this group has its own production skip.
+// points. The dialog opens with what the planner's After shows: the draft (its stance and gear) with the tried points (fix round 1, the
+// controller's ruling on review I1). Its footer says so, and its "You" column is After under the Arena's rules. Closing the dialog or the
+// fight gives the focus back to that button, and nothing is sent. The planner is the live camp's (the fixture preview has none), so this
+// group has its own production skip.
 test.describe('fight the dummy with the points tried in Plan a build (live)', () => {
   test.skip(production, 'Live UI uses the development-only intercepted Supabase transport.');
+  /** The planner's After for a tried spread: the draft's stance and Aster's (current) gear with those points. */
+  const triedBuild = (owner: OwnerState, stance: Stance, allocation: Attributes) => draftBuild(owner, { stance, allocation, equipment: owner.currentBuild.equipment });
 
   test('fight_the_dummy_with_tried_points', async ({ page, context }) => {
     await seedSession(context);
@@ -964,7 +969,7 @@ test.describe('fight the dummy with the points tried in Plan a build (live)', ()
         + 'renown armor counts 10% more, and a renown weapon aims 1.25% better.');
     // The comparison's "You" is the tried points under the Arena's rules, and it matches the planner's After.
     const table = dialog.getByRole('table', { name: 'You vs the dummy under Arena rules' });
-    const rows = comparisonRows(ownSide(owner, RULES_V4, 'arena', tried).snapshot, dummyFighter(presetSetup('balanced', 1), RULES_V4));
+    const rows = comparisonRows(ownSide(owner, RULES_V4, 'arena', triedBuild(owner, 'balanced', tried)).snapshot, dummyFighter(presetSetup('balanced', 1), RULES_V4));
     await expect(table.locator('tbody tr')).toHaveText(rows.map(row => row.join('')));
     const you = (label: string) => table.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).locator('td').first();
     await expect(you('Health')).toHaveText(await after('Arena health'));
@@ -990,4 +995,70 @@ test.describe('fight the dummy with the points tried in Plan a build (live)', ()
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(commands).toEqual([]);
   });
+
+  // Fix round 1 (I1, the controller's ruling): the fight is fought with what After shows, the draft's stance and gear included: a stance set
+  // in the draft (Aster with the rare spear, Offensive), and a draft that starts from a pending build (the rare spear and Offensive, while the
+  // current build has no weapon and Balanced), with no edit at all.
+  for (const variant of ['draft_stance', 'pending_build'] as const) {
+    test(`fight_the_dummy_with_the_draft_${variant === 'draft_stance' ? 'stance' : 'pending_build_gear_and_stance'}_as_after_shows`, async ({ page, context }) => {
+      await seedSession(context);
+      await quietArrivals(context);
+      const owner = withRareSpear(structuredClone(ownerFixture));
+      const world = emptyWorld();
+      if (variant === 'pending_build') {
+        const spear = owner.currentBuild.equipment.weapon!;
+        owner.currentBuild = { ...owner.currentBuild, equipment: { ...owner.currentBuild.equipment, weapon: null } };
+        owner.buildVersion = 2;
+        owner.pendingBuild = { build: { ...owner.currentBuild, version: 2, stance: 'offensive', equipment: { ...owner.currentBuild.equipment, weapon: spear } },
+          effectiveSlotIndex: world.slotIndex + 1, reservedMoney: 0, reservedItemIds: [spear], operationId: 'pending-build' };
+      }
+      const draftEquipment = (owner.pendingBuild?.build ?? owner.currentBuild).equipment;
+      await routeLiveReads(context, { world, owner, rulesVersion: 'v4' });
+      const commands: string[] = [];
+      await context.route(/\/functions\/v1\/game-command$/, async route => {
+        const request = route.request();
+        if (request.method() === 'POST' && !isPresence(request)) commands.push(request.postData() ?? '');
+        return route.fallback();
+      });
+      await page.goto('/game/');
+      await expectOwnerShown(page, 'Aster');
+      const menu = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+      const build = menu.locator('.planning-form');
+      if (variant === 'draft_stance') await menu.getByLabel('Stance', { exact: true }).selectOption('offensive');
+      else await expect(menu.getByLabel('Stance', { exact: true })).toHaveValue('offensive');
+      await build.getByRole('button', { name: 'Try other points', exact: true }).click();
+      const pick = async (name: string) => {
+        const picker = page.getByRole('group', { name: 'Choose an attribute', exact: true });
+        if (await picker.count()) await picker.getByRole('button', { name: new RegExp(` · ${name}$`) }).click();
+      };
+      await pick('Vitality');
+      for (let n = 0; n < 2; n++) await build.getByRole('button', { name: 'Remove a point from Vitality', exact: true }).click();
+      await pick('Strength');
+      for (let n = 0; n < 2; n++) await build.getByRole('button', { name: 'Add a point to Strength', exact: true }).click();
+      const tried = { strength: 4, agility: 2, vitality: 0, endurance: 2, precision: 2 };
+      const live = build.getByRole('table', { name: 'Live stats', exact: true });
+      const after = async (label: string) => (await live.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) })
+        .locator('td').nth(1).textContent())!.replace(/\s*[▲▼]$/, '').trim();
+      const dummy = dummyFighter(presetSetup('balanced', 1), RULES_V4);
+      const shown = comparisonRows(ownSide(owner, RULES_V4, 'arena', draftBuild(owner, { stance: 'offensive', allocation: tried, equipment: draftEquipment })).snapshot, dummy);
+      // What the fight used before the fix: the current build's stance and gear with the points tried. The case tells the two apart.
+      const current = comparisonRows(ownSide(owner, RULES_V4, 'arena', { ...ownBuild(owner), allocations: tried }).snapshot, dummy);
+      expect(shown[1][1]).not.toBe(current[1][1]);
+      await expect.poll(() => after('Arena damage')).toBe(shown[1][1]);
+
+      const fight = build.getByRole('button', { name: 'Fight the dummy with these points', exact: true });
+      await fight.click();
+      const dialog = practiceDialog(page);
+      await expect(dialog).toBeVisible();
+      const table = dialog.getByRole('table', { name: 'You vs the dummy under Arena rules' });
+      await expect(table.locator('tbody tr')).toHaveText(shown.map(row => row.join('')));
+      const you = (label: string) => table.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).locator('td').first();
+      await expect(you('Health')).toHaveText(await after('Arena health'));
+      await expect(you('Damage')).toHaveText(await after('Arena damage'));
+      await expect(you('Armor blocks')).toHaveText((await after('Arena armor')).split(' · ')[1]);
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(fight).toBeFocused();
+      expect(commands).toEqual([]);
+    });
+  }
 });

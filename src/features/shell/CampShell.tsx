@@ -1152,7 +1152,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onOpenRoles={rolesOwner ? openRoles : undefined}
         onPractice={viewer === 'player' && owner ? () => practice.open() : undefined}
-        onTryFight={viewer === 'player' && owner ? points => practice.open({ triedPoints: points }) : undefined} section={gladiatorSection} onSection={setGladiatorSection}
+        onTryFight={viewer === 'player' && owner ? build => practice.open({ triedBuild: build }) : undefined} section={gladiatorSection} onSection={setGladiatorSection}
         actor={viewer === 'player' ? ownActor ?? null : null} findContext={owner && viewer === 'player' ? findContext(owner.gladiatorId) : undefined} onFind={findGladiator}
         battlePlanRequest={battlePlanRequest} planRequested={planRequested} onPlanShown={planShown}
         onFriends={socialGateway ? () => openFriends() : undefined}

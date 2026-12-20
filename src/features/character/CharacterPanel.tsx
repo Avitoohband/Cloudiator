@@ -28,12 +28,12 @@ import { menuZoom } from '../shell/menu-zoom';
 // where the gladiator is, else disabled with the reason beside it), the gold "Worn equipment ›" and More (Plan a build). Worn equipment's
 // main action is "Plan a build ›", and More holds ⚔ Practice fight. The Cosmetics tab's dot (new looks unseen) is the panel's `useNewLooks`.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Attributes } from '@contracts/commands';
 import type { HistoryKind, OwnerState, PublicActor } from '@contracts/reads';
 import { maximumBasePoints, maximumProgressionLevel } from '@domain/economy';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
+import type { PublicBuild } from '../../lib/api/reads';
 import type { SessionState } from '../../lib/api/session';
 import type { DisplayClock } from '../../game/display-clock';
 import { SignIn } from '../auth/SignIn';
@@ -240,8 +240,8 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   setPicking(open: boolean): void;
   /** Opens the practice dialog (Patch 1.9 Task 18). */
   onPractice?: () => void;
-  /** Plan a build's Fight the dummy with these points (2.0.4 part 3 Task 12): the practice dialog with the points tried. */
-  onTryFight?(points: Attributes): void;
+  /** Plan a build's Fight the dummy with these points (2.0.4 part 3 Task 12): the practice dialog with the build tried (After's). */
+  onTryFight?(build: PublicBuild): void;
   gateway: GameGateway;
   refreshOwner(): Promise<void>;
   section: number;
@@ -530,8 +530,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   location?: string | null;
   /** ⚔ Practice fight under Stats opens the practice dialog (Patch 1.9 Task 18); without it there is no button. */
   onPractice?: () => void;
-  /** Plan a build's ⚔ Fight the dummy with these points (2.0.4 part 3 Task 12) opens it with the points tried; without it there is no button. */
-  onTryFight?(points: Attributes): void;
+  /** Plan a build's ⚔ Fight the dummy with these points (2.0.4 part 3 Task 12) opens it with the build tried; without it there is no button. */
+  onTryFight?(build: PublicBuild): void;
   /** The section shown (0-based, `GLADIATOR_SECTIONS`) and its change: the shell's, so the menu reopens on it. Without them, the panel's own. */
   section?: number;
   onSection?(index: number): void;

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { item, itemsFlow, potionOwner, selectItem, withinPhone, closeItemCard } from './items-flow';
+import { item, itemsFlow, potionOwner, selectItem, withinPhone, closeItemCard, openMore } from './items-flow';
 import { closeMenu, cornerChip, expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
 import { openSection, shownSection } from './section-helpers';
 
@@ -63,6 +63,7 @@ test.describe('potions through the live client transport', () => {
     let card = await selectItem(menu, health.id);
     const LINE = 'Set aside for a fight: free again when it ends.';
     await expect(card.getByText(LINE, { exact: true })).toBeVisible();
+    await openMore(card);
     for (const name of ['Sell', 'Discard']) {
       const button = card.getByRole('button', { name, exact: true });
       await expect(button).toBeDisabled();
@@ -72,12 +73,14 @@ test.describe('potions through the live client transport', () => {
     health.quantity = 5; flow.live.setOwner(owner);
     await page.reload(); menu = await openMenu(page, 'Inventory and shops'); card = await selectItem(menu, health.id);
     await expect(card.getByText(LINE, { exact: true })).toBeVisible();
+    await openMore(card);
     await expect(card.getByRole('spinbutton', { name: 'Quantity for Health potion' })).toHaveAttribute('max', '3');
     await expect(card.getByRole('button', { name: 'Sell', exact: true })).toBeEnabled();
     // When the fight ends nothing is set aside: no line, and the whole stack may go.
     owner.healthPotionsSetAside = 0; flow.live.setOwner(owner);
     await page.reload(); menu = await openMenu(page, 'Inventory and shops'); card = await selectItem(menu, health.id);
     await expect(card.getByText(LINE, { exact: true })).toHaveCount(0);
+    await openMore(card);
     await expect(card.getByRole('spinbutton', { name: 'Quantity for Health potion' })).toHaveAttribute('max', '5');
     expect(flow.commands).toEqual([]);
   });

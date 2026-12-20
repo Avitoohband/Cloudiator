@@ -133,7 +133,12 @@
 .card[data-rarity="rare"] .cardHead p { color: #b7cef2; }
 .card label { margin-bottom: 8px; }
 .actions { margin-top: 8px; }
-.actions > :first-child:is(:global(.gear-wear), :global(.gear-undo)) { flex-basis: 100%; }
+/* 2.0.4 part 3 Task 11: the card's one main action (Wear, Undo or Wearing) is the gold `.primary-button`, a row of its own; the rest are in
+   More (`.moreBody`, a full row of the disclosure's flex body). */
+.actions > :global(.primary-button) { flex-basis: 100%; margin: 0; }
+.moreBody { flex: 1 1 100%; min-width: 0; }
+.moreBody > p:first-child { margin-top: 0; }
+.moreBody > .sellBox:first-child, .moreBody > p:first-child + .sellBox { margin-top: 6px; }
 
 .hint { color: var(--muted); font-size: .78rem !important; }
 .potionRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; }
@@ -456,4 +461,51 @@
   /* The six chips in one row on a 360 px phone (the approved mockup); larger menu text wraps them as before. */
   .columns .filters { gap: 3px; }
   .columns .filters button { padding: 5px 5px; font-size: .76rem; }
+}
+
+/* 2.0.4 part 3 Task 11 (Avi, 19 Dec: "add multi select in items for salvage or sell"). Select beside Sort turns the tiles into checkboxes: a
+   picked tile has a gold tick (a stack's says how many are picked), one that cannot be picked is dimmed, its reason on hover and to a
+   screen reader. A bar fixed to the section's bottom totals the picks and holds Sell, Salvage and Clear. */
+.searchRow .selectToggle { flex: none; min-height: 36px; padding: 0 12px; font-size: .82rem; }
+.searchRow .selectToggle[aria-pressed='true'] { color: #211605; background: linear-gradient(#ffe3a1, #eab056); border-color: #ffd37b; }
+.selectRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: -2px 0 8px; font-size: .82rem; color: var(--muted); }
+.selectRow p { margin: 0; flex: 1 1 12rem; min-width: 0; }
+.selectRow button { flex: none; min-height: 36px; padding: 0 14px; }
+.grid .tile[role='checkbox'] { cursor: pointer; }
+.grid .tile[role='checkbox'][aria-checked='true'] { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+.grid .tile[role='checkbox'][aria-disabled='true'] { opacity: .42; cursor: not-allowed; }
+.grid .tile[role='checkbox'][aria-disabled='true']:hover { border-color: #655847; }
+.tick { position: absolute; inset: auto auto 3px 3px; display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid #cbbfae;
+  border-radius: 4px; background: #14120fcc; color: #211605; font-size: 12px; font-weight: 900; line-height: 1; pointer-events: none; }
+.tile[aria-checked='true'] .tick { border-color: #ffd37b; background: var(--gold); }
+.pickedCount { inset: auto 3px 2px auto; color: #211605; background: var(--gold); font-size: 10px; font-weight: 800; }
+.pickBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #ae864a;
+  border-radius: 10px;
+  background: #1d1a17;
+  box-shadow: 0 -6px 18px #000b;
+}
+.pickBar .pickCount { margin: 0; color: var(--gold); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.pickBar :global(.primary-button) { width: auto; margin: 0; }
+.pickBar button { min-width: 0; padding: 8px 10px; text-wrap: balance; }
+.pickBar .pickWhy { grid-column: 1 / -1; margin: 0; color: #ffd9a0; font-size: .78rem; }
+.pickBar .progress { grid-column: 1 / -1; margin: 0; }
+@container (max-width: 480px) {
+  .pickBar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .pickBar .pickCount { grid-column: 1 / -1; }
+}
+.pickNames { margin: 8px 0; padding-left: 1.2rem; }
+.pickNames li { margin: 2px 0; }
+@media (hover: none), (max-width: 700px) {
+  .searchRow .selectToggle, .selectRow button { min-height: 44px; }
+  .pickBar button { min-height: 44px; }
 }

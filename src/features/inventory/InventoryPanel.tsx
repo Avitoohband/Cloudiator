@@ -3,7 +3,7 @@
 // The Inventory and shops menu: the bag (search, sort and the chips over an icon grid, the chosen piece's card, what is worn now) and the
 // Shops (`ShopPanel`), the Forge and the Supporter shop, which always ends the strip. The strip names each section; a merchant's stall and
 // "Open Buy back" open the Shops. The grids show one page of whole rows (`useGridPage`).
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import type { DrinkStaminaValue, EquipmentSlot, ForgeValue, GameCommand, SalvageValue } from '@contracts/commands';
 import type { BuyBackEntry, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
@@ -46,7 +46,13 @@ import { looksRefusal, useWearLook } from '../character/useWearLook';
 import type { SeasonPass } from '@/lib/api/season-pass';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
 import { INVENTORY_SORTS, queryItems, rarityRank, type Queryable, type SortDirection, type SortKey } from './item-query';
-import { refusalText, saleRunRefusal } from './refusal-text';
+import {
+  PICKED_SALVAGE_NOTE, pickedConfirmButton, pickedCount, pickedHeading, pickedNames, pickedProgress, pickedSaleLine, pickedSalvageButton, pickedSalvageDone,
+  pickedSellButton, pickedSoldPart, pickedStale, pickedWhy, refusalText, saleRunRefusal, saleRunUnknown, type PickAction,
+} from './refusal-text';
+import { canPick, pickTotals, pickedPieces, pickedRun } from './multi-select';
+import { More } from '../shell/Disclosure';
+import { focusLost } from '../shell/focus-lost';
 import { drankText, drinkRefusal, inFightText, SET_ASIDE_TEXT } from './potion-text';
 import { healthPotionsSetAside, removableUnits } from './set-aside';
 import { StaminaPotionControl } from './StaminaPotionControl';
@@ -73,8 +79,16 @@ const itemBinding = (item: ItemInstance) => item.binding === 'bound' ? 'Account-
 const isMaterial = (item: ItemInstance) => item.catalogId === CATALOG_V1.salvage.id || isPotion(item.catalogId) || item.quantity > 1;
 /** What `send` tells a caller that waits for it: whether the server took the command (and what it answered), or why not; null when it was not sent. */
 type Sent = { ok: true; value: unknown } | { ok: false; code: string } | null;
-/** A run of several pieces of one tile in progress (`runPieces`): a sale (`sellTile`) or, since 2026-12-07, a salvage (`salvageTile`). */
-type Run = { kind: 'sell' | 'salvage'; key: string; name: string; done: number; total: number };
+/**
+ * A run of several pieces in progress (`runPieces`): of one tile, a sale (`sellTile`) or, since 2026-12-07, a salvage (`salvageTile`); or
+ * (2.0.4 part 3 Task 11) of the pieces picked in Select mode (`runPicks`), whose `key` is `PICKED_RUN`.
+ */
+type Run = { kind: PickAction; key: string; name: string; done: number; total: number };
+/** The run key of Select mode's picks: never a tile's key (an item id). */
+const PICKED_RUN = ' picked';
+/** Select mode's confirmation: the action and the pieces it was opened for; `stale` once they changed before the confirm. */
+type PickConfirm = { kind: PickAction; ids: string[]; stale: boolean };
+const NO_PICKS: ReadonlySet<string> = new Set();
 const itemLabel = (item: ItemInstance) => `${itemName(item)}, level ${item.tier} ${item.rarity}`;
 const isReserved = (owner: OwnerState, item: ItemInstance) => item.reservation !== null || Object.values(owner.currentBuild.equipment).includes(item.id) || !!owner.pendingBuild?.reservedItemIds.includes(item.id);
 
@@ -152,6 +166,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const staleDiscardNotice = useRef<HTMLParagraphElement>(null);
   const panelId = useId(), gearHeading = `${panelId}-gear`, previewNote = `${panelId}-preview`;
   const detailsId = `${panelId}-details`;
+  // 2.0.4 part 3 Task 11 (Avi, 19 Dec: "add multi select in items for salvage or sell"): Select mode, the tiles picked in it (a tile's key; a
+  // stack's tile stands for all its free pieces, `pickedPieces`), and its one confirmation. Select (beside Sort) is the stable control the
+  // focus falls back to when a tile, the bar or Done leaves (`data-focus-fallback`, the shell's focus rescue).
+  const [selecting, setSelecting] = useState(false), [picked, setPicked] = useState<ReadonlySet<string>>(NO_PICKS);
+  const [pickConfirm, setPickConfirm] = useState<PickConfirm | null>(null);
+  const pickDialog = useRef<HTMLDialogElement>(null), stalePickNotice = useRef<HTMLParagraphElement>(null);
+  /** A picked run sent by keyboard, settled: its outcome takes the focus if the bar left with it (see the layout effect below). */
+  const pickFocus = useRef(false);
+  const selectId = `${panelId}-select`;
   // Identical pieces share a tile (`groupStacks`); search, the filters and every sort read a tile by its first piece, and "Newest" is the bag's order.
   const tiles = groupStacks(owner.inventory, item => isStackable(owner, item));
   const visibleTiles = queryItems(tiles.filter(tile => matchesFilter(tile.items[0], filter)), tile => itemView(tile.items[0], rules), query, sort, direction);
@@ -244,6 +267,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const yieldAmount = salvagingItem ? salvageYield(salvagingItem) : null;
   const canConfirmSalvage = !!(salvagingItem && yieldAmount !== null && salvagePieces.length === salvageCount && salvagePieces.every(piece => !isReserved(owner, piece)));
   if (salvageRequest && !canConfirmSalvage) setSalvageConfirmation('stale');
+  // Select mode: the pieces the picks stand for now and what they come to. The confirmation is for the pieces it was opened with: once
+  // one of them is worn, listed or gone (or another joins a picked stack), it turns stale, as the other confirmations do.
+  const pieces = selecting ? pickedPieces(owner, picked) : [];
+  const totals = pickTotals(pieces, rules);
+  const supports = (kind: PickAction) => totals.count > 0 && (kind === 'sell' ? totals.sellable : totals.salvageable) === totals.count;
+  const confirmingPicks = pickConfirm && !pickConfirm.stale ? pickConfirm : null;
+  const picksChanged = !!confirmingPicks && (confirmingPicks.ids.length !== pieces.length || confirmingPicks.ids.some((id, at) => id !== pieces[at].id));
+  if (confirmingPicks && picksChanged) setPickConfirm({ ...confirmingPicks, stale: true });
+  const canConfirmPicks = !!confirmingPicks && !picksChanged && supports(confirmingPicks.kind);
   /** The shared clock's time to the minute: the queued gear's effective time is shown against it, as the build panel does (Task 23.10). */
   const nowMs = useMinuteNow(clock);
   const clockMode = useClockMode();
@@ -264,6 +296,23 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     if (salvageConfirmation === 'stale') { salvageDialog.current?.close(); staleSalvageNotice.current?.focus(); }
     else if (salvageConfirmation && !salvageDialog.current?.open) salvageDialog.current?.showModal();
   }, [salvageConfirmation]);
+  useLayoutEffect(() => {
+    if (pickConfirm?.stale) { pickDialog.current?.close(); stalePickNotice.current?.focus(); }
+    else if (pickConfirm && !pickDialog.current?.open) pickDialog.current?.showModal();
+  }, [pickConfirm]);
+  // A picked run sent by keyboard has settled and the bar left with the focused button (the run sold or salvaged everything): its outcome
+  // takes the focus now, before the shell's focus rescue would give it to Select. A run that stopped keeps its bar and leaves the focus
+  // to `useOutcomeFocus`, as a stack's run does.
+  useLayoutEffect(() => {
+    if (!pickFocus.current || run !== null) return;
+    pickFocus.current = false;
+    if (focusLost()) outcome.current?.focus();
+  });
+  // Leaving the Inventory section (or its items, for Cosmetics) ends Select mode and clears the picks; closing the menu unmounts the panel.
+  useEffect(() => {
+    if (section === 0 && !looksOn) return;
+    setSelecting(false); setPicked(current => (current.size ? NO_PICKS : current)); setPickConfirm(null);
+  }, [section, looksOn]);
   /** `done` is what a gear change says once it is queued or canceled, and `place` where its outcome shows; the trades and the retry say their own. */
   async function send(intent: Intent | InventoryCommand | GearCommand, done?: string, place?: string, quiet = false): Promise<Sent> {
     if (sending.current || (sellLock.current && !quiet)) return null;
@@ -360,7 +409,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const locked = busy || run !== null;
   const busyProps = locked ? { 'aria-disabled': true as const } : {};
   /** Keep a gear outcome reachable if the item is no longer shown in the detail card. */
-  const place = where === 'trade' || where === 'sale' || where === 'buyback' || where === 'forge' || selected?.items.some(item => item.id === where) ? where : 'gear';
+  const place = where === 'trade' || where === 'sale' || where === 'buyback' || where === 'forge' || where === 'picked' || selected?.items.some(item => item.id === where) ? where : 'gear';
   shownPlace.current = place;
   /** "Open Buy back" after a sale: the Shops section opens on Buy back, with the focus on its chip. */
   const openBuyBack = () => { setSection(SHOPS); setBuyBackRequest(n => n + 1); };
@@ -403,14 +452,14 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
    * (its own operation id, busy state and refresh). It stops at the first refusal; a piece that is worn, listed, reserved or queued by then
    * is never sent. Says what the server answered for each piece done and why the run stopped; null once the panel has gone.
    */
-  async function runPieces(list: ItemInstance[], command: (piece: ItemInstance) => Intent) {
+  async function runPieces(list: ItemInstance[], command: (piece: ItemInstance) => Intent, place = 'sale') {
     const values: unknown[] = [];
     let refused = '', unknown = false;
     for (const piece of list) {
       const current = ownerNow.current.inventory.find(other => other.id === piece.id);
       if (!current || !isStackable(ownerNow.current, current)) { refused = 'conflict'; break; }
       const before = ownerNow.current;
-      const result = await send(command(piece), undefined, 'sale', true);
+      const result = await send(command(piece), undefined, place, true);
       if (!mounted.current) return null;
       if (!result || !result.ok) { refused = result ? result.code : 'unavailable'; unknown = !result || result.code === 'unavailable'; break; }
       values.push(result.value);
@@ -445,7 +494,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       const { done, refused, unknown } = ran;
       const gold = done * value;
       const soldPart = done ? `Sold ${done} of ${list.length} ${name} for ${gold} gold. ` : '';
-      if (unknown) setError(`${soldPart}The result of sale ${done + 1} is unknown; check your gold. Review the updated items and sell the rest again.`);
+      if (unknown) setError(saleRunUnknown(soldPart, done + 1));
       else if (refused) setError(saleRunRefusal(soldPart, done + 1, refused));
       else { setMessage(saleLine(gold, list.length)); setSold(true); }
       reset();
@@ -478,6 +527,79 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       reset();
     } finally { sellLock.current = false; end(); if (mounted.current) setRun(null); }
   }
+  /** Ends Select mode: the picks and their confirmation go (Done, Escape, a finished run, leaving the section). */
+  const endSelect = () => { setSelecting(false); setPicked(NO_PICKS); setPickConfirm(null); };
+  /** A tile pressed in Select mode: picked or no longer picked. A piece that cannot be picked, or a run on its way, changes nothing. */
+  const togglePick = (tile: StackTile) => {
+    if (locked || !canPick(owner, tile.items[0]).ok) return;
+    setPicked(current => { const next = new Set(current); if (next.has(tile.key)) next.delete(tile.key); else next.add(tile.key); return next; });
+  };
+  /** The bar's Sell or Salvage: its one confirmation for the pieces picked now (the preview says it takes no action instead). */
+  const askPicks = (kind: PickAction) => {
+    if (locked || !supports(kind)) return;
+    if (preview) { setWhere('picked'); setError(''); setRetry(false); setSold(false); setMessage('Actions are unavailable in this preview.'); return; }
+    setPickConfirm({ kind, ids: pieces.map(piece => piece.id), stale: false });
+  };
+  /**
+   * Sells or salvages the picked pieces once confirmed: one `sell-item` (one piece) or `salvage-item` per piece, in a row (`runPieces`), as a
+   * stack's run does, its progress in the bar. A run that sold or salvaged them all ends Select mode; one that stopped says why and keeps the
+   * pieces still picked, so the player reviews them.
+   */
+  async function runPicks(kind: PickAction, list: ItemInstance[]) {
+    if (list.length === 0 || sending.current || sellLock.current) return;
+    // Called once the confirmation has closed, so the focus is back on the bar's button (as `begin` reads it): sent by keyboard or not.
+    pickFocus.current = false;
+    const keyboard = !!document.activeElement?.matches(':focus-visible');
+    sellLock.current = true; begin();
+    setRun({ kind, key: PICKED_RUN, name: 'items', done: 0, total: list.length }); setMessage(''); setError(''); setRetry(false); setSold(false); setWhere('picked');
+    let finished = false;
+    try {
+      const ran = await runPieces(list, piece => (kind === 'sell' ? { kind: 'sell-item', itemId: piece.id, quantity: 1 } : { kind: 'salvage-item', itemId: piece.id }), 'picked');
+      if (!ran) return;
+      const { done, refused, unknown } = ran;
+      if (kind === 'sell') {
+        const gold = list.slice(0, done).reduce((total, piece) => total + (npcSaleValue(piece, CATALOG_V1, rules) ?? 0), 0);
+        const soldPart = pickedSoldPart(done, list.length, gold);
+        if (unknown) setError(saleRunUnknown(soldPart, done + 1));
+        else if (refused) setError(saleRunRefusal(soldPart, done + 1, refused));
+        else { setMessage(pickedSaleLine(gold, list.length, buyBackSales(ownerNow.current) !== undefined)); setSold(true); finished = true; }
+      } else {
+        const values = ran.values as SalvageValue[], gained = values.reduce((total, value) => total + value.salvage, 0);
+        const part = salvagedPart(done, list.length, 'items', gained);
+        if (unknown) setError(salvageRunUnknown(part, done + 1));
+        else if (refused) setError(salvageRunRefusal(part, done + 1, refused));
+        else { setMessage(pickedSalvageDone(list.length, gained, values[values.length - 1].salvageOwned)); finished = true; }
+      }
+    } finally {
+      sellLock.current = false; end();
+      if (mounted.current) { if (finished) { endSelect(); pickFocus.current = keyboard; } setRun(null); }
+    }
+  }
+  /**
+   * Select mode's bar: how many pieces are picked, Sell (gold, the primary), Salvage and Clear. A button whose action not every picked piece
+   * takes is off, with one line why; while the run goes on, its progress. The buttons give the focus to Select when the bar leaves.
+   */
+  function pickBar() {
+    const picking = run?.key === PICKED_RUN ? run : null;
+    const why = (kind: PickAction) => { const left = totals.count - (kind === 'sell' ? totals.sellable : totals.salvageable); return left > 0 ? pickedWhy(kind, left) : ''; };
+    const sellWhy = why('sell'), salvageWhy = why('salvage'), sellWhyId = `${panelId}-pick-sell-why`, salvageWhyId = `${panelId}-pick-salvage-why`;
+    const button = (kind: PickAction, label: string, className: string, reason: string, reasonId: string) =>
+      <button type="button" className={className} data-focus-fallback={selectId} disabled={!picking && !supports(kind)} {...busyProps}
+        aria-describedby={reason ? reasonId : undefined} onClick={() => askPicks(kind)}>{label}</button>;
+    return <div className={styles.pickBar} role="group" aria-label="Picked items">
+      <p className={styles.pickCount} role="status">{pickedCount(picking ? picking.total : totals.count)}</p>
+      {button('sell', pickedSellButton(totals.gold), 'primary-button', sellWhy, sellWhyId)}
+      {button('salvage', pickedSalvageButton(totals.salvage), 'outline-button', salvageWhy, salvageWhyId)}
+      <button type="button" className="outline-button" data-focus-fallback={selectId} {...busyProps} onClick={() => { if (!locked) { setPicked(NO_PICKS); setPickConfirm(null); } }}>Clear</button>
+      {sellWhy && <p id={sellWhyId} className={styles.pickWhy}>{sellWhy}</p>}
+      {salvageWhy && <p id={salvageWhyId} className={styles.pickWhy}>{salvageWhy}</p>}
+      {picking && <div className={styles.progress} role="status">
+        <span>{pickedProgress(picking.kind, picking.done, picking.total)}</span>
+        <div className={styles.track} role="progressbar" aria-label={picking.kind === 'sell' ? 'Sales completed' : 'Pieces salvaged'} aria-valuemin={0} aria-valuemax={picking.total} aria-valuenow={picking.done}>
+          <i style={{ width: `${Math.round(100 * picking.done / picking.total)}%` }} /></div>
+      </div>}
+    </div>;
+  }
   /** The card of a tile: its first piece's details, "N owned", and Wear, Discard and Sell acting on pieces of exactly this tile. */
   function itemCard(tile: StackTile) {
     const item = tile.items[0], count = tile.items.length, material = isMaterial(item), owned = material ? item.quantity : count;
@@ -497,12 +619,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const blocked = state ? blockedText(state, item) : null, blockedId = `${panelId}-${item.id}-blocked`, listingId = `${blockedId}-listing`;
     const wearName = itemLabel(item), slot = catalogItem(item.catalogVersion, item.catalogId)?.slot;
     const salvage = salvageYield(discardable);
-    // Why Salvage and Discard are off. The availability line already says "Listed for sale" or "Reserved: …" (review fix: no second
-    // copy of it), so those buttons are described by that line; only a worn piece gets a line of its own.
-    const listedPiece = discardable.reservation?.kind === 'listing', wornPiece = Object.values(worn).includes(discardable.id);
-    const removalReason = reserved && !listedPiece && wornPiece ? 'Worn: change it first to discard or salvage it' : null;
-    const removalId = `${panelId}-${item.id}-removal`;
-    const removalDescribedBy = !reserved ? undefined : listedPiece ? (state === 'listed' ? blockedId : listingId) : removalId;
+    // Why Sell, Salvage and Discard are off. A listed piece's availability line already says "Listed for sale" (review fix: no second copy
+    // of it), so those buttons are described by that line. 2.0.4 part 3 Task 11 (the approved menus mockup): a worn or queued piece says
+    // "Change gear first to sell, discard or salvage it." outside More, where it is read without opening it.
+    const listedPiece = discardable.reservation?.kind === 'listing';
+    const heldReason = reserved && !listedPiece ? 'Change gear first to sell, discard or salvage it.' : null;
+    const heldId = `${panelId}-${item.id}-held`;
+    const removalDescribedBy = !reserved ? undefined : listedPiece ? (state === 'listed' ? blockedId : listingId) : heldId;
     const running = run?.key === tile.key ? run : null, here = running?.kind === 'sell' ? running : null, salvaging = running?.kind === 'salvage' ? running : null;
     /** While a run is going the stack shrinks under the quantity asked for: the run, not the stack, decides then. */
     const askable = valid || running !== null;
@@ -528,8 +651,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       </div>
       <ItemStats item={item} rules={rules} />
       <p>{owned} owned · {item.reservation?.kind === 'listing' ? <span id={state === 'listed' ? blockedId : listingId}>Listed for sale</span>
-        : reserved ? <span id={removalReason ? undefined : removalId}>{`Reserved: ${item.reservation?.kind ?? 'pending-build'}`}</span> : 'Available'}</p>
-      <p>{value === null ? 'Cannot sell to NPCs' : `NPC sell value: ${value} gold each`}</p>
+        : reserved ? `Reserved: ${item.reservation?.kind ?? 'pending-build'}` : 'Available'}</p>
       {item.catalogId === 'stamina-potion' && <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clockMode} busy={locked} drink={() => void send({ kind: 'drink-stamina-potion' }, undefined, item.id)} />}
       {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
         <button type="button" className={styles.linkButton} onClick={openBattlePlan}>Change it in the battle plan ›</button>
@@ -537,52 +659,60 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       {setAside && <p id={setAsideId} className="gear-note">{SET_ASIDE_TEXT}</p>}
       {item.catalogId === 'salvage' && <div className={styles.sellBox}><h4>The forge</h4><p>Salvage upgrades weapons at the Forge.</p>
         <button type="button" className={styles.sellButton} onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}
-      {material && (item.quantity > 1 || isPotion(item.catalogId)) && <label>Quantity for {itemName(item)}<input type="number" min="1" max={Math.max(1, removable)} step="1" value={quantity || ''} disabled={heldForFight || undefined} aria-describedby={setAside ? setAsideId : undefined} onChange={event => setQuantities(values => ({ ...values, [item.id]: Number(event.target.value) }))} /></label>}
+      {/* 2.0.4 part 3 Task 11 (the approved menus mockup): the card's one main action, in gold, outside More; its reasons under it. */}
+      {state && <div className={`item-actions ${styles.actions}`}>
+        {state === 'queued' && slot ? <button type="button" className="primary-button" disabled={preview} {...busyProps} aria-label={`Undo wearing ${wearName}`} aria-describedby={preview ? previewNote : undefined} onClick={() => undoItem(item, slot)}>Undo</button>
+          : state === 'wearing' ? <button type="button" className="primary-button" disabled aria-label={`Wearing ${wearName}`}>Wearing</button>
+            : <button type="button" className="primary-button" disabled={preview || blocked !== null} {...busyProps} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
+              aria-describedby={[blocked ? blockedId : '', preview ? previewNote : ''].filter(Boolean).join(' ') || undefined} onClick={() => wearItem(item, count - 1)}>Wear</button>}
+      </div>}
       {blocked && state !== 'listed' && <p id={blockedId} className="gear-note">{blocked}</p>}
-      {salvage !== null && <p className={styles.hint}>{salvageLine(salvage)}</p>}
-      {count > 1 && <p className={styles.hint}>{salvageStack ? 'Wear and Discard use one item at a time.' : 'Wear, Salvage and Discard use one item at a time.'}</p>}
-      {removalReason && <p id={removalId} className="gear-note">{removalReason}</p>}
-      <div className={`item-actions ${styles.actions}`}>
-        {state === 'queued' && slot ? <button type="button" className="gear-undo" disabled={preview} {...busyProps} aria-label={`Undo wearing ${wearName}`} aria-describedby={preview ? previewNote : undefined} onClick={() => undoItem(item, slot)}>Undo</button>
-          : state === 'wearing' ? <button type="button" disabled aria-label={`Wearing ${wearName}`}>Wearing</button>
-            : state ? <button type="button" className="gear-wear" disabled={preview || blocked !== null} {...busyProps} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
-              aria-describedby={[blocked ? blockedId : '', preview ? previewNote : ''].filter(Boolean).join(' ') || undefined} onClick={() => wearItem(item, count - 1)}>Wear</button> : null}
-        {material && <button type="button" disabled={reserved || value === null || !valid} {...busyProps} aria-describedby={heldForFight ? setAsideId : undefined} onClick={() => void send({ kind: 'sell-item', itemId: item.id, quantity })}>Sell</button>}
-        {salvage !== null && !salvageStack && <button type="button" disabled={reserved} {...busyProps} aria-describedby={removalDescribedBy} onClick={() => {
-          if (sending.current || sellLock.current) return;
-          if (preview) { setWhere('trade'); setMessage('Actions are unavailable in this preview.'); }
-          else setSalvageConfirmation({ itemId: discardable.id });
-        }}>{salvageButton(salvage)} <AtlasIcon frame="salvage" size={18} /></button>}
-        <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalDescribedBy ?? (heldForFight ? setAsideId : undefined)} onClick={() => {
-          if (sending.current || sellLock.current) return;
-          if (preview) setMessage('Actions are unavailable in this preview.');
-          else setConfirmation({ itemId: discardable.id, quantity: material ? quantity : 1 });
-        }}>Discard</button>
-      </div>
-      {!material && <div className={styles.sellBox}>
-        <h4>{salvageStack ? 'Sell or salvage' : 'Sell to the NPC'}</h4>
-        {count > 1 && (sellable || salvageStack) && <div className={styles.qtyRow}>
-          <label>Quantity <input type="number" min="1" max={count} step="1" value={quantity || ''} readOnly={locked} aria-label={`Quantity of ${itemName(item)} to ${!salvageStack ? 'sell' : sellable ? 'sell or salvage' : 'salvage'}`}
-            onChange={event => setQuantities(values => ({ ...values, [tile.key]: Number(event.target.value) }))} /></label>
-          <span className={styles.of}>of {count}</span>
-          <button type="button" className={styles.max} {...busyProps} onClick={() => { if (!locked) setQuantities(values => ({ ...values, [tile.key]: count })); }}>Max</button>
+      {heldReason && <p id={heldId} className="gear-note">{heldReason}</p>}
+      {/* The secondary actions and what an NPC pays, in More: Sell (with its quantity and Max), Salvage and Discard. */}
+      <More><div className={styles.moreBody}>
+        <p>{value === null ? 'Cannot sell to NPCs' : `NPC sell value: ${value} gold each`}</p>
+        {material && (item.quantity > 1 || isPotion(item.catalogId)) && <label>Quantity for {itemName(item)}<input type="number" min="1" max={Math.max(1, removable)} step="1" value={quantity || ''} disabled={heldForFight || undefined} aria-describedby={setAside ? setAsideId : undefined} onChange={event => setQuantities(values => ({ ...values, [item.id]: Number(event.target.value) }))} /></label>}
+        {!material && <div className={styles.sellBox}>
+          <h4>{salvageStack ? 'Sell or salvage' : 'Sell to the NPC'}</h4>
+          {count > 1 && (sellable || salvageStack) && <div className={styles.qtyRow}>
+            <label>Quantity <input type="number" min="1" max={count} step="1" value={quantity || ''} readOnly={locked} aria-label={`Quantity of ${itemName(item)} to ${!salvageStack ? 'sell' : sellable ? 'sell or salvage' : 'salvage'}`}
+              onChange={event => setQuantities(values => ({ ...values, [tile.key]: Number(event.target.value) }))} /></label>
+            <span className={styles.of}>of {count}</span>
+            <button type="button" className={styles.max} {...busyProps} onClick={() => { if (!locked) setQuantities(values => ({ ...values, [tile.key]: count })); }}>Max</button>
+          </div>}
+          <button type="button" className={styles.sellButton} disabled={!here && (!sellable || !valid)} {...busyProps} aria-describedby={listedNote ? (state === 'listed' ? blockedId : listingId) : heldReason ? heldId : undefined} onClick={() => void sellTile(tile, quantity)}>{sellLabel}</button>
+          {/* Salvage cannot be undone: the run starts once the player has confirmed it (`salvageTile`). */}
+          {salvageStack && <button type="button" className={styles.sellButton} disabled={!salvaging && !valid} {...busyProps} onClick={() => {
+            if (sending.current || sellLock.current) return;
+            if (preview) setMessage('Actions are unavailable in this preview.');
+            else if (stackSaleItems(tile, quantity).length) setSalvageConfirmation({ tileKey: tile.key, count: quantity });
+          }}>{salvageLabel}</button>}
+          <p className={styles.sellNote} aria-live={listedNote ? undefined : 'polite'} aria-hidden={listedNote ? true : undefined}>{boxNote}</p>
         </div>}
-        <button type="button" className={styles.sellButton} disabled={!here && (!sellable || !valid)} {...busyProps} aria-describedby={listedNote ? (state === 'listed' ? blockedId : listingId) : undefined} onClick={() => void sellTile(tile, quantity)}>{sellLabel}</button>
-        {/* Salvage cannot be undone: the run starts once the player has confirmed it (`salvageTile`). */}
-        {salvageStack && <button type="button" className={styles.sellButton} disabled={!salvaging && !valid} {...busyProps} onClick={() => {
-          if (sending.current || sellLock.current) return;
-          if (preview) setMessage('Actions are unavailable in this preview.');
-          else if (stackSaleItems(tile, quantity).length) setSalvageConfirmation({ tileKey: tile.key, count: quantity });
-        }}>{salvageLabel}</button>}
-        <p className={styles.sellNote} aria-live={listedNote ? undefined : 'polite'} aria-hidden={listedNote ? true : undefined}>{boxNote}</p>
-        {here && <div className={styles.progress} role="status">
-          <span>Selling {here.name}: {here.done} of {here.total} sold</span>
-          <div className={styles.track} role="progressbar" aria-label="Sales completed" aria-valuemin={0} aria-valuemax={here.total} aria-valuenow={here.done}><i style={{ width: `${Math.round(100 * here.done / here.total)}%` }} /></div>
-        </div>}
-        {salvaging && <div className={styles.progress} role="status">
-          <span>{salvageProgress(salvaging.name, salvaging.done, salvaging.total)}</span>
-          <div className={styles.track} role="progressbar" aria-label="Pieces salvaged" aria-valuemin={0} aria-valuemax={salvaging.total} aria-valuenow={salvaging.done}><i style={{ width: `${Math.round(100 * salvaging.done / salvaging.total)}%` }} /></div>
-        </div>}
+        {salvage !== null && <p className={styles.hint}>{salvageLine(salvage)}</p>}
+        {count > 1 && <p className={styles.hint}>{salvageStack ? 'Wear and Discard use one item at a time.' : 'Wear, Salvage and Discard use one item at a time.'}</p>}
+        <div className={`item-actions ${styles.actions}`}>
+          {material && <button type="button" disabled={reserved || value === null || !valid} {...busyProps} aria-describedby={heldForFight ? setAsideId : undefined} onClick={() => void send({ kind: 'sell-item', itemId: item.id, quantity })}>Sell</button>}
+          {salvage !== null && !salvageStack && <button type="button" disabled={reserved} {...busyProps} aria-describedby={removalDescribedBy} onClick={() => {
+            if (sending.current || sellLock.current) return;
+            if (preview) { setWhere('trade'); setMessage('Actions are unavailable in this preview.'); }
+            else setSalvageConfirmation({ itemId: discardable.id });
+          }}>{salvageButton(salvage)} <AtlasIcon frame="salvage" size={18} /></button>}
+          <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalDescribedBy ?? (heldForFight ? setAsideId : undefined)} onClick={() => {
+            if (sending.current || sellLock.current) return;
+            if (preview) setMessage('Actions are unavailable in this preview.');
+            else setConfirmation({ itemId: discardable.id, quantity: material ? quantity : 1 });
+          }}>Discard</button>
+        </div>
+      </div></More>
+      {/* A run's progress and the outcomes stay outside More, where the player sees them. */}
+      {here && <div className={styles.progress} role="status">
+        <span>Selling {here.name}: {here.done} of {here.total} sold</span>
+        <div className={styles.track} role="progressbar" aria-label="Sales completed" aria-valuemin={0} aria-valuemax={here.total} aria-valuenow={here.done}><i style={{ width: `${Math.round(100 * here.done / here.total)}%` }} /></div>
+      </div>}
+      {salvaging && <div className={styles.progress} role="status">
+        <span>{salvageProgress(salvaging.name, salvaging.done, salvaging.total)}</span>
+        <div className={styles.track} role="progressbar" aria-label="Pieces salvaged" aria-valuemin={0} aria-valuemax={salvaging.total} aria-valuenow={salvaging.done}><i style={{ width: `${Math.round(100 * salvaging.done / salvaging.total)}%` }} /></div>
       </div>}
       {inCard && place !== 'sale' && tile.items.some(piece => piece.id === place) && outcomes}
       {inCard && held && held.place !== 'sale' && tile.items.some(piece => piece.id === held.place) && heldAt(held.place)}
@@ -592,18 +722,33 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   return <><SectionStrip sections={sections} index={section} onGo={setSection} />
   <div className={`inventory-panel ${styles.panel}`}>
     <div ref={sectionsRef} className={styles.sections}>
-    <div className={styles.section} data-section="inventory" hidden={section !== 0}>
+    {/* Escape leaves Select mode (and only it, the menu stays): not from a field, which has an Escape of its own (a typed search clears). */}
+    <div className={styles.section} data-section="inventory" hidden={section !== 0} onKeyDown={event => {
+      if (!selecting || event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('dialog, input, textarea, select')) return;
+      event.preventDefault(); event.stopPropagation(); endSelect();
+    }}>
     {/* The strip names the section; the heading stays for the outline and screen readers. */}
     <div className="section-title"><h2 className={styles.visuallyHidden}>Inventory</h2><span>{owner.inventory.length} / {owner.inventoryCapacity} slots</span>
       <button type="button" onClick={() => { setShopRequest(request => ({ tab: 'bag-slots', n: request.n + 1 })); setSection(SUPPORTER); }}>More bag slots ›</button></div>
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
     <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && choosable ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
-        <ItemSearch query={query} setQuery={setQuery} sorts={INVENTORY_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection} label="Search your items" sortLabel="Sort your items" />
+        <ItemSearch query={query} setQuery={setQuery} sorts={INVENTORY_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection} label="Search your items" sortLabel="Sort your items">
+          {/* Select mode is for the items, not the looks; a phone's open card closes for it (the tiles pick, they open no card). */}
+          {!looksOn && <button type="button" id={selectId} className={`outline-button ${styles.selectToggle}`} aria-pressed={selecting} {...busyProps} onClick={() => {
+            if (locked) return;
+            if (selecting) endSelect(); else { phoneCard.close(false); setSelecting(true); }
+          }}>Select</button>}
+        </ItemSearch>
         <div className={styles.filters} role="group" aria-label="Inventory filters">
           {filters.map(option => <button key={option} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)}>{option}
             {option === 'Cosmetics' && !looksOn && news.fresh.size > 0 && <span className={styles.lookDot} aria-label="new" />}</button>)}
         </div>
+        {selecting && <div className={styles.selectRow}>
+          <p>Pick the items to sell or salvage.</p>
+          <button type="button" className="outline-button" data-focus-fallback={selectId} {...busyProps} onClick={() => { if (!locked) endSelect(); }}>Done</button>
+        </div>}
         <div inert={covered}>
         <div ref={phoneCard.anchorRef} className={`${styles.gridScroll} ${styles.paged}`}>
           {looksOn ? (looks.length === 0 && query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter="Cosmetics" />
@@ -621,17 +766,28 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
               const badge = wearBadge(owner, item), listed = item.reservation?.kind === 'listing';
               const status = badge ? wearBadgeText(badge, effective) : listed ? 'Listed for sale' : '';
               const word = badge ? (badge === 'wears-from' ? 'Next' : 'Worn') : listed ? 'Listed' : '';
+              // Select mode (Task 11): the tile is a checkbox; a piece that cannot be picked says why (its title and description).
+              const pick = selecting ? canPick(owner, item) : null, whyId = `${panelId}-why-${tile.key}`;
+              const checked = !!pick?.ok && picked.has(tile.key);
+              const pickedHere = checked ? pieces.filter(piece => tile.items.some(other => other.id === piece.id)).length : 0;
+              const modeProps = pick ? { role: 'checkbox', 'aria-checked': checked, 'aria-label': `Select ${itemLabel(item)}`, 'data-focus-fallback': selectId,
+                ...(pick.ok ? { 'aria-description': `Weight ${item.stats.weight}` } : { 'aria-disabled': true as const, title: pick.reason, 'aria-describedby': whyId }),
+                onClick: () => togglePick(tile) }
+                : { 'aria-label': [itemLabel(item), itemBinding(item), count > 1 && `${count} owned`, status].filter(Boolean).join(', '),
+                  'aria-description': `Weight ${item.stats.weight}`, 'aria-controls': detailsId, 'aria-pressed': tile.key === selected?.key,
+                  onClick: (event: MouseEvent<HTMLButtonElement>) => { setSelectedId(tile.key); phoneCard.show(event.currentTarget); } };
               return <button key={tile.key} type="button" className={styles.tile} data-testid={`tile-${tile.key}`} data-rarity={item.rarity} data-stack={tile.items.length > 1 ? tile.items.length : undefined}
-                data-page-row="" tabIndex={0}
-                aria-label={[itemLabel(item), itemBinding(item), count > 1 && `${count} owned`, status].filter(Boolean).join(', ')}
-                aria-description={`Weight ${item.stats.weight}`} aria-controls={detailsId} aria-pressed={tile.key === selected?.key} onClick={event => { setSelectedId(tile.key); phoneCard.show(event.currentTarget); }}>
+                data-page-row="" tabIndex={0} {...modeProps}>
+                {pick && <span className={styles.tick} aria-hidden="true">{checked ? '✓' : ''}</span>}
+                {pick && !pick.ok && <span id={whyId} hidden>{pick.reason}</span>}
                 <ItemIcon catalogId={item.catalogId} />
                 {/* As drawn: a potion tile has its count, no level tag (the shop's potion cells have none either). */}
                 {!isPotion(item.catalogId) && <span className={styles.level} aria-hidden="true">L{item.tier}</span>}
                 {word && <span className={styles.mark} data-mark={word.toLowerCase()} aria-hidden="true">{word}</span>}
                 {upgradeSuffix(item) && <span className={styles.upgrade} aria-hidden="true">{upgradeSuffix(item).trim()}</span>}
                 {badge && <span className={styles.visuallyHidden} data-gear-badge={badge}>{status}</span>}
-                {count > 1 && <span className={styles.count} aria-hidden="true">×{count}</span>}
+                {pickedHere > 0 && tile.items.length > 1 ? <span className={`${styles.count} ${styles.pickedCount}`} aria-hidden="true">{pickedHere} picked</span>
+                  : count > 1 && <span className={styles.count} aria-hidden="true">×{count}</span>}
               </button>;
             })}
             {Array.from({ length: freeCells }, (_, index) => <span key={`free-${index}`} className={styles.emptyCell} aria-hidden="true" />)}
@@ -640,6 +796,10 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         {looksOn ? <MatchCount count={looks.length} query={query} noun="look" filter="Cosmetics"
           idle={`${ownedLooks.length} look${ownedLooks.length === 1 ? '' : 's'} · looks use no bag slot`} />
         : <MatchCount count={visibleCount} query={query} filter={hiddenBy} idle={visibleTiles.length > 0 ? `${visibleTiles.length} tile${visibleTiles.length === 1 ? '' : 's'} · ${visibleCount} item${visibleCount === 1 ? '' : 's'} · each item still uses a slot` : ''} />}
+        {/* Select mode's lines: its stale confirmation and the outcome of its run, under the grid it acted on. */}
+        {pickConfirm?.stale && <p ref={stalePickNotice} role="alert" tabIndex={-1}>{pickedStale(pickConfirm.kind)}</p>}
+        {place === 'picked' && outcomes}
+        {heldAt('picked')}
         </div>
       </div>
       <section ref={phoneCard.sheetRef} id={detailsId} aria-label="Item details" className={styles.details}
@@ -687,9 +847,11 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {section !== SHOPS && !phoneCard.open && heldAt('trade')}
     {/* A sale's or a piece's line while a phone's card is closed (see `inCard`). */}
     {/* The Forge says its own outcome in its section (review fix: on a phone it also showed here). */}
-    {!inCard && section !== SHOPS && place !== 'trade' && place !== 'gear' && place !== 'buyback' && place !== 'forge' && outcomes}
-    {!inCard && section !== SHOPS && held && held.place !== 'trade' && held.place !== 'gear' && held.place !== 'buyback' && held.place !== 'forge' && heldAt(held.place)}
+    {!inCard && section !== SHOPS && place !== 'trade' && place !== 'gear' && place !== 'buyback' && place !== 'forge' && place !== 'picked' && outcomes}
+    {!inCard && section !== SHOPS && held && held.place !== 'trade' && held.place !== 'gear' && held.place !== 'buyback' && held.place !== 'forge' && held.place !== 'picked' && heldAt(held.place)}
     </div>
+    {/* Select mode's bar (Task 11), fixed to the bottom of the section in view while anything is picked or a picked run goes on. */}
+    {selecting && (totals.count > 0 || run?.key === PICKED_RUN) && pickBar()}
     {section === 0 && !looksOn && !(visibleTiles.length === 0 && query.trim()) && <PanelFooter><Pager list={paged} /></PanelFooter>}
     </div>
     <div className={styles.section} data-section="shops" hidden={section !== SHOPS}>
@@ -735,6 +897,25 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         if ('tileKey' in salvageRequest) { if (salvageTileNow) void salvageTile(salvageTileNow, salvageRequest.count); }
         else void send({ kind: 'salvage-item', itemId: salvageRequest.itemId }, undefined, 'trade');
       }}>{salvageButton((yieldAmount ?? 0) * salvageCount)} <AtlasIcon frame="salvage" size={18} /></button>
+    </dialog>
+    {/* Select mode's one confirmation (Task 11): what the picked pieces come to, their names, and for salvage that it cannot be undone.
+        Escape and Keep items close it, the focus back on the bar's button; a change to the pieces turns it stale (`picksChanged`). */}
+    <dialog ref={pickDialog} aria-labelledby={`${panelId}-pick-heading`} onCancel={() => setPickConfirm(null)} onClose={() => {
+      if (!pickDialog.current?.open) setPickConfirm(current => (current?.stale ? current : null));
+    }}>
+      {confirmingPicks && <>
+        <h2 id={`${panelId}-pick-heading`}>{pickedHeading(confirmingPicks.kind, totals.count, confirmingPicks.kind === 'sell' ? totals.gold : totals.salvage)}</h2>
+        <ul className={styles.pickNames}>{pickedNames(pieces).map(line => <li key={line}>{line}</li>)}</ul>
+        {confirmingPicks.kind === 'salvage' && <p>{PICKED_SALVAGE_NOTE}</p>}
+        <button type="button" autoFocus onClick={() => { pickDialog.current?.close(); setPickConfirm(null); }}>Keep items</button>
+        <button type="button" className={confirmingPicks.kind === 'sell' ? 'primary-button' : styles.drinkButton} {...busyProps} disabled={!canConfirmPicks} onClick={() => {
+          if (sending.current || sellLock.current || !canConfirmPicks) return;
+          // The pieces confirmed, in the order a run sends them (each stack from its end, `pickedRun`).
+          const kind = confirmingPicks.kind, list = pickedRun(owner, picked);
+          pickDialog.current?.close(); setPickConfirm(null);
+          void runPicks(kind, list);
+        }}>{pickedConfirmButton(confirmingPicks.kind, totals.count)}</button>
+      </>}
     </dialog>
   </div></>;
 }

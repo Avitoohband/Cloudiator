@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { item, itemsFlow, selectItem, withinPhone, closeItemCard } from './items-flow';
+import { item, itemsFlow, selectItem, withinPhone, closeItemCard, openMore } from './items-flow';
 import { ownerFixture } from '../fixtures/domain';
 import { openMenu } from './shell-helpers';
 import { openSection, sectionStrip, sectionTab, shownSection } from './section-helpers';
@@ -17,6 +17,7 @@ test.describe('salvage and Forge through the live client transport', () => {
     const flow = await itemsFlow(context, forgeOwner(), 'v3'), bow = flow.state.inventory[2];
     await page.goto('/game/'); const menu = await openMenu(page, 'Inventory and shops');
     const card = await selectItem(menu, bow.id);
+    await openMore(card);
     await card.getByRole('button', { name: 'Salvage for 2', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Salvage the Bow?', exact: true });
     await expect(dialog).toContainText('You get 2 salvage (level 5). The Bow is gone for good: salvage cannot be undone or bought back.');
@@ -33,6 +34,7 @@ test.describe('salvage and Forge through the live client transport', () => {
     const flow = await itemsFlow(context, forgeOwner(), 'v3'), [upgraded, plain] = flow.state.inventory;
     await page.goto('/game/'); const menu = await openMenu(page, 'Inventory and shops');
     const card = await selectItem(menu, plain.id);
+    await openMore(card);
     const salvage = card.getByRole('button', { name: 'Salvage for 1', exact: true });
     await salvage.focus();
     if (info.project.name === 'desktop') await menu.getByTestId(`tile-${upgraded.id}`).hover();
@@ -120,11 +122,13 @@ test.describe('salvage and Forge through the live client transport', () => {
     let card = await selectItem(menu, listed.id);
     // The availability line says it (and the Sell box repeats it for the eye); no third line.
     await expect(card.getByText('Listed for sale', { exact: true })).toHaveCount(2);
+    await openMore(card);
     for (const name of ['Salvage for 3', 'Discard']) {
       const button = card.getByRole('button', { name, exact: true });
       await expect(button).toBeDisabled(); await expect(button).toHaveAccessibleDescription('Listed for sale');
     }
     card = await selectItem(menu, worn.id);
+    await openMore(card);
     for (const name of ['Salvage for 4', 'Discard']) await expect(card.getByRole('button', { name, exact: true })).toBeDisabled();
     expect(flow.commands).toEqual([]);
   });

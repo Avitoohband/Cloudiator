@@ -11,6 +11,7 @@ import { emptyWorld, isPresence, routeLiveReads, seedSession, SUPABASE_URL } fro
 import { contrastIssues, noHorizontalScroll } from './a11y-helpers';
 import { closeMenu, expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
 import { openSection, shownSection } from './section-helpers';
+import { openMore } from './items-flow';
 
 // Patch 1.9 Task 23: Buy back in the Shops (the approved mockup, .superpowers/design/2026-11-12-feedback-buyback, notes.md "Buy back"). The owner
 // read lists the gladiator's last 10 gear sales of the current game day (`OwnerState.buyBack`, Task 22's M34); the Shops show them behind a
@@ -274,6 +275,7 @@ test('nothing in the Shops moves while a buy back is on its way', async ({ page,
   const menu = await openMenu(page, 'Inventory and shops');
   const axe = flow.state.inventory[0];
   await menu.getByTestId(`tile-${axe.id}`).click();
+  await openMore(menu.getByTestId(`item-${axe.id}`));
   await menu.getByTestId(`item-${axe.id}`).getByRole('button', { name: 'Sell Axe · 10 gold' }).click();
   await menu.getByRole('region', { name: 'Item details' }).getByRole('button', { name: 'Open Buy back' }).click();
   const shops = shopsOf(menu);
@@ -494,6 +496,7 @@ test('the empty state, then a sale: the after-sale line and Open Buy back', asyn
   const axe = flow.state.inventory[0];
   await openSection(menu, 'Inventory');
   await menu.getByTestId(`tile-${axe.id}`).click();
+  await openMore(menu.getByTestId(`item-${axe.id}`));
   await menu.getByTestId(`item-${axe.id}`).getByRole('button', { name: 'Sell Axe · 10 gold' }).click();
   const itemDetails = menu.getByRole('region', { name: 'Item details' });
   await expect(itemDetails.getByRole('status').filter({ hasText: 'Sold for 10 gold. You can buy it back in Shops until the next game day.' })).toBeVisible();
@@ -522,6 +525,7 @@ test('an older server without Buy back: no Buy back chip, and a sale says only w
   const axe = flow.state.inventory[0];
   await openSection(menu, 'Inventory');
   await menu.getByTestId(`tile-${axe.id}`).click();
+  await openMore(menu.getByTestId(`item-${axe.id}`));
   await menu.getByTestId(`item-${axe.id}`).getByRole('button', { name: 'Sell Axe · 10 gold' }).click();
   const itemDetails = menu.getByRole('region', { name: 'Item details' });
   await expect(itemDetails.getByRole('status').filter({ hasText: 'Sold Axe for 10 gold.' })).toBeVisible();
@@ -542,6 +546,7 @@ test('after Open Buy back, a stall opens its merchant shop, not Buy back', async
   const axe = flow.state.inventory[0];
   await openSection(menu, 'Inventory');
   await menu.getByTestId(`tile-${axe.id}`).click();
+  await openMore(menu.getByTestId(`item-${axe.id}`));
   await menu.getByTestId(`item-${axe.id}`).getByRole('button', { name: 'Sell Axe · 10 gold' }).click();
   await menu.getByRole('region', { name: 'Item details' }).getByRole('button', { name: 'Open Buy back' }).click();
   await expect(chip(shops)).toHaveAttribute('aria-pressed', 'true');

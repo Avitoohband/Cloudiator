@@ -100,3 +100,14 @@ export async function withinPhone(page: Page, card: Locator) {
   expect(box.x + box.width).toBeLessThanOrEqual(361);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
+/**
+ * 2.0.4 part 3 Task 11 (the approved menus mockup): an item card's Sell (with its quantity and Max), Salvage, Discard and NPC resale line
+ * are in its More, hidden (and out of reach by role) until it opens. Opens the More of the one item card in `scope` (a card, a menu or the
+ * page) if it is closed; an open one stays open.
+ */
+export async function openMore(scope: Page | Locator) {
+  const more = scope.locator('details.more').first();
+  await expect(more).toBeVisible();
+  if (!(await more.evaluate(el => (el as HTMLDetailsElement).open))) await more.locator(':scope > summary').click();
+  await expect(more).toHaveAttribute('open', '');
+}

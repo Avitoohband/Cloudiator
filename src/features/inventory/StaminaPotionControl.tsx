@@ -6,7 +6,10 @@ import { AtlasIcon } from '../shops/ShopArt';
 import { drinkCountText, drinkLimitText, partialNote, STAMINA_FULL } from './potion-text';
 import styles from './InventoryPanel.module.css';
 
-/** The same drink and game-day allowance in the chosen stack's card and beside the stamina bar. */
+/**
+ * The same drink and game-day allowance in the chosen stack's card and beside the stamina bar. In the card Drink is the card's one main
+ * action, the gold `.primary-button` (2.0.4 part 3 Task 11); the compact row beside the stamina bar keeps its own gold button.
+ */
 export function StaminaPotionControl({ owner, nowMs, clock, busy, drink, compact = false }: {
   owner: OwnerState; nowMs: number; clock: ClockMode; busy: boolean; drink(): void; compact?: boolean;
 }) {
@@ -21,7 +24,7 @@ export function StaminaPotionControl({ owner, nowMs, clock, busy, drink, compact
     {compact ? <><PotionArt potion="stamina-potion" size={28} /><div className={styles.potionSummary}><b>Stamina potion ×{count}</b><p className="muted">+{STAMINA_POTION.restore} stamina · {line}</p></div></>
       : <><h4>Drink</h4><p><AtlasIcon frame="stamina" size={14} /> Stamina {current} / {maximum} → {current + gain} / {maximum}</p></>}
     {!full && !limit && gain < STAMINA_POTION.restore && <p className={styles.hint}>{partialNote(gain, maximum)}</p>}
-    <button type="button" className={styles.drinkButton} disabled={full || limit || count === 0} aria-disabled={busy || undefined} onClick={() => { if (!busy) drink(); }}>
+    <button type="button" className={compact ? styles.drinkButton : 'primary-button'} disabled={full || limit || count === 0} aria-disabled={busy || undefined} onClick={() => { if (!busy) drink(); }}>
       Drink · +{STAMINA_POTION.restore}{compact ? '' : ' stamina'}
     </button>
     {!compact && <p className={styles.hint}>{line}</p>}

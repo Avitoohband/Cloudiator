@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { naturalDirection, sortOrderLabel, type SortDirection, type SortKey } from './item-query';
 import styles from './InventoryPanel.module.css';
 
@@ -12,10 +12,11 @@ import styles from './InventoryPanel.module.css';
  * The arrow beside Sort (Avi, 9 Dec 2026; approved mockup "Sort up or down") turns the order around: it points down for high to low or
  * newest first, up for low to high or A to Z, goes gold when turned from the sort's usual direction, and names the order ("Order: A to Z.
  * Turn it around"); a tap also shows that order under it for a moment. Choosing another sort starts it in its usual direction.
+ * `children` end the row after the arrow: the Inventory's Select (2.0.4 part 3 Task 11); the Shops have none.
  */
-export function ItemSearch({ query, setQuery, sorts, sort, setSort, direction, setDirection, label, sortLabel }: {
+export function ItemSearch({ query, setQuery, sorts, sort, setSort, direction, setDirection, label, sortLabel, children }: {
   query: string; setQuery(query: string): void; sorts: readonly [SortKey, string][]; sort: SortKey; setSort(sort: SortKey): void;
-  direction: SortDirection; setDirection(direction: SortDirection): void; label: string; sortLabel: string;
+  direction: SortDirection; setDirection(direction: SortDirection): void; label: string; sortLabel: string; children?: ReactNode;
 }) {
   const field = useRef<HTMLInputElement>(null);
   const changed = sort !== sorts[0][0] ? '' : undefined;
@@ -51,6 +52,7 @@ export function ItemSearch({ query, setQuery, sorts, sort, setSort, direction, s
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       <span className={styles.sortTip} aria-hidden="true">{order}</span>
     </button>
+    {children}
   </div>;
 }
 

@@ -60,6 +60,12 @@
       "body": "In Plan a build you will be able to try a different spread of your points, even lower ones, see how your stats change, and fight the practice dummy with them. Nothing is saved until you choose."
     },
     {
+      "id": "meadow-camp",
+      "title": "More room around camp",
+      "patch": "2.0.4",
+      "body": "Wooden fences will run along the edge of camp. Grass and dirt paths will separate the tents, training yard and market stalls. Look for timber cots with woven blankets and straw dummies with leather targets."
+    },
+    {
       "id": "feedback-follow-ups",
       "title": "Follow up on an answered report",
       "patch": "2.0.4",

@@ -422,11 +422,19 @@ function emberVent() {
   return finishProp(P, { ...tall, light: { radius: 4, color: 'fire3' } });
 }
 
-const props = {
+// Preserve the small silhouettes used by Schedule independently of the playable scenes.
+const cardProps = {
   'slatewater-ford': { 'ford-reeds': reeds, 'ford-willow': willow, 'ford-stones': steppingStones, 'ford-post': fordPost },
   'cinderstep-pass': { 'cinder-crag': crag, 'cinder-vent': vent, 'cinder-cairn': cairn },
   'stormglass-ridge': { 'ridge-shards': () => finishProp(shards(), tall), 'ridge-scarp': scarp, 'ridge-marker': ridgeMarker },
   'sunbreak-summit': { 'summit-arch': () => arch(gilt, 33, 27, 'gold1'), 'summit-spire': spire, 'summit-terrace': terrace },
+};
+
+export function pveCardScenery(map, key) {
+  return cardProps[map]?.[key]?.().canvas;
+}
+
+const props = {
   'siltgate-cistern': { 'cistern-quay': quay, 'cistern-quay-y': () => quay(true), 'cistern-sluice': sluice,
     'cistern-column': cisternColumn, 'cistern-grate': grate },
   'ashvault-foundry': { 'foundry-wall': foundryWall, 'foundry-wall-y': () => foundryWall(true), 'foundry-oven': oven,

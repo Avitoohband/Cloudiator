@@ -4,10 +4,11 @@
 // Each row lists runs of [optional length][ink letter], '.' for clear.
 // Empty top and bottom margins are part of the cards' framing.
 import { PixelCanvas } from '../tools/canvas.mjs';
+import { pveCardScenery } from './pve30-props.mjs';
 
 export function cardScenery(map, key) {
   const art = sprites[map + '/' + key];
-  if (!art) return null;
+  if (!art) return pveCardScenery(map, key);
   const { w, h, colours, top, rows } = art;
   const canvas = new PixelCanvas(w, h);
   rows.forEach((row, y) => {

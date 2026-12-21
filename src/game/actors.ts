@@ -583,7 +583,10 @@ export type LayoutOptions = {
   manifest?: AssetManifest;
   /** Tiles players must not use (NPC posts). */
   reserved?: Iterable<string>;
-  /** Tiles nobody stands on: where a stall roof, the Arena wall or a tree would hide a gladiator (`hiddenTiles`, 2.0.3). */
+  /**
+   * Tiles nobody stands on: where a stall roof, the Arena wall or a tree would hide a gladiator (`hiddenTiles`, 2.0.3), or the
+   * gate arch drawn over everyone would (`blockedCrowdTiles`, the Meadow camp, 2.0.4).
+   */
   blocked?: Iterable<string>;
   /** The previous layout: unchanged actors keep their spots when others arrive or leave. */
   previous?: Map<string, Placement>;

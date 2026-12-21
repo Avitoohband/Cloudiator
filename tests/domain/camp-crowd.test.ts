@@ -5,14 +5,15 @@ import { describe, expect, it } from 'vitest';
 import type { PublicActor } from '@contracts/reads';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
 import { layoutCamp } from '@/game/actors';
-import { crowdTiles, crowding, hiddenTiles } from '@/game/crowd';
+import { blockedCrowdTiles, crowdTiles, crowding, hiddenTiles } from '@/game/crowd';
 import { npcPostTiles } from '@/game/npcs';
 import { freeSeats, spectatorSpots } from '@/game/tournament-camp';
 import { campOccluders } from '../fixtures/camp-occluders';
 
 const camp = loadAssetManifest().maps.find(map => map.id === 'camp')!;
 const key = ({ x, y }: TilePoint) => `${x},${y}`;
-const hidden = hiddenTiles(crowdTiles(camp), campOccluders());
+/** The tiles the camp scene blocks (`blockedCrowdTiles`), from the shipped art. */
+const hidden = blockedCrowdTiles(camp, campOccluders());
 const posts = npcPostTiles();
 const actor = (i: number, location: PublicActor['location']): PublicActor => ({
   gladiatorId: `00000000-0000-4000-8000-${String(900 + i).padStart(12, '0')}`, name: `G${i}`, classId: 'duelist', equipmentSilhouettes: ['weapon-sword'],
@@ -31,7 +32,8 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
     // Feet on the wall's top edge, behind it: the body shows, but the gladiator seems to stand on it.
     for (const t of ['27,23', '17,11']) expect(hidden.has(t), `${t} with its feet behind the wall`).toBe(true);
     for (const t of ['20,6', '25,5', '22,23', '16,9', '18,22']) expect(hidden.has(t), `${t} is open ground`).toBe(false);
-    // No authored spot is hidden; the gate arch is drawn over everyone on purpose, so the gate stays open.
+    // No authored spot is blocked: the gate arch (drawn over everyone) crosses only two samples of the Gate Guard's post and
+    // departure-0 with its rope and rim, so the gate stays open; the tiles behind its columns are blocked (the test below).
     for (const s of camp.zones.flatMap(zone => zone.stations)) expect(hidden.has(key(s)), s.id).toBe(false);
     expect(crowdTiles(camp).every(t => camp.walkable[t.y][t.x] === '1')).toBe(true);
   });
@@ -67,6 +69,21 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
       const { placements } = layoutCamp(Array.from({ length: n }, (_, i) => actor(i, 'orientation')), camp, 373_248, { reserved: posts, blocked: hidden });
       expect(placements.size, `${n}`).toBe(n);
       for (const p of placements.values()) expect(key(p), `${n}`).not.toBe(key(gate));
+    }
+  });
+
+  it('never puts a newcomer behind the gate arch\'s columns, which are drawn over everyone (the Meadow camp, 2.0.4)', () => {
+    // Final review I2: the foreground arch covers every body and feet sample of a gladiator on (40, 18), (41, 19), (40, 22) and
+    // (41, 23), and some of them on the tiles around. Only the authored gate spots under its rope and rim keep their places.
+    const arch = campOccluders().filter(o => o.layer === 'foreground');
+    expect(arch.map(o => o.id)).toEqual(['gate-arch-meadow@42,21']);
+    const stations = new Set(camp.zones.flatMap(zone => zone.stations.map(key)));
+    const behindArch = new Set([...hiddenTiles(crowdTiles(camp), arch)].filter(t => !stations.has(t)));
+    for (const t of ['40,18', '41,19', '40,22', '41,23', '38,19', '40,19']) expect(behindArch.has(t), `${t} behind the arch`).toBe(true);
+    for (const n of [10, 20, 30]) for (const slot of [373_248, 373_249]) {
+      const { placements } = layoutCamp(Array.from({ length: n }, (_, i) => actor(i, 'orientation')), camp, slot, { reserved: posts, blocked: hidden });
+      expect(placements.size, `${n}`).toBe(n);
+      expect([...placements.values()].filter(p => behindArch.has(key(p))).map(key), `${n} newcomers, slot ${slot}`).toEqual([]);
     }
   });
 

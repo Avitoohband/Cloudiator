@@ -27,7 +27,7 @@ import {
   ARENA_GATE, ARENA_JOG_PACE, arenaRings, campArenaFights, fightStatus, hasArenaTimeline, updateRingSchedule, type ArenaRing, type CampFight, type FightStatus, type RingSlot, type RingSpot,
 } from './arena-layout';
 import { assignSpectators, campTournamentFights, campTournamentRoles, freeSeats, mergeCampFights, spectatorSpots, type CampTournamentRole, type SpectatorSpot } from './tournament-camp';
-import { crowdTiles, hiddenTiles } from './crowd';
+import { blockedCrowdTiles } from './crowd';
 import { LABEL_BASE, NPC_CLOTH, fighterLook, planStage, stageAt, type LabelPose, type StageFrame, type StageLayout, type StagePlan } from './battle-stage';
 import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, planNpcPosition, heldNpcTime, holdNpc, releaseNpc, NO_HOLD, type NpcHold, type NpcRoutine } from './npcs';
 import { touchTalkTarget, TOUCH_REACH_CSS_PX } from './touch-target';
@@ -1580,15 +1580,18 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     /**
-     * Patch 2.0.3 (the camp crowd fix): nobody is placed, or seated as a spectator, where an object-layer prop would hide
-     * them (`hiddenTiles`): behind a stall roof, the Arena wall or a tree.
+     * Patch 2.0.3 (the camp crowd fix): nobody is placed, or seated as a spectator, where a prop would hide them
+     * (`blockedCrowdTiles`): behind a stall roof, the Arena wall or a tree.
      */
     blockHiddenTiles() {
-      const occluders = propGroups.filter(g => g.occludes && g.layer === 'object').map(g => {
+      const occluders = propGroups.filter(g => g.occludes && (g.layer === 'object' || g.layer === 'foreground')).map(g => {
         let mask: { width: number; alpha: Uint8Array } | null = null;
-        return { image: g, alphaAt: (x: number, y: number) => { mask ??= this.alphaMask(g.frame, g.atlas); return mask.alpha[y * mask.width + x]; } };
+        return {
+          image: g, layer: g.layer === 'foreground' ? 'foreground' as const : 'object' as const,
+          alphaAt: (x: number, y: number) => { mask ??= this.alphaMask(g.frame, g.atlas); return mask.alpha[y * mask.width + x]; },
+        };
       });
-      blocked = hiddenTiles(crowdTiles(map), occluders);
+      blocked = blockedCrowdTiles(map, occluders);
       spots = spectatorSpots(map, [...reserved, ...blocked]);
     }
 

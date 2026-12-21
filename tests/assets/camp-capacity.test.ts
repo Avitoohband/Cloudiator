@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadAssetManifest, type MapData, type TilePoint } from '@/game/assets';
-import { crowdTiles, hiddenTiles } from '@/game/crowd';
+import { blockedCrowdTiles, hiddenTiles } from '@/game/crowd';
 import { NPC_ROUTINES, npcPostTiles } from '@/game/npcs';
 import { findPath, gridFromMap } from '@/game/paths';
 import { spectatorSpots } from '@/game/tournament-camp';
@@ -311,14 +311,21 @@ describe('camp capacity (Meadow preservation pins)', () => {
   }
 
   it('nobody stands where art hides them, and every known-hidden tile is still hidden', () => {
-    const hiddenNow = hiddenTiles(pinnedPoints(), campOccluders());
+    const occluders = campOccluders();
+    const hiddenNow = hiddenTiles(pinnedPoints(), occluders.filter(o => o.layer === 'object'));
     expect([...hiddenNow].filter(k => !KNOWN_HIDDEN_TODAY.includes(k))).toEqual([]);
     // A listed tile that is no longer hidden is stale: Task 6 shrinks the list instead of carrying dead entries.
     expect(KNOWN_HIDDEN_TODAY.filter(k => !hiddenNow.has(k))).toEqual([]);
+    // The Meadow gate arch (2.0.4) is drawn over everyone: its rope and rim cross two of the 21 body and feet samples of the
+    // Tower Lookout's post (40, 17), the Gate Guard's (40, 20) and departure-0 (39, 22), as Avi approved the gate, and nobody
+    // else's spot.
+    const arch = occluders.filter(o => o.layer === 'foreground');
+    expect(arch.map(o => o.id)).toEqual(['gate-arch-meadow@42,21']);
+    expect([...hiddenTiles(pinnedPoints(), arch)].sort()).toEqual(['39,22', '40,17', '40,20']);
   });
 
   it('keeps the Arena\'s spectator ring', () => {
-    const hidden = hiddenTiles(crowdTiles(camp), campOccluders());
+    const hidden = blockedCrowdTiles(camp, campOccluders());
     const spots = spectatorSpots(camp, [...npcPostTiles(), ...hidden]);
     const [cx, cy] = camp.arena!.centre;
     expect(spots.length).toBeGreaterThanOrEqual(Math.floor(TODAY_SPECTATOR_SPOTS * 0.9));

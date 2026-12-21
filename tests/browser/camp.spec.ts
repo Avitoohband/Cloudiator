@@ -9,7 +9,7 @@ import { NPC_ROUTINES, npcPostTiles, planNpcPosition } from '../../src/game/npcs
 import { SLOT_MS } from '../../src/game/lighting';
 import type { AssetManifest, MapData } from '../../src/game/assets';
 import { createDemoWorld } from '../../src/game/demo-world';
-import { crowdTiles, hiddenTiles } from '../../src/game/crowd';
+import { blockedCrowdTiles, crowdTiles, hiddenTiles } from '../../src/game/crowd';
 import { campOccluders } from '../fixtures/camp-occluders';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { SLEEP_NAME_LIFT, ZZZ_FADE_MS } from '../../src/game/sleep-zzz';
@@ -222,7 +222,7 @@ test.describe('living isometric camp', () => {
   test('keeps a crowd off the tiles behind the stalls and the Arena wall, and nobody on top of another', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); // arrivals take their places at once
     await openCamp(page);
-    const hidden = hiddenTiles(crowdTiles(readJson('public/assets/camp/map.json') as MapData), campOccluders());
+    const hidden = blockedCrowdTiles(readJson('public/assets/camp/map.json') as MapData, campOccluders());
     expect(hidden.size).toBeGreaterThan(20);
     const { blocked } = await campState(page);
     for (const tile of hidden) expect(blocked, `${tile} is behind a roof, wall or tree`).toContain(tile);
@@ -245,6 +245,52 @@ test.describe('living isometric camp', () => {
       const overlapping = tiles.flatMap((a, i) => tiles.slice(i + 1).filter(b => Math.abs(b.x - a.x) === 1 && b.x - a.x === b.y - a.y).map(b => `${a.x},${a.y}/${b.x},${b.y}`));
       expect(overlapping, location).toEqual([]);
     }
+  });
+
+  // Final review I2 (the Meadow camp, 2.0.4): the gate arch is drawn over everyone, and its two columns hide a whole body.
+  test('keeps newcomers out from behind the gate arch, and a tap on each one by the arch selects them', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // arrivals take their places at once
+    await openCamp(page);
+    const map = readJson('public/assets/camp/map.json') as MapData;
+    const [arch, ...others] = campOccluders().filter(o => o.layer === 'foreground');
+    expect([arch.id, ...others.map(o => o.id)]).toEqual(['gate-arch-meadow@42,21']);
+    const stations = new Set(map.zones.flatMap(z => z.stations.map(s => `${s.x},${s.y}`)));
+    const behindArch = [...hiddenTiles(crowdTiles(map), [arch])].filter(t => !stations.has(t));
+    for (const t of ['40,18', '41,19', '40,22', '41,23']) expect(behindArch, `${t} behind a column`).toContain(t);
+    const { blocked } = await campState(page);
+    expect(behindArch.filter(t => !blocked.includes(t)), 'tiles behind the arch the camp leaves open').toEqual([]);
+    // The clock stands still, so each newcomer stays where it was placed while the taps run.
+    const serverNowMs = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), serverNowMs);
+    const { image, alphaAt } = arch;
+    /** A point of the actor's click box (13 px each side of the feet, 46 px up) where the arch draws an opaque pixel. */
+    const underArch = (feet: { x: number; y: number }) => {
+      for (let dy = -46; dy <= 0; dy += 2) for (let dx = -13; dx <= 13; dx += 2) {
+        const x = Math.floor(feet.x + dx - image.left), y = Math.floor(feet.y + dy - image.top);
+        if (x >= 0 && y >= 0 && x < image.width && y < image.height && alphaAt(x, y) > 0) return true;
+      }
+      return false;
+    };
+    let tapped = 0;
+    for (const n of [10, 20, 30]) {
+      const world = createDemoWorld(serverNowMs, 50, 0);
+      world.actors.forEach((a, i) => { a.location = i < n ? 'orientation' : 'training'; });
+      await page.evaluate(w => window.__cloudiatorCamp!.setWorld(w), world);
+      await nextFrames(page);
+      const newcomers = (await campState(page)).actors.filter(a => a.kind === 'player' && a.zone === 'expedition-gate');
+      expect(newcomers, `${n} newcomers`).toHaveLength(n);
+      for (const a of newcomers) expect(behindArch, `${n}: ${a.name}`).not.toContain(`${Math.floor(a.x)},${Math.floor(a.y)}`);
+      // Each newcomer the arch's pixels cross answers a tap on its body (20 art px over the feet, the point `screenOf` reports).
+      for (const a of newcomers) {
+        const feet = worldToScreen(a.x, a.y);
+        if (!underArch(feet)) continue;
+        await tapWorld(page, feet.x, feet.y - 20);
+        expect((await campState(page)).selected, `${n}: ${a.name} at ${a.x},${a.y}`).toBe(a.id);
+        await page.keyboard.press('Escape');
+        tapped += 1;
+      }
+    }
+    expect(tapped, 'newcomers stand beside the arch, crossed by its pixels').toBeGreaterThan(0);
   });
 
   test('keeps the camera inside the map after panning far beyond its edges', { tag: '@render' }, async ({ page }) => {

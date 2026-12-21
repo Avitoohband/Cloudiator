@@ -10,8 +10,11 @@ import { tileCentre } from './iso';
 
 const key = (x: number, y: number) => `${x},${y}`;
 
-/** An occluding prop as drawn: its placed image with its slices, and its frame's alpha at image-local pixels. */
-export type Occluder = { image: PlacedImage; alphaAt(x: number, y: number): number };
+/**
+ * An occluding prop as drawn: its placed image with its slices, its frame's alpha at image-local pixels, and its layer (an
+ * object-layer prop when left out; a foreground prop's slices are drawn after everyone).
+ */
+export type Occluder = { image: PlacedImage; alphaAt(x: number, y: number): number; layer?: 'object' | 'foreground' };
 
 /**
  * Points at and just below a gladiator's feet (relative to its tile centre). Covered by a prop drawn after it, the
@@ -48,7 +51,7 @@ export function crowdTiles(map: MapData): TilePoint[] {
 /**
  * Of `tiles`, those where an occluder's opaque pixels, drawn after a gladiator standing there, cover its body or its feet:
  * it would stand behind a stall roof, the Arena wall or a tree, with only its head and name showing, or seem to stand on
- * the wall's edge. Pass object-layer props only: a foreground prop (the gate arch) is drawn over everyone on purpose.
+ * the wall's edge. A foreground occluder's slices are drawn after everyone, so any body or feet sample it covers counts.
  */
 export function hiddenTiles(tiles: Iterable<TilePoint>, occluders: readonly Occluder[]): Set<string> {
   const hidden = new Set<string>();
@@ -61,6 +64,22 @@ export function hiddenTiles(tiles: Iterable<TilePoint>, occluders: readonly Occl
     }
   }
   return hidden;
+}
+
+/**
+ * The crowd tiles nobody is placed on (`LayoutOptions.blocked`, the camp scene's `blockHiddenTiles`): those an object-layer
+ * prop hides (`hiddenTiles`), and those a foreground prop, drawn over everyone, covers (the Meadow camp, 2.0.4: the gate
+ * arch's two columns hide a whole body, final review I2). The map's authored stations keep their places under a foreground
+ * prop: the arch's rope and rim cross two of the 21 samples of the Gate Guard's post and departure-0, as Avi approved the gate
+ * (tests/assets/camp-capacity.test.ts pins them).
+ */
+export function blockedCrowdTiles(map: MapData, occluders: readonly Occluder[]): Set<string> {
+  const tiles = crowdTiles(map);
+  const stations = new Set(map.zones.flatMap(zone => zone.stations.map(s => key(s.x, s.y))));
+  return new Set([
+    ...hiddenTiles(tiles, occluders.filter(o => o.layer !== 'foreground')),
+    ...hiddenTiles(tiles.filter(t => !stations.has(key(t.x, t.y))), occluders.filter(o => o.layer === 'foreground')),
+  ]);
 }
 
 /**

@@ -26,7 +26,7 @@ Staged 2026-12-21 at Task 9. Nothing here is published, and `wiki.draft.json` an
 
   > My gladiator has eight sections: Overview, Level and stamina, Potions, Attributes and stats, Worn equipment, Cosmetics, Plan a build and History. Inventory and shops has Inventory, Shops, Forge and Supporter shop. Use ← and → to switch sections, or the tabs. More and Details hold the extras of a card.
   >
-  > Menus open in a framed window. On desktop a rail of pixel icons with labels lists the menus. On a phone, press Menu and choose one. In the footer, Place, Size, Lists and Wide are the same choices as in Settings › Menu.
+  > Menus open in a framed window. On desktop a rail of pixel icons with labels lists the menus. On a phone, press Menu and choose one. The footer has Lists (Scroll or Pages) and Size (S, M or L). Menu position and Menu width are in Settings › Menu.
 
 - **Your daily schedule** (`schedule`). Replace:
 
@@ -36,7 +36,7 @@ Staged 2026-12-21 at Task 9. Nothing here is published, and `wiki.draft.json` an
 
   > A locked one shows the level you need.
   >
-  > Edit, and Change once in Day plans, open the activities as picture cards. Pick Tiles to see many at once, or Big cards to see an activity’s foes, boss, rewards and the level it needs. Filters show one kind at a time. Use activity, or Save this change in Day plans, applies only the card you are looking at. The Rotation uses the same cards. Under the slots, Book next afternoon opens the card of The Deep or a raid you can book. The Parties tab lists your party plans, and Requirements what you need before departure.
+  > Edit, and Change once in Day plans, open the activities as picture cards. Pick Tiles to see many at once, or Big cards to see an activity’s foes, boss, rewards and the level it needs. The list of kinds (All, Camp, Expeditions, Dungeons, Bookings) shows one kind at a time. Use activity, or Save this change in Day plans, applies only the card you are looking at. The Rotation uses the same cards. Under the slots, Book next afternoon opens the card of The Deep or a raid you can book. The Parties tab lists your party plans, and Requirements what you need before departure.
 
 - **Gear and builds** (`gear`). Replace:
 
@@ -78,6 +78,6 @@ Staged 2026-12-21 at Task 9. Nothing here is published, and `wiki.draft.json` an
 
   with:
 
-  > To find your own gladiator, open My gladiator › Overview and press Find my gladiator: in camp it shows you on the map, and away, Watch opens the live view. You can move the camp camera
+  > To find your own gladiator, open My gladiator › Overview and press Find my gladiator: in camp it shows you on the map, and away the button reads Watch: and the place, such as Watch: Siltgate Cistern, and opens the live view. You can move the camp camera
 
 The raid fix (gladiators on a raid read On a raid, not at the market) needs no Wiki text: the Wiki does not describe where raiders stand.

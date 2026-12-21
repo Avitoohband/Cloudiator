@@ -36,7 +36,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 ## 2.0.4 — Gear looks, weapon skins and dyes (2026-12-18)
 
-Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60 and M61). Part 2, the items under Built in part 2, went live on 19 December (release 3bd71b23, no database update), and the items under Built in the 19 December fixes went live the same afternoon (release 3343fbc3, no database update). The planned items follow as later parts of 2.0.4.
+Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60 and M61). Part 2, the items under Built in part 2, went live on 19 December (release 3bd71b23, no database update), and the items under Built in the 19 December fixes went live the same afternoon (release 3343fbc3, no database update).
 
 ### Built
 
@@ -65,7 +65,7 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 
 ### Built in part 3
 
-- Camp menus: a framed window, a rail of pixel icons and labels, Place, Size, Lists and Wide in the footer, a Menu chooser on phones, section tabs, More and Details. My gladiator has eight sections; Find my gladiator shows you in camp.
+- Camp menus: a framed window, a rail of pixel icons and labels, Lists and Size in the footer, a Menu chooser on phones, section tabs, More and Details. My gladiator has eight sections; Find my gladiator shows you in camp.
 - Schedule picture cards: tiles or big cards with foes, boss, rewards and level, used in the Regular schedule, Day plans and the Rotation, and to book the Deep and raids.
 - Tick several items in Inventory and sell or salvage them with one confirm. An item card's More holds the resale value, Salvage and Discard. Fix: gladiators on a raid show as away (On a raid), not standing at the market.
 - Plan a build says when every point is placed, and when your free reset can still move them. Try other points shows your stats with other points and lets you fight the practice dummy with them. Nothing is saved.

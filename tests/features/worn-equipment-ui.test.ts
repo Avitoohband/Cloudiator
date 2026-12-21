@@ -83,3 +83,23 @@ describe('Worn equipment picker card second line', () => {
     expect(card.summary).toBe('Remove Sword: Weapon left empty');
   });
 });
+
+describe('Worn equipment picker upgrade marks', () => {
+  it('shows +3 on an upgraded piece\'s tile and nothing on a +0 tile', () => {
+    const state = structuredClone(ownerFixture);
+    state.inventory = [{ ...itemFixture(CATALOG_V1.items['sword:1:common']), id: 'plus-3', upgrade: 3 }, { ...itemFixture(CATALOG_V1.items['sword:1:common']), id: 'plus-0' }];
+    state.currentBuild.equipment = { weapon: null, offHand: null, head: null, body: null, feet: null };
+    state.pendingBuild = null;
+    const props = { owner: state, gateway: createFixtureGateway(), refresh: async () => {}, clock: createDisplayClock() };
+    const render = () => { hooks.index = 0; return WornEquipment(props); };
+    elements(render()).find(node => node.props['aria-label']?.startsWith('Weapon:'))!.props.onClick!();
+    const tree = render();
+    const tiles = elements(tree).filter(node => node.props['data-tile'] === 'plus-3' || node.props['data-tile'] === 'plus-0');
+    expect(tiles).toHaveLength(2);
+    const [upgraded, plain] = tiles.map(tile => renderToStaticMarkup(tile));
+    expect(upgraded).toContain('data-upgrade="3"');
+    expect(upgraded).toContain('+3</span>');
+    expect(plain).not.toContain('data-upgrade');
+    expect(renderToStaticMarkup(tree)).toContain('+N = upgraded (Forge)');
+  });
+});

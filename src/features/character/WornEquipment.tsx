@@ -23,6 +23,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { EquipmentSlot } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
+import { upgradeOf } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
@@ -52,7 +53,7 @@ import cosmetics from './CosmeticsTab.module.css';
 /** The Remove tile's key (a tile's key is otherwise its first piece's id). */
 const REMOVE = 'remove';
 const TRANSIENT = ['processing', 'unavailable', 'rate-limited'];
-const LEGEND = 'L = level needed · ×N = how many you own (stacked) · ✓ worn · → next · dimmed pieces cannot be worn yet.';
+const LEGEND = 'L = level needed · +N = upgraded (Forge) · ×N = how many you own (stacked) · ✓ worn · → next · dimmed pieces cannot be worn yet.';
 const binding = (item: ItemInstance) => (item.binding === 'bound' ? 'Account-bound' : 'Tradable');
 
 function Lock() {
@@ -372,6 +373,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
                   <ItemIcon catalogId={piece.catalogId} />
                   <span className={styles.level} aria-hidden="true">L{piece.tier}</span>
                   {mark && <span className={styles.mark} data-mark={mark} aria-hidden="true">{mark === 'lock' ? <Lock /> : mark === 'worn' ? '✓' : '→'}</span>}
+                  {upgradeOf(piece) > 0 && <span className={styles.upgrade} data-upgrade={upgradeOf(piece)} aria-hidden="true">+{upgradeOf(piece)}</span>}
                   {many > 1 && <span className={styles.count} aria-hidden="true">×{many}</span>}
                 </button>;
               })}

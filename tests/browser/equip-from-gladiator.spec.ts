@@ -171,6 +171,44 @@ test.describe('equip from My gladiator (live)', () => {
     expect(flow.commands[0]).toMatchObject({ kind: 'queue-build', equipment: { weapon: uncommon.id } });
   });
 
+  test('an upgraded piece shows +N on its tile, clear of the level, worn and count marks, on a 360 px phone and a desktop', async ({ page, context, hasTouch }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    const worn = piece('sword:1:common', { upgrade: 3 }), stackA = piece('sword:1:uncommon', { upgrade: 3 }), stackB = piece('sword:1:uncommon', { upgrade: 3 });
+    const plain = piece('sword:1:rare');
+    await gearFlow(context, state => {
+      state.inventory = [worn, stackA, stackB, plain];
+      state.currentBuild.equipment = { weapon: worn.id, offHand: null, head: null, body: null, feet: null };
+    });
+    await page.goto('/game/');
+    const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    await slotButton(menu, 'Weapon').click();
+    await page.mouse.move(0, 0);
+    const dialog = await settled(picker(menu, 'Weapon'));
+    await expect(dialog).toContainText('+N = upgraded (Forge)');
+    await expect(pick(dialog, plain).locator('[data-upgrade]')).toHaveCount(0);
+    const boxOf = async (locator: Locator) => (await locator.boundingBox())!;
+    const inside = (inner: { x: number; y: number; width: number; height: number }, outer: typeof inner) =>
+      inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
+    const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+      a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+    // The worn piece: L top-left, ✓ top-right, +3 bottom-left. The stack: L, +3 and ×2.
+    for (const [item, others] of [[worn, ['.level', '[data-mark]']], [stackA, ['.level', '[class*="count"]']]] as const) {
+      const tileBox = await boxOf(pick(dialog, item)), mark = pick(dialog, item).locator('[data-upgrade="3"]');
+      await expect(mark).toBeVisible();
+      await expect(mark).toHaveText('+3');
+      const markBox = await boxOf(mark);
+      expect(inside(markBox, tileBox)).toBe(true);
+      for (const other of others) {
+        const found = pick(dialog, item).locator(other.startsWith('.level') ? '[class*="level"]' : other);
+        await expect(found).toHaveCount(1);
+        expect(apart(markBox, await boxOf(found))).toBe(true);
+      }
+    }
+    await expect(pick(dialog, stackA).locator('[class*="count"]')).toHaveText('×2');
+    expect(await noHorizontalScroll(page)).toBe(true);
+    if (shotDir) await page.screenshot({ path: `${shotDir}/upgrade-${info.project.name === 'mobile' ? 'phone-360' : 'desktop'}.png` });
+  });
+
   test('a worn slot opens a picker of the pieces that fit, one tile per stack, and Wear, Undo, Remove and Cancel changes queue the Inventory\'s commands', async ({ page, context, hasTouch }, info) => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
     const sword = piece('sword:1:common'), spare1 = piece('sword:1:common'), spare2 = piece('sword:1:common'), uncommon = piece('sword:1:uncommon');

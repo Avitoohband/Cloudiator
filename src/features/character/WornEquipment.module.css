@@ -248,6 +248,7 @@
 
 .level,
 .mark,
+.upgrade,
 .count {
   position: absolute;
   padding: 0 3px;
@@ -286,6 +287,12 @@
   height: 14px;
   padding: 0;
   background: #4a2d2d;
+}
+
+.upgrade {
+  inset: auto auto 2px 2px;
+  background: #5b4322;
+  color: var(--gold);
 }
 
 .count {

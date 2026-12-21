@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { GameCommand } from '@contracts/commands';
 import type { ItemInstance, MarketListing, OwnerState } from '@contracts/reads';
+import { upgradeOf } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -440,6 +441,7 @@ function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boo
                 onClick={() => { choose(t.key); setReveal(n => n + 1); }}>
                 <ItemIcon catalogId={first.catalogId} />
                 <span className={inventory.level} aria-hidden="true">L{first.tier}</span>
+                {upgradeOf(first) > 0 && <span className={inventory.upgrade} data-upgrade={upgradeOf(first)} aria-hidden="true">+{upgradeOf(first)}</span>}
                 {t.items.length > 1 && <span className={inventory.count} aria-hidden="true">×{t.items.length}</span>}
                 {isBound && <>
                   <span className={styles.lock} aria-hidden="true"><LockMark /></span>

@@ -561,16 +561,22 @@ const FORECOURT_RADIUS = 352 / (32 * Math.SQRT2);
 
 // Optional artwork lives beside the base map layout. It never changes the map's
 // ground, lights, station allocations, graph or walkability.
-// The Meadow camp (2.0.4) moved four of these at most two tiles: the tree off the water carrier's new post (13, 26), the snow
-// off the worn ground of the paths at (28, 30) and (31, 28), and the small patch off a spectator spot at (15, 28).
+// The Meadow camp (2.0.4) moves the tree and the snow onto grass clear of its paths and ground decals: each piece that stood on
+// a tile with more than one worn corner or a worn centre, or over a decal's pixels, moved to the nearest tile that is free,
+// grass and clear of every decal (tests/assets/camp-scenery.test.ts; a tie goes to the first tile in row order). The banks
+// stood on paths at (27, 31) and (22, 34) and over wildflowers at (13, 28) and (35, 29); the wide patch stood on a path at
+// (31, 29). The tree, first moved off the water carrier's new post (13, 26), stood on a path and over the spar ring at
+// (15, 26); it also stands in clear view, with no building or tree drawn over it, and hides no station, post or animal
+// point, so it went to (21, 32) by the campfire: the nearer grass tiles stand behind a pavilion, a bush or the Arena wall,
+// or would hide the rabbit's loop. The small patch moved off a spectator spot at (15, 28).
 const CHRISTMAS_PLACEMENTS = [
-  { frame: 'christmas-tree', x: 15, y: 26 },
-  { frame: 'christmas-snow-bank-ne', x: 13, y: 28 },
-  { frame: 'christmas-snow-bank-ne', x: 27, y: 31 },
-  { frame: 'christmas-snow-bank-se', x: 22, y: 34 },
-  { frame: 'christmas-snow-bank-se', x: 35, y: 29 },
+  { frame: 'christmas-tree', x: 21, y: 32 },
+  { frame: 'christmas-snow-bank-ne', x: 13, y: 27 },
+  { frame: 'christmas-snow-bank-ne', x: 26, y: 31 },
+  { frame: 'christmas-snow-bank-se', x: 22, y: 33 },
+  { frame: 'christmas-snow-bank-se', x: 34, y: 29 },
   { frame: 'christmas-snow-patch-small', x: 14, y: 28 },
-  { frame: 'christmas-snow-patch-wide', x: 31, y: 29 },
+  { frame: 'christmas-snow-patch-wide', x: 30, y: 31 },
   { frame: 'christmas-lights-ne', x: 3, y: 17, host: 'palisade-y' },
   { frame: 'christmas-lights-ne', x: 3, y: 22, host: 'palisade-y' },
   // The near side is a low rail in the Meadow camp (2.0.4): the far palisade along y 3 hosts these two.

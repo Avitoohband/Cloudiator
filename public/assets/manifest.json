@@ -16056,10 +16056,10 @@
    "atlas": "camp-christmas",
    "props": [
     {
-     "id": "christmas-tree@15,26",
+     "id": "christmas-tree@21,32",
      "frame": "christmas-tree",
-     "x": 15,
-     "y": 26,
+     "x": 21,
+     "y": 32,
      "w": 1,
      "d": 1,
      "sortY": 32,
@@ -16068,10 +16068,10 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-bank-ne@13,28",
+     "id": "christmas-snow-bank-ne@13,27",
      "frame": "christmas-snow-bank-ne",
      "x": 13,
-     "y": 28,
+     "y": 27,
      "w": 1,
      "d": 1,
      "sortY": 32,
@@ -16080,9 +16080,9 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-bank-ne@27,31",
+     "id": "christmas-snow-bank-ne@26,31",
      "frame": "christmas-snow-bank-ne",
-     "x": 27,
+     "x": 26,
      "y": 31,
      "w": 1,
      "d": 1,
@@ -16092,10 +16092,10 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-bank-se@22,34",
+     "id": "christmas-snow-bank-se@22,33",
      "frame": "christmas-snow-bank-se",
      "x": 22,
-     "y": 34,
+     "y": 33,
      "w": 1,
      "d": 1,
      "sortY": 32,
@@ -16104,9 +16104,9 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-bank-se@35,29",
+     "id": "christmas-snow-bank-se@34,29",
      "frame": "christmas-snow-bank-se",
-     "x": 35,
+     "x": 34,
      "y": 29,
      "w": 1,
      "d": 1,
@@ -16128,10 +16128,10 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-patch-wide@31,29",
+     "id": "christmas-snow-patch-wide@30,31",
      "frame": "christmas-snow-patch-wide",
-     "x": 31,
-     "y": 29,
+     "x": 30,
+     "y": 31,
      "w": 1,
      "d": 1,
      "sortY": 32,

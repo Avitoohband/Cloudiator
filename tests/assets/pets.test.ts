@@ -48,15 +48,16 @@ const UNCHANGED_OUTPUTS = {
   'camp/tiles.json': '3d2514da7970bba4226f2540d4b55c57edf13a4ddc6cb78cbfe2b8d810a0b6d0',
   'effects/combat.24a3bf1210.png': '24a3bf121083d7be89c13c68388f097dd9063633b9e7624c0ef2dbce740f7a42',
   'effects/combat.json': 'c4800538e212af1a3ec56f9df2b47f2c71fc263593c0077434d5dbcbba5ca095',
-  'expeditions/mountain-map.json': '7f971e2c87594803f83e98c5da81337820ec609e87c131cef2c7dd5e9c4962c1',
-  'expeditions/mountain.d337f3b454.png': 'd337f3b45455ca043662023eb8a43849ecdb01482890a0c0a4f142a4521e5c82',
-  'expeditions/mountain.json': 'da4ff1abebabcb2c1a1f27f16cecfe89cd87b9394396f250ff425c7681ae01c6',
-  'expeditions/outpost-map.json': '08abf8d2972c193122c671422a4078d79252c83e09efaacc636545de469b485d',
-  'expeditions/outpost.77e64f01c5.png': '77e64f01c5d176f743f4b06eab750f74acf11343088f0043689a83e94b22fb51',
-  'expeditions/outpost.json': 'fb69f32e1c7ec608e85348aea46d229d731ffea7a20d5f5f9161f43d029fc273',
-  'expeditions/woodland-map.json': 'aecc44d800798de7a8c8917608038f0c76576bb24df5fecc11319723b2f93481',
-  'expeditions/woodland.12029727ad.png': '12029727ada5adb9cb0dc28b7d28cd5858d49ad4492c97dc60dc8ecea65c44fb',
-  'expeditions/woodland.json': '41cf6e94729ba6a051a2a0907a300e950b4e9f582473ef1649074acbe04d168d',
+  // Outside maps, batch A. Each first expedition has its own layout, terrain and scenery.
+  'expeditions/mountain-map.json': '4ec4c0ba6f7969d9fe3edf29c21591a29a442c4d3ae89dda5c7ff2f3b5fdfc44',
+  'expeditions/mountain.79840dcd3f.png': '79840dcd3f6a4401af73d5b3d1f594291f69666924d55e488b1cfbfd67a4e244',
+  'expeditions/mountain.json': '4cf6f34914315fdb01bfc37fda011ff9f36c9db03dcd67bb3b407aa6b385c383',
+  'expeditions/outpost-map.json': '114c7992da4c9afbba23d88bb7f700951694a229ad0a53fb92d45370247398d7',
+  'expeditions/outpost.9e0f366963.png': '9e0f366963d87503e6400ff9cccb9eac2a1a79b7a52b69aa5d65eeb8800b983e',
+  'expeditions/outpost.json': 'b0687a33d4bf6e9b12f7f929c8e78468eb7b0d40b2068b0bbe8aaf063670af51',
+  'expeditions/woodland-map.json': 'ff6b2e2d87f095590b20e4b171b94c88603f5158dcbe20a0acd6b072a5f842da',
+  'expeditions/woodland.2232a0252f.png': '2232a0252f830622e644600db5496afb7656ae1c8ef14c0f585b5f7c4c987e1a',
+  'expeditions/woodland.json': '7698a35f2e4680bd5c4ca8196914a7b6b4a426a0946d7b7cd38439b2a26ef994',
 };
 
 async function pets() {

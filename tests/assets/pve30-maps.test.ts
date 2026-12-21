@@ -76,12 +76,6 @@ describe('PvE-30 map layouts', () => {
   it.each(pairs)('$a has a distinguishable route and walkable layout from $b', ({ a, b }) => {
     const left = mapFor(a);
     const right = mapFor(b);
-    if (originals.some(id => id === a)) {
-      // Keep the three legacy maps as drawn. The minimum separation below applies to the new destinations.
-      expect(left.expedition.route).not.toEqual(right.expedition.route);
-      expect(left.walkable).not.toEqual(right.walkable);
-      return;
-    }
     const leftRoute = routeSamples(left);
     const rightRoute = routeSamples(right);
     const routeDistance = Math.sqrt(leftRoute.reduce((sum, p, i) =>
@@ -138,11 +132,11 @@ describe('PvE-30 map layouts', () => {
     }
   });
 
-  it.each(['siltgate-cistern', 'ashvault-foundry', 'skychain-bastion'] as const)(
+  it.each(['wolf-den', 'raider-stronghold', 'troll-hall', 'siltgate-cistern', 'ashvault-foundry', 'skychain-bastion'] as const)(
     '%s keeps the full encounter formation on standing terrain', (id) => {
-      const map = mapFor(id);
-      const journey = journeyMap(map);
-      for (const group of dungeonEnemyGroups(CATALOG_V2.dungeons[id], journey)) {
+      const dungeon = CATALOG_V2.dungeons[id];
+      const journey = journeyMap(mapFor(dungeon.map));
+      for (const group of dungeonEnemyGroups(dungeon, journey)) {
         const party = [0, 1, 2].map(seat => dungeonFormation(group.partyAnchor, group.partyFacing, seat, true));
         for (const feet of [...party, ...group.units.map(unit => unit.feet)]) {
           const { x, y } = screenToWorld(feet.x, feet.y);

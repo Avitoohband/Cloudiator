@@ -6,6 +6,7 @@ import { PALETTE, hexToRgba } from '../tools/palette.mjs';
 import { fit, scheduleBackdrop } from '../tools/schedule-scene.mjs';
 import { ENCOUNTER_CREATURES } from './creatures.mjs';
 import { FITTING_ROOM } from './fitting-room.mjs';
+import { cardScenery } from './card-scenery.mjs';
 import { artId } from './pve30.mjs';
 
 const W = 216, H = 106;
@@ -69,7 +70,7 @@ function stage(frame, id) {
   const c = fit(back.crop((back.width - width) / 2, 0, width, back.height), W, H);
   if (tint[id]) wash(c, 0, 0, W, H, tint[id]);
   for (const [key, x, y, h] of scenery[id] ?? []) {
-    const prop = frame(map, key), w = h * prop.width / prop.height;
+    const prop = cardScenery(map, key) ?? frame(map, key), w = h * prop.width / prop.height;
     c.blit(fit(prop, Math.round(w), h), Math.round(x - w / 2), y - h);
   }
   const fire = id === 'ashvault-foundry' || id === 'cinderstep-pass';

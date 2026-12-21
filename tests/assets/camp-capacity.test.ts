@@ -103,16 +103,235 @@ describe('camp capacity (Meadow preservation pins)', () => {
     }
   });
 
-  it('nobody stands where art hides them', () => {
-    const points: TilePoint[] = [
+  it('keeps the same 14 NPC rounds: ids, looks, names, periods, actions and facings (no coordinates, no step times)', () => {
+    expect(NPC_ROUTINES).toHaveLength(14);
+    const identity = NPC_ROUTINES.map(r => ({
+      npcId: r.npcId, look: r.look, name: r.name, evening: r.evening, keepClear: r.keepClear, periodMs: r.periodMs, meetsWith: r.meetsWith,
+      steps: r.steps.map(s => `${s.action}/${s.facing}`),
+    }));
+    expect(identity).toMatchInlineSnapshot(`
+      [
+        {
+          "evening": undefined,
+          "keepClear": undefined,
+          "look": undefined,
+          "meetsWith": "armorer",
+          "name": undefined,
+          "npcId": "smith",
+          "periodMs": 60000,
+          "steps": [
+            "tend/sw",
+            "talk/se",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": undefined,
+          "look": undefined,
+          "meetsWith": "smith",
+          "name": undefined,
+          "npcId": "armorer",
+          "periodMs": 60000,
+          "steps": [
+            "tend/sw",
+            "talk/sw",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": undefined,
+          "look": undefined,
+          "meetsWith": "healer",
+          "name": undefined,
+          "npcId": "cook",
+          "periodMs": 90000,
+          "steps": [
+            "tend/se",
+            "talk/se",
+            "tend/se",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": undefined,
+          "look": undefined,
+          "meetsWith": "cook",
+          "name": undefined,
+          "npcId": "healer",
+          "periodMs": 90000,
+          "steps": [
+            "talk/sw",
+            "idle/se",
+            "talk/se",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": undefined,
+          "look": undefined,
+          "meetsWith": "healer",
+          "name": undefined,
+          "npcId": "trainer",
+          "periodMs": 90000,
+          "steps": [
+            "talk/se",
+            "idle/sw",
+            "talk/sw",
+            "talk/sw",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": undefined,
+          "look": undefined,
+          "meetsWith": undefined,
+          "name": undefined,
+          "npcId": "guard",
+          "periodMs": 90000,
+          "steps": [
+            "idle/sw",
+            "idle/se",
+            "idle/se",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": true,
+          "look": "guard",
+          "meetsWith": undefined,
+          "name": "Gate Guard",
+          "npcId": "guard-south",
+          "periodMs": 70000,
+          "steps": [
+            "idle/sw",
+            "tend/se",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": true,
+          "look": "guard",
+          "meetsWith": undefined,
+          "name": "Tower Lookout",
+          "npcId": "lookout",
+          "periodMs": 80000,
+          "steps": [
+            "idle/se",
+            "idle/se",
+          ],
+        },
+        {
+          "evening": {
+            "look": "night-watch",
+            "torch": true,
+          },
+          "keepClear": true,
+          "look": "guard",
+          "meetsWith": undefined,
+          "name": "North Wall Patrol",
+          "npcId": "patrol-north",
+          "periodMs": 130000,
+          "steps": [
+            "idle/se",
+            "idle/se",
+            "idle/sw",
+            "idle/sw",
+          ],
+        },
+        {
+          "evening": {
+            "look": "night-watch",
+            "torch": true,
+          },
+          "keepClear": true,
+          "look": "guard",
+          "meetsWith": undefined,
+          "name": "South Wall Patrol",
+          "npcId": "patrol-south",
+          "periodMs": 160000,
+          "steps": [
+            "idle/se",
+            "idle/se",
+            "idle/sw",
+            "idle/sw",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": true,
+          "look": "water-carrier",
+          "meetsWith": undefined,
+          "name": "Petra the Water Carrier",
+          "npcId": "water-carrier",
+          "periodMs": 120000,
+          "steps": [
+            "tend/sw",
+            "tend/sw",
+            "tend/se",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": true,
+          "look": "herald",
+          "meetsWith": undefined,
+          "name": "Felix the Herald",
+          "npcId": "herald",
+          "periodMs": 100000,
+          "steps": [
+            "tend/se",
+            "talk/sw",
+            "idle/se",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": true,
+          "look": "porter",
+          "meetsWith": undefined,
+          "name": "Quintus the Porter",
+          "npcId": "porter",
+          "periodMs": 140000,
+          "steps": [
+            "tend/sw",
+            "tend/se",
+            "tend/sw",
+          ],
+        },
+        {
+          "evening": undefined,
+          "keepClear": true,
+          "look": "forester",
+          "meetsWith": undefined,
+          "name": "Silva the Forester",
+          "npcId": "forester",
+          "periodMs": 190000,
+          "steps": [
+            "tend/se",
+            "tend/sw",
+            "tend/se",
+            "tend/se",
+          ],
+        },
+      ]
+    `);
+  });
+
+  function pinnedPoints(): TilePoint[] {
+    return [
       ...stations,
       ...NPC_ROUTINES.flatMap(r => r.steps),
       ...CAMP_LIFE_LAYOUT.crowdPosts,
       ...CAMP_LIFE_LAYOUT.routes.flatMap(r => r.points),
       ...spectatorSpots(camp, npcPostTiles()),
     ].map(({ x, y }) => ({ x, y }));
-    const hidden = [...hiddenTiles(points, campOccluders())].filter(k => !KNOWN_HIDDEN_TODAY.includes(k));
-    expect(hidden).toEqual([]);
+  }
+
+  it('nobody stands where art hides them, and every known-hidden tile is still hidden', () => {
+    const hiddenNow = hiddenTiles(pinnedPoints(), campOccluders());
+    expect([...hiddenNow].filter(k => !KNOWN_HIDDEN_TODAY.includes(k))).toEqual([]);
+    // A listed tile that is no longer hidden is stale: Task 6 shrinks the list instead of carrying dead entries.
+    expect(KNOWN_HIDDEN_TODAY.filter(k => !hiddenNow.has(k))).toEqual([]);
   });
 
   it('keeps the Arena\'s spectator ring', () => {

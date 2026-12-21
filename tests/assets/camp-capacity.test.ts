@@ -17,32 +17,15 @@ const key = (x: number, y: number) => `${x},${y}`;
 const stations = camp.zones.flatMap(z => z.stations.map(s => ({ ...s, zone: z.id })));
 
 /**
- * Tiles hidden behind art today (keys "x,y"), measured 21 Dec 2026 on the shipped map; Task 6 edits this list. NPC posts and
- * animal points are hidden by trees and palisades; the spectator spots behind the Arena wall are skipped by the scene
- * (`hiddenTiles(crowdTiles)` is passed as reserved), so they cost no seat.
+ * Tiles hidden behind art (keys "x,y"). Task 1 measured 27 on the camp of 21 Dec 2026 (NPC posts and animal points behind trees,
+ * palisades and the watchtower, spectator spots behind the Arena wall); the Meadow camp (2.0.4, Task 6) moves every station,
+ * post, crowd post, animal point and spectator spot where art cannot hide it, so the list is empty and must stay empty.
  */
-export const KNOWN_HIDDEN_TODAY: readonly string[] = [
-  '27,32', // healer post: tree-pine-0@29,34
-  '36,14', // guard post: watchtower@38,16
-  '41,25', // guard-south post: palisade-y@42,26
-  '41,14', // lookout post: palisade-y@42,15
-  '5,5', // patrol-north post: tree-oak-0@7,7
-  '39,27', // patrol-south post: tree-pine-0@41,29
-  '40,40', // patrol-south post: tree-oak-1@41,41
-  '6,41', // patrol-south post: palisade-x@7,42 and tree-oak-0@8,43
-  '33,34', // forester post: tree-oak-0@34,35
-  '9,33', // forester post: tree-oak-0@11,35
-  '30,31', // dog route point: tree-oak-1@32,33
-  '30,32', // dog route point: tree-oak-1@32,33
-  '16,19', '16,18', // spectator spots: arena-wall-9
-  '19,16', '18,16', // spectator spots: arena-wall-10
-  '15,22', '15,23', '15,24', // spectator spots: arena-wall-7
-  '15,20', '15,21', // spectator spots: arena-wall-8
-  '20,15', '21,15', // spectator spots: arena-wall-11
-  '22,15', '23,15', '24,15', // spectator spots: arena-wall-12
-  '17,17', // spectator spot: arena-wall-9 and arena-wall-10
-];
-/** How many spectator spots the Arena's ring has today; Task 6 edits this number. */
+export const KNOWN_HIDDEN_TODAY: readonly string[] = [];
+/**
+ * How many spectator spots the Arena's ring had before the Meadow camp (Task 1's measure). The Meadow camp keeps at least 90%
+ * of them in view (controller ruling 2, 21 Dec 2026: at least 41); Task 6 measured 53, every one in view.
+ */
 export const TODAY_SPECTATOR_SPOTS = 46;
 
 const ZONE_NODE: Record<string, string> = { training: 'training', rest: 'rest', merchants: 'merchants', 'expedition-gate': 'gate', arena: 'arena-centre' };

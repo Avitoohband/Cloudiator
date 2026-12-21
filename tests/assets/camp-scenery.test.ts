@@ -43,6 +43,11 @@ describe('generated camp scenery', () => {
     expect(props.map(p => p.frame.split('-')[1]).sort()).toEqual([
       'lights', 'lights', 'lights', 'snow', 'snow', 'snow', 'snow', 'snow', 'snow', 'tree', 'wreath', 'wreath',
     ]);
+    // The Meadow camp (2.0.4): the lights and wreaths hang on the far fence only, the palisade along x 3 and along y 3; the near
+    // fence is a low rail.
+    expect(props.filter(p => /^christmas-(lights|wreath)-/.test(p.frame)).map(p => `${p.frame}@${p.x},${p.y}`).sort()).toEqual([
+      'christmas-lights-ne@3,17', 'christmas-lights-ne@3,22', 'christmas-lights-se@13,3', 'christmas-wreath-ne@3,20', 'christmas-wreath-se@26,3',
+    ]);
     for (const prop of props) {
       expect(def.frames[prop.frame], prop.id).toBeDefined();
       expect(camp.props.some(base => base.id === prop.id), prop.id).toBe(false);

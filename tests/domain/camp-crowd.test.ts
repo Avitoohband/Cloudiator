@@ -23,13 +23,14 @@ const actor = (i: number, location: PublicActor['location']): PublicActor => ({
 const overlapping = (spots: TilePoint[]) => spots.flatMap((a, i) => spots.slice(i + 1).filter(b => Math.abs(b.x - a.x) === 1 && b.x - a.x === b.y - a.y).map(b => `${key(a)}/${key(b)}`));
 
 describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
-  it('finds the tiles where a stall roof, the Arena wall or a tree hides a standing gladiator', () => {
-    for (const t of ['16,4', '17,4', '18,4', '19,4', '22,4', '23,4', '24,4', '25,4']) expect(hidden.has(t), `${t} behind a stall`).toBe(true);
+  it('finds the tiles where a hall roof, the Arena wall or a tree hides a standing gladiator', () => {
+    // The Meadow camp (2.0.4): the market's three halls stand where the stalls stood, so the tiles beside and behind them hide.
+    for (const t of ['16,4', '16,5', '20,4', '21,4', '20,5', '21,5', '28,4', '28,5']) expect(hidden.has(t), `${t} behind a hall`).toBe(true);
     for (const t of ['22,28', '23,28']) expect(hidden.has(t), `${t} behind the front wall`).toBe(true);
     for (const t of ['21,15', '22,15']) expect(hidden.has(t), `${t} behind the back wall, outside`).toBe(true);
-    // Feet on the wall's top edge or a stall's corner, behind it: the body shows, but the gladiator seems to stand on it.
-    for (const t of ['20,15', '15,20', '21,4']) expect(hidden.has(t), `${t} with its feet behind the wall or a stall`).toBe(true);
-    for (const t of ['20,4', '22,23', '16,9', '18,22']) expect(hidden.has(t), `${t} is open ground`).toBe(false);
+    // Feet on the wall's top edge, behind it: the body shows, but the gladiator seems to stand on it.
+    for (const t of ['27,23', '17,11']) expect(hidden.has(t), `${t} with its feet behind the wall`).toBe(true);
+    for (const t of ['20,6', '25,5', '22,23', '16,9', '18,22']) expect(hidden.has(t), `${t} is open ground`).toBe(false);
     // No authored spot is hidden; the gate arch is drawn over everyone on purpose, so the gate stays open.
     for (const s of camp.zones.flatMap(zone => zone.stations)) expect(hidden.has(key(s)), s.id).toBe(false);
     expect(crowdTiles(camp).every(t => camp.walkable[t.y][t.x] === '1')).toBe(true);
@@ -42,7 +43,11 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
     for (const t of [{ x: 11, y: 9 }, { x: 9, y: 11 }, { x: 12, y: 12 }, { x: 12, y: 10 }]) expect(crowding(t, people), key(t)).toBe(0);
   });
 
-  it('puts a crowded market in front of the stalls, never behind a roof or on top of another', () => {
+  it('puts a crowded market in front of the halls, never behind a roof or on top of another', () => {
+    // The Meadow camp (2.0.4): the halls stand in rows 4 to 6 with open ground beside them, where a gladiator may stand in
+    // clear view; one in those rows never has a hall in front of it.
+    const halls = camp.props.filter(prop => /^hall-/.test(prop.frame));
+    const inHall = (x: number, y: number) => halls.some(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.d);
     for (const n of [9, 12, 20, 30]) {
       const { placements } = layoutCamp(Array.from({ length: n }, (_, i) => actor(i, 'camp')), camp, 373_248, { reserved: posts, blocked: hidden });
       const market = [...placements.values()];
@@ -50,7 +55,7 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
       for (const p of market) {
         expect(p.zone).toBe('merchants');
         expect(hidden.has(key(p)), `${n}: ${key(p)}`).toBe(false);
-        expect(p.y, `${n}: ${key(p)} stands in front of the stalls`).toBeGreaterThanOrEqual(7);
+        expect(p.y >= 7 || ![[1, 0], [0, 1], [1, 1]].some(([dx, dy]) => inHall(p.x + dx, p.y + dy)), `${n}: ${key(p)} stands in front of or beside the halls`).toBe(true);
       }
       expect(overlapping(market), `${n}`).toEqual([]);
     }

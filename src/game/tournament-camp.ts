@@ -93,10 +93,27 @@ export function campTournamentRoles(actors: readonly PublicActor[], views: Reado
 
 export type SpectatorSpot = { readonly x: number; readonly y: number; readonly facing: Direction };
 /**
+ * How far outside the arena wall the spectators stand (tiles beyond the radius): on the sides, and in front of the arena
+ * (`SPECTATOR_BAND_FRONT`). The Meadow camp (2.0.4) puts the training grounds, the resting quarters and the camp gate's
+ * yard close round the Arena and its tall back stands hide everyone behind it, so the band reaches further than the 2.6
+ * tiles of before, and none stand behind (`BEHIND_THE_STANDS`).
+ */
+export const SPECTATOR_BAND = 5.6;
+export const SPECTATOR_BAND_FRONT = 6.6;
+/** Tiles with x + y more than this below the arena centre's stand behind the Meadow Arena's back stands, which hide them. */
+export const BEHIND_THE_STANDS = 3;
+/**
+ * No spectator stands this close to the arena gate (tiles), where the fighters walk in and the rounds that keep clear of
+ * the spectators pass: the Meadow camp (2.0.4) widened it from 2.5, so the herald still gets from the Arena gate to the
+ * camp gate in time.
+ */
+export const GATE_APPROACH = 3.5;
+/**
  * Free walkable tiles in a band just outside the arena wall, facing the arena: none on a station, an NPC post
- * (`reserved`), another zone or the gate approach. Sides first (they hide no fight), then behind the arena, then in
- * front of it, nearest the wall first. Patch 2.0.3 (the camp crowd fix): spread out (`spreadOut`), so the first
- * spectators stand apart, never on top of each other; the scene also passes the tiles behind the wall in `reserved`.
+ * (`reserved`), another zone or the gate approach, and none behind the back stands. Sides first (they hide no fight), then
+ * the near-side corners behind the centre line, then in front of the arena, nearest the wall first. Patch 2.0.3 (the camp
+ * crowd fix): spread out (`spreadOut`), so the first spectators stand apart, never on top of each other; the scene also
+ * passes the tiles behind the wall in `reserved`.
  */
 export function spectatorSpots(map: MapData, reserved: Iterable<string> = []): SpectatorSpot[] {
   if (!map.arena) return [];
@@ -109,10 +126,12 @@ export function spectatorSpots(map: MapData, reserved: Iterable<string> = []): S
   const spots: (SpectatorSpot & { band: number; d: number; angle: number })[] = [];
   for (let y = 0; y < map.height; y += 1) for (let x = 0; x < map.width; x += 1) {
     const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-    if (map.walkable[y]?.[x] !== '1' || d <= radius + 0.6 || d > radius + 2.6 || blocked.has(`${x},${y}`)) continue;
-    if (others.some(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h)) continue;
-    if (Math.hypot(x + 0.5 - gate.x, y + 0.5 - gate.y) < 2.5) continue;
     const vertical = x + y - (cx + cy);
+    const band = vertical > 2 ? SPECTATOR_BAND_FRONT : SPECTATOR_BAND;
+    if (map.walkable[y]?.[x] !== '1' || d <= radius + 0.6 || d > radius + band || blocked.has(`${x},${y}`)) continue;
+    if (vertical < -BEHIND_THE_STANDS) continue;
+    if (others.some(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h)) continue;
+    if (Math.hypot(x + 0.5 - gate.x, y + 0.5 - gate.y) < GATE_APPROACH) continue;
     const left = x - y < cx - cy;
     const facing: Direction = vertical < 0 ? (left ? 'se' : 'sw') : (left ? 'ne' : 'nw');
     spots.push({ x, y, facing, band: Math.abs(vertical) <= 2 ? 0 : vertical < 0 ? 1 : 2, d, angle: Math.atan2(y + 0.5 - cy, x + 0.5 - cx) });

@@ -50,32 +50,40 @@ export const NPC_ROUTINES: NpcRoutine[] = [
   ] },
   { npcId: 'cook', periodMs: 90_000, meetsWith: 'healer', steps: [
     { x: 24, y: 33, at: 0, durationMs: 30_000, action: 'tend', facing: 'se' },
-    { x: 26, y: 33, at: 40_000, durationMs: 13_000, action: 'talk', facing: 'se' },
+    // The Meadow camp (2.0.4): the meeting with the healer starts a second sooner (see the healer's round).
+    { x: 26, y: 33, at: 39_000, durationMs: 13_000, action: 'talk', facing: 'se' },
     { x: 23, y: 38, at: 62_000, durationMs: 18_000, action: 'tend', facing: 'se' },
   ] },
   { npcId: 'healer', periodMs: 90_000, meetsWith: 'cook', steps: [
-    { x: 27, y: 32, at: 40_000, durationMs: 13_000, action: 'talk', facing: 'sw' },
-    { x: 16, y: 27, at: 68_000, durationMs: 2_000, action: 'idle', facing: 'se' },
-    { x: 12, y: 22, at: 78_000, durationMs: 10_000, action: 'talk', facing: 'se' },
+    // The Meadow camp (2.0.4): the Arena's back stands hide the trainer's side of the last meeting at (13, 21), so the pair
+    // moved one tile down the line, still face to face: (12, 22) → (11, 23), the trainer (13, 21) → (12, 22). For the longer
+    // walk there, the meeting with the cook and the pause at (16, 27) start a second sooner.
+    { x: 27, y: 32, at: 39_000, durationMs: 13_000, action: 'talk', facing: 'sw' },
+    { x: 16, y: 27, at: 67_000, durationMs: 2_000, action: 'idle', facing: 'se' },
+    { x: 11, y: 23, at: 78_000, durationMs: 10_000, action: 'talk', facing: 'se' },
   ] },
   { npcId: 'trainer', periodMs: 90_000, meetsWith: 'healer', steps: [
     { x: 7, y: 18, at: 8_000, durationMs: 8_000, action: 'talk', facing: 'se' },
     { x: 10, y: 21, at: 22_000, durationMs: 6_000, action: 'idle', facing: 'sw' },
-    { x: 13, y: 16, at: 40_000, durationMs: 12_000, action: 'talk', facing: 'sw' },
-    { x: 13, y: 21, at: 78_000, durationMs: 10_000, action: 'talk', facing: 'sw' },
+    // The Meadow camp (2.0.4): the Arena's back stands hide (13, 16) and (13, 21); one tile west, and the healer meeting above.
+    { x: 12, y: 16, at: 40_000, durationMs: 12_000, action: 'talk', facing: 'sw' },
+    { x: 12, y: 22, at: 78_000, durationMs: 10_000, action: 'talk', facing: 'sw' },
   ] },
-  // The guard's patrol passes behind the watchtower, where only the selection fade shows him.
+  // The Meadow camp (2.0.4): a border flag hides (36, 14) and the south gate tower (39, 24); each post moved one tile, to
+  // (35, 14) and (40, 24). His patrol no longer passes behind a building (before, the watchtower); the North Wall Patrol's
+  // walk passes behind the watch house, where only the selection fade shows him.
   { npcId: 'guard', periodMs: 90_000, steps: [
     { x: 40, y: 20, at: 0, durationMs: 30_000, action: 'idle', facing: 'sw' },
-    { x: 36, y: 14, at: 40_000, durationMs: 10_000, action: 'idle', facing: 'se' },
-    { x: 39, y: 24, at: 64_000, durationMs: 12_000, action: 'idle', facing: 'se' },
+    { x: 35, y: 14, at: 40_000, durationMs: 10_000, action: 'idle', facing: 'se' },
+    { x: 40, y: 24, at: 64_000, durationMs: 12_000, action: 'idle', facing: 'se' },
   ] },
   // Patch 1.5.1 guards: the gate's south post beside its torch, the lookout at the foot of the watchtower, and the two wall
   // patrols round the inside of the palisade (the night watch in the evening).
   // The south post stands beside the gate torch, clear of the departure spots the arrival Find shows (review fix 1).
+  // The Meadow camp (2.0.4): the south gate tower hides (38, 26); the post moved two tiles, to (37, 28), a second's walk further.
   { npcId: 'guard-south', look: 'guard', name: 'Gate Guard', keepClear: true, periodMs: 70_000, steps: [
     { x: 41, y: 25, at: 0, durationMs: 40_000, action: 'idle', facing: 'sw' },
-    { x: 38, y: 26, at: 46_000, durationMs: 10_000, action: 'tend', facing: 'se' },
+    { x: 37, y: 28, at: 47_000, durationMs: 10_000, action: 'tend', facing: 'se' },
   ] },
   { npcId: 'lookout', look: 'guard', name: 'Tower Lookout', keepClear: true, periodMs: 80_000, steps: [
     { x: 40, y: 17, at: 0, durationMs: 50_000, action: 'idle', facing: 'se' },
@@ -88,12 +96,16 @@ export const NPC_ROUTINES: NpcRoutine[] = [
     { x: 5, y: 11, at: 81_000, durationMs: 4_000, action: 'idle', facing: 'sw' },
   ] },
   { npcId: 'patrol-south', look: 'guard', name: 'South Wall Patrol', evening: NIGHT_WATCH, keepClear: true, periodMs: 160_000, steps: [
-    { x: 39, y: 27, at: 0, durationMs: 4_000, action: 'idle', facing: 'se' },
+    // The Meadow camp (2.0.4): the south gate tower hides (39, 27); the post moved two tiles along the wall's walk, to (38, 29)
+    // (beside the Gate Guard's post (41, 25) the two nameplates would stack).
+    { x: 38, y: 29, at: 0, durationMs: 4_000, action: 'idle', facing: 'se' },
     { x: 40, y: 40, at: 26_000, durationMs: 6_000, action: 'idle', facing: 'se' },
     // Task 34: the walk from the south-east post to the south-west one no longer runs through the sleeping area (the aisle between the beds);
     // the only other way is round it to the north, several tiles further, so these two times (the arrival at the south-west post and the one after it)
     // are 8 s later than before (76 s and 103 s). The posts, the period, the names and the other times are unchanged.
-    { x: 6, y: 41, at: 84_000, durationMs: 6_000, action: 'idle', facing: 'sw' },
+    // The Meadow camp (2.0.4): the south-west post moved from (6, 41) to (4, 34), north of the cots; the walk goes round them
+    // to the north. (The plan's (5, 34) would stack this nameplate on the forester's at (7, 33).)
+    { x: 4, y: 34, at: 84_000, durationMs: 6_000, action: 'idle', facing: 'sw' },
     { x: 5, y: 27, at: 111_000, durationMs: 4_000, action: 'idle', facing: 'sw' },
   ] },
   // Patch 1.5.1 camp NPCs: water from the well to the training yard and the gate; the herald at the Arena gate, the camp gate
@@ -102,24 +114,34 @@ export const NPC_ROUTINES: NpcRoutine[] = [
   // proposal had (28, 31), (13, 18), (37, 25) and (21, 6)).
   { npcId: 'water-carrier', look: 'water-carrier', name: 'Petra the Water Carrier', keepClear: true, periodMs: 120_000, steps: [
     { x: 27, y: 30, at: 0, durationMs: 12_000, action: 'tend', facing: 'sw' },
-    { x: 14, y: 22, at: 43_000, durationMs: 8_000, action: 'tend', facing: 'sw' },
+    // The Meadow camp (2.0.4): the Arena's back stands hide (14, 22) and every tile beside it. Of those within two in view, one
+    // is the trainer's post and the others lie on the healer's or the trainer's walk; the nearest that keeps every rule is
+    // (13, 26), four tiles down the training grounds' edge.
+    { x: 13, y: 26, at: 43_000, durationMs: 8_000, action: 'tend', facing: 'sw' },
     { x: 36, y: 26, at: 88_000, durationMs: 8_000, action: 'tend', facing: 'se' },
   ] },
   { npcId: 'herald', look: 'herald', name: 'Felix the Herald', keepClear: true, periodMs: 100_000, steps: [
     { x: 29, y: 27, at: 0, durationMs: 30_000, action: 'tend', facing: 'se' },
     { x: 37, y: 21, at: 45_000, durationMs: 10_000, action: 'talk', facing: 'sw' },
-    { x: 23, y: 32, at: 79_000, durationMs: 8_000, action: 'idle', facing: 'se' },
+    // The Meadow camp (2.0.4): the healer's walk from the training grounds to the cook now passes (23, 32); the post moved one
+    // tile, to (23, 31).
+    { x: 23, y: 31, at: 79_000, durationMs: 8_000, action: 'idle', facing: 'se' },
   ] },
   { npcId: 'porter', look: 'porter', name: 'Quintus the Porter', keepClear: true, periodMs: 140_000, steps: [
     { x: 35, y: 25, at: 0, durationMs: 10_000, action: 'tend', facing: 'sw' },
-    { x: 20, y: 5, at: 41_000, durationMs: 10_000, action: 'tend', facing: 'se' },
-    { x: 27, y: 40, at: 98_000, durationMs: 10_000, action: 'tend', facing: 'sw' },
+    // The Meadow camp (2.0.4): the armorer's hall hides (20, 5). Every tile within two of it that art leaves in view lies on
+    // the smith's or the armorer's walk, stacks the porter's nameplate on theirs, or is walled in by the halls so his round
+    // runs late; the nearest that keeps every rule is (21, 9), in front of the halls. The walk on to (27, 40) starts 3 s later.
+    { x: 21, y: 9, at: 41_000, durationMs: 10_000, action: 'tend', facing: 'se' },
+    { x: 27, y: 40, at: 101_000, durationMs: 10_000, action: 'tend', facing: 'sw' },
   ] },
   { npcId: 'forester', look: 'forester', name: 'Silva the Forester', keepClear: true, periodMs: 190_000, steps: [
-    { x: 9, y: 8, at: 0, durationMs: 12_000, action: 'tend', facing: 'se' },
+    // The Meadow camp (2.0.4): the fountain hides (9, 8) and a pavilion stands on (9, 33); the posts moved to (9, 7) and
+    // (7, 33), which the longer walk round the pavilions reaches 3 s later.
+    { x: 9, y: 7, at: 0, durationMs: 12_000, action: 'tend', facing: 'se' },
     { x: 36, y: 9, at: 46_000, durationMs: 12_000, action: 'tend', facing: 'sw' },
     { x: 33, y: 34, at: 94_000, durationMs: 12_000, action: 'tend', facing: 'se' },
-    { x: 9, y: 33, at: 138_000, durationMs: 12_000, action: 'tend', facing: 'se' },
+    { x: 7, y: 33, at: 141_000, durationMs: 12_000, action: 'tend', facing: 'se' },
   ] },
 ];
 

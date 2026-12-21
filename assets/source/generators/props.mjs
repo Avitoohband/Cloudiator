@@ -76,35 +76,8 @@ const bricks = (light, mid, dark, mortar) => (x, y, mk) => {
   if (y % 4 === 0) return mortar;
   return (x + row * 4) % 8 === 0 ? mortar : mid;
 };
-const stripes = (a, b, width = 4) => x => (Math.floor(x / width) % 2 === 0 ? a : b);
 
 // ------------------------------------------------------------------ camp structures
-function tentLarge() {
-  const P = proto(3, 3, 64);
-  const { c, m, g } = P;
-  const ridgeA = up(g(0.4, 1.5), 50);
-  const ridgeB = up(g(2.7, 1.5), 50);
-  // back roof plane (north-east facing, slightly visible above ridge)
-  c.stamp(m().polygon([g(0.2, 0.2), g(2.9, 0.2), ridgeB, ridgeA]), shade('canvas2', 'canvas2', 'canvas3'));
-  // front roof plane (south-west facing)
-  c.stamp(m().polygon([ridgeA, ridgeB, g(2.9, 2.9), g(0.2, 2.9)]), (x, y, mk) => {
-    const v = shade('canvas1', 'canvas1', 'canvas3')(x, y, mk);
-    return v === 'canvas1' && x % 9 === 0 ? 'canvas2' : v;
-  });
-  // gable end (south-east facing)
-  const gable = m().polygon([g(2.9, 0.2), ridgeB, g(2.9, 2.9)]);
-  c.stamp(gable, shade('canvas2', 'canvas2', 'canvas3'));
-  // doorway and banner
-  const door = m().polygon([up(g(2.9, 1.1), 0), up(g(2.9, 1.5), 30), up(g(2.9, 1.9), 0)]);
-  c.paint(door, 'shadow');
-  const b0 = up(g(1.2, 2.9), 36);
-  c.stamp(m().polygon([b0, add(b0, [14, 7]), add(b0, [14, 25]), add(b0, [7, 21]), add(b0, [0, 18])]), shade('teal1', 'teal2', 'teal3'));
-  c.stamp(m().ellipse(b0[0] + 7, b0[1] + 11, 2.6, 2.6), 'gold2');
-  // ropes and pegs
-  for (const [a, b] of [[ridgeA, g(-0.2, 1.5)], [ridgeB, g(3.3, 1.5)]]) c.paint(m().line(...a, ...b, 1), 'wood3');
-  return finish(P, { occludes: true });
-}
-
 function tentSmall(variant = 'teal') {
   const P = proto(2, 2, 44);
   const { c, m, g } = P;
@@ -240,34 +213,6 @@ function weaponRack() {
   return finish(P);
 }
 
-function stall(kind) {
-  const P = proto(3, 2, 62);
-  const { c, m, g } = P;
-  const [awA, awB] = kind === 'weapons' ? ['crimson2', 'canvas1'] : ['teal2', 'canvas1'];
-  for (const p of [g(0.1, 0.1), g(2.9, 0.1), g(2.9, 1.9), g(0.1, 1.9)]) c.stamp(m().rect(p[0] - 1, p[1] - 40, 3, 40), shade('wood1', 'wood2', 'wood3'));
-  // counter along the south-west edge
-  box(P, up(g(0.2, 1.3), 0), 2.6, 0.5, 14, { left: planks('wood2', 'wood2', 'wood4', 5), right: 'wood4', top: planks('wood1', 'wood1', 'wood2', 7) });
-  // goods on the counter
-  const top = (u) => up(g(u, 1.55), 15);
-  if (kind === 'weapons') {
-    for (const [u, len] of [[0.5, 12], [0.9, 10], [1.3, 12]]) { const p = top(u); c.stamp(m().line(p[0], p[1], p[0] + len, p[1] + len / 2, 1), 'steel2'); c.set(p[0] - 1, p[1], 'gold2'); }
-    const p = top(1.9); c.stamp(m().polygon([[p[0], p[1] - 4], [p[0] + 6, p[1] - 6], [p[0] + 6, p[1]], [p[0], p[1] + 1]]), shade('steel1', 'steel2', 'steel3'));
-    const q = top(2.4); c.stamp(m().ellipse(q[0], q[1] - 3, 4, 5), shade('teal1', 'teal2', 'teal3')); c.set(q[0], q[1] - 3, 'gold1');
-  } else {
-    const p = top(0.7); c.stamp(m().ellipse(p[0], p[1] - 4, 5, 4), shade('steel1', 'steel2', 'steel3'));
-    const q = top(1.5); c.stamp(m().rect(q[0] - 4, q[1] - 9, 9, 9), shade('leather1', 'leather2', 'leather3'));
-    const r = top(2.3); c.stamp(m().ellipse(r[0], r[1] - 4, 4, 5), shade('steel1', 'steel2', 'steel4')); c.paint(m().rect(r[0] - 1, r[1] - 9, 3, 3), 'crimson2');
-  }
-  // striped awning sloping toward the front
-  const a0 = up(g(0, 0), 46);
-  const a1 = up(g(3, 0), 46);
-  const a2 = up(g(3, 2.2), 36);
-  const a3 = up(g(0, 2.2), 36);
-  c.stamp(m().polygon([a0, a1, a2, a3]), (x, y) => stripes(awA, awB, 6)(x + Math.floor(y / 2)));
-  for (let u = 0; u <= 3; u += 0.5) { const p = up(g(u, 2.2), 36); c.stamp(m().polygon([p, add(p, [10, 5]), add(p, [5, 8])]), Math.round(u * 2) % 2 ? awA : awB); }
-  return finish(P, { occludes: true });
-}
-
 function crate() {
   const P = proto(1, 1, 22);
   const { c } = P;
@@ -295,57 +240,6 @@ function sacks() {
   c.stamp(m().ellipse(b[0] - 4, b[1] - 6, 6, 7), shade('canvas1', 'canvas2', 'canvas3'));
   c.stamp(m().ellipse(b[0] + 5, b[1] - 4, 5, 5.5), shade('canvas1', 'canvas2', 'canvas3'));
   return finish(P);
-}
-
-function gatePillar() {
-  const P = proto(1, 1, 70);
-  const { c, m, g } = P;
-  box(P, P.g(0.15, 0.15), 0.7, 0.7, 50, { left: bricks('stone1', 'stone2', 'stone3', 'stone4'), right: bricks('stone2', 'stone3', 'stone4', 'stone5'), top: 'stone1' });
-  const t = up(g(0.5, 0.5), 54);
-  c.stamp(m().ellipse(t[0], t[1], 7, 3), shade('steel2', 'steel3', 'steel4'));
-  flame(c, t[0], t[1] - 1, 0.8, 0);
-  const banner = up(g(0.85, 0.85), 44);
-  c.stamp(m().polygon([banner, add(banner, [9, -4]), add(banner, [9, 18]), add(banner, [4.5, 15]), add(banner, [0, 22])]), shade('crimson1', 'crimson2', 'crimson3'));
-  c.stamp(m().ellipse(banner[0] + 4.5, banner[1] + 6, 2, 2), 'gold2');
-  return finish(P, { occludes: true, light: { radius: 4, color: 'fire2' } });
-}
-
-function gateArch() {
-  // Wooden crossbeam with banner spanning three tiles along the y axis; drawn over walkers.
-  const P = proto(1, 3, 80, 40);
-  const { c, m, g } = P;
-  // Seated between the pillars' inner faces, below their braziers.
-  const a = up(g(0.5, -0.15), 44);
-  const b = up(g(0.5, 3), 44); // ends at the near pillar's hidden face; at 1x it just meets the top corner
-  c.stamp(m().polygon([a, b, add(b, [0, 7]), add(a, [0, 7])]), planks('wood1', 'wood2', 'wood3', 7));
-  const mid = lerp(a, b, 0.5);
-  c.stamp(m().polygon([add(mid, [-9, 8]), add(mid, [9, 8]), add(mid, [9, 30]), add(mid, [0, 25]), add(mid, [-9, 30])]), shade('teal1', 'teal2', 'teal3'));
-  c.stamp(m().ellipse(mid[0], mid[1] + 15, 3, 3), shade('gold1', 'gold2', 'gold3'));
-  return finish(P, { occludes: true, layer: 'foreground', walkable: true, sortY: 9999 });
-}
-
-function bannerPole(color) {
-  const P = proto(1, 1, 64);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().rect(b[0] - 1, b[1] - 56, 2, 56), shade('wood1', 'wood2', 'wood3'));
-  c.set(b[0], b[1] - 58, 'gold1');
-  c.stamp(m().polygon([[b[0] + 1, b[1] - 54], [b[0] + 16, b[1] - 50], [b[0] + 12, b[1] - 44], [b[0] + 16, b[1] - 38], [b[0] + 1, b[1] - 40]]), shade(`${color}1`, `${color}2`, `${color}3`));
-  return finish(P);
-}
-
-function watchtower() {
-  const P = proto(2, 2, 110);
-  const { c, m, g } = P;
-  for (const p of [g(0.2, 0.2), g(1.8, 0.2), g(1.8, 1.8), g(0.2, 1.8)]) c.stamp(m().rect(p[0] - 2, p[1] - 72, 4, 72), shade('wood1', 'wood2', 'wood3'));
-  c.paint(m().line(...up(g(0.2, 1.8), 10), ...up(g(1.8, 1.8), 50), 2), 'wood3');
-  c.paint(m().line(...up(g(1.8, 1.8), 10), ...up(g(1.8, 0.2), 50), 2), 'wood3');
-  box(P, up(g(0, 0), 70), 2, 2, 14, { left: planks('wood1', 'wood2', 'wood3', 5), right: planks('wood2', 'wood3', 'wood4', 5), top: 'wood2' });
-  for (const p of [g(0.15, 0.15), g(1.85, 0.15), g(1.85, 1.85), g(0.15, 1.85)]) c.stamp(m().rect(p[0] - 1, p[1] - 92, 3, 8), 'wood3');
-  const apex = up(g(1, 1), 106);
-  c.stamp(m().polygon([up(g(-0.1, 1), 86), apex, up(g(1, 2.1), 86)]), shade('crimson1', 'crimson2', 'crimson3'));
-  c.stamp(m().polygon([up(g(1, 2.1), 86), apex, up(g(2.1, 1), 86)]), shade('crimson2', 'crimson3', 'crimson4'));
-  return finish(P, { occludes: true });
 }
 
 function well() {
@@ -439,7 +333,8 @@ function arenaPiece(pixels, offset, base = null) {
  * can place it like any other prop. Meadow (Task 5): the geometry, sortY and depth slices are today's (computed from
  * today's wall drawing, kept below for that), the pixels are the segment's share of the preview faces (`arenaCut`). An
  * end segment's outermost slice widens outward, at its own depth, over the art past the ring's ends. Without `faces` it
- * is today's stone wall, the `arena-wall/<index>` frames the camp still places (the Meadow ones wait for Task 6).
+ * is today's stone wall, the `arena-wall/<index>` frames the fitting room's camp backdrop draws (the camp places the
+ * Meadow ones from Task 6).
  */
 export function arenaSegment(index, centre, anchorTile, faces) {
   const { radius: R, segments, wallHeight: H, gateAngle, gateHalfWidth } = ARENA;
@@ -789,17 +684,14 @@ function raiderTent() {
 }
 
 // ------------------------------------------------------------------ catalogue
+// The Meadow camp (2.0.4, Task 6): today's frames the Meadow map no longer places (the stalls, tents, watchtower, banner
+// poles, gate pillar and arch, trees, bushes, rocks and flowers) are gone; `dummy` stays for the training schedule card.
 export function renderCampProps() {
   const list = [
-    ['tent-large', tentLarge()], ['tent-small', tentSmall('teal')],
     ['bench', bench()], ['log-seat', logSeat()], ['table', table()], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
     ['torch/0', torch(0)], ['torch/1', torch(1)], ['torch/2', torch(2)], ['dummy', dummy()], ['weight-rack', weightRack()], ['weapon-rack', weaponRack()],
-    ['stall-weapons', stall('weapons')], ['stall-armor', stall('armor')], ['crate', crate()], ['barrel', barrel()], ['sacks', sacks()],
-    ['gate-pillar', gatePillar()], ['gate-arch', gateArch()],
-    ['banner-teal', bannerPole('teal')], ['banner-crimson', bannerPole('crimson')], ['watchtower', watchtower()], ['well', well()],
+    ['crate', crate()], ['barrel', barrel()], ['sacks', sacks()], ['well', well()],
     ['arena-gate-post-left', arenaGatePost('left')], ['arena-gate-post-right', arenaGatePost('right')],
-    ['tree-oak/0', treeOak(0)], ['tree-oak/1', treeOak(1)], ['tree-pine/0', treePine(0)], ['bush/0', bush(0)], ['bush/1', bush(1)],
-    ['rock-small', rock(1, 0.7)], ['rock-large', rock(2, 1.2)], ['flowers', flowers()],
   ];
   return list.map(([name, f]) => ({ name, ...f }));
 }

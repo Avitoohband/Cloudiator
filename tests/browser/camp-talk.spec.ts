@@ -79,9 +79,11 @@ async function emptyGround(page: Page) {
   const box = await canvasBox(page);
   const toPage = (p: { x: number; y: number }) => ({ x: box.x + (p.x - view.x) * z, y: box.y + (p.y - view.y) * z });
   const bodies = actors.filter(a => a.visible).map(a => toPage(worldToScreen(a.x, a.y)));
-  const stalls = campMap.props.filter(p => p.frame.startsWith('stall-')).map(p => {
+  // The Meadow camp (2.0.4): the merchants' halls, each over its whole frame.
+  const stalls = campMap.props.filter(p => p.frame === 'hall-forge' || p.frame === 'hall-armorer').map(p => {
     const a = toPage(worldToScreen(p.x, p.y));
-    return { x0: a.x - 69 * z, x1: a.x + 97 * z, y0: a.y - 48 * z, y1: a.y + 79 * z };
+    const f = propFrames[p.frame];
+    return { x0: a.x - f.anchorPx.x * z, x1: a.x + (f.frame.w - f.anchorPx.x) * z, y0: a.y - f.anchorPx.y * z, y1: a.y + (f.frame.h - f.anchorPx.y) * z };
   });
   for (let y = box.y + box.height * 0.35; y < box.y + box.height * 0.8; y += 12) {
     for (let x = box.x + box.width * 0.25; x < box.x + box.width * 0.75; x += 12) {
@@ -97,8 +99,8 @@ async function tapAt(page: Page, p: { x: number; y: number }) {
   else await page.mouse.click(p.x, p.y);
   await nextFrames(page);
 }
-/** Clicks a merchant's stall on its awning, above anyone standing at the counter. */
-async function clickStall(page: Page, frame: 'stall-weapons' | 'stall-armor') {
+/** Clicks a merchant's stall (the Meadow camp's forge or armorer's hall, 2.0.4) on its roof, above anyone standing in front. */
+async function clickStall(page: Page, frame: 'hall-forge' | 'hall-armorer') {
   const prop = campMap.props.find(p => p.frame === frame)!;
   await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 2), { x: prop.x + 1.5, y: prop.y + 1 });
   await nextFrames(page);
@@ -113,7 +115,7 @@ async function clickStall(page: Page, frame: 'stall-weapons' | 'stall-armor') {
  * A point (page px) on a stall's drawn pixels under the speech bubble, clear of everyone's body: where a click must reach the
  * stall through the bubble.
  */
-async function stallUnderBubble(page: Page, frame: 'stall-weapons' | 'stall-armor') {
+async function stallUnderBubble(page: Page, frame: 'hall-forge' | 'hall-armorer') {
   const prop = campMap.props.find(p => p.frame === frame)!;
   const f = propFrames[frame];
   const { actors, camera } = await campState(page);
@@ -373,8 +375,8 @@ test.describe('talking camp NPCs', () => {
     const inventory = menuDialog(page, 'Inventory and shops');
     const pressed = () => inventory.getByRole('group', { name: 'Shop filters', exact: true }).getByRole('button', { pressed: true });
     for (const [id, frame, name, line, filter] of [
-      ['npc:smith', 'stall-weapons', 'Brutus the Smith', LINES.smith, 'Weapons'],
-      ['npc:armorer', 'stall-armor', 'Livia the Armorer', LINES.armorer, 'Armor'],
+      ['npc:smith', 'hall-forge', 'Brutus the Smith', LINES.smith, 'Weapons'],
+      ['npc:armorer', 'hall-armorer', 'Livia the Armorer', LINES.armorer, 'Armor'],
     ] as const) {
       await clickBody(page, id);
       await expectLine(page, name, line, 0);
@@ -389,7 +391,7 @@ test.describe('talking camp NPCs', () => {
       await closeMenu(page);
     }
     // A stall clicked on its own, as before.
-    await clickStall(page, 'stall-weapons');
+    await clickStall(page, 'hall-forge');
     await expect(inventory).toBeVisible();
     await expect(pressed()).toHaveText(['Weapons']);
   });
@@ -520,7 +522,7 @@ test.describe('talking camp NPCs', () => {
     expect(button.height).toBeGreaterThanOrEqual(44);
     // The bubble's text takes no click: it reaches the stall's awning underneath, which opens its shop.
     const text = (await bubble(page).getByTestId('npc-bubble-line').boundingBox())!;
-    const at = await stallUnderBubble(page, 'stall-weapons');
+    const at = await stallUnderBubble(page, 'hall-forge');
     expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y) instanceof HTMLCanvasElement, at)).toBe(true);
     expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y) instanceof HTMLCanvasElement, { x: text.x + text.width / 2, y: text.y + text.height / 2 })).toBe(true);
     await tapAt(page, at);
@@ -534,7 +536,7 @@ test.describe('talking camp NPCs', () => {
     await expectLine(page, 'Livia the Armorer', LINES.armorer, 0);
     await expect(menuDialog(page, 'My gladiator')).toHaveCount(0);
     // Her stall's awning under the bubble.
-    await tapAt(page, await stallUnderBubble(page, 'stall-armor'));
+    await tapAt(page, await stallUnderBubble(page, 'hall-armorer'));
     const mine = menuDialog(page, 'My gladiator');
     await expect(mine).toBeVisible();
     await expect(mine.getByRole('button', { name: 'Sign in with Google to create your gladiator' })).toBeVisible();

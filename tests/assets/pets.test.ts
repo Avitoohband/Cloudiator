@@ -24,19 +24,25 @@ const UNCHANGED_OUTPUTS = {
   'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
   // Meadow Task 4 (2.0.4): the practice stations' dummies are now `dummy-crimson` and `dummy-teal` (sortY 16); nothing
-  // else in the map changed. Was 3094df2b….
-  'camp/map.json': '09a9525c897b199d78c2f1f1f2a102885dad19af22f909d2ab9695441bbc0166',
+  // else in the map changed. Was 3094df2b…. Meadow Task 6 moved the camp to the Meadow layout (every placement, path, zone
+  // station and decal of the approved preview). Was 09a9525c….
+  'camp/map.json': 'f094f03ca68c9e9035d9256a9d18d3f773f9270b53053447d44e03c4cf703512',
   // Meadow Task 3 (2.0.4) appended the Meadow halls, towers, gate, fountain and flags to the camp props page; today's 55
   // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json). Task 4 redrew the palisade and
   // the beds in place and appended the rails, blankets, dummies, trees, bushes and ground decals; today's 62 other frames
   // kept their pixels and entries (only their places on the page moved). Was 94fa3f78e8… (png) and 50d5bdc7… (json).
   // Task 5 appended the Meadow Arena (`arena-meadow/<index>`, `arena-meadow-gate-<side>`, `arena-forecourt`), unplaced
   // until Task 6; all 108 earlier frames kept their pixels and entries (only their places on the page moved). Was
-  // 40d62e929f… (png) and c6d43ee3… (json).
-  'camp/props.ae2c269a33.png': 'ae2c269a3343df78dae6d2f3280d20a118a61942ba01e3b2ce4cbd65d245177d',
-  'camp/props.json': '6412e734ec5670c8ffc59212527a574592fa977bcf019f37059f1270cd3e3201',
-  'camp/tiles.ceaf9f6a97.png': 'ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b',
-  'camp/tiles.json': '24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259',
+  // 40d62e929f… (png) and c6d43ee3… (json). Task 6 dropped today's frames the Meadow map no longer places (stalls, tents,
+  // the watchtower, banner poles, today's trees, bushes, rocks and flowers, the gate pillar and arch) and appended the ground
+  // decals (the island's cliffs, the gate bridge, tree and cot shadows) and the near rail's post-less span (`rail-*-span`).
+  // Was ae2c269a33… (png) and 6412e734… (json).
+  'camp/props.5bf91422b5.png': '5bf91422b5d92c36378c26b949879444424d79658ff939bf120386a87bb991ac',
+  'camp/props.json': 'd9c7457649b3038a803b634cad04e2f2519cddfbe374cfc140468e3e03f44044',
+  // Meadow Task 6 (2.0.4): the camp tiles are the Meadow ground (grass and worn paths in the preview's colours). Was
+  // ceaf9f6a97… (png) and 24de619f… (json).
+  'camp/tiles.d089aeea66.png': 'd089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd',
+  'camp/tiles.json': '3d2514da7970bba4226f2540d4b55c57edf13a4ddc6cb78cbfe2b8d810a0b6d0',
   'effects/combat.24a3bf1210.png': '24a3bf121083d7be89c13c68388f097dd9063633b9e7624c0ef2dbce740f7a42',
   'effects/combat.json': 'c4800538e212af1a3ec56f9df2b47f2c71fc263593c0077434d5dbcbba5ca095',
   'expeditions/mountain-map.json': '7f971e2c87594803f83e98c5da81337820ec609e87c131cef2c7dd5e9c4962c1',

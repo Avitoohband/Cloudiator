@@ -89,20 +89,25 @@ describe('generated Homes art', () => {
     expect(new Set(images).size).toBe(frames.length);
   });
 
-  it('puts one interactive, passable doorway outside Resting quarters and away from reserved places', () => {
+  it('puts one interactive house outside Resting quarters and away from reserved places', () => {
     const { atlas, prop: door } = assets.homes.entrance;
     expect(campAtlasKeys(assets, camp)).toContain(atlas);
     expect(door.interact).toBe('home');
-    expect([door.x, door.y, door.w, door.d]).toEqual([29, 35, 1, 1]);
-    expect(door.walkable).toBe(true);
-    expect(camp.walkable[door.y][door.x]).toBe('1');
-    const overlap = ({ x, y }: { x: number; y: number }) => x === door.x && y === door.y;
+    // The Meadow house (2.0.4): a solid 3 × 3 building on the mockup's (32.9, 38.1), east of Resting quarters.
+    expect([door.x, door.y, door.w, door.d]).toEqual([31, 37, 3, 3]);
+    expect(door.walkable).toBe(false);
+    const footprint = Array.from({ length: door.w * door.d }, (_, i) => ({ x: door.x + (i % door.w), y: door.y + Math.floor(i / door.w) }));
+    for (const t of footprint) expect(camp.walkable[t.y][t.x], `house tile ${t.x},${t.y}`).toBe('0');
+    const rest = camp.zones.find(zone => zone.id === 'rest')!.bounds;
+    expect(footprint.some(({ x, y }) => x >= rest.x && x < rest.x + rest.w && y >= rest.y && y < rest.y + rest.h), 'inside Resting quarters').toBe(false);
+    const overlap = ({ x, y }: { x: number; y: number }) => footprint.some(t => t.x === x && t.y === y);
+    const covers = (p: { x: number; y: number; w: number; d: number }) => footprint.some(t => t.x >= p.x && t.x < p.x + p.w && t.y >= p.y && t.y < p.y + p.d);
     expect(camp.zones.flatMap(zone => zone.stations).some(overlap)).toBe(false);
     expect(assets.campLife.routes.flatMap(route => route.points).some(overlap)).toBe(false);
-    expect(assets.campSeasonal.christmas.props.some(overlap)).toBe(false);
-    expect(npcPostTiles().has([door.x, door.y].join(','))).toBe(false);
-    expect(camp.props.some(prop => door.x >= prop.x && door.x < prop.x + prop.w
-      && door.y >= prop.y && door.y < prop.y + prop.d)).toBe(false);
+    expect(assets.campLife.crowdPosts.some(overlap)).toBe(false);
+    expect(assets.campSeasonal.christmas.props.some(covers)).toBe(false);
+    expect(footprint.some(t => npcPostTiles().has([t.x, t.y].join(',')))).toBe(false);
+    expect(camp.props.some(covers)).toBe(false);
     expect(assets.atlases[atlas].frames[door.frame]).toBeDefined();
   });
 

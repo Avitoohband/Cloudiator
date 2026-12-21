@@ -43,9 +43,15 @@ test.describe('public cosmetic companions in the camp', () => {
   });
 });
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
-type Zone = { id: string; bounds: { x: number; y: number; w: number; h: number } };
+type Zone = { id: string; bounds: { x: number; y: number; w: number; h: number }; stations: { x: number; y: number; kind: string }[] };
 type Prop = { id: string; frame: string; x: number; y: number; w: number; d: number; sortY: number; layer: 'floor' | 'object' | 'foreground'; occludes: boolean; slices?: { left: number; width: number; depthOffset: number }[] };
 const campMap: { zones: Zone[]; props: Prop[] } = readJson('public/assets/camp/map.json');
+/**
+ * On a bed: the gladiator's tile is a bed's head tile, a sleep station of the map. The Meadow camp (2.0.4) reads them from the
+ * map; before, they were the twelve head tiles x 14, 16 or 18 by y 35, 36, 39 or 40.
+ */
+const BED_HEADS = new Set(campMap.zones.flatMap(z => z.stations).filter(s => s.kind === 'sleep').map(s => `${s.x},${s.y}`));
+const onBed = (a: { x: number; y: number }) => BED_HEADS.has(`${Math.floor(a.x)},${Math.floor(a.y)}`);
 const propFrames: Record<string, { frame: { x: number; y: number; w: number; h: number }; anchorPx: { x: number; y: number } }> = readJson('public/assets/camp/props.json').frames;
 const manifest = readJson('public/assets/manifest.json');
 /** The camp props atlas image the manifest names (by its content: final review F1). */
@@ -220,6 +226,10 @@ test.describe('living isometric camp', () => {
     const { blocked } = await campState(page);
     for (const tile of hidden) expect(blocked, `${tile} is behind a roof, wall or tree`).toContain(tile);
     const serverNowMs = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    // The Meadow camp (2.0.4): the halls stand in rows 4 to 6 with open ground beside them, where a gladiator may stand in
+    // clear view; one in those rows never has a hall in front of it (as tests/domain/camp-crowd.test.ts).
+    const halls = campMap.props.filter(prop => /^hall-/.test(prop.frame));
+    const inHall = (x: number, y: number) => halls.some(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.d);
     for (const [count, location] of [[30, 'camp'], [50, 'arena']] as const) {
       const world = createDemoWorld(serverNowMs, 50, 0);
       world.actors.forEach((a, i) => { a.location = i < count ? location : 'training'; });
@@ -229,7 +239,7 @@ test.describe('living isometric camp', () => {
       const tiles = players.map(a => ({ x: Math.floor(a.x), y: Math.floor(a.y), zone: a.zone }));
       for (const t of tiles) {
         expect(hidden.has(`${t.x},${t.y}`), `${location}: ${t.x},${t.y}`).toBe(false);
-        if (t.zone === 'merchants') expect(t.y, `${t.x},${t.y} stands in front of the stalls`).toBeGreaterThanOrEqual(7);
+        if (t.zone === 'merchants') expect(t.y >= 7 || ![[1, 0], [0, 1], [1, 1]].some(([dx, dy]) => inHall(t.x + dx, t.y + dy)), `${t.x},${t.y} stands in front of or beside the halls`).toBe(true);
       }
       const overlapping = tiles.flatMap((a, i) => tiles.slice(i + 1).filter(b => Math.abs(b.x - a.x) === 1 && b.x - a.x === b.y - a.y).map(b => `${a.x},${a.y}/${b.x},${b.y}`));
       expect(overlapping, location).toEqual([]);
@@ -336,8 +346,7 @@ test.describe('living isometric camp', () => {
 
   test('lays sleepers along their beds under a rising ZzZ, names over it, and answers a click on the legs (Task 11b)', async ({ page }, testInfo) => {
     await openCamp(page);
-    // A gladiator asleep on a bed: its station is a bed's head tile (x 14, 16 or 18; y 35, 36, 39 or 40).
-    const onBed = (a: { x: number; y: number }) => [14, 16, 18].includes(Math.floor(a.x)) && [35, 36, 39, 40].includes(Math.floor(a.y));
+    // A gladiator asleep on a bed: its station is a bed's head tile (onBed).
     const sleepers = (await campState(page)).actors.filter(a => a.kind === 'player' && a.action === 'sleep' && !a.walking && onBed(a));
     expect(sleepers.length, 'the fixture camp has gladiators asleep on beds').toBeGreaterThan(0);
     const sleeper = sleepers[0];
@@ -374,7 +383,6 @@ test.describe('living isometric camp', () => {
     test(`a sleeper who gets up ${reduced ? 'loses its ZzZ at once with reduced motion' : 'fades its ZzZ out over the letters\' own fade time, over its bed'} (Task 21 item 10)`, async ({ page }) => {
       if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
       await openCamp(page);
-      const onBed = (a: { x: number; y: number }) => [14, 16, 18].includes(Math.floor(a.x)) && [35, 36, 39, 40].includes(Math.floor(a.y));
       const players = (await campState(page)).actors.filter(a => a.kind === 'player' && !a.walking);
       const sleeper = players.find(a => a.action === 'sleep' && onBed(a))!;
       const awake = players.find(a => a.action !== 'sleep' && a.zone !== 'rest' && a.location)!;
@@ -419,7 +427,6 @@ test.describe('living isometric camp', () => {
     await openCamp(page);
     const HIDDEN = ['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest'];
     const HAIR = ['hair', 'hair-long', 'hair-ponytail'];
-    const onBed = (a: { x: number; y: number }) => [14, 16, 18].includes(Math.floor(a.x)) && [35, 36, 39, 40].includes(Math.floor(a.y));
     const players = (await campState(page)).actors.filter(a => a.kind === 'player' && !a.walking);
     const sleeper = players.find(a => a.action === 'sleep' && onBed(a))!;
     const awake = players.find(a => a.action !== 'sleep' && a.id !== sleeper.id)!;
@@ -466,9 +473,11 @@ test.describe('living isometric camp', () => {
     for (const a of actors) expect(a.depth, a.id).toBeCloseTo(worldToScreen(a.x, a.y).y, 6);
   });
 
-  test('draws the guard behind the watchtower and fades the tower while he is selected', async ({ page }, testInfo) => {
-    // From the shared routines, find a moment when an NPC stands behind a building (not a tree or wall).
-    const occluders = campMap.props.filter(p => p.occludes && !/^(tree|palisade|arena-wall)/.test(p.frame)).map(p => {
+  test('draws the North Wall Patrol behind the watch house and fades the house while he is selected', async ({ page }, testInfo) => {
+    // From the shared routines, find a moment when an NPC stands behind a building, one of the Meadow halls (not a tree, a
+    // fence, a tower or the Arena's stands). The Meadow camp (2.0.4): the Gate Guard's posts moved off the watch house's
+    // hidden tiles, so the first routine to pass behind it is the North Wall Patrol's walk along the north wall.
+    const occluders = campMap.props.filter(p => p.occludes && /^hall-/.test(p.frame)).map(p => {
       const f = propFrames[p.frame];
       const a = worldToScreen(p.x, p.y);
       const slices = drawSlices(p, { w: f.frame.w, anchorX: f.anchorPx.x }).map(sl => ({ x0: a.x + sl.left, x1: a.x + sl.left + sl.width, depth: a.y + sl.depthOffset }));
@@ -487,8 +496,8 @@ test.describe('living isometric camp', () => {
     }
     expect(moment, 'some NPC route passes behind a building').not.toBeNull();
     const { routine, t, x, y, covering } = moment!;
-    expect(routine.npcId).toBe('guard');
-    expect(covering).toContain('watchtower@38,16');
+    expect(routine.npcId).toBe('patrol-north');
+    expect(covering).toContain('hall-barracks@38,12');
 
     await openCamp(page);
     const base = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);

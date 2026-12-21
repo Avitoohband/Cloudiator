@@ -972,17 +972,17 @@
    "kind": "actor"
   },
   "camp": {
-   "image": "camp/tiles.ceaf9f6a97.png",
+   "image": "camp/tiles.d089aeea66.png",
    "data": "camp/tiles.json",
    "width": 526,
    "height": 168,
    "kind": "tiles"
   },
   "camp-props": {
-   "image": "camp/props.ae2c269a33.png",
+   "image": "camp/props.5bf91422b5.png",
    "data": "camp/props.json",
    "width": 2034,
-   "height": 1682,
+   "height": 1556,
    "kind": "props"
   },
   "camp-christmas": {
@@ -1133,10 +1133,10 @@
    "kind": "backdrop"
   },
   "camp-homes": {
-   "image": "camp/homes.44bc87ae42.png",
+   "image": "camp/homes.8420688846.png",
    "data": "camp/homes.json",
-   "width": 46,
-   "height": 59,
+   "width": 202,
+   "height": 195,
    "kind": "props"
   },
   "homes": {
@@ -16056,9 +16056,9 @@
    "atlas": "camp-christmas",
    "props": [
     {
-     "id": "christmas-tree@13,26",
+     "id": "christmas-tree@15,26",
      "frame": "christmas-tree",
-     "x": 13,
+     "x": 15,
      "y": 26,
      "w": 1,
      "d": 1,
@@ -16080,10 +16080,10 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-bank-ne@28,30",
+     "id": "christmas-snow-bank-ne@27,31",
      "frame": "christmas-snow-bank-ne",
-     "x": 28,
-     "y": 30,
+     "x": 27,
+     "y": 31,
      "w": 1,
      "d": 1,
      "sortY": 32,
@@ -16116,9 +16116,9 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-patch-small@15,28",
+     "id": "christmas-snow-patch-small@14,28",
      "frame": "christmas-snow-patch-small",
-     "x": 15,
+     "x": 14,
      "y": 28,
      "w": 1,
      "d": 1,
@@ -16128,10 +16128,10 @@
      "walkable": true
     },
     {
-     "id": "christmas-snow-patch-wide@31,28",
+     "id": "christmas-snow-patch-wide@31,29",
      "frame": "christmas-snow-patch-wide",
      "x": 31,
-     "y": 28,
+     "y": 29,
      "w": 1,
      "d": 1,
      "sortY": 32,
@@ -16164,10 +16164,10 @@
      "walkable": true
     },
     {
-     "id": "christmas-lights-se@18,42",
+     "id": "christmas-lights-se@13,3",
      "frame": "christmas-lights-se",
-     "x": 18,
-     "y": 42,
+     "x": 13,
+     "y": 3,
      "w": 1,
      "d": 1,
      "sortY": 32,
@@ -16188,10 +16188,10 @@
      "walkable": true
     },
     {
-     "id": "christmas-wreath-se@21,42",
+     "id": "christmas-wreath-se@26,3",
      "frame": "christmas-wreath-se",
-     "x": 21,
-     "y": 42,
+     "x": 26,
+     "y": 3,
      "w": 1,
      "d": 1,
      "sortY": 32,
@@ -16336,16 +16336,16 @@
   "entrance": {
    "atlas": "camp-homes",
    "prop": {
-    "id": "home-entrance@29,35",
+    "id": "home-entrance@31,37",
     "frame": "home-entrance",
-    "x": 29,
-    "y": 35,
-    "w": 1,
-    "d": 1,
-    "sortY": 32,
+    "x": 31,
+    "y": 37,
+    "w": 3,
+    "d": 3,
+    "sortY": 96,
     "layer": "object",
     "occludes": true,
-    "walkable": true,
+    "walkable": false,
     "interact": "home"
    }
   },
@@ -17811,20 +17811,20 @@
     "priority": 1,
     "points": [
      {
-      "x": 29,
-      "y": 31
+      "x": 31,
+      "y": 33
      },
      {
-      "x": 30,
-      "y": 31
+      "x": 32,
+      "y": 33
      },
      {
-      "x": 30,
-      "y": 32
+      "x": 32,
+      "y": 34
      },
      {
-      "x": 29,
-      "y": 32
+      "x": 31,
+      "y": 34
      }
     ]
    },
@@ -17833,20 +17833,20 @@
     "priority": 2,
     "points": [
      {
-      "x": 11,
-      "y": 26
+      "x": 6,
+      "y": 23
      },
      {
-      "x": 11,
-      "y": 25
+      "x": 6,
+      "y": 24
      },
      {
-      "x": 12,
-      "y": 25
+      "x": 7,
+      "y": 24
      },
      {
-      "x": 12,
-      "y": 26
+      "x": 7,
+      "y": 23
      }
     ]
    },
@@ -17855,19 +17855,19 @@
     "priority": 3,
     "points": [
      {
-      "x": 33,
+      "x": 35,
       "y": 27
      },
      {
-      "x": 33,
+      "x": 35,
       "y": 28
      },
      {
-      "x": 34,
+      "x": 36,
       "y": 28
      },
      {
-      "x": 34,
+      "x": 36,
       "y": 27
      }
     ]
@@ -17876,22 +17876,22 @@
   "crowdPosts": [
    {
     "x": 14,
-    "y": 28,
+    "y": 26,
     "facing": "se"
    },
    {
-    "x": 14,
+    "x": 11,
     "y": 19,
     "facing": "se"
    },
    {
-    "x": 15,
-    "y": 16,
-    "facing": "se"
+    "x": 14,
+    "y": 13,
+    "facing": "sw"
    },
    {
-    "x": 29,
-    "y": 15,
+    "x": 28,
+    "y": 14,
     "facing": "sw"
    }
   ],
@@ -18738,6 +18738,7 @@
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/meadow-furnishings.mjs",
+    "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
     "assets/source/generators/meadow-structures.mjs",
@@ -18762,6 +18763,7 @@
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/meadow-furnishings.mjs",
+    "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
     "assets/source/generators/meadow-structures.mjs",
@@ -18778,14 +18780,15 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "camp/homes.44bc87ae42.png",
-   "sha256": "44bc87ae42ac2f31741c5f928ff33623296ef89ed32816467b4b49c2cc86a8a6",
-   "bytes": 501,
+   "file": "camp/homes.8420688846.png",
+   "sha256": "8420688846cfa5c8aaf9d3d74ee59708e095428e79dfbb7199bd69692e8075ee",
+   "bytes": 7524,
    "source": "generated",
-   "generator": "assets/source/generators/homes.mjs",
+   "generator": "assets/source/generators/meadow-structures.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
-    "assets/source/generators/props.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/meadow-kit.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -18799,13 +18802,14 @@
   },
   {
    "file": "camp/homes.json",
-   "sha256": "06897e28eed6039460ca48faff71635f4573705f3823319a066b7f8ad1d5bde5",
-   "bytes": 498,
+   "sha256": "e79fae6e9f402b159007b5f841c4f3062acca5020bf4e63819b9b25050cd2245",
+   "bytes": 560,
    "source": "generated",
-   "generator": "assets/source/generators/homes.mjs",
+   "generator": "assets/source/generators/meadow-structures.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
-    "assets/source/generators/props.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/meadow-kit.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -18819,14 +18823,16 @@
   },
   {
    "file": "camp/map.json",
-   "sha256": "09a9525c897b199d78c2f1f1f2a102885dad19af22f909d2ab9695441bbc0166",
-   "bytes": 105278,
+   "sha256": "f094f03ca68c9e9035d9256a9d18d3f773f9270b53053447d44e03c4cf703512",
+   "bytes": 77936,
    "source": "generated",
    "generator": "assets/source/generators/maps.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/creatures.mjs",
+    "assets/source/generators/meadow-arena.mjs",
     "assets/source/generators/meadow-furnishings.mjs",
+    "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
     "assets/source/generators/meadow-structures.mjs",
@@ -18835,24 +18841,27 @@
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
+    "assets/source/tools/depth.mjs",
     "assets/source/tools/palette.mjs",
     "assets/source/tools/pixel-context.mjs",
     "assets/source/tools/png.mjs",
-    "assets/source/tools/random.mjs"
+    "assets/source/tools/random.mjs",
+    "src/game/npcs.ts"
    ],
    "command": "node assets/source/build-assets.mjs",
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "camp/props.ae2c269a33.png",
-   "sha256": "ae2c269a3343df78dae6d2f3280d20a118a61942ba01e3b2ce4cbd65d245177d",
-   "bytes": 349595,
+   "file": "camp/props.5bf91422b5.png",
+   "sha256": "5bf91422b5d92c36378c26b949879444424d79658ff939bf120386a87bb991ac",
+   "bytes": 338662,
    "source": "generated",
    "generator": "assets/source/generators/props.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/meadow-arena.mjs",
     "assets/source/generators/meadow-furnishings.mjs",
+    "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
     "assets/source/generators/meadow-structures.mjs",
@@ -18869,14 +18878,15 @@
   },
   {
    "file": "camp/props.json",
-   "sha256": "6412e734ec5670c8ffc59212527a574592fa977bcf019f37059f1270cd3e3201",
-   "bytes": 50000,
+   "sha256": "d9c7457649b3038a803b634cad04e2f2519cddfbe374cfc140468e3e03f44044",
+   "bytes": 48360,
    "source": "generated",
    "generator": "assets/source/generators/props.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/meadow-arena.mjs",
     "assets/source/generators/meadow-furnishings.mjs",
+    "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
     "assets/source/generators/meadow-structures.mjs",
@@ -18892,9 +18902,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "camp/tiles.ceaf9f6a97.png",
-   "sha256": "ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b",
-   "bytes": 11472,
+   "file": "camp/tiles.d089aeea66.png",
+   "sha256": "d089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd",
+   "bytes": 11197,
    "source": "generated",
    "generator": "assets/source/generators/tiles.mjs",
    "inputs": [
@@ -18912,7 +18922,7 @@
   },
   {
    "file": "camp/tiles.json",
-   "sha256": "24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259",
+   "sha256": "3d2514da7970bba4226f2540d4b55c57edf13a4ddc6cb78cbfe2b8d810a0b6d0",
    "bytes": 7723,
    "source": "generated",
    "generator": "assets/source/generators/tiles.mjs",
@@ -20135,6 +20145,7 @@
     "assets/source/generators/maps.mjs",
     "assets/source/generators/meadow-arena.mjs",
     "assets/source/generators/meadow-furnishings.mjs",
+    "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
     "assets/source/generators/meadow-structures.mjs",
@@ -20182,6 +20193,7 @@
     "assets/source/generators/maps.mjs",
     "assets/source/generators/meadow-arena.mjs",
     "assets/source/generators/meadow-furnishings.mjs",
+    "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
     "assets/source/generators/meadow-structures.mjs",

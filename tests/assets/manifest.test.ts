@@ -386,7 +386,8 @@ describe('camp and expedition maps', () => {
     const camp = manifest.maps.find(m => m.id === 'camp')!;
     const [cx, cy] = camp.arena!.centre;
     const R = camp.arena!.radius;
-    const segments = camp.props.filter(p => p.frame.startsWith('arena-wall/'));
+    // The Meadow camp (2.0.4): the Meadow Arena's segments stand on the wall's tiles of before, with its slices.
+    const segments = camp.props.filter(p => p.frame.startsWith('arena-meadow/'));
     expect(segments).toHaveLength(16);
     // Lowest ground point of each segment's wall band per screen column (independent of the generator).
     const ground = segments.map(p => {

@@ -4,7 +4,8 @@
 // meadow-kit.mjs (Node pixel contexts, not DOM canvases), and the functions are exported. Every seed is fixed in the
 // preview code (no Math.random), so the output is deterministic. `halfRun()` and `renderMeadowFurnishings()` are new: they
 // cut a timber run to the half run one fence tile shows, and turn the sprites into camp prop frames (art only: Task 6
-// places the rails; this task's frames replace today's palisade, beds and dummies in place).
+// places the rails; this task's frames replace today's palisade, beds and dummies in place). Task 6 added `spanRun()`, the
+// open run's other, post-less half (`rail-*-span`), so the near rail has the preview's post every second tile.
 import { ink, sprite, spriteFrame } from './meadow-kit.mjs';
 
 // ---- furnishings.js, lines 1-144 (verbatim)
@@ -192,10 +193,27 @@ function halfRun(sign, closed, seed) {
 export { halfRun };
 
 /**
+ * The open run's post-less half, t ∈ [0, 32) (controller ruling 6, 21 Dec 2026): the preview's open run is 64 px with one post,
+ * so a near rail alternates `rail-*` (the post half) and this span, and has the preview's post every second tile.
+ */
+function spanRun(sign, seed) {
+  const art = timberRun(sign, false, seed);
+  const { rgba, canvas: { width, height } } = art.ctx;
+  for (let x = 0; x < width; x += 1) {
+    const t = sign * (x - art.ax);
+    if (t >= 0 && t < 32) continue;
+    for (let y = 0; y < height; y += 1) rgba.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
+  }
+  return art;
+}
+
+/**
  * One fence tile. The run's t = 0 point (the sprite's origin) is the far end of the tile's middle line: g(1, 0.5) along x,
  * g(0.5, 1) along y, 16 px across and 24 px below the north vertex; so `anchorAt` is the origin less (±16, 24).
  */
 const fence = (name, sign, closed) => spriteFrame(name, halfRun(sign, closed, 0), { footprint: { w: 1, d: 1 }, anchorAt: [42 - sign * 16, 68 - 24], occludes: true });
+/** The rail's span tile: the run's half t ∈ [0, 32), whose tile's north vertex lies one tile (±32, 16) further along the run. */
+const span = (name, sign) => spriteFrame(name, spanRun(sign, 0), { footprint: { w: 1, d: 1 }, anchorAt: [42 + sign * 16, 68 - 24 + 16], occludes: true });
 /** A cot or its blanket: 2 × 1 along x, a walkable floor prop. The preview's sleeper (cot point − (5, 4)) is the head tile's centre. */
 const cot = (name, id, cover) => spriteFrame(name, cotStyle(id, cover), { footprint: { w: 2, d: 1 }, anchorAt: [37, 29], layer: 'floor', walkable: true, sortY: 0 });
 /**
@@ -207,7 +225,7 @@ const dummy = (name, id) => spriteFrame(name, boundDummy(id), { footprint: { w: 
 
 /**
  * The Meadow fence, cots, blankets and dummies as camp prop frames. `palisade-*` (the far, closed fence) and `rail-*` (the
- * near, open one) are one tile of a run each; the blankets (`bedroll-*-cover`) are drawn over a sleeper's legs (Task 7).
+ * near, open one) are one tile of a run each (`rail-*-span` the open run's post-less tile); the blankets (`bedroll-*-cover`) are drawn over a sleeper's legs (Task 7).
  * `dummy-crimson` and `dummy-teal` are the preview's targets 0 and 1.
  */
 export function renderMeadowFurnishings() {
@@ -216,6 +234,8 @@ export function renderMeadowFurnishings() {
     fence('palisade-y', -1, true),
     fence('rail-x', 1, false),
     fence('rail-y', -1, false),
+    span('rail-x-span', 1),
+    span('rail-y-span', -1),
     cot('bedroll-teal', 0, false),
     cot('bedroll-crimson', 1, false),
     cot('bedroll-teal-cover', 0, true),

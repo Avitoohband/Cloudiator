@@ -3,7 +3,6 @@
     {
       "id": "crossovers",
       "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, starts soon and runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
-      "patch": "2.0",
       "title": "Limited-time skins and titles"
     },
     {
@@ -40,12 +39,6 @@
       "id": "more-ludus-nimbus-bots",
       "body": "New Ludus Nimbus gladiators at higher levels will join parties and Arena nights for the level 15 to 30 dungeons, The Deep and raids.",
       "title": "More Ludus Nimbus gladiators"
-    },
-    {
-      "id": "meadow-camp",
-      "title": "More room around camp",
-      "patch": "2.0.4",
-      "body": "Wooden fences will run along the edge of camp. Grass and dirt paths will separate the tents, training yard and market stalls. Look for timber cots with woven blankets and straw dummies with leather targets."
     },
     {
       "id": "feedback-follow-ups",

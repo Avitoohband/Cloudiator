@@ -1,5 +1,7 @@
 # Wiki change to make when the 2.0.4 Meadow camp ships
 
+**Applied 2026-12-21** with the Meadow release (b435d7d7): published as Wiki v36 (25 topics, 33,130 bytes) and Future Updates v26 (35 plans, 10,629 bytes: meadow-camp removed), with Avi's go ("Yes, when it passes (Recommended)"). `wiki.draft.json` and `future-updates.draft.json` now equal the published documents. Kit: parent `logs/p206-release-204meadow-20261221/`.
+
 Pending: apply at the Meadow release, on Avi's go. Staged 2026-12-21 at Task 9. Nothing here is published, and `wiki.draft.json` is NOT edited yet: the release step applies this edit to the draft, publishes it with Avi's go, and then marks this file Applied.
 
 Order: the Meadow text is applied after part 3's (`wiki-2.0.4-part-3-pending.md`). Part 3 ships first and alone; this file stands apart from it. The release gate is not run for this staging. Meadow's full gate runs in the design worktree after Avi approves the captures and Meadow merges into claude/2.0.

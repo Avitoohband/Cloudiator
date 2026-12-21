@@ -124,3 +124,17 @@ export function pointAlong(path: TilePoint[], distance: number): { x: number; y:
   const prev = path[path.length - 2];
   return { x: end.x + 0.5, y: end.y + 0.5, dx: end.x - prev.x, dy: end.y - prev.y, done: true };
 }
+
+/**
+ * A tile path walked from where someone is now: `at` (map coordinates, a tile's middle at +0.5) stands on the path's first tile,
+ * mid-step or not. The walk starts at that very point, so nobody jumps to a tile's middle first; one who is already on the way
+ * from the first tile to the second goes straight on.
+ */
+export function pathFrom(at: TilePoint, path: TilePoint[]): TilePoint[] {
+  const start = { x: at.x - 0.5, y: at.y - 0.5 };
+  const [first, second] = path;
+  const gap = (a: TilePoint, b: TilePoint) => Math.hypot(b.x - a.x, b.y - a.y);
+  if (gap(start, first) < 1e-6) return path;
+  const onTheWay = !!second && gap(first, start) + gap(start, second) - gap(first, second) < 1e-6;
+  return [start, ...(onTheWay ? path.slice(1) : path)];
+}

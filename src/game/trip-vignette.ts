@@ -10,7 +10,7 @@
 // replay can be paused or sought anywhere): no Phaser, React, clock or randomness.
 import type { Direction, MapData, TilePoint } from './assets';
 import type { TripVignette } from './trip-replay';
-import { hashString } from './actors';
+import { hashString } from './hash';
 import { facingFor, findPath, gridFromMap, pathLength, pointAlong, type Grid } from './paths';
 
 export type VignettePose = { x: number; y: number; action: 'walk' | 'idle' | 'sleep'; facing: Direction; alpha: number };

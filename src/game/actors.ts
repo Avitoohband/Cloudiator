@@ -9,9 +9,13 @@ import manifest from '../../public/assets/manifest.json' with { type: 'json' };
 import type { ActionId, AssetManifest, Direction, MapData, MapStation, TilePoint, TintKey } from './assets';
 import { activeExtras, NO_EXTRAS, type ActiveExtras } from './dye-looks';
 import { atlasLayer, gearRecord, type GearRecord, type GearSlot } from './gear-looks';
-import { crowding, spreadOut } from './crowd';
+import { crowding, freeTiles, ranksBefore, spreadOut } from './crowd';
+import { hashString } from './hash';
+import { strollFacing, strollStops } from './stroll';
 import { spectatorSpots, type SpectatorSpot } from './tournament-camp';
 import { serverNowMs } from './server-clock';
+
+export { hashString };
 
 export type RoutineKind = 'training' | 'rest' | 'arena' | 'tournament' | 'away' | 'orientation' | 'idle';
 export type ZoneId = 'training' | 'rest' | 'arena' | 'merchants' | 'expedition-gate';
@@ -19,6 +23,8 @@ export type Variant = 'weights' | 'practice' | 'spar' | 'sit' | 'eat' | 'sleep' 
 
 export type ActorRoutine = {
   gladiatorId: string;
+  /** The slot it is planned for. */
+  slotIndex: number;
   kind: RoutineKind;
   zone: ZoneId | null;
   variant: Variant | null;
@@ -38,7 +44,7 @@ export type ActorRoutine = {
   idle: IdlePlace | null;
 };
 
-/** 2.0.6: the camp spot an idle gladiator heads for; a stroller is placed like the campfire until it has its own stops. */
+/** 2.0.6: the camp spot an idle gladiator heads for; a stroller walks between all three (src/game/stroll.ts). */
 export type IdlePlace = 'campfire' | 'dummies' | 'stalls' | 'stroll';
 /** Approved mix (Avi, 21 Dec 2026): campfire and tents 35%, dummies 30%, stalls 20%, strolling 15%. */
 export const IDLE_MIX: readonly [IdlePlace, number][] = [['campfire', 35], ['dummies', 30], ['stalls', 20], ['stroll', 15]];
@@ -63,16 +69,13 @@ export type Placement = {
   action: ActionId;
   stationId: string | null;
   partnerId?: string;
-  /** 2.0.6: a stroller's stops (filled in by the stroll task); unset for everyone else. */
+  /**
+   * 2.0.6: a stroller's stops, the first of them its own tile (`strollStops`; fewer than three in a very full camp); unset for
+   * everyone else. The same array for as long as the walk goes on: the scene builds the walk again only for another one.
+   */
   stroll?: readonly TilePoint[];
   routine: ActorRoutine;
 };
-
-export function hashString(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
 
 /** Contract CampLocation ids ('camp' means idling about camp), with a keyword fallback for older display labels. */
 export function locationKind(location: string): RoutineKind {
@@ -532,9 +535,10 @@ export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest
     bot ? null : actor.looks?.skin, manifest, bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs));
   return {
     gladiatorId: actor.gladiatorId,
+    slotIndex,
     kind,
     zone: idle === 'dummies' ? 'training' : idle === 'campfire' || idle === 'stroll' ? 'rest' : ZONE_FOR[kind],
-    variant: idle === 'dummies' ? 'practice' : idle === 'campfire' || idle === 'stroll' ? pick<Variant>([['sit', 1], ['eat', 1]], seed >>> 8)
+    variant: idle === 'dummies' ? 'practice' : idle === 'campfire' ? pick<Variant>([['sit', 1], ['eat', 1]], seed >>> 8)
       : variants.length ? pick(variants, seed >>> 8) : null,
     offsetMs: seed % 12_007,
     tint: look.tint,
@@ -559,43 +563,6 @@ const PAIRED = new Set<Variant>(['spar', 'arena-ring']);
 function stationMatches(station: MapStation, variant: Variant): boolean {
   if (variant === 'browse') return station.kind === 'browse' || station.kind === 'depart';
   return station.kind === variant;
-}
-
-const BED_TILES = new WeakMap<MapData, Set<string>>();
-/**
- * Every tile of a bed: the floor prop whose first tile is a sleep station, and the rest of its footprint. A sleeper lies along
- * its bed onto the foot tile (Task 11b), so no overflow gladiator is put on a bed.
- */
-function bedTiles(map: MapData): Set<string> {
-  let tiles = BED_TILES.get(map);
-  if (tiles) return tiles;
-  tiles = new Set();
-  const sleep = new Set(map.zones.flatMap(z => z.stations).filter(s => s.kind === 'sleep').map(s => `${s.x},${s.y}`));
-  for (const p of map.props) {
-    if (p.layer !== 'floor' || !sleep.has(`${p.x},${p.y}`)) continue;
-    for (let dy = 0; dy < p.d; dy += 1) for (let dx = 0; dx < p.w; dx += 1) tiles.add(`${p.x + dx},${p.y + dy}`);
-  }
-  BED_TILES.set(map, tiles);
-  return tiles;
-}
-
-/**
- * Free walkable tiles of a zone, excluding NPC posts, beds, the camp gate (everyone leaving or arriving walks through it;
- * 2.0.3) and, for the arena, everything outside the wall and the sparring-ring tiles, which stay free for revealed bouts.
- */
-function freeTiles(map: MapData, zoneId: ZoneId, taken: Set<string>): { x: number; y: number }[] {
-  const zone = map.zones.find(z => z.id === zoneId)!;
-  const rings = zoneId === 'arena' ? new Set(zone.stations.filter(s => s.kind === 'arena-ring').map(s => `${s.x},${s.y}`)) : null;
-  const beds = bedTiles(map);
-  const gates = new Set(zone.stations.filter(s => s.kind === 'gate').map(s => `${s.x},${s.y}`));
-  const tiles: { x: number; y: number }[] = [];
-  const { x: bx, y: by, w, h } = zone.bounds;
-  for (let y = by; y < by + h; y += 1) for (let x = bx; x < bx + w; x += 1) {
-    if (map.walkable[y]?.[x] !== '1' || taken.has(`${x},${y}`) || rings?.has(`${x},${y}`) || beds.has(`${x},${y}`) || gates.has(`${x},${y}`)) continue;
-    if (zoneId === 'arena' && map.arena && Math.hypot(x + 0.5 - map.arena.centre[0], y + 0.5 - map.arena.centre[1]) > map.arena.radius - 1.1) continue;
-    tiles.push({ x, y });
-  }
-  return tiles;
 }
 
 /**
@@ -646,6 +613,9 @@ function aroundArena(map: MapData): SpectatorSpot[] {
  * it takes a free tile apart from everyone before one shoulder to shoulder, the market's near its browse spots first
  * (`NEAR_STATIONS`), other zones' in tile order. Arena entrants for whom the floor has
  * no such spot left stand just outside the wall, facing it (`aroundArena`).
+ *
+ * Patch 2.0.6: idle gladiators take what the others leave, and strollers come last of all: a stroller's stops are its own for
+ * the whole slot, wherever on its walk it is, so nobody else is placed on one. A stroller with no stop left stays by the campfire.
  */
 export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, options: LayoutOptions = {}): {
   placements: Map<string, Placement>; away: PublicActor[]; sleepOverflow: string[];
@@ -658,6 +628,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   const usedStations = new Set<string>();
   for (const zone of map.zones) for (const s of zone.stations) if (s.npc) people.add(`${s.x},${s.y}`);
   const taken = new Set<string>([...people, ...(options.blocked ?? [])]);
+  const claim = (tiles: readonly TilePoint[]) => { for (const { x, y } of tiles) { taken.add(`${x},${y}`); people.add(`${x},${y}`); } };
   const routines = actors.map(a => planActorRoutine(a, slotIndex, options.manifest, options.nowMs));
   // Keep previous spots for actors whose zone and variant did not change (and pairs whose partner stays).
   const previous = options.previous;
@@ -666,15 +637,23 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     const byId = new Map(routines.map(r => [r.gladiatorId, r]));
     for (const [id, prev] of previous) {
       const routine = byId.get(id);
-      if (!routine || routine.zone !== prev.zone || prev.routine.variant !== routine.variant || taken.has(`${prev.x},${prev.y}`)) continue;
+      if (!routine) continue;
+      // A stroller keeps its walk for its slot only: the next slot's is the one every viewer sees then.
+      if (routine.idle === 'stroll' || prev.stroll) {
+        if (routine.idle !== 'stroll' || !prev.stroll || prev.routine.slotIndex !== routine.slotIndex || prev.stroll.some(t => taken.has(`${t.x},${t.y}`))) continue;
+        kept.add(id);
+        claim(prev.stroll);
+        placements.set(id, { ...prev, routine });
+        continue;
+      }
+      if (routine.zone !== prev.zone || prev.routine.variant !== routine.variant || taken.has(`${prev.x},${prev.y}`)) continue;
       if (prev.partnerId) {
         const partner = previous.get(prev.partnerId);
         const partnerRoutine = byId.get(prev.partnerId);
         if (!partner || !partnerRoutine || partnerRoutine.zone !== partner.zone || partner.routine.variant !== partnerRoutine.variant) continue;
       }
       kept.add(id);
-      taken.add(`${prev.x},${prev.y}`);
-      people.add(`${prev.x},${prev.y}`);
+      claim([prev]);
       if (prev.stationId) usedStations.add(prev.stationId);
       placements.set(id, { ...prev, routine });
     }
@@ -696,16 +675,13 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     .sort((a, b) => Number(a.routine.idle !== null) - Number(b.routine.idle !== null) || a.rank - b.rank || a.routine.gladiatorId.localeCompare(b.routine.gladiatorId));
 
   const place = (routine: ActorRoutine, zone: ZoneId, x: number, y: number, facing: Direction, action: ActionId, stationId: string | null, partnerId?: string) => {
-    taken.add(`${x},${y}`);
-    people.add(`${x},${y}`);
+    claim([{ x, y }]);
     if (stationId) usedStations.add(stationId);
     placements.set(routine.gladiatorId, { gladiatorId: routine.gladiatorId, zone, x, y, facing, action, stationId, ...(partnerId ? { partnerId } : {}), routine });
   };
   const stationsOf = (zone: ZoneId) => map.zones.find(z => z.id === zone)!.stations.filter(s => !s.npc);
   // Distance from a tile to the nearest of its zone's own spots (any non-NPC station).
   const nearest = (zone: ZoneId, x: number, y: number) => Math.min(Infinity, ...stationsOf(zone).map(s => Math.hypot(s.x - x, s.y - y)));
-  // Lexicographic: the smaller key wins.
-  const before = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
   const placeSolo = (routine: ActorRoutine, zone: ZoneId, preferred: Variant) => {
     // An idle gladiator never takes a bed, and stands (sits, eats, practises) where it overflows rather than lying down.
     const idle = routine.idle !== null && routine.zone === zone;
@@ -713,7 +689,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     type Spot = { x: number; y: number; facing: Direction; action: ActionId; stationId: string | null };
     // Asserted, so the closures' assignments are not narrowed away.
     let best = null as (Spot & { rank: number[] }) | null;
-    const consider = (spot: Spot, rank: number[]) => { if (!best || before(rank, best.rank)) best = { ...spot, rank }; };
+    const consider = (spot: Spot, rank: number[]) => { if (!best || ranksBefore(rank, best.rank)) best = { ...spot, rank }; };
     const stations = stationsOf(zone).filter(s => !s.partner && !usedStations.has(s.id) && !taken.has(`${s.x},${s.y}`));
     options.forEach((variant, order) => stations.forEach((s, i) => {
       if (!stationMatches(s, variant)) return;
@@ -738,10 +714,23 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     return true;
   };
 
+  /** Gives a stroller its stops: it stands on the first at the slot's start, looking toward the next. False when none is free. */
+  const placeStroller = (routine: ActorRoutine) => {
+    const stroll = strollStops(map, routine.gladiatorId, slotIndex, taken, people);
+    if (!stroll.length) return false;
+    const [{ x, y }] = stroll;
+    const zone = map.zones.find(({ bounds: b }) => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h)!.id as ZoneId;
+    claim(stroll);
+    placements.set(routine.gladiatorId, { gladiatorId: routine.gladiatorId, zone, x, y, facing: strollFacing(stroll, 0), action: 'idle', stationId: null, stroll, routine });
+    return true;
+  };
+
   const pending = new Map<ZoneId, { routine: ActorRoutine; variant: Variant }[]>();
+  const strollers: ActorRoutine[] = [];
   for (const { routine, actor } of order) {
     if (kept.has(routine.gladiatorId)) continue;
     if (!routine.zone) { away.push(actor); continue; }
+    if (routine.idle === 'stroll') { strollers.push(routine); continue; }
     const variant = routine.variant!;
     if (PAIRED.has(variant)) {
       const list = pending.get(routine.zone) ?? [];
@@ -773,6 +762,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     }
     if (list.length % 2 === 1) placeSolo(list[list.length - 1].routine, zone, FALLBACK[zone][0]);
   }
+  for (const routine of strollers) if (!placeStroller(routine)) placeSolo(routine, routine.zone!, routine.variant!);
   const sleepOverflow = routines.filter(({ gladiatorId, variant }) =>
     variant === 'sleep' && !placements.get(gladiatorId)?.stationId?.startsWith('sleep-')).map(routine => routine.gladiatorId);
   return { placements, away, sleepOverflow };

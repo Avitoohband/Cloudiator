@@ -4,7 +4,7 @@
 //
 // On screen a tile's neighbour one step along both axes (x+1, y+1) stands in the same column, 32 px lower, so the two
 // bodies overlap; a neighbour along one axis stands 32 px to the side, shoulder to shoulder; (x+1, y-1) is 64 px to the side.
-import type { MapData, TilePoint } from './assets';
+import type { MapData, MapZone, TilePoint } from './assets';
 import { hidesActor, type PlacedImage } from './depth';
 import { tileCentre } from './iso';
 
@@ -109,4 +109,47 @@ export function spreadOut<T extends TilePoint>(spots: readonly T[]): T[] {
     left = later;
   }
   return chosen;
+}
+
+/** Of two ranks of a spot, the smaller number wins, first number first: whether `a` comes before `b`. */
+export function ranksBefore(a: readonly number[], b: readonly number[]): boolean {
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
+
+const BED_TILES = new WeakMap<MapData, Set<string>>();
+/**
+ * Every tile of a bed: the floor prop whose first tile is a sleep station, and the rest of its footprint. A sleeper lies along
+ * its bed onto the foot tile (Task 11b), so no overflow gladiator is put on a bed.
+ */
+function bedTiles(map: MapData): Set<string> {
+  let tiles = BED_TILES.get(map);
+  if (tiles) return tiles;
+  tiles = new Set();
+  const sleep = new Set(map.zones.flatMap(z => z.stations).filter(s => s.kind === 'sleep').map(s => `${s.x},${s.y}`));
+  for (const p of map.props) {
+    if (p.layer !== 'floor' || !sleep.has(`${p.x},${p.y}`)) continue;
+    for (let dy = 0; dy < p.d; dy += 1) for (let dx = 0; dx < p.w; dx += 1) tiles.add(`${p.x + dx},${p.y + dy}`);
+  }
+  BED_TILES.set(map, tiles);
+  return tiles;
+}
+
+/**
+ * Free walkable tiles of a zone, excluding NPC posts, beds, the camp gate (everyone leaving or arriving walks through it;
+ * 2.0.3) and, for the arena, everything outside the wall and the sparring-ring tiles, which stay free for revealed bouts.
+ */
+export function freeTiles(map: MapData, zoneId: MapZone['id'], taken: ReadonlySet<string>): TilePoint[] {
+  const zone = map.zones.find(z => z.id === zoneId)!;
+  const rings = zoneId === 'arena' ? new Set(zone.stations.filter(s => s.kind === 'arena-ring').map(s => `${s.x},${s.y}`)) : null;
+  const beds = bedTiles(map);
+  const gates = new Set(zone.stations.filter(s => s.kind === 'gate').map(s => `${s.x},${s.y}`));
+  const tiles: TilePoint[] = [];
+  const { x: bx, y: by, w, h } = zone.bounds;
+  for (let y = by; y < by + h; y += 1) for (let x = bx; x < bx + w; x += 1) {
+    if (map.walkable[y]?.[x] !== '1' || taken.has(`${x},${y}`) || rings?.has(`${x},${y}`) || beds.has(`${x},${y}`) || gates.has(`${x},${y}`)) continue;
+    if (zoneId === 'arena' && map.arena && Math.hypot(x + 0.5 - map.arena.centre[0], y + 0.5 - map.arena.centre[1]) > map.arena.radius - 1.1) continue;
+    tiles.push({ x, y });
+  }
+  return tiles;
 }

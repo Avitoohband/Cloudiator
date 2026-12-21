@@ -30,6 +30,8 @@ export type NpcRoutine = {
   keepClear?: boolean;
   periodMs: number;
   steps: NpcStep[];
+  /** The tiles of each step's walk to the next one, when they are known already (a stroller's, src/game/stroll.ts); searched otherwise. */
+  paths?: TilePoint[][];
   meetsWith?: string;
 };
 export type NpcPosition = { x: number; y: number; action: NpcAction; facing: Direction };
@@ -207,7 +209,8 @@ export function keepClearTiles(map: MapData, routine: NpcRoutine, routines: NpcR
 }
 
 type Leg = { step: NpcStep; next: NpcStep; nextAt: number; path: TilePoint[]; length: number };
-const legCache = new WeakMap<MapData, Map<string, Leg[]>>();
+/** Each round's legs, by the round itself, so a stroller's go with it when its slot is over. */
+const legCache = new WeakMap<MapData, WeakMap<NpcRoutine, Leg[]>>();
 
 function gridFor(routine: NpcRoutine, map: MapData): Grid {
   const grid = gridFromMap(map);
@@ -218,40 +221,55 @@ function gridFor(routine: NpcRoutine, map: MapData): Grid {
 
 function legsFor(routine: NpcRoutine, map: MapData): Leg[] {
   let perMap = legCache.get(map);
-  if (!perMap) { perMap = new Map(); legCache.set(map, perMap); }
-  const cached = perMap.get(routine.npcId);
+  if (!perMap) { perMap = new WeakMap(); legCache.set(map, perMap); }
+  const cached = perMap.get(routine);
   if (cached) return cached;
-  const grid = gridFor(routine, map);
+  const grid = routine.paths ? null : gridFor(routine, map);
   const steps = [...routine.steps].sort((a, b) => a.at - b.at);
   const legs = steps.map((step, i) => {
     const next = steps[(i + 1) % steps.length];
     const nextAt = i + 1 < steps.length ? next.at : next.at + routine.periodMs;
-    const path = findPath(grid, { x: step.x, y: step.y }, { x: next.x, y: next.y });
+    const path = grid ? findPath(grid, { x: step.x, y: step.y }, { x: next.x, y: next.y }) : routine.paths![i];
     if (!path) throw new Error(`NPC ${routine.npcId}: no path from ${step.x},${step.y} to ${next.x},${next.y}`);
     return { step, next, nextAt, path, length: pathLength(path) };
   });
-  perMap.set(routine.npcId, legs);
+  perMap.set(routine, legs);
   return legs;
+}
+
+/** The leg an NPC is on at `nowMs` (the stand at its post and the walk to the next one) and how long ago it began. */
+function legAt(routine: NpcRoutine, map: MapData, nowMs: number): { leg: Leg; sinceMs: number } {
+  const legs = legsFor(routine, map);
+  let t = ((nowMs % routine.periodMs) + routine.periodMs) % routine.periodMs;
+  if (t < legs[0].step.at) t += routine.periodMs;
+  for (const leg of legs) {
+    if (t >= leg.step.at && t < Math.max(leg.step.at + leg.step.durationMs, leg.nextAt)) return { leg, sinceMs: t - leg.step.at };
+  }
+  return { leg: legs[0], sinceMs: 0 };
 }
 
 /** Where an NPC is and what it is doing at shared time `nowMs`. */
 export function planNpcPosition(routine: NpcRoutine, map: MapData, nowMs: number, tilesPerSecond = NPC_WALK_TILES_PER_SECOND): NpcPosition {
-  const legs = legsFor(routine, map);
-  const speed = tilesPerSecond / 1000;
-  let t = ((nowMs % routine.periodMs) + routine.periodMs) % routine.periodMs;
-  if (t < legs[0].step.at) t += routine.periodMs;
-  for (const leg of legs) {
-    const { step } = leg;
-    if (t < step.at) continue;
-    if (t < step.at + step.durationMs) return { x: step.x + 0.5, y: step.y + 0.5, action: step.action, facing: step.facing };
-    if (t < leg.nextAt) {
-      const walked = (t - step.at - step.durationMs) * speed;
-      if (walked >= leg.length) return { x: leg.next.x + 0.5, y: leg.next.y + 0.5, action: 'idle', facing: leg.next.facing };
-      const p = pointAlong(leg.path, walked);
-      return { x: p.x, y: p.y, action: 'walk', facing: facingFor(p.dx, p.dy, step.facing) };
-    }
-  }
-  const first = legs[0].step;
+  const { leg, sinceMs } = legAt(routine, map, nowMs);
+  const { step, next } = leg;
+  if (sinceMs < step.durationMs) return { x: step.x + 0.5, y: step.y + 0.5, action: step.action, facing: step.facing };
+  const walked = (sinceMs - step.durationMs) * (tilesPerSecond / 1000);
+  if (walked >= leg.length) return { x: next.x + 0.5, y: next.y + 0.5, action: 'idle', facing: next.facing };
+  const p = pointAlong(leg.path, walked);
+  return { x: p.x, y: p.y, action: 'walk', facing: facingFor(p.dx, p.dy, step.facing) };
+}
+
+/** The tiles an NPC is walking along at `nowMs` and when it set off, or null while it stands (a pet trails its owner by them). */
+export function npcWalkAt(routine: NpcRoutine, map: MapData, nowMs: number, tilesPerSecond = NPC_WALK_TILES_PER_SECOND): { path: TilePoint[]; startedAt: number } | null {
+  const { leg, sinceMs } = legAt(routine, map, nowMs);
+  const walkedMs = sinceMs - leg.step.durationMs;
+  if (walkedMs < 0 || walkedMs * (tilesPerSecond / 1000) >= leg.length) return null;
+  return { path: leg.path, startedAt: nowMs - walkedMs };
+}
+
+/** Reduced motion: an NPC keeps to its first post instead of touring the camp. */
+export function stillNpc(routine: NpcRoutine): NpcPosition {
+  const first = [...routine.steps].sort((a, b) => a.at - b.at)[0];
   return { x: first.x + 0.5, y: first.y + 0.5, action: first.action, facing: first.facing };
 }
 

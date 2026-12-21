@@ -9,6 +9,7 @@
 // Patch 1.9, Task 11: camp NPCs talk (src/game/npc-talk.ts): a click on one shows its next line in a speech bubble the page
 // draws over the camp (`onTalk`), and they show a pointer and a gold ring on hover; Brutus and Livia talk too, and their
 // stalls open the shops. Names and titles follow the Settings choices, with Tidy overlaps (src/game/labels.ts).
+// Patch 2.0.6: some idle gladiators stroll between the campfire, the dummies and the stalls (src/game/stroll.ts).
 import type * as PhaserNS from 'phaser';
 import type { WorldSnapshot, PublicActor, TournamentView } from '@contracts/reads';
 import type { BattleLog, RevealedTimeline } from '@contracts/events';
@@ -29,12 +30,13 @@ import {
 import { assignSpectators, campTournamentFights, campTournamentRoles, freeSeats, mergeCampFights, spectatorSpots, type CampTournamentRole, type SpectatorSpot } from './tournament-camp';
 import { blockedCrowdTiles } from './crowd';
 import { LABEL_BASE, NPC_CLOTH, fighterLook, planStage, stageAt, type LabelPose, type StageFrame, type StageLayout, type StagePlan } from './battle-stage';
-import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, planNpcPosition, heldNpcTime, holdNpc, releaseNpc, NO_HOLD, type NpcHold, type NpcRoutine } from './npcs';
+import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, npcWalkAt, planNpcPosition, stillNpc, heldNpcTime, holdNpc, releaseNpc, NO_HOLD, type NpcHold, type NpcRoutine } from './npcs';
 import { touchTalkTarget, TOUCH_REACH_CSS_PX } from './touch-target';
 import { CLICK_TRAVEL_PX, clampView, panBy, stepZoom, zoomAround, type ViewState } from './camera';
 import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
-import { findPath, gridFromMap, pathLength, pointAlong, type Grid } from './paths';
-import { lightingAt } from './lighting';
+import { findPath, gridFromMap, pathFrom, pathLength, pointAlong, type Grid } from './paths';
+import { STROLL_PACE, STROLL_TILES_PER_SECOND, strollJoin, strollRoutine } from './stroll';
+import { SLOT_MS, lightingAt } from './lighting';
 import { decalStamps } from './ground-decals';
 import { WATER_BG } from './map-layer';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
@@ -145,6 +147,8 @@ export type CampDebugActor = {
   look: string | null;
   /** The name over the head as drawn now: its opacity (Tidy fades names behind to 0.3) and scale; null while it is hidden. */
   nameplate: { alpha: number; scale: number } | null;
+  /** A stroller's stops, the first where its slot's walk starts (2.0.6); null for everyone else. */
+  stroll: readonly TilePoint[] | null;
   /** The light of the torch an NPC carries, where and how bright it is drawn now (patch 1.5.1's night watch), else null. */
   torch: { x: number; y: number; alpha: number } | null;
   /** Task 11b: the "ZzZ" letters drawn over a sleeper now, as world-space boxes with their opacity (empty when none). */
@@ -270,6 +274,11 @@ type ActorView = {
   walk: { path: TilePoint[]; startedAt: number; then: { action: ActionId; facing: Direction }; remove?: boolean; pace: number } | null;
   placement: Placement | null;
   location: string | null;
+  /**
+   * A stroller's walk (2.0.6): its placement's stops and the round built from them, once. It is on the walk from `joinAtMs` on,
+   * once it has walked to it (`v.walk`); until then it waits at the stop where the two meet (`strollJoin`).
+   */
+  stroll?: { stops: readonly TilePoint[]; routine: NpcRoutine; joinAtMs: number } | null;
   npcRoutine?: NpcRoutine;
   /** A merchant stands still while its shop bubble is open (the round's time is held). */
   npcHold: NpcHold;
@@ -869,7 +878,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           views.set(actor.gladiatorId, v);
           this.tagActor(v, campActorTag(actor));
           this.syncTitle(v, actor.title);
-          if (!initial) this.walkTo(v, { x: placement.x, y: placement.y }, now, { action: placement.action, facing: placement.facing }, { from: GATE });
+          this.syncStroll(v, placement);
+          if (initial) this.stroll(v, now);
+          else this.goToPlacement(v, placement, now, GATE);
           continue;
         }
         this.tagActor(existing, campActorTag(actor));
@@ -880,11 +891,15 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         existing.offsetMs = placement.routine.offsetMs;
         existing.activityId = hasArenaTimeline(actor) ? actor.activityId : null;
         existing.startsAtMs = actor.startsAtMs;
+        const strolled = !!existing.stroll;
+        const anotherWalk = this.syncStroll(existing, placement);
         // A fighter in a ring stays there; it walks to its new staging spot when its bout is over. A spectator
         // stays at its spot while its tournament runs (updateArena moves it).
         if (existing.arena || existing.spectator) continue;
+        // A stroller goes on with its walk while its stops are the same (one that is new to it is joined on foot, `goToPlacement`).
+        if (existing.stroll) { if (anotherWalk) this.goToPlacement(existing, placement, now); continue; }
         const target = existing.walk ? existing.walk.path[existing.walk.path.length - 1] : { x: Math.floor(existing.x), y: Math.floor(existing.y) };
-        if (target.x !== placement.x || target.y !== placement.y) this.walkTo(existing, { x: placement.x, y: placement.y }, now, { action: placement.action, facing: placement.facing });
+        if (strolled || target.x !== placement.x || target.y !== placement.y) this.goToPlacement(existing, placement, now);
         else if (existing.walk) existing.walk.then = { action: placement.action, facing: placement.facing };
         else { existing.action = placement.action; existing.facing = placement.facing; }
       }
@@ -893,6 +908,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       for (const [id, v] of views) {
         if (v.kind !== 'player' || seen.has(id)) continue;
         const leaving = layout.away.some(a => a.gladiatorId === id);
+        v.stroll = null;
         if (leaving && !initial) this.walkTo(v, GATE, now, { action: 'idle', facing: 'se' }, { remove: true });
         else this.removeView(v);
       }
@@ -909,6 +925,35 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       });
     }
 
+    /** Keeps a stroller's walk in step with its placement: built once for its stops, never per frame. True when it is another walk. */
+    syncStroll(v: ActorView, placement: Placement): boolean {
+      const stops = placement.stroll;
+      if (stops === v.stroll?.stops) return false;
+      v.stroll = stops ? { stops, routine: strollRoutine(v.id, stops, placement.routine.slotIndex * SLOT_MS, map), joinAtMs: -Infinity } : null;
+      return true;
+    }
+
+    /**
+     * Sends a gladiator to its placement: it walks there from where it is (or `from` a tile). A stroller walks to the stop where
+     * it can join its stroll, which goes on meanwhile for everyone who has just opened the camp.
+     */
+    goToPlacement(v: ActorView, placement: Placement, now: number, from?: TilePoint) {
+      if (!v.stroll || reducedMotion) {
+        this.walkTo(v, { x: placement.x, y: placement.y }, now, { action: placement.action, facing: placement.facing }, { from });
+        return;
+      }
+      const join = strollJoin(v.stroll.routine, map, from ?? { x: Math.floor(v.x), y: Math.floor(v.y) }, now, walkTilesPerSecond);
+      v.stroll.joinAtMs = join.atMs;
+      this.walkTo(v, { x: join.x, y: join.y }, now, { action: 'idle', facing: join.facing }, { from });
+    }
+
+    /** Puts a stroller where its walk has it at `now` (its first stop with reduced motion), unless it is still on its way to it. */
+    stroll(v: ActorView, now: number) {
+      if (!v.stroll || v.walk || v.arena || v.spectator || (!reducedMotion && now < v.stroll.joinAtMs)) return;
+      const p = reducedMotion ? stillNpc(v.stroll.routine) : planNpcPosition(v.stroll.routine, map, now, STROLL_TILES_PER_SECOND);
+      v.x = p.x; v.y = p.y; v.action = p.action; v.facing = p.facing;
+    }
+
     walkTo(v: ActorView, to: TilePoint, now: number, then: { action: ActionId; facing: Direction }, options: { from?: TilePoint; remove?: boolean; pace?: number } = {}) {
       const { from, remove = false, pace = 1 } = options;
       const start = from ?? { x: Math.floor(v.x), y: Math.floor(v.y) };
@@ -919,8 +964,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         v.x = to.x + 0.5; v.y = to.y + 0.5; v.action = then.action; v.facing = then.facing;
         return;
       }
-      v.walk = { path, startedAt: now, then, remove, pace };
       if (from) { v.x = from.x + 0.5; v.y = from.y + 0.5; }
+      // From the very point it stands on: a stroller, or anyone sent elsewhere mid-walk, is between two tiles (2.0.6).
+      v.walk = { path: pathFrom(v, path), startedAt: now, then, remove, pace };
     }
 
     removeView(v: ActorView) {
@@ -1088,6 +1134,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
             if (remove) { this.removeView(v); continue; }
           }
         }
+        if (v.stroll && !v.pose) this.stroll(v, now);
         const pose = v.pose;
         const s = pose ?? worldToScreen(v.x, v.y);
         const depth = pose ? pose.depth : s.y;
@@ -1191,9 +1238,12 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const definition = petDefinitions.get(actor.looks?.pet ?? '');
         const v = views.get(actor.gladiatorId), placement = placements.get(actor.gladiatorId);
         if (!definition || !v || !placement || v.walk?.remove) continue;
+        // A stroller's pet trails it along the leg it walks, at its pace (2.0.6).
+        const leg = !v.walk && v.stroll && v.action === 'walk' ? npcWalkAt(v.stroll.routine, map, now, STROLL_TILES_PER_SECOND) : null;
         const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);
         const pose = petPose({ ...placement, action: v.action === 'sleep' || v.action === 'sit' ? v.action : 'idle', facing: v.facing, position: { x: v.x, y: v.y }, occupied,
-          walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace } : null }, map, now);
+          walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace }
+            : leg ? { ...leg, tilesPerSecond: STROLL_TILES_PER_SECOND } : null }, map, now);
         if (!pose) continue;
         occupiedPets.push(pose); wanted.add(actor.gladiatorId);
         const direction = manifest.directions[pose.dir], directional = definition.animations[pose.action];
@@ -1365,7 +1415,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           // back, a late read): it starts back from its ring spot, where the fight and result were due.
           if (v.walk && finished.has(v.arena.battleId)) this.standAt(v, v.arena.spot, 'idle', v.arena.spot.facing);
           v.arena = null;
-          if (v.placement) this.walkTo(v, { x: v.placement.x, y: v.placement.y }, now, { action: v.placement.action, facing: v.placement.facing });
+          if (v.placement) this.goToPlacement(v, v.placement, now);
         }
         this.placeTournamentEntrant(v, now, unfinished.has(v.id));
         // Warm-up animation until the bout is revealed; it grants nothing.
@@ -1505,7 +1555,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         this.walkTo(v, seat, now, { action: 'idle', facing: seat.facing });
       } else if (!seat && v.spectator) {
         v.spectator = null;
-        if (!v.arena && v.placement) this.walkTo(v, { x: v.placement.x, y: v.placement.y }, now, { action: v.placement.action, facing: v.placement.facing });
+        if (!v.arena && v.placement) this.goToPlacement(v, v.placement, now);
       }
       const champion = v.marker?.text !== 'BOT' && entrant && !inRing && tournamentRoles.get(v.id)?.role === 'champion';
       const crowned = v.marker?.text === 'Champion';
@@ -1759,12 +1809,6 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     };
   }
 
-  /** Reduced motion: NPCs keep to their first post instead of touring the camp. */
-  function stillNpc(routine: NpcRoutine) {
-    const first = [...routine.steps].sort((a, b) => a.at - b.at)[0];
-    return { x: first.x + 0.5, y: first.y + 0.5, action: first.action, facing: first.facing };
-  }
-
   /** Frame (layer-relative suffix for players, full name for NPCs) and mirroring for an actor at `now`. */
   function frameFor(v: ActorView, now: number): { frame: string; flip: boolean } {
     const flip = v.facing === 'sw' || v.facing === 'nw';
@@ -1776,8 +1820,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
     const dirs = gladiator.animations[v.action as ActionId] ?? gladiator.animations.idle;
     const anim = manifest.animations[back && dirs.ne ? dirs.ne : dirs.se];
-    // A jog steps through the walk loop as much faster as it moves.
-    const at = v.walk && v.walk.pace !== 1 ? v.walk.startedAt + (now - v.walk.startedAt) * v.walk.pace : now;
+    // A jog steps through the walk loop as much faster as it moves, a stroll as much slower.
+    const at = v.walk && v.walk.pace !== 1 ? v.walk.startedAt + (now - v.walk.startedAt) * v.walk.pace
+      : !v.walk && v.stroll && v.action === 'walk' ? now * STROLL_PACE : now;
     const frame = anim.frames[frameIndex(anim, at + v.offsetMs)];
     return { frame: frame.slice(frame.indexOf('/') + 1), flip };
   }
@@ -1994,6 +2039,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           title: v.titleLabel ? { text: v.titleLabel.text, visible: v.titleLabel.visible, box: (() => { const b = v.titleLabel.getBounds(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })() } : null,
           plates: [v.label, v.marker].filter((t): t is PhaserNS.GameObjects.Text => !!t && t.visible).map(t => { const b = t.getBounds(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }),
           look: v.npcLook ?? null,
+          stroll: v.stroll?.stops ?? null,
           torch: v.torch?.visible ? { x: v.torch.x, y: v.torch.y, alpha: v.torch.alpha } : null,
           nameplate: v.label.visible ? { alpha: v.label.alpha, scale: v.label.scaleX } : null,
           zzz: zzzDebug(v.zzz),

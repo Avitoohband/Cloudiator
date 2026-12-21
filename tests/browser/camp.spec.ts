@@ -3,11 +3,13 @@ import { expect, test, type Page } from './fixtures';
 import { drawSlices, hidesActor } from '../../src/game/depth';
 import { decodePng } from '../../assets/source/tools/png.mjs';
 import { worldToScreen } from '../../src/game/iso';
-import { locationKind, tintFor } from '../../src/game/actors';
+import { idlePlace, locationKind, tintFor } from '../../src/game/actors';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES } from '../../supabase/functions/_shared/domain/appearance';
 import { NPC_ROUTINES, npcPostTiles, planNpcPosition } from '../../src/game/npcs';
 import { SLOT_MS } from '../../src/game/lighting';
+import { STROLL_TILES_PER_SECOND, strollRoutine } from '../../src/game/stroll';
 import type { AssetManifest, MapData } from '../../src/game/assets';
+import type { PublicActor } from '../../supabase/functions/_shared/contracts/reads';
 import { createDemoWorld } from '../../src/game/demo-world';
 import { blockedCrowdTiles, crowdTiles, hiddenTiles } from '../../src/game/crowd';
 import { campOccluders } from '../fixtures/camp-occluders';
@@ -28,7 +30,8 @@ test.describe('public cosmetic companions in the camp', () => {
     await page.goto('/game/'); await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true);
     await expect.poll(async () => (await campState(page)).pets.length).toBe(1);
     let state = await campState(page), dog = state.pets[0], actor = state.actors.find(actor => actor.id === flow.owner.gladiatorId)!;
-    expect(dog.ownerId).toBe(flow.owner.gladiatorId); expect(dog.frame).toMatch(/^pet-camp-dog\/idle\//);
+    // An idle owner may sit by the campfire (2.0.6): the dog sits with it.
+    expect(dog.ownerId).toBe(flow.owner.gladiatorId); expect(dog.frame).toMatch(actor.action === 'sit' ? /^pet-camp-dog\/sit\// : /^pet-camp-dog\/idle\//);
     expect([Math.floor(dog.x), Math.floor(dog.y)]).not.toEqual([Math.floor(actor.x), Math.floor(actor.y)]);
     const map = readJson('public/assets/camp/map.json'); expect(map.walkable[Math.floor(dog.y)][Math.floor(dog.x)]).toBe('1');
     for (const other of state.actors) expect([Math.floor(dog.x), Math.floor(dog.y)]).not.toEqual([Math.floor(other.x), Math.floor(other.y)]);
@@ -57,8 +60,11 @@ const propFrames: Record<string, { frame: { x: number; y: number; w: number; h: 
 const manifest = readJson('public/assets/manifest.json');
 /** The camp props atlas image the manifest names (by its content: final review F1). */
 const propsImage: { width: number; rgba: Uint8Array } = decodePng(readFileSync(`public/assets/${manifest.atlases['camp-props'].image}`));
-/** Where each kind of public location belongs (spec §3.3), written independently of the scene code. */
-const EXPECTED_ZONE: Record<string, string> = { training: 'training', rest: 'rest', arena: 'arena', tournament: 'arena', orientation: 'expedition-gate', idle: 'merchants' };
+/**
+ * Where each kind of public location belongs (spec §3.3), written independently of the scene code. Idle gladiators spread over
+ * the campfire, the dummies and the stalls (2.0.6), and some stroll between them.
+ */
+const EXPECTED_ZONES: Record<string, string[]> = { training: ['training'], rest: ['rest'], arena: ['arena'], tournament: ['arena'], orientation: ['expedition-gate'], idle: ['rest', 'training', 'merchants'] };
 
 async function openCamp(page: Page) {
   await page.goto('/game/?mode=fixture');
@@ -94,9 +100,10 @@ test.describe('living isometric camp', () => {
     const players = state.actors.filter(a => a.kind === 'player');
     expect(new Set(players.map(a => a.location)).size).toBeGreaterThanOrEqual(4);
     for (const a of players) {
-      const zone = campMap.zones.find(z => z.id === EXPECTED_ZONE[locationKind(a.location!)])!;
-      expect(a.zone, `${a.name} (${a.location})`).toBe(zone.id);
-      const [tx, ty] = [Math.floor(a.x), Math.floor(a.y)];
+      expect(EXPECTED_ZONES[locationKind(a.location!)], `${a.name} (${a.location})`).toContain(a.zone);
+      const zone = campMap.zones.find(z => z.id === a.zone)!;
+      // A stroller belongs to the place of its first stop, wherever on its walk it is.
+      const { x: tx, y: ty } = a.stroll?.[0] ?? { x: Math.floor(a.x), y: Math.floor(a.y) };
       const b = zone.bounds;
       expect(tx >= b.x && ty >= b.y && tx < b.x + b.w && ty < b.y + b.h, `${a.name} at ${tx},${ty} outside ${zone.id}`).toBe(true);
       expect(posts.has(`${tx},${ty}`), `${a.name} stands on an NPC post`).toBe(false);
@@ -1062,6 +1069,155 @@ test.describe('living isometric camp', () => {
 });
 
 // Patch 1.7: a worn title in gold over the name in the camp (spec "Where a title shows").
+// Patch 2.0.6: some idle gladiators stroll between the campfire, the dummies and the stalls (src/game/stroll.ts).
+test.describe('strollers on the camp paths', () => {
+  test.skip(production, 'The camp harness runs on the fixture preview only.');
+  const map = readJson('public/assets/camp/map.json') as MapData;
+  /** The clock is held, so the slot need not be today's: every run sees the same camp. */
+  const FIRST_SLOT = 373_248;
+  const solid = new Set(map.props.filter(p => !p.walkable).flatMap(p => Array.from({ length: p.w * p.d }, (_, i) => `${p.x + (i % p.w)},${p.y + Math.floor(i / p.w)}`)));
+  type Spot = { x: number; y: number; walking: boolean; action: string; stroll: readonly { x: number; y: number }[] | null };
+
+  /** A camp of 50 idle gladiators, the owner with a dog among them, in a slot where the owner strolls; the clock is held at its start. */
+  async function openStroll(page: Page) {
+    await openCamp(page);
+    const [owner] = await page.evaluate(() => window.__cloudiatorCamp!.world()!.actors);
+    let slot = FIRST_SLOT;
+    while (idlePlace(owner.gladiatorId, slot) !== 'stroll') slot += 1;
+    const idle = { location: 'camp', activityId: null, activityStatus: 'idle' } as const;
+    const crowd: PublicActor[] = [{ ...owner, ...idle, looks: { banner: null, pet: 'camp-dog' } }, ...createDemoWorld(slot * SLOT_MS, 49, 0).actors.map(a => ({ ...a, ...idle }))];
+    await freeze(page, slot * SLOT_MS);
+    await show(page, slot, crowd);
+    return { ownerId: owner.gladiatorId, slot, crowd };
+  }
+  const freeze = (page: Page, ms: number) => page.evaluate(at => window.__cloudiatorCamp!.freezeClock(at), ms);
+  const show = (page: Page, slot: number, actors: PublicActor[]) => page.evaluate(world => window.__cloudiatorCamp!.setWorld(world),
+    { revision: `stroll-${slot}`, serverNowMs: slot * SLOT_MS, slotIndex: slot, actors });
+  /** Where every gladiator is at each step of the held clock, drawn once per step. */
+  const watch = (page: Page, from: number, to: number, stepMs: number) => page.evaluate(async ({ from, to, stepMs }) => {
+    const samples: { ms: number; actors: Record<string, Spot> }[] = [];
+    for (let ms = from; ms <= to; ms += stepMs) {
+      window.__cloudiatorCamp!.freezeClock(ms);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      samples.push({ ms, actors: Object.fromEntries(window.__cloudiatorCamp!.state()!.actors.filter(a => a.kind === 'player')
+        .map(a => [a.id, { x: a.x, y: a.y, walking: a.walking, action: a.action, stroll: a.stroll }])) });
+    }
+    return samples;
+  }, { from, to, stepMs });
+  const plan = (id: string, stops: Spot['stroll'], slot: number, ms: number) => {
+    const p = planNpcPosition(strollRoutine(id, stops!, slot * SLOT_MS, map), map, ms, STROLL_TILES_PER_SECOND);
+    return { x: p.x, y: p.y, action: p.action };
+  };
+  /** The time in a slot the owner's stroll first leaves its first stop. */
+  const setsOff = (id: string, stops: Spot['stroll'], slot: number) => slot * SLOT_MS + strollRoutine(id, stops!, slot * SLOT_MS, map).steps[0].durationMs;
+
+  test('a stroller walks the paths, never over a prop, with its name, depth, dog, ring, camera and card', async ({ page }) => {
+    const { ownerId, slot } = await openStroll(page);
+    // Everyone has come in from the gate and the strollers have joined their walks: a stroll a quarter of an hour into the slot.
+    await freeze(page, slot * SLOT_MS + 15 * 60_000);
+    await nextFrames(page);
+    const strollers = (await campState(page)).actors.filter(a => a.stroll);
+    expect(strollers.map(a => a.id)).toContain(ownerId);
+    expect(strollers.length).toBeGreaterThan(3);
+    const owner = strollers.find(a => a.id === ownerId)!;
+    const { periodMs } = strollRoutine(ownerId, owner.stroll!, slot * SLOT_MS, map);
+    const rounds = Math.ceil((15 * 60_000) / periodMs);
+    const leaves = setsOff(ownerId, owner.stroll, slot) + rounds * periodMs;
+
+    // 30 seconds, as the owner sets off from its first stop.
+    const samples = await watch(page, leaves - 5_000, leaves + 25_000, 1_000);
+    for (const { id, name, stroll } of strollers) {
+      const spots = samples.map(s => s.actors[id]);
+      samples.forEach(({ ms }, i) => {
+        const { x, y, action } = spots[i];
+        const where = plan(id, stroll, slot, ms);
+        expect([x, y].map(n => n.toFixed(4)), `${name} at ${ms}`).toEqual([where.x, where.y].map(n => n.toFixed(4)));
+        expect(action, `${name} at ${ms}`).toBe(where.action);
+        const tile = `${Math.floor(x)},${Math.floor(y)}`;
+        expect(solid.has(tile), `${name} on a prop at ${tile}`).toBe(false);
+        expect(map.walkable[Math.floor(y)][Math.floor(x)], `${name} at ${tile}`).toBe('1');
+        if (i) expect(Math.hypot(x - spots[i - 1].x, y - spots[i - 1].y), `${name} at ${ms}`).toBeLessThanOrEqual(STROLL_TILES_PER_SECOND + 1e-6);
+      });
+    }
+    const path = samples.map(s => s.actors[ownerId]);
+    expect(Math.hypot(path.at(-1)!.x - path[0].x, path.at(-1)!.y - path[0].y)).toBeGreaterThan(3);
+    expect([path[0].action, path.at(-1)!.action]).toEqual(['idle', 'walk']);
+
+    // Mid-walk, followed: everything that marks a gladiator is where it is now.
+    await page.evaluate(({ id, at }) => {
+      window.__cloudiatorCamp!.centerOn(at.x, at.y, 2);
+      window.__cloudiatorCamp!.emit('follow-character', { gladiatorId: id });
+    }, { id: ownerId, at: path[0] });
+    const feetOf = (a: { x: number; y: number }) => worldToScreen(a.x, a.y);
+    for (const ms of [leaves + 8_000, leaves + 14_000]) {
+      await freeze(page, ms);
+      await expect.poll(async () => { const s = await campState(page), at = feetOf(s.actors.find(a => a.id === ownerId)!); return Math.hypot(s.camera.centerX - at.x, s.camera.centerY - (at.y - 24)); }).toBeLessThan(2);
+      const state = await campState(page);
+      const walker = state.actors.find(a => a.id === ownerId)!;
+      const feet = feetOf(walker);
+      expect([walker.action, walker.walking]).toEqual(['walk', false]);
+      expect(walker.frame).toMatch(/walk/);
+      expect(walker.depth).toBeCloseTo(feet.y, 3);
+      expect(walker.plates[0].x + walker.plates[0].width / 2).toBeCloseTo(feet.x, 0);
+      expect(state.ring!.x).toBeCloseTo(feet.x, 3);
+      const dog = state.pets.find(p => p.ownerId === ownerId)!;
+      expect(dog.action).toBe('walk');
+      expect(Math.hypot(dog.x - walker.x, dog.y - walker.y)).toBeCloseTo(0.6, 1);
+    }
+    const box = (await page.locator('canvas').boundingBox())!;
+    const at = (await page.evaluate(id => window.__cloudiatorCamp!.screenOf(id), ownerId))!;
+    await page.mouse.click(box.x + at.x, box.y + at.y - 16);
+    expect((await campState(page)).selected).toBe(ownerId);
+    await expect(page.getByRole('dialog', { name: 'Profile: Aster', exact: true })).toBeVisible();
+  });
+
+  test('a new slot sends strollers on from where they are, mid-walk too, with no jump', async ({ page }) => {
+    test.slow();
+    const { slot, crowd } = await openStroll(page);
+    const change = (slot + 1) * SLOT_MS;
+    const [before] = await watch(page, change - 250, change - 250, 1);
+    const strolled = Object.entries(before.actors).filter(([, a]) => a.stroll);
+    const midWalk = strolled.filter(([, a]) => a.action === 'walk' && (Math.abs(a.x % 1 - 0.5) > 0.1 || Math.abs(a.y % 1 - 0.5) > 0.1));
+    expect(midWalk.length).toBeGreaterThan(0);
+    await freeze(page, change);
+    await show(page, slot + 1, crowd);
+    const samples = [before, ...await watch(page, change, change + 90_000, 500)];
+    for (const [i, { ms, actors }] of samples.entries()) {
+      if (!i) continue;
+      const previous = samples[i - 1];
+      for (const [id, a] of Object.entries(actors)) {
+        const from = previous.actors[id];
+        // Nobody covers more ground than the walk speed allows (1 tile a second).
+        expect(Math.hypot(a.x - from.x, a.y - from.y), `${id} at +${ms - change} ms`).toBeLessThanOrEqual((ms - previous.ms) / 1000 + 1e-6);
+      }
+    }
+    const last = samples.at(-1)!;
+    const strollers = Object.entries(last.actors).filter(([, a]) => a.stroll);
+    expect(strollers.length).toBeGreaterThan(0);
+    // Those who strolled before went on: to the new slot's walk, or to the place they were given.
+    for (const [id] of midWalk) expect(Math.hypot(last.actors[id].x - before.actors[id].x, last.actors[id].y - before.actors[id].y), id).toBeGreaterThan(0.1);
+    // By now every stroller is where anyone who opens the camp sees it.
+    const later = change + 10 * 60_000;
+    const [settled] = await watch(page, later, later, 1);
+    for (const [id, a] of strollers) {
+      const where = plan(id, a.stroll, slot + 1, later);
+      expect([settled.actors[id].x, settled.actors[id].y].map(n => n.toFixed(4)), id).toEqual([where.x, where.y].map(n => n.toFixed(4)));
+    }
+  });
+
+  test('stands at its first stop with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { slot } = await openStroll(page);
+    const samples = await watch(page, slot * SLOT_MS, slot * SLOT_MS + 90_000, 15_000);
+    const strollers = Object.entries(samples[0].actors).filter(([, a]) => a.stroll);
+    expect(strollers.length).toBeGreaterThan(3);
+    for (const { ms, actors } of samples) for (const [id, { stroll }] of strollers) {
+      const { x, y, action, walking } = actors[id];
+      expect({ x, y, action, walking }, `${id} at ${ms}`).toEqual({ x: stroll![0].x + 0.5, y: stroll![0].y + 0.5, action: 'idle', walking: false });
+    }
+  });
+});
+
 test.describe('worn titles in the camp', () => {
   test.skip(production, 'The camp harness runs on the fixture preview only.');
 

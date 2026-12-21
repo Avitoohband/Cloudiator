@@ -6,7 +6,7 @@ import { pointAlong } from '../../src/game/paths';
 
 const map = { ...loadAssetManifest().maps.find(map => map.id === 'camp')!, width: 8, height: 6, walkable: Array(6).fill('11111111'), props: [] };
 const owner: Placement = { gladiatorId: 'owner', x: 3, y: 2, facing: 'se', action: 'idle', zone: 'merchants', stationId: null,
-  routine: { gladiatorId: 'owner', kind: 'idle', zone: 'merchants', variant: 'browse', offsetMs: 0, tint: { skin: 0, cloth: 0, hair: 0 }, layers: [], sleepLayers: [], dyes: {}, idle: 'stalls' } };
+  routine: { gladiatorId: 'owner', slotIndex: 0, kind: 'idle', zone: 'merchants', variant: 'browse', offsetMs: 0, tint: { skin: 0, cloth: 0, hair: 0 }, layers: [], sleepLayers: [], dyes: {}, idle: 'stalls' } };
 const tile = (point: { x: number; y: number }) => `${Math.floor(point.x)},${Math.floor(point.y)}`;
 
 describe('presentation-only camp dog placement', () => {

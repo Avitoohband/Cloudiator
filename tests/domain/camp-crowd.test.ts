@@ -7,6 +7,7 @@ import { loadAssetManifest, type TilePoint } from '@/game/assets';
 import { IDLE_MIX, idlePlace, layoutCamp, planActorRoutine, type IdlePlace } from '@/game/actors';
 import { blockedCrowdTiles, crowdTiles, crowding, hiddenTiles } from '@/game/crowd';
 import { npcPostTiles } from '@/game/npcs';
+import { facingFor } from '@/game/paths';
 import { freeSeats, spectatorSpots } from '@/game/tournament-camp';
 import { campOccluders } from '../fixtures/camp-occluders';
 
@@ -135,6 +136,7 @@ describe('idle gladiators spread over the camp (2.0.6)', () => {
       expect(r.idle).toBe(place);
       if (place === 'dummies') expect([r.zone, r.variant]).toEqual(['training', 'practice']);
       else if (place === 'stalls') expect([r.zone, r.variant]).toEqual(['merchants', 'browse']);
+      else if (place === 'stroll') expect([r.zone, r.variant]).toEqual(['rest', 'browse']);
       else { expect(r.zone).toBe('rest'); expect(['sit', 'eat']).toContain(r.variant); seen.add(r.variant!); }
     }
     expect([...seen].sort()).toEqual(['eat', 'sit']);
@@ -173,5 +175,64 @@ describe('idle gladiators spread over the camp (2.0.6)', () => {
       }
       expect(new Set(all.map(key)).size, `${slot} tiles`).toBe(50);
     }
+  });
+
+  const crowd = (n: number, location: PublicActor['location'] = 'camp', from = 0) => Array.from({ length: n }, (_, i) => actor(from + i, location));
+  const layout = (actors: PublicActor[], slot: number, previous?: ReturnType<typeof layoutCamp>['placements']) =>
+    layoutCamp(actors, camp, slot, { reserved: posts, blocked: hidden, previous }).placements;
+
+  it('gives every stroller three stops, the first its own tile, where it stands; nobody else is placed on any of them', () => {
+    let strollers = 0;
+    for (const slot of [373_248, 373_249, 373_250, 373_251]) {
+      const all = [...layout([...crowd(44), ...crowd(3, 'training', 200), ...crowd(3, 'rest', 300)], slot).values()];
+      expect(all, `${slot}`).toHaveLength(50);
+      const spots = new Set(all.map(key));
+      const stops: string[] = [];
+      for (const p of all) {
+        expect(!!p.stroll, `${slot} ${p.gladiatorId}`).toBe(p.routine.idle === 'stroll');
+        if (!p.stroll) continue;
+        strollers += 1;
+        expect(p.stroll).toHaveLength(3);
+        expect(p.stroll[0]).toEqual({ x: p.x, y: p.y });
+        expect([p.action, p.stationId]).toEqual(['idle', null]);
+        expect(p.facing).toBe(facingFor(p.stroll[1].x - p.x, p.stroll[1].y - p.y));
+        const { x, y, w, h } = camp.zones.find(z => z.id === p.zone)!.bounds;
+        expect(p.x >= x && p.y >= y && p.x < x + w && p.y < y + h, `${slot} ${key(p)} in ${p.zone}`).toBe(true);
+        for (const stop of p.stroll.slice(1)) expect(spots.has(key(stop)), `${slot} ${key(stop)} is someone's spot`).toBe(false);
+        for (const stop of p.stroll) expect(hidden.has(key(stop)) || posts.has(key(stop)), `${slot} ${key(stop)}`).toBe(false);
+        stops.push(...p.stroll.map(key));
+      }
+      expect(new Set(stops).size, `${slot}: a stop shared by two strollers`).toBe(stops.length);
+    }
+    expect(strollers).toBeGreaterThan(12);
+  });
+
+  it('keeps a stroller\'s stops for the slot while others come and go, off everyone who comes, and plans new ones for the next slot', () => {
+    const slot = 373_248;
+    const first = layout(crowd(20), slot);
+    const strollers = [...first.values()].filter(p => p.stroll);
+    expect(strollers.length).toBeGreaterThan(1);
+    const grown = layout([...crowd(50), ...crowd(10, 'training', 400)], slot, first);
+    const later = new Set([...grown.values()].filter(p => !first.has(p.gladiatorId)).flatMap(p => (p.stroll ?? [p]).map(key)));
+    for (const p of strollers) {
+      // The same array: the scene rebuilds a walk only when its stops change.
+      expect(grown.get(p.gladiatorId)!.stroll, p.gladiatorId).toBe(p.stroll);
+      for (const stop of p.stroll!) expect(later.has(key(stop)), `${key(stop)} taken by someone who came later`).toBe(false);
+    }
+    // One who strolls again next slot sets out anew, on the stops every viewer gets for that slot.
+    const again = crowd(400).filter(a => idlePlace(a.gladiatorId, slot) === 'stroll' && idlePlace(a.gladiatorId, slot + 1) === 'stroll').slice(0, 3);
+    expect(again).toHaveLength(3);
+    const now = layout(again, slot);
+    const next = layout(again, slot + 1, now);
+    expect([...next.values()].map(p => p.stroll)).toEqual([...layout(again, slot + 1).values()].map(p => p.stroll));
+    for (const [id, p] of now) expect(next.get(id)!.stroll, id).not.toEqual(p.stroll);
+  });
+
+  it('drops nobody when the camp is too full for three stops each', () => {
+    const walkers = crowd(2000).filter(a => idlePlace(a.gladiatorId, 373_248) === 'stroll').slice(0, 120);
+    const all = [...layout(walkers, 373_248).values()];
+    expect(all).toHaveLength(120);
+    expect(new Set(all.flatMap(p => (p.stroll ?? [p]).map(key))).size).toBe(all.reduce((sum, p) => sum + (p.stroll?.length ?? 1), 0));
+    expect(all.some(p => (p.stroll?.length ?? 0) < 3)).toBe(true);
   });
 });

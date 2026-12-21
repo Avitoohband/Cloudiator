@@ -30,6 +30,8 @@ import { renderMapTiles, renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
 import { renderPveMapProps } from './generators/pve30-props.mjs';
 import { renderMeadowStructures } from './generators/meadow-structures.mjs';
+import { renderMeadowFurnishings } from './generators/meadow-furnishings.mjs';
+import { renderMeadowNature } from './generators/meadow-nature.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
 import { renderRaidArt } from './generators/raid-art.mjs';
@@ -145,20 +147,26 @@ Object.assign(animations, pets.animations);
 addAtlas('camp', 'camp/tiles.png', renderTileset('camp'), 'tiles', src('generators/tiles.mjs'), { columns: 8, padding: 2 });
 // Meadow camp (2.0.4): the halls, pavilion, towers, gate, fountain and flags ported from Codex's preview, not yet placed.
 // The redrawn gate is `gate-tower` and `gate-arch-meadow`, beside today's `gate-pillar` and `gate-arch` until the Meadow
-// layout swaps them in.
-const MEADOW_STRUCTURES = [src('generators/meadow-structures.mjs'), src('generators/meadow-kit.mjs')];
+// layout swaps them in. Task 4: the timber fence, field cots and straw dummies replace today's palisade, beds and dummy in
+// place (today's `dummy` stays for the training schedule card); the rails, blankets, trees, bushes and ground decals wait
+// for the Meadow layout.
+const MEADOW_ART = [src('generators/meadow-structures.mjs'), src('generators/meadow-kit.mjs'),
+  src('generators/meadow-furnishings.mjs'), src('generators/meadow-nature.mjs')];
 const campProps = [
   ...renderCampProps(),
   ...arenaSegmentAnchors().map(({ index, anchorTile }) => ({ name: `arena-wall/${index}`, ...arenaSegment(index, CAMP.arenaCentre, anchorTile) })),
   ...renderMeadowStructures(),
+  ...renderMeadowFurnishings(),
+  ...renderMeadowNature(),
 ];
-addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, MEADOW_STRUCTURES);
+addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, MEADOW_ART);
 const meta = list => Object.fromEntries(list.map(({ name, canvas, anchorX, anchorY, ...m }) => [name, m]));
 const camp = buildCamp(meta(campProps));
 emitJson('camp/map.json', camp, src('generators/maps.mjs'),
-  [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), ...MEADOW_STRUCTURES]);
+  [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), ...MEADOW_ART]);
 const christmas = renderChristmasProps();
-addAtlas('camp-christmas', 'camp/christmas.png', propFrames(christmas), 'props', src('generators/christmas.mjs'), { padding: 2, maxWidth: 256 }, [src('generators/props.mjs')]);
+addAtlas('camp-christmas', 'camp/christmas.png', propFrames(christmas), 'props', src('generators/christmas.mjs'), { padding: 2, maxWidth: 256 },
+  [src('generators/props.mjs'), ...MEADOW_ART]);
 const campAnimals = renderCampAnimals();
 addAtlas('camp-animals', 'camp/animals.png', actorFrames(campAnimals.frames), 'actor', src('generators/camp-animals.mjs'), { columns: 8 }, [src('generators/pets.mjs'), src('generators/rig.mjs')]);
 Object.assign(animations, campAnimals.animations);

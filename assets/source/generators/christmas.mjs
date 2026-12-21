@@ -1,6 +1,7 @@
 // Still holiday props. The canvas anchor matches the tile north vertex and the fence art.
 import { PixelCanvas } from '../tools/canvas.mjs';
 import { finishProp, propCanvas } from './props.mjs';
+import { TOP_BEAM } from './meadow-furnishings.mjs';
 
 const shade = PixelCanvas.shade;
 const foliage = shade('grass2', 'leaf1', 'leaf3', { depth: 3 });
@@ -69,10 +70,11 @@ function snowPatch(wide) {
 function lights(direction) {
   const p = propCanvas(1, 1, 28);
   const { c, m, g } = p;
-  // The palisade's rail follows the half-cell line 26 pixels above its ground points.
+  // The Meadow palisade's top beam runs TOP_BEAM (20) pixels above the half-cell line through its ground points; the strand
+  // hangs from it (until 2.0.4 it hung from the old palisade's rail, 26 pixels up).
   const strand = [0.10, 0.25, 0.40, 0.55, 0.70, 0.85].map((u, i) => {
     const [x, y] = direction === 'se' ? g(u, 0.5) : g(0.5, u);
-    return [x, y - 26 + [0, 2, 3, 3, 2, 0][i]];
+    return [x, y - TOP_BEAM + [0, 2, 3, 3, 2, 0][i]];
   });
   c.paint(m().curve(strand), 'leaf3');
   strand.forEach(([x, y], i) => lamp(c, Math.round(x), Math.round(y) + 1, i % 2 === 0));

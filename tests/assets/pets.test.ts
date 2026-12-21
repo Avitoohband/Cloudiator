@@ -23,11 +23,15 @@ const OLD_ICONS = ['money', 'renown', 'stamina', 'xp', 'level', 'hp', 'training'
 const UNCHANGED_OUTPUTS = {
   'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
-  'camp/map.json': '3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66',
+  // Meadow Task 4 (2.0.4): the practice stations' dummies are now `dummy-crimson` and `dummy-teal` (sortY 16); nothing
+  // else in the map changed. Was 3094df2b….
+  'camp/map.json': '09a9525c897b199d78c2f1f1f2a102885dad19af22f909d2ab9695441bbc0166',
   // Meadow Task 3 (2.0.4) appended the Meadow halls, towers, gate, fountain and flags to the camp props page; today's 55
-  // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json).
-  'camp/props.94fa3f78e8.png': '94fa3f78e8f44988cdbcd55107e23938a3d1f37c9ee8a2e3049ea4a7847f16aa',
-  'camp/props.json': '50d5bdc76cf2fdbfae6c543f084906a1b9cc40091444c1d8808db34cc7e42bef',
+  // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json). Task 4 redrew the palisade and
+  // the beds in place and appended the rails, blankets, dummies, trees, bushes and ground decals; today's 62 other frames
+  // kept their pixels and entries (only their places on the page moved). Was 94fa3f78e8… (png) and 50d5bdc7… (json).
+  'camp/props.40d62e929f.png': '40d62e929f23cabe44e0512e9606edf73914a05b74af14db3eddc3ea1f560f7d',
+  'camp/props.json': 'c6d43ee3bf64ba0ed327e19d70468487a9469501eeefa0f6528c045fb65b3931',
   'camp/tiles.ceaf9f6a97.png': 'ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b',
   'camp/tiles.json': '24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259',
   'effects/combat.24a3bf1210.png': '24a3bf121083d7be89c13c68388f097dd9063633b9e7624c0ef2dbce740f7a42',

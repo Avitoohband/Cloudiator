@@ -200,8 +200,9 @@ export function buildCamp(propMeta) {
   const training = [];
   [[5, 14], [7, 14], [9, 14], [5, 16], [7, 16], [9, 16]].forEach(([x, y], i) => training.push({ id: `weights-${i}`, kind: 'weights', x, y, facing: 'se' }));
   b.place('weight-rack', 11, 14);
+  // Each practice station faces a straw dummy up and to its right: crimson for even stations, teal for odd (Meadow, 2.0.4).
   [[5, 20], [8, 20], [11, 20], [5, 23]].forEach(([x, y], i) => {
-    b.place('dummy', x + 1, y - 1);
+    b.place(i % 2 ? 'dummy-teal' : 'dummy-crimson', x + 1, y - 1);
     training.push({ id: `practice-${i}`, kind: 'practice', x, y, facing: 'se' });
   });
   [[8, 24], [11, 24], [11, 17]].forEach(([x, y], i) => {

@@ -143,7 +143,8 @@ describe('camp beds (Task 7c)', () => {
 
   it('lays the sleeper along the bed (Task 11b): head on the pillow, feet on the foot tile, the body on the 2:1 diagonal', () => {
     // Avi, 2026-11-11: "could you make the character sleep straight on the bed". A bed runs along map x, which slopes down to the
-    // right at 2:1 on screen; the pillow is at u 0.17-0.44 of the head tile and the gold band at u 1.31-1.37 (props.mjs bedroll).
+    // right at 2:1 on screen. In the projection below, the Meadow cot's pillow is at u 0.20-0.61 and its blanket's top starts at
+    // u 1.02, on the foot tile (cotStyle in meadow-furnishings.mjs; the pillow lies 6 px up and the blanket 4 px up, not 8).
     // A body pixel is taken to lie on the blanket's top, 8 px over the ground (the bed's top plus one), and is projected to the
     // bed's own (u along, v across) tile coordinates from the station's tile centre, (0.5, 0.5).
     const SURFACE = 8;

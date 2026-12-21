@@ -1,24 +1,8 @@
 // Read back the shipped frames and the same placements the cards can use.
 // The sheets are unfiltered so a one-pixel gap or fringe is visible at 4×.
 import { PixelCanvas } from './canvas.mjs';
-
-function fit(src, width, height) {
-  if (src.width === width && src.height === height) return src;
-  const out = new PixelCanvas(width, height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const col = Math.floor((x + .5) * src.width / width);
-    const row = Math.floor((y + .5) * src.height / height);
-    const i = (row * src.width + col) * 4;
-    out.data.set(src.data.subarray(i, i + 4), (y * width + x) * 4);
-  }
-  return out;
-}
-
-export function scheduleBackdrop(frame, site, recipe) {
-  const card = new PixelCanvas(216, 106).blit(frame('raid-art', recipe.sky), 0, 0);
-  for (const [key, x, y, w, h] of recipe.layers) card.blit(fit(frame(site, key), w, h), x, y);
-  return card;
-}
+import { fit, scheduleBackdrop } from './schedule-scene.mjs';
+export { scheduleBackdrop };
 
 const block = (c, x, y, w, h, color) => c.paint(c.mask().rect(x, y, w, h), color);
 function paper(w, h) {

@@ -26,6 +26,8 @@
 //   node assets/source/tools/review-sheets.mjs --menus [dir]
 // Schedule raid backdrops, card compositions, portraits and all new poses:
 //   node assets/source/tools/review-sheets.mjs --schedart [dir]
+// Prebuilt Schedule cards and foe portraits, labelled by manifest key at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --cardsheet [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -71,8 +73,11 @@ const HOUSE = houseFlag >= 0;
 const menusFlag = process.argv.indexOf('--menus');
 const MENUS = menusFlag >= 0;
 const schedartFlag = process.argv.indexOf('--schedart');
+const cardsheetFlag = process.argv.indexOf('--cardsheet');
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = schedartFlag >= 0
+const OUT = cardsheetFlag >= 0
+  ? resolve(suppliedDir(cardsheetFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'cardsheet'))
+  : schedartFlag >= 0
   ? resolve(suppliedDir(schedartFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'schedart'))
   : MENUS
   ? resolve(suppliedDir(menusFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'menus'))
@@ -143,7 +148,7 @@ const FONT = {
   X: '101/101/010/101/101', Y: '101/101/010/010/010',
   0: '111/101/101/101/111', 1: '010/110/010/010/111', 2: '110/001/010/100/111',
   3: '110/001/010/001/110', 4: '101/101/111/001/001', 5: '111/100/110/001/110',
-  7: '111/001/010/010/010',
+  6: '011/100/111/101/111', 7: '111/001/010/010/010', 8: '111/101/111/101/111', 9: '111/101/111/001/110',
   J: '111/001/001/101/010', Z: '111/001/010/100/111', '.': '000/000/000/000/010',
   '/': '001/001/010/100/100', '-': '000/000/111/000/000',
 };
@@ -156,6 +161,51 @@ const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   c.blit(img, dx, 10 + dy, { flipX });
   return c;
 };
+
+if (cardsheetFlag >= 0) {
+  const { scheduleRosters } = await import('../generators/schedule-cards.mjs');
+  const { atlas, cards, foes } = manifest.scheduleCards;
+  function paper(w, h) {
+    const sheet = new PixelCanvas(w, h);
+    return sheet.paint(sheet.mask().rect(0, 0, w, h), 'hall1');
+  }
+  function place(sheet, key, id, mid, y, ink, boss = false) {
+    const image = frame(atlas, key);
+    const tile = new PixelCanvas(image.width + 2, image.height + 2);
+    tile.paint(tile.mask().rect(0, 0, tile.width, tile.height), boss ? 'gold3' : 'dusk5');
+    tile.paint(tile.mask().rect(1, 1, image.width, image.height), boss ? 'hall7' : 'dusk3');
+    sheet.blit(tile.blit(image, 1, 1), mid - tile.width / 2, y);
+    label(sheet, id.toUpperCase(), mid - id.length * 2, y + tile.height + 5, ink);
+  }
+  const views = paper(4 * 228, Math.ceil(Object.keys(cards).length / 4) * 129);
+  Object.entries(cards).forEach(([id, key], i) => {
+    place(views, key, id, (i % 4) * 228 + 114, Math.floor(i / 4) * 129 + 6, 'menuGold2');
+  });
+
+  // Show repeats as they appear in the picker. The gold frame marks the boss.
+  const { expeditions, dungeons, depths, raids } = scheduleRosters(manifest.raidArt);
+  const left = { ...expeditions, ...raids };
+  for (const [id, raid] of Object.entries(manifest.raidArt.cards)) {
+    if (raid.partyOnly) left[id + ' / party only'] = raid.partyOnly;
+  }
+  const right = { ...dungeons, ...depths };
+  const portraits = paper(840, Math.max(Object.keys(left).length, Object.keys(right).length) * 100);
+  for (const [col, group] of [left, right].entries()) {
+    Object.entries(group).forEach(([site, list], row) => {
+      const x = col * 420, y = row * 100;
+      label(portraits, site.toUpperCase(), x + 9, y + 6, 'menuGold2');
+      list.forEach((id, i) => {
+        const boss = i === list.length - 1 && (col === 1 || Object.hasOwn(raids, site));
+        place(portraits, foes[id], id, x + 42 + i * 84, y + 16, boss ? 'gold1' : 'menuBlue1', boss);
+      });
+    });
+  }
+  for (const scale of [1, 4]) {
+    save(`cards-${scale}x.png`, views, scale);
+    save(`foes-${scale}x.png`, portraits, scale);
+  }
+  process.exit(0);
+}
 
 if (schedartFlag >= 0) {
   reviewSchedule({ manifest, frame, label, save });

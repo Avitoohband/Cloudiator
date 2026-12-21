@@ -7,8 +7,11 @@ import { layoutCamp, planActorRoutine } from '@/game/actors';
 import { ringTiles } from '@/game/arena-layout';
 import {
   TOURNAMENT_LOG_WINDOW_MS, TOURNAMENT_RETRY_MS, assignSpectators, campTournamentFights, campTournamentIds, campTournamentRoles, mergeCampFights,
-  recordTournamentRead, spectatorSpots, tournamentIdOfActor, tournamentLogsDue, tournamentReadsDue, type TournamentRead,
+  BEHIND_THE_STANDS, SPECTATOR_BAND, SPECTATOR_BAND_FRONT, recordTournamentRead, spectatorSpots, tournamentIdOfActor, tournamentLogsDue,
+  tournamentReadsDue, type TournamentRead,
 } from '@/game/tournament-camp';
+import { crowdTiles, hiddenTiles } from '@/game/crowd';
+import { campOccluders } from '../fixtures/camp-occluders';
 import { renderTournament, withTournamentLogs, withoutTournamentLogs } from '@/game/tournament-stage';
 import { ARENA_ENTRY_MS, ARENA_RESULT_HOLD_MS, scheduleArenaRings, updateRingSchedule, type CampFight, type RingSlot } from '@/game/arena-layout';
 import { ARENA_GLADIATORS } from '../fixtures/arena-ids';
@@ -105,7 +108,12 @@ describe('spectator spots', () => {
   const [cx, cy] = camp.arena!.centre;
 
   it('rings the arena outside its wall, on free walkable tiles of no other zone, facing the arena', () => {
-    expect(spots.length).toBeGreaterThanOrEqual(49);
+    // The Meadow camp (2.0.4): the 49 spots within 3 tiles of the wall are restated as the visible-spot rule of
+    // tests/assets/camp-capacity.test.ts: at least 41 (nine tenths of the 46 of before), none where art hides a gladiator,
+    // within the wider band (`SPECTATOR_BAND`, `SPECTATOR_BAND_FRONT` in front) and none behind the back stands.
+    const hidden = hiddenTiles(crowdTiles(camp), campOccluders());
+    expect(spots.filter(s => hidden.has(`${s.x},${s.y}`))).toEqual([]);
+    expect(spots.length).toBeGreaterThanOrEqual(41);
     expect(new Set(spots.map(s => `${s.x},${s.y}`)).size).toBe(spots.length);
     const stations = new Set(camp.zones.flatMap(z => z.stations).map(s => `${s.x},${s.y}`));
     const posts = npcPostTiles();
@@ -113,7 +121,8 @@ describe('spectator spots', () => {
       const d = Math.hypot(s.x + 0.5 - cx, s.y + 0.5 - cy);
       expect(camp.walkable[s.y][s.x], `${s.x},${s.y}`).toBe('1');
       expect(d).toBeGreaterThan(camp.arena!.radius + 0.5);
-      expect(d).toBeLessThan(camp.arena!.radius + 3);
+      expect(d).toBeLessThanOrEqual(camp.arena!.radius + (s.x + s.y - (cx + cy) > 2 ? SPECTATOR_BAND_FRONT : SPECTATOR_BAND));
+      expect(s.x + s.y, `${s.x},${s.y}`).toBeGreaterThanOrEqual(cx + cy - BEHIND_THE_STANDS);
       expect(stations.has(`${s.x},${s.y}`) || posts.has(`${s.x},${s.y}`)).toBe(false);
       for (const z of camp.zones.filter(z => z.id !== 'arena')) {
         const b = z.bounds;

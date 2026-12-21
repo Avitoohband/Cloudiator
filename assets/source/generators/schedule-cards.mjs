@@ -149,7 +149,8 @@ function compose(frame, id, foe, raid) {
 
 // Preserve the source inks exactly where no light falls. Cache mixed colours
 // across the page, with a little more weight on green for perceived brightness.
-const inks = Object.values(PALETTE).map(hexToRgba);
+// The Meadow colours (`m-` names, 2.0.4) are left out, so the approved card sheet keeps every pixel.
+export const SCHEDULE_INKS = Object.entries(PALETTE).filter(([name]) => !name.startsWith('m-')).map(([, hex]) => hexToRgba(hex));
 function resolveLight(c, cache) {
   for (let i = 0; i < c.data.length; i += 4) {
     if (c.data[i + 3] !== 255) throw new Error('Schedule backdrop has a gap');
@@ -157,7 +158,7 @@ function resolveLight(c, cache) {
     const key = (r << 16) | (g << 8) | b;
     if (!cache.has(key)) {
       let best, distance = Infinity;
-      for (const ink of inks) {
+      for (const ink of SCHEDULE_INKS) {
         const d = 3 * (ink[0] - r) ** 2 + 4 * (ink[1] - g) ** 2 + 2 * (ink[2] - b) ** 2;
         if (d < distance) { best = ink; distance = d; }
       }

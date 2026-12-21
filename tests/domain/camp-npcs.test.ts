@@ -1,13 +1,13 @@
-// Patch 1.5.1 (camp-expansion proposal, Patch 1, Avi's answers 2026-10-30): five guards and four new camp NPCs on today's
+// Patch 1.5.1 (camp-expansion proposal, Patch 1, Avi's answers 2026-10-30): five guards and four new camp NPCs on the
 // 46 x 46 map. Every new round walks on free tiles only, keeps clear of the gladiators' spots, the Arena floor and the
-// whole-trip replay's gate road, and loops; today's NPCs, players and spectator spots stay exactly where they were; the two
-// wall patrols are the night watch in the evening, with a torch.
+// whole-trip replay's gate road, and loops; the two wall patrols are the night watch in the evening, with a torch.
+// The Meadow camp (2.0.4, Task 6) keeps every round's id, look, name, period, actions and facings, and moves only the posts
+// its layout needs (MEADOW_POSTS); Task 1's capacity cases (tests/assets/camp-capacity.test.ts) keep the players' spots.
 import { describe, expect, it } from 'vitest';
 import type { PublicActor } from '@contracts/reads';
 import type { TilePoint } from '@/game/assets';
 import { loadAssetManifest } from '@/game/assets';
 import { layoutCamp } from '@/game/actors';
-import { createDemoWorld, withDemoCrowd } from '@/game/demo-world';
 import { SLOT_MS, lightingAt } from '@/game/lighting';
 import { worldToScreen } from '@/game/iso';
 import {
@@ -15,7 +15,6 @@ import {
 } from '@/game/npcs';
 import { spectatorSpots } from '@/game/tournament-camp';
 import { vignettePose } from '@/game/trip-vignette';
-import { worldFixture } from '../fixtures/domain';
 
 const manifest = loadAssetManifest();
 const camp = manifest.maps.find(m => m.id === 'camp')!;
@@ -36,8 +35,44 @@ const NEW: Record<string, { look: string; posts: [number, number][]; periodMs: n
   porter: { look: 'porter', posts: [[35, 25], [20, 5], [27, 40]], periodMs: 140_000 },
   forester: { look: 'forester', posts: [[9, 8], [36, 9], [33, 34], [9, 33]], periodMs: 190_000 },
 };
+/** Each new round's steps before the Meadow camp (src/game/npcs.ts at 08cf2933): its name and [action, facing, duration] per post. */
+const NEW_STEPS: Record<string, { name: string; steps: [string, string, number][] }> = {
+  'guard-south': { name: 'Gate Guard', steps: [['idle', 'sw', 40_000], ['tend', 'se', 10_000]] },
+  lookout: { name: 'Tower Lookout', steps: [['idle', 'se', 50_000], ['idle', 'se', 10_000]] },
+  'patrol-north': { name: 'North Wall Patrol', steps: [['idle', 'se', 4_000], ['idle', 'se', 6_000], ['idle', 'sw', 6_000], ['idle', 'sw', 4_000]] },
+  'patrol-south': { name: 'South Wall Patrol', steps: [['idle', 'se', 4_000], ['idle', 'se', 6_000], ['idle', 'sw', 6_000], ['idle', 'sw', 4_000]] },
+  'water-carrier': { name: 'Petra the Water Carrier', steps: [['tend', 'sw', 12_000], ['tend', 'sw', 8_000], ['tend', 'se', 8_000]] },
+  herald: { name: 'Felix the Herald', steps: [['tend', 'se', 30_000], ['talk', 'sw', 10_000], ['idle', 'se', 8_000]] },
+  porter: { name: 'Quintus the Porter', steps: [['tend', 'sw', 10_000], ['tend', 'se', 10_000], ['tend', 'sw', 10_000]] },
+  forester: { name: 'Silva the Forester', steps: [['tend', 'se', 12_000], ['tend', 'sw', 12_000], ['tend', 'se', 12_000], ['tend', 'se', 12_000]] },
+};
+/**
+ * The posts the Meadow camp (2.0.4) moves, by round and step index (in time order). The forester's west post (9, 33) and the
+ * South Wall Patrol's (6, 41) stood where the Meadow cots and pavilions now stand; the forester's moves to the mockup's (7, 33),
+ * and the patrol's to (4, 34), north of the cots, where its round turns (the plan's (5, 34) stacks its nameplate on the
+ * forester's). The healer's walk to the cook now passes the herald's (23, 32), which moved one tile to (23, 31). Every other
+ * one stood where the Meadow's art hides it (tests/assets/camp-capacity.test.ts, "nobody stands where art hides them") and
+ * moved at most two tiles: the Arena's back stands hide the trainer's (13, 16) and (13, 21), the healer's meeting with him
+ * (12, 22) moving with it; a border flag the
+ * guard's (36, 14); the south gate tower the guard's (39, 24), the Gate Guard's (38, 26) and the South Wall Patrol's
+ * (39, 27); the fountain the forester's (9, 8). The back stands also hide the water carrier's (14, 22) and the armorer's
+ * hall the porter's (20, 5), and no tile within two of those keeps the rules below, so they moved four, to (13, 26) and
+ * (21, 9) (src/game/npcs.ts says why).
+ */
+const MEADOW_POSTS: Record<string, Record<number, [number, number]>> = {
+  healer: { 2: [11, 23] },
+  trainer: { 2: [12, 16], 3: [12, 22] },
+  guard: { 1: [35, 14], 2: [40, 24] },
+  'guard-south': { 1: [37, 28] },
+  'patrol-south': { 0: [38, 29], 2: [4, 34] },
+  herald: { 2: [23, 31] },
+  'water-carrier': { 1: [13, 26] },
+  porter: { 1: [21, 9] },
+  forester: { 0: [9, 7], 3: [7, 33] },
+};
+const meadowPosts = (id: string, posts: [number, number][]) => posts.map((p, i) => MEADOW_POSTS[id]?.[i] ?? p);
 const newRoutines = () => Object.keys(NEW).map(routine);
-/** Today's six rounds, as they were before patch 1.5.1 (src/game/npcs.ts at 424334e): nothing of them may change. */
+/** Today's six rounds, as they were before patch 1.5.1 (src/game/npcs.ts at 424334e): only MEADOW_POSTS may move their posts. */
 const TODAY_ROUNDS = [
   { npcId: 'smith', periodMs: 60_000, meetsWith: 'armorer', steps: [
     { x: 18, y: 7, at: 0, durationMs: 30_000, action: 'tend', facing: 'sw' }, { x: 20, y: 8, at: 36_000, durationMs: 12_000, action: 'talk', facing: 'se' }] },
@@ -112,15 +147,38 @@ describe('patch 1.5.1 camp NPCs: who is there', () => {
       expect(r.look, id).toBe(want.look);
       expect(r.name, id).toBeTruthy();
       expect(r.periodMs, id).toBe(want.periodMs);
-      expect([...r.steps].sort((a, b) => a.at - b.at).map(s => [s.x, s.y]), id).toEqual(want.posts);
+      expect([...r.steps].sort((a, b) => a.at - b.at).map(s => [s.x, s.y]), id).toEqual(meadowPosts(id, want.posts));
     }
     expect(new Set(NPC_ROUTINES.map(r => r.name ?? r.npcId)).size).toBe(14);
-    // Review fix 1: the south gate guard stands beside the torch, clear of the departure spots, and tends at 46 s (the mockup).
-    expect(routine('guard-south').steps[1]).toEqual({ x: 38, y: 26, at: 46_000, durationMs: 10_000, action: 'tend', facing: 'se' });
+    // Review fix 1: the south gate guard stands clear of the departure spots and tends at 46 s (the mockup); the Meadow camp
+    // (2.0.4) moved the post from (38, 26), which the south gate tower hides, to (37, 28), a second's walk further: 47 s.
+    expect(routine('guard-south').steps[1]).toEqual({ x: 37, y: 28, at: 47_000, durationMs: 10_000, action: 'tend', facing: 'se' });
   });
 
-  it('keeps every round of today exactly as it was', () => {
-    expect(NPC_ROUTINES.filter(r => TODAY.includes(r.npcId))).toEqual(TODAY_ROUNDS);
+  it('keeps every round\'s id, look, name, period, actions, facings and durations; only the posts MEADOW_POSTS names move', () => {
+    expect(NPC_ROUTINES.map(r => r.npcId)).toEqual([...TODAY_ROUNDS.map(r => r.npcId), ...Object.keys(NEW_STEPS)]);
+    const posts = (r: { steps: { x: number; y: number; at: number }[] }) => [...r.steps].sort((a, b) => a.at - b.at).map(s => [s.x, s.y] as [number, number]);
+    const kept = (r: { steps: { at: number; action: string; facing: string; durationMs: number }[] }) =>
+      [...r.steps].sort((a, b) => a.at - b.at).map(s => [s.action, s.facing, s.durationMs]);
+    for (const before of TODAY_ROUNDS) {
+      const r = routine(before.npcId);
+      expect([r.look, r.name, r.periodMs, r.meetsWith, r.keepClear, r.evening], r.npcId).toEqual([undefined, undefined, before.periodMs, before.meetsWith, undefined, undefined]);
+      expect(kept(r), r.npcId).toEqual(kept(before));
+      expect(posts(r), r.npcId).toEqual(meadowPosts(r.npcId, posts(before)));
+    }
+    for (const [id, before] of Object.entries(NEW_STEPS)) {
+      const r = routine(id);
+      expect([r.look, r.name, r.periodMs, r.keepClear], id).toEqual([NEW[id].look, before.name, NEW[id].periodMs, true]);
+      expect(kept(r), id).toEqual(before.steps);
+      expect(posts(r), id).toEqual(meadowPosts(id, NEW[id].posts));
+    }
+    // Only the posts named in MEADOW_POSTS moved.
+    const moved = NPC_ROUTINES.flatMap(r => {
+      const before = TODAY_ROUNDS.find(t => t.npcId === r.npcId);
+      const was = before ? posts(before) : NEW[r.npcId].posts;
+      return posts(r).flatMap((p, i) => (p[0] === was[i][0] && p[1] === was[i][1] ? [] : [`${r.npcId} ${i}`]));
+    });
+    expect(moved.sort()).toEqual(Object.entries(MEADOW_POSTS).flatMap(([id, steps]) => Object.keys(steps).map(i => `${id} ${i}`)).sort());
   });
 
   it('wears an art that exists, and the patrols swap to the night watch', () => {
@@ -252,15 +310,6 @@ describe('patch 1.5.1 camp NPCs: posts and rounds', () => {
     }
   });
 
-  it('leaves today\'s camp in place: the same spectator spots, and every gladiator on the same spot', () => {
-    expect(spectatorSpots(camp, npcPostTiles())).toEqual(spectatorSpots(camp, todayPosts()));
-    const worlds = [withDemoCrowd(worldFixture), createDemoWorld(1_791_592_800_000, 50, 6), createDemoWorld(1_791_597_600_000, 50, 6)];
-    for (const world of worlds) {
-      const before = layoutCamp(world.actors, camp, world.slotIndex, { reserved: todayPosts() }).placements;
-      const after = layoutCamp(world.actors, camp, world.slotIndex, { reserved: npcPostTiles() }).placements;
-      expect([...after].map(([id, p]) => [id, p.x, p.y, p.action, p.facing])).toEqual([...before].map(([id, p]) => [id, p.x, p.y, p.action, p.facing]));
-    }
-  });
 });
 
 describe('patch 1.5.1 night watch', () => {
@@ -329,8 +378,8 @@ describe('the sleeping area', () => {
 
   it('is the beds of the map, the aisle between the rows included', () => {
     expect(beds.length).toBeGreaterThan(4);
-    expect(inside(16.5, 37.5), 'the aisle').toBe(true);
-    expect(inside(14.5, 35.5), 'a bed').toBe(true);
+    expect(inside(12.5, 38.5), 'the aisle').toBe(true);
+    expect(inside(11.5, 36.5), 'a bed').toBe(true);
   });
 
   it('is never entered by a keepClear round, sampled every 250 ms over a period', () => {

@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from './fixtures';
+import { decodePng } from '../../assets/source/tools/png.mjs';
+import { worldToScreen } from '../../src/game/iso';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { routeLiveReads, seedSession } from './live-routes';
 import { noHorizontalScroll } from './a11y-helpers';
@@ -98,6 +101,32 @@ test.describe('Homes and trophies', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Homes use development routed reads.');
   test.beforeEach(async ({ page }, info) => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+  });
+
+  // 2.0.4 Meadow (Task 7): the house stands where the Meadow camp puts it; a tap on its drawn pixels opens Home. The camp fixture
+  // (`?mode=fixture`) has no home gateway, so this runs on the routed live camp.
+  test('opens Home from a tap on the house in the camp', async ({ context, page }) => {
+    await setup(context, page);
+    await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
+    const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+    const manifest = readJson('public/assets/manifest.json');
+    const { atlas: key, prop } = manifest.homes.entrance;
+    const frame = readJson(`public/assets/${manifest.atlases[key].data}`).frames[prop.frame] as { frame: { x: number; y: number; w: number; h: number }; anchorPx: { x: number; y: number } };
+    const image = decodePng(readFileSync(`public/assets/${manifest.atlases[key].image}`));
+    const s = worldToScreen(prop.x, prop.y);
+    let door: { x: number; y: number } | null = null;
+    for (let y = frame.frame.h - 8; y > 0 && !door; y -= 1) for (let x = Math.floor(frame.frame.w / 2) - 10; x < frame.frame.w / 2 + 10 && !door; x += 1) {
+      if (image.rgba[((frame.frame.y + y) * image.width + frame.frame.x + x) * 4 + 3] === 255) door = { x: s.x - frame.anchorPx.x + x, y: s.y - frame.anchorPx.y + y };
+    }
+    expect(door, 'the house has opaque pixels to tap').not.toBeNull();
+    await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn((x / 32 + y / 16) / 2, (y / 16 - x / 32) / 2, 2), door!);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const { camera } = await page.evaluate(() => window.__cloudiatorCamp!.state()!);
+    const box = (await page.locator('canvas').boundingBox())!;
+    const at = { x: box.x + (door!.x - camera.worldView.x) * camera.zoom, y: box.y + (door!.y - camera.worldView.y) * camera.zoom };
+    expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y) instanceof HTMLCanvasElement, at)).toBe(true);
+    if (await page.evaluate(() => matchMedia('(hover: none)').matches)) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+    await expect(room(page)).toBeVisible();
   });
 
   test('builds the free lodge, reuses an ambiguous operation and places an earned trophy', async ({ context, page }, info) => {

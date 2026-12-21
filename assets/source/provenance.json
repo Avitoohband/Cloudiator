@@ -23,6 +23,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -45,6 +46,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -67,6 +69,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -89,6 +92,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -110,6 +114,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -131,6 +136,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -163,6 +169,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -195,6 +202,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -356,6 +364,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -379,6 +388,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -399,6 +409,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -419,6 +430,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -433,11 +445,17 @@
       "generator": "assets/source/generators/christmas.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
+        "assets/source/generators/meadow-furnishings.mjs",
+        "assets/source/generators/meadow-ground.mjs",
+        "assets/source/generators/meadow-kit.mjs",
+        "assets/source/generators/meadow-nature.mjs",
+        "assets/source/generators/meadow-structures.mjs",
         "assets/source/generators/props.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -446,17 +464,23 @@
     },
     {
       "file": "camp/christmas.json",
-      "sha256": "321b2f54e093f93ad198a773f842dc453ff04bc4ad81c788bbc36fe845c65cf1",
+      "sha256": "10734c08630874a92beedacaa48e3b49e72950006cc2abfb50a84ab274d1d557",
       "bytes": 3310,
       "source": "generated",
       "generator": "assets/source/generators/christmas.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
+        "assets/source/generators/meadow-furnishings.mjs",
+        "assets/source/generators/meadow-ground.mjs",
+        "assets/source/generators/meadow-kit.mjs",
+        "assets/source/generators/meadow-nature.mjs",
+        "assets/source/generators/meadow-structures.mjs",
         "assets/source/generators/props.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -464,18 +488,20 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "camp/homes.44bc87ae42.png",
-      "sha256": "44bc87ae42ac2f31741c5f928ff33623296ef89ed32816467b4b49c2cc86a8a6",
-      "bytes": 501,
+      "file": "camp/homes.8420688846.png",
+      "sha256": "8420688846cfa5c8aaf9d3d74ee59708e095428e79dfbb7199bd69692e8075ee",
+      "bytes": 7524,
       "source": "generated",
-      "generator": "assets/source/generators/homes.mjs",
+      "generator": "assets/source/generators/meadow-structures.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
-        "assets/source/generators/props.mjs",
+        "assets/source/generators/maps.mjs",
+        "assets/source/generators/meadow-kit.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -484,17 +510,19 @@
     },
     {
       "file": "camp/homes.json",
-      "sha256": "06897e28eed6039460ca48faff71635f4573705f3823319a066b7f8ad1d5bde5",
-      "bytes": 498,
+      "sha256": "e79fae6e9f402b159007b5f841c4f3062acca5020bf4e63819b9b25050cd2245",
+      "bytes": 560,
       "source": "generated",
-      "generator": "assets/source/generators/homes.mjs",
+      "generator": "assets/source/generators/meadow-structures.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
-        "assets/source/generators/props.mjs",
+        "assets/source/generators/maps.mjs",
+        "assets/source/generators/meadow-kit.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -503,37 +531,53 @@
     },
     {
       "file": "camp/map.json",
-      "sha256": "3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66",
-      "bytes": 105226,
+      "sha256": "23d48b06625c2f6e35687089381a288bde8ca4f14df5b878fca648de55afe5c3",
+      "bytes": 78302,
       "source": "generated",
       "generator": "assets/source/generators/maps.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
         "assets/source/generators/creatures.mjs",
+        "assets/source/generators/meadow-arena.mjs",
+        "assets/source/generators/meadow-furnishings.mjs",
+        "assets/source/generators/meadow-ground.mjs",
+        "assets/source/generators/meadow-kit.mjs",
+        "assets/source/generators/meadow-nature.mjs",
+        "assets/source/generators/meadow-structures.mjs",
         "assets/source/generators/props.mjs",
         "assets/source/generators/tiles.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
+        "assets/source/tools/depth.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
-        "assets/source/tools/random.mjs"
+        "assets/source/tools/random.mjs",
+        "src/game/npcs.ts"
       ],
       "command": "node assets/source/build-assets.mjs",
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "camp/props.b2b178ef35.png",
-      "sha256": "b2b178ef35165fbc9060971260a48b36f1e21c0e1d25fe0575930090bc14ed2b",
-      "bytes": 29721,
+      "file": "camp/props.84ec117f0b.png",
+      "sha256": "84ec117f0bb2226cc36656d894726271e91306ab0fa26332fa9e5fcd93f24efc",
+      "bytes": 315154,
       "source": "generated",
       "generator": "assets/source/generators/props.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
+        "assets/source/generators/meadow-arena.mjs",
+        "assets/source/generators/meadow-furnishings.mjs",
+        "assets/source/generators/meadow-ground.mjs",
+        "assets/source/generators/meadow-kit.mjs",
+        "assets/source/generators/meadow-nature.mjs",
+        "assets/source/generators/meadow-structures.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -542,16 +586,23 @@
     },
     {
       "file": "camp/props.json",
-      "sha256": "df207616073ceea9ad943d6163d1bf74bc0f64d6dd6a084736f2f056197cf599",
-      "bytes": 21900,
+      "sha256": "35c6c84f5c1a1de909822c703926940a832d6a3244fc9835e80b465cd560febb",
+      "bytes": 45916,
       "source": "generated",
       "generator": "assets/source/generators/props.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
+        "assets/source/generators/meadow-arena.mjs",
+        "assets/source/generators/meadow-furnishings.mjs",
+        "assets/source/generators/meadow-ground.mjs",
+        "assets/source/generators/meadow-kit.mjs",
+        "assets/source/generators/meadow-nature.mjs",
+        "assets/source/generators/meadow-structures.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -559,9 +610,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "camp/tiles.ceaf9f6a97.png",
-      "sha256": "ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b",
-      "bytes": 11472,
+      "file": "camp/tiles.d089aeea66.png",
+      "sha256": "d089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd",
+      "bytes": 11197,
       "source": "generated",
       "generator": "assets/source/generators/tiles.mjs",
       "inputs": [
@@ -570,6 +621,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -578,7 +630,7 @@
     },
     {
       "file": "camp/tiles.json",
-      "sha256": "24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259",
+      "sha256": "3d2514da7970bba4226f2540d4b55c57edf13a4ddc6cb78cbfe2b8d810a0b6d0",
       "bytes": 7723,
       "source": "generated",
       "generator": "assets/source/generators/tiles.mjs",
@@ -588,6 +640,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -606,6 +659,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -624,6 +678,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -648,6 +703,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -669,6 +725,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -690,6 +747,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -714,6 +772,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -735,6 +794,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -756,6 +816,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -780,6 +841,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -801,6 +863,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -822,6 +885,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -843,6 +907,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -862,6 +927,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -881,6 +947,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -902,6 +969,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -921,6 +989,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -940,6 +1009,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -964,6 +1034,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -985,6 +1056,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1006,6 +1078,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1030,6 +1103,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1051,6 +1125,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1072,6 +1147,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1096,6 +1172,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1117,6 +1194,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1138,6 +1216,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1162,6 +1241,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1183,6 +1263,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1204,6 +1285,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1228,6 +1310,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1249,6 +1332,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1270,6 +1354,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1291,6 +1376,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1310,6 +1396,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1329,6 +1416,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1364,6 +1452,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1389,6 +1478,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1415,6 +1505,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1441,6 +1532,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1463,6 +1555,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1485,6 +1578,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1507,6 +1601,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1529,6 +1624,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1551,6 +1647,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1573,6 +1670,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1602,6 +1700,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1636,6 +1735,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1670,6 +1770,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1698,6 +1799,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1726,6 +1828,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs"
       ],
@@ -1748,6 +1851,12 @@
         "assets/source/generators/ironwake-guards.mjs",
         "assets/source/generators/ironwake-keeper.mjs",
         "assets/source/generators/maps.mjs",
+        "assets/source/generators/meadow-arena.mjs",
+        "assets/source/generators/meadow-furnishings.mjs",
+        "assets/source/generators/meadow-ground.mjs",
+        "assets/source/generators/meadow-kit.mjs",
+        "assets/source/generators/meadow-nature.mjs",
+        "assets/source/generators/meadow-structures.mjs",
         "assets/source/generators/outfits.mjs",
         "assets/source/generators/poses.mjs",
         "assets/source/generators/props.mjs",
@@ -1764,6 +1873,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs",
         "assets/source/tools/schedule-scene.mjs",
@@ -1789,6 +1899,12 @@
         "assets/source/generators/ironwake-guards.mjs",
         "assets/source/generators/ironwake-keeper.mjs",
         "assets/source/generators/maps.mjs",
+        "assets/source/generators/meadow-arena.mjs",
+        "assets/source/generators/meadow-furnishings.mjs",
+        "assets/source/generators/meadow-ground.mjs",
+        "assets/source/generators/meadow-kit.mjs",
+        "assets/source/generators/meadow-nature.mjs",
+        "assets/source/generators/meadow-structures.mjs",
         "assets/source/generators/outfits.mjs",
         "assets/source/generators/poses.mjs",
         "assets/source/generators/props.mjs",
@@ -1805,6 +1921,7 @@
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
         "assets/source/tools/palette.mjs",
+        "assets/source/tools/pixel-context.mjs",
         "assets/source/tools/png.mjs",
         "assets/source/tools/random.mjs",
         "assets/source/tools/schedule-scene.mjs",

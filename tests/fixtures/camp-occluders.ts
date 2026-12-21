@@ -1,6 +1,7 @@
-// The camp's occluding props as the scene draws them (2.0.3 camp crowd fix), read from the shipped art: each object-layer
-// prop that can hide someone, with its placed image, drawn slices and its frame's alpha. Foreground props (the gate arch)
-// are drawn over everyone on purpose and are left out, as the scene leaves them out of `hiddenTiles`.
+// The camp's occluding props as the scene draws them (2.0.3 camp crowd fix), read from the shipped art: each object-layer or
+// foreground prop that can hide someone, with its placed image, drawn slices, its frame's alpha and its layer. A foreground
+// prop is drawn over everyone; the Meadow gate arch (2.0.4) is one, and its two columns hide a whole body, so the scene's
+// blocked tiles (`blockedCrowdTiles`) count it, as this fixture does.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodePng } from '../../assets/source/tools/png.mjs';
@@ -20,12 +21,13 @@ export function campOccluders(): (Occluder & { id: string })[] {
   const frames: Record<string, Frame> = readJson('camp/props.json').frames;
   const manifest = readJson('manifest.json');
   const image: { width: number; rgba: Uint8Array } = decodePng(readFileSync(join(root, manifest.atlases['camp-props'].image)));
-  return map.props.filter(p => p.occludes && p.layer === 'object').map(p => {
+  return map.props.filter(p => p.occludes && (p.layer === 'object' || p.layer === 'foreground')).map(p => {
     const f = frames[p.frame];
     const a = worldToScreen(p.x, p.y);
     const slices = drawSlices(p, { w: f.frame.w, anchorX: f.anchorPx.x }).map(s => ({ x0: a.x + s.left, x1: a.x + s.left + s.width, depth: a.y + s.depthOffset }));
     return {
       id: p.id,
+      layer: p.layer === 'foreground' ? 'foreground' as const : 'object' as const,
       image: { left: a.x - f.anchorPx.x, top: a.y - f.anchorPx.y, width: f.frame.w, height: f.frame.h, slices },
       alphaAt: (x: number, y: number) => image.rgba[((f.frame.y + y) * image.width + f.frame.x + x) * 4 + 3],
     };

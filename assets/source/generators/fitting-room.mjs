@@ -2,7 +2,7 @@
 // Expedition already uses the original 320×128 battle backdrops, selected by tier.
 import { PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom } from '../tools/random.mjs';
-import { renderTile } from './tiles.mjs';
+import { renderTile, renderTodayCampTile } from './tiles.mjs';
 
 export const FITTING_ROOM = {
   atlas: 'closeups',
@@ -155,7 +155,8 @@ function dyeHall() {
 }
 
 // Reconstruct the approved view from its source tiles and wall segments. The
-// preview's 272×216 crop placed the arena centre at (76,216), then used cover.
+// preview's 272×216 crop placed the arena centre at (76,216), then used cover. The camp backdrop keeps the camp's look
+// before the Meadow camp (2.0.4): `map` is maps.mjs `todayCampArena`, painted with today's grass-and-sand tiles.
 function campArena(map, props) {
   const view = new PixelCanvas(272, 216);
   const [cx, cy] = map.arena.centre;
@@ -167,7 +168,7 @@ function campArena(map, props) {
     const left = sx(x, y) - 32, top = sy(x, y);
     if (left + 64 <= 0 || top + 32 <= 0 || left >= view.width || top >= view.height) return;
     const [set, mask, variant] = map.groundFrames[id].split('/');
-    tiles[id] ??= renderTile(set, Number(mask), Number(variant));
+    tiles[id] ??= set === 'camp' ? renderTodayCampTile(Number(mask), Number(variant)) : renderTile(set, Number(mask), Number(variant));
     view.blit(tiles[id], left, top);
   });
   for (const { frame, x, y } of map.props) {

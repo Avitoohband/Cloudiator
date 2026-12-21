@@ -140,9 +140,10 @@ const stallProps = (JSON.parse(readFileSync('public/assets/camp/map.json', 'utf8
 /**
  * Clicks (or taps) a merchant's stall on its awning: on a phone while the Inventory and shops sheet stays open (the camera puts the awning
  * above the tall sheet), on a desktop on the open camp with the menu closed first. 2.0.4 part 3 (Decision 1): a desktop's open menu is the
- * framed window over a veil, which covers the whole camp (the 380 px panel left the camp on its right before).
+ * framed window over a veil, which covers the whole camp (the 380 px panel left the camp on its right before). The Meadow camp (2.0.4):
+ * the stalls are the forge's and the armorer's halls, and the same point (14, −23) from the anchor lies on the hall's roof.
  */
-async function clickStallBeside(page: Page, frame: 'stall-weapons' | 'stall-armor') {
+async function clickStallBeside(page: Page, frame: 'hall-forge' | 'hall-armorer') {
   await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
   const prop = stallProps.find(p => p.frame === frame)!;
   const box = (await page.locator('canvas').boundingBox())!;
@@ -567,7 +568,7 @@ test('after Open Buy back, a stall opens its merchant shop, not Buy back', async
   await openCard(menu);
   await expect(menu.getByRole('region', { name: 'Item details' }).getByRole('button', { name: 'Open Buy back' })).toBeVisible();
   // And a real click on each stall (the camp's click closes and reopens the menu; a desktop closes the menu first, `clickStallBeside`).
-  for (const [frame, filter] of [['stall-weapons', 'Weapons'], ['stall-armor', 'Armor']] as const) {
+  for (const [frame, filter] of [['hall-forge', 'Weapons'], ['hall-armorer', 'Armor']] as const) {
     await clickStallBeside(page, frame);
     await expect(inventory).toBeVisible();
     await expect(pressed()).toHaveText([filter]);

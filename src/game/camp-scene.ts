@@ -27,7 +27,7 @@ import {
   ARENA_GATE, ARENA_JOG_PACE, arenaRings, campArenaFights, fightStatus, hasArenaTimeline, updateRingSchedule, type ArenaRing, type CampFight, type FightStatus, type RingSlot, type RingSpot,
 } from './arena-layout';
 import { assignSpectators, campTournamentFights, campTournamentRoles, freeSeats, mergeCampFights, spectatorSpots, type CampTournamentRole, type SpectatorSpot } from './tournament-camp';
-import { crowdTiles, hiddenTiles } from './crowd';
+import { blockedCrowdTiles } from './crowd';
 import { LABEL_BASE, NPC_CLOTH, fighterLook, planStage, stageAt, type LabelPose, type StageFrame, type StageLayout, type StagePlan } from './battle-stage';
 import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, planNpcPosition, heldNpcTime, holdNpc, releaseNpc, NO_HOLD, type NpcHold, type NpcRoutine } from './npcs';
 import { touchTalkTarget, TOUCH_REACH_CSS_PX } from './touch-target';
@@ -35,6 +35,8 @@ import { CLICK_TRAVEL_PX, clampView, panBy, stepZoom, zoomAround, type ViewState
 import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
 import { findPath, gridFromMap, pathLength, pointAlong, type Grid } from './paths';
 import { lightingAt } from './lighting';
+import { decalStamps } from './ground-decals';
+import { WATER_BG } from './map-layer';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
 import type { ArenaFightSummary, SceneBridge } from './bridge';
 import { DEFAULT_LABEL_PREFS, FADED_LABEL_ALPHA, labelScale, labelsShown as namesShown, tidyLabels, type LabelPrefs, type TidyItem } from './labels';
@@ -167,6 +169,8 @@ export type CampDebugState = {
   selected: string | null;
   following: string | null;
   faded: string[];
+  /** Each cot's blanket (Meadow, 2.0.4): shown over a sleeper's legs only, at the sleeper's depth + 0.5. */
+  covers: { id: string; visible: boolean; depth: number }[];
   /** Tiles nobody stands on: where a stall roof, the Arena wall or a tree would hide a gladiator (2.0.3 camp crowd fix). */
   blocked: string[];
   /** What the scene actually applied this frame. */
@@ -200,7 +204,6 @@ export type CampDebugFight = {
 };
 export type PropDebug = { id: string; frame: string; x: number; y: number; occludes: boolean; slices: { left: number; width: number; depth: number }[]; alpha: number };
 
-const BG = 0x1c3f24;
 const FADED_ALPHA = 0.45;
 /** Names and titles draw over the evening tint and the torch glows; a faded name under a full one, a hovered one on top. */
 const NAME_DEPTH = 2_000_002;
@@ -413,7 +416,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   const tidyViews: ActorView[] = [];
   const tidyFaded: boolean[] = [];
   const tidyOrder: number[] = [];
-  let groundChunks: { rt: PhaserNS.GameObjects.RenderTexture; left: number; top: number; tiles: { frame: string; left: number; top: number }[] }[] = [];
+  let groundChunks: { rt: PhaserNS.GameObjects.RenderTexture; left: number; top: number; tiles: { frame: string; left: number; top: number }[]; decals: { frame: string; left: number; top: number }[] }[] = [];
+  /** Each cot's blanket (Meadow, 2.0.4), by the cot's head tile `x,y`; one shows over a sleeper's legs while it lies on that tile. */
+  const covers = new Map<string, { id: string; image: Image; sleeperDepth: number | null }>();
   // Arena: revealed bouts of the entrants in camp, their ring windows and what is drawn for them.
   const rings: ArenaRing[] = arenaRings(map);
   let timelines: ReadonlyMap<string, RevealedTimeline> = new Map();
@@ -477,7 +482,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
     create() {
       try {
-        this.cameras.main.setBackgroundColor(BG);
+        // The water around the island (the Meadow, 2.0.4): what shows past the baked ground at every zoom.
+        this.cameras.main.setBackgroundColor(WATER_BG);
         this.buildGround();
         this.buildProps();
         this.blockHiddenTiles();
@@ -513,7 +519,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       deps.onError('error', errorText(error));
     }
 
-    /** Ground tiles never change, so they are baked into four render textures instead of 2,116 images. */
+    /** Ground tiles and decals never change, so they are baked into four render textures instead of 2,116 images (the chunks span every decal too). */
     buildGround() {
       const frames = manifest.atlases[map.tilesAtlas].frames;
       const tiles: { frame: string; left: number; top: number; w: number; h: number }[] = [];
@@ -527,6 +533,11 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         minX = Math.min(minX, t.left); minY = Math.min(minY, t.top);
         maxX = Math.max(maxX, t.left + t.w); maxY = Math.max(maxY, t.top + t.h);
       }
+      const decals = decalStamps(map, manifest.atlases[map.propsAtlas].frames);
+      for (const d of decals) {
+        minX = Math.min(minX, d.left); minY = Math.min(minY, d.top);
+        maxX = Math.max(maxX, d.left + d.w); maxY = Math.max(maxY, d.top + d.h);
+      }
       const chunkW = Math.ceil((maxX - minX) / 2);
       const chunkH = Math.ceil((maxY - minY) / 2);
       groundChunks = [];
@@ -535,16 +546,28 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const top = minY + cy * chunkH;
         const rt = this.add.renderTexture(left, top, chunkW, chunkH).setOrigin(0, 0).setDepth(-10_000_000);
         const inside = tiles.filter(t => t.left < left + chunkW && t.left + t.w > left && t.top < top + chunkH && t.top + t.h > top);
-        groundChunks.push({ rt, left, top, tiles: inside });
+        const overlaps = <T extends { left: number; top: number; w: number; h: number }>(t: T) => t.left < left + chunkW && t.left + t.w > left && t.top < top + chunkH && t.top + t.h > top;
+        groundChunks.push({ rt, left, top, tiles: inside, decals: decals.filter(overlaps) });
       }
       this.paintGround();
     }
 
     paintGround() {
-      for (const { rt, left, top, tiles } of groundChunks) {
+      for (const { rt, left, top, tiles, decals } of groundChunks) {
         rt.clear();
         for (const t of tiles) rt.stamp(map.tilesAtlas, t.frame, t.left - left, t.top - top, { originX: 0, originY: 0 });
+        // The decals lie on the tiles, in list order, under every prop and actor.
+        for (const d of decals) rt.stamp(map.propsAtlas, d.frame, d.left - left, d.top - top, { originX: 0, originY: 0 });
         rt.render();
+      }
+    }
+
+    /** A blanket over each lying sleeper's legs, one tile-half above it in depth (never under reduced motion's stills either). */
+    drawCovers() {
+      for (const c of covers.values()) {
+        const on = c.sleeperDepth !== null;
+        if (c.image.visible !== on) c.image.setVisible(on);
+        if (on && c.image.depth !== c.sleeperDepth! + 0.5) c.image.setDepth(c.sleeperDepth! + 0.5);
       }
     }
 
@@ -573,6 +596,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       for (const { prop: p, atlas } of props) {
         const group = this.makeProp(p, atlas);
         propGroups.push(group);
+        if (p.cover) {
+          const s = worldToScreen(p.x, p.y);
+          covers.set(`${p.x},${p.y}`, { id: p.id, image: this.add.image(s.x, s.y, atlas, p.cover).setVisible(false), sleeperDepth: null });
+        }
         if (p.animation) {
           const anim = manifest.animations[`prop-${map.propsAtlas}-${p.animation}`];
           if (anim) for (const image of group.images) animatedProps.push({ image, anim, index: -1 });
@@ -1038,6 +1065,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const viewRect = cam.worldView;
       const margin = 80;
       const nameScale = labelScale(cam.zoom, labelPrefs);
+      for (const c of covers.values()) c.sleeperDepth = null;
       for (const v of views.values()) {
         if (v.pose) {
           // A fighter in a ring: drawn from the battle log (updateArena), never walked.
@@ -1076,6 +1104,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           const hit = sleeping ? SLEEP_HIT : STAND_HIT;
           (v.container.input?.hitArea as PhaserNS.Geom.Rectangle | undefined)?.setTo(hit.x, hit.y, hit.width, hit.height);
         }
+        if (sleeping) { const cover = covers.get(`${Math.floor(v.x)},${Math.floor(v.y)}`); if (cover) cover.sleeperDepth = depth; }
         if (sleeping && visible) drawZzz(v.zzz ??= createZzz(this, v.id), true, s, now, v.facing === 'sw' || v.facing === 'nw', reducedMotion);
         else if (v.zzz) drawZzz(v.zzz, false, s, now, false, reducedMotion);
         const lift = sleeping ? SLEEP_NAME_LIFT : PLATE_LIFT;
@@ -1108,6 +1137,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         }
         this.syncLayers(v);
       }
+      this.drawCovers();
       this.updatePets(now);
       this.pollHover();
       this.tidyNames(cam.zoom);
@@ -1550,15 +1580,18 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     /**
-     * Patch 2.0.3 (the camp crowd fix): nobody is placed, or seated as a spectator, where an object-layer prop would hide
-     * them (`hiddenTiles`): behind a stall roof, the Arena wall or a tree.
+     * Patch 2.0.3 (the camp crowd fix): nobody is placed, or seated as a spectator, where a prop would hide them
+     * (`blockedCrowdTiles`): behind a stall roof, the Arena wall or a tree.
      */
     blockHiddenTiles() {
-      const occluders = propGroups.filter(g => g.occludes && g.layer === 'object').map(g => {
+      const occluders = propGroups.filter(g => g.occludes && (g.layer === 'object' || g.layer === 'foreground')).map(g => {
         let mask: { width: number; alpha: Uint8Array } | null = null;
-        return { image: g, alphaAt: (x: number, y: number) => { mask ??= this.alphaMask(g.frame, g.atlas); return mask.alpha[y * mask.width + x]; } };
+        return {
+          image: g, layer: g.layer === 'foreground' ? 'foreground' as const : 'object' as const,
+          alphaAt: (x: number, y: number) => { mask ??= this.alphaMask(g.frame, g.atlas); return mask.alpha[y * mask.width + x]; },
+        };
       });
-      blocked = hiddenTiles(crowdTiles(map), occluders);
+      blocked = blockedCrowdTiles(map, occluders);
       spots = spectatorSpots(map, [...reserved, ...blocked]);
     }
 
@@ -1972,6 +2005,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         selected,
         following,
         faded: [...faded].map(g => g.id),
+        covers: [...covers.values()].map(c => ({ id: c.id, visible: c.image.visible, depth: c.image.depth })),
         blocked: [...blocked].sort(),
         lighting: { overlayColor: overlay?.fillColor ?? 0, overlayAlpha: overlay?.fillAlpha ?? 0, torchAlpha: lights[0]?.image.alpha ?? 0 },
         arena: arenaDebugState(now),

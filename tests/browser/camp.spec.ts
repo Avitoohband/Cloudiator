@@ -9,11 +9,12 @@ import { NPC_ROUTINES, npcPostTiles, planNpcPosition } from '../../src/game/npcs
 import { SLOT_MS } from '../../src/game/lighting';
 import type { AssetManifest, MapData } from '../../src/game/assets';
 import { createDemoWorld } from '../../src/game/demo-world';
-import { crowdTiles, hiddenTiles } from '../../src/game/crowd';
+import { blockedCrowdTiles, crowdTiles, hiddenTiles } from '../../src/game/crowd';
 import { campOccluders } from '../fixtures/camp-occluders';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { SLEEP_NAME_LIFT, ZZZ_FADE_MS } from '../../src/game/sleep-zzz';
-import { closeMenu, openMenu, revealRail, touchLayout } from './shell-helpers';
+import { WATER_BG } from '../../src/game/map-layer';
+import { closeMenu, expectOwnerShown, menuDialog, openMenu, revealRail, touchLayout } from './shell-helpers';
 import { supporterFlow } from './supporter-helpers';
 import { watchSyncPoll } from './sync-poll';
 
@@ -43,9 +44,15 @@ test.describe('public cosmetic companions in the camp', () => {
   });
 });
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
-type Zone = { id: string; bounds: { x: number; y: number; w: number; h: number } };
-type Prop = { id: string; frame: string; x: number; y: number; w: number; d: number; sortY: number; layer: 'floor' | 'object' | 'foreground'; occludes: boolean; slices?: { left: number; width: number; depthOffset: number }[] };
-const campMap: { zones: Zone[]; props: Prop[] } = readJson('public/assets/camp/map.json');
+type Zone = { id: string; bounds: { x: number; y: number; w: number; h: number }; stations: { x: number; y: number; kind: string }[] };
+type Prop = { id: string; frame: string; x: number; y: number; w: number; d: number; sortY: number; layer: 'floor' | 'object' | 'foreground'; occludes: boolean; slices?: { left: number; width: number; depthOffset: number }[]; cover?: string };
+const campMap: { zones: Zone[]; props: Prop[]; groundDecals: { frame: string; x: number; y: number }[] } = readJson('public/assets/camp/map.json');
+/**
+ * On a bed: the gladiator's tile is a bed's head tile, a sleep station of the map. The Meadow camp (2.0.4) reads them from the
+ * map; before, they were the twelve head tiles x 14, 16 or 18 by y 35, 36, 39 or 40.
+ */
+const BED_HEADS = new Set(campMap.zones.flatMap(z => z.stations).filter(s => s.kind === 'sleep').map(s => `${s.x},${s.y}`));
+const onBed = (a: { x: number; y: number }) => BED_HEADS.has(`${Math.floor(a.x)},${Math.floor(a.y)}`);
 const propFrames: Record<string, { frame: { x: number; y: number; w: number; h: number }; anchorPx: { x: number; y: number } }> = readJson('public/assets/camp/props.json').frames;
 const manifest = readJson('public/assets/manifest.json');
 /** The camp props atlas image the manifest names (by its content: final review F1). */
@@ -215,11 +222,15 @@ test.describe('living isometric camp', () => {
   test('keeps a crowd off the tiles behind the stalls and the Arena wall, and nobody on top of another', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); // arrivals take their places at once
     await openCamp(page);
-    const hidden = hiddenTiles(crowdTiles(readJson('public/assets/camp/map.json') as MapData), campOccluders());
+    const hidden = blockedCrowdTiles(readJson('public/assets/camp/map.json') as MapData, campOccluders());
     expect(hidden.size).toBeGreaterThan(20);
     const { blocked } = await campState(page);
     for (const tile of hidden) expect(blocked, `${tile} is behind a roof, wall or tree`).toContain(tile);
     const serverNowMs = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    // The Meadow camp (2.0.4): the halls stand in rows 4 to 6 with open ground beside them, where a gladiator may stand in
+    // clear view; one in those rows never has a hall in front of it (as tests/domain/camp-crowd.test.ts).
+    const halls = campMap.props.filter(prop => /^hall-/.test(prop.frame));
+    const inHall = (x: number, y: number) => halls.some(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.d);
     for (const [count, location] of [[30, 'camp'], [50, 'arena']] as const) {
       const world = createDemoWorld(serverNowMs, 50, 0);
       world.actors.forEach((a, i) => { a.location = i < count ? location : 'training'; });
@@ -229,11 +240,57 @@ test.describe('living isometric camp', () => {
       const tiles = players.map(a => ({ x: Math.floor(a.x), y: Math.floor(a.y), zone: a.zone }));
       for (const t of tiles) {
         expect(hidden.has(`${t.x},${t.y}`), `${location}: ${t.x},${t.y}`).toBe(false);
-        if (t.zone === 'merchants') expect(t.y, `${t.x},${t.y} stands in front of the stalls`).toBeGreaterThanOrEqual(7);
+        if (t.zone === 'merchants') expect(t.y >= 7 || ![[1, 0], [0, 1], [1, 1]].some(([dx, dy]) => inHall(t.x + dx, t.y + dy)), `${t.x},${t.y} stands in front of or beside the halls`).toBe(true);
       }
       const overlapping = tiles.flatMap((a, i) => tiles.slice(i + 1).filter(b => Math.abs(b.x - a.x) === 1 && b.x - a.x === b.y - a.y).map(b => `${a.x},${a.y}/${b.x},${b.y}`));
       expect(overlapping, location).toEqual([]);
     }
+  });
+
+  // Final review I2 (the Meadow camp, 2.0.4): the gate arch is drawn over everyone, and its two columns hide a whole body.
+  test('keeps newcomers out from behind the gate arch, and a tap on each one by the arch selects them', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // arrivals take their places at once
+    await openCamp(page);
+    const map = readJson('public/assets/camp/map.json') as MapData;
+    const [arch, ...others] = campOccluders().filter(o => o.layer === 'foreground');
+    expect([arch.id, ...others.map(o => o.id)]).toEqual(['gate-arch-meadow@42,21']);
+    const stations = new Set(map.zones.flatMap(z => z.stations.map(s => `${s.x},${s.y}`)));
+    const behindArch = [...hiddenTiles(crowdTiles(map), [arch])].filter(t => !stations.has(t));
+    for (const t of ['40,18', '41,19', '40,22', '41,23']) expect(behindArch, `${t} behind a column`).toContain(t);
+    const { blocked } = await campState(page);
+    expect(behindArch.filter(t => !blocked.includes(t)), 'tiles behind the arch the camp leaves open').toEqual([]);
+    // The clock stands still, so each newcomer stays where it was placed while the taps run.
+    const serverNowMs = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), serverNowMs);
+    const { image, alphaAt } = arch;
+    /** A point of the actor's click box (13 px each side of the feet, 46 px up) where the arch draws an opaque pixel. */
+    const underArch = (feet: { x: number; y: number }) => {
+      for (let dy = -46; dy <= 0; dy += 2) for (let dx = -13; dx <= 13; dx += 2) {
+        const x = Math.floor(feet.x + dx - image.left), y = Math.floor(feet.y + dy - image.top);
+        if (x >= 0 && y >= 0 && x < image.width && y < image.height && alphaAt(x, y) > 0) return true;
+      }
+      return false;
+    };
+    let tapped = 0;
+    for (const n of [10, 20, 30]) {
+      const world = createDemoWorld(serverNowMs, 50, 0);
+      world.actors.forEach((a, i) => { a.location = i < n ? 'orientation' : 'training'; });
+      await page.evaluate(w => window.__cloudiatorCamp!.setWorld(w), world);
+      await nextFrames(page);
+      const newcomers = (await campState(page)).actors.filter(a => a.kind === 'player' && a.zone === 'expedition-gate');
+      expect(newcomers, `${n} newcomers`).toHaveLength(n);
+      for (const a of newcomers) expect(behindArch, `${n}: ${a.name}`).not.toContain(`${Math.floor(a.x)},${Math.floor(a.y)}`);
+      // Each newcomer the arch's pixels cross answers a tap on its body (20 art px over the feet, the point `screenOf` reports).
+      for (const a of newcomers) {
+        const feet = worldToScreen(a.x, a.y);
+        if (!underArch(feet)) continue;
+        await tapWorld(page, feet.x, feet.y - 20);
+        expect((await campState(page)).selected, `${n}: ${a.name} at ${a.x},${a.y}`).toBe(a.id);
+        await page.keyboard.press('Escape');
+        tapped += 1;
+      }
+    }
+    expect(tapped, 'newcomers stand beside the arch, crossed by its pixels').toBeGreaterThan(0);
   });
 
   test('keeps the camera inside the map after panning far beyond its edges', { tag: '@render' }, async ({ page }) => {
@@ -336,8 +393,7 @@ test.describe('living isometric camp', () => {
 
   test('lays sleepers along their beds under a rising ZzZ, names over it, and answers a click on the legs (Task 11b)', async ({ page }, testInfo) => {
     await openCamp(page);
-    // A gladiator asleep on a bed: its station is a bed's head tile (x 14, 16 or 18; y 35, 36, 39 or 40).
-    const onBed = (a: { x: number; y: number }) => [14, 16, 18].includes(Math.floor(a.x)) && [35, 36, 39, 40].includes(Math.floor(a.y));
+    // A gladiator asleep on a bed: its station is a bed's head tile (onBed).
     const sleepers = (await campState(page)).actors.filter(a => a.kind === 'player' && a.action === 'sleep' && !a.walking && onBed(a));
     expect(sleepers.length, 'the fixture camp has gladiators asleep on beds').toBeGreaterThan(0);
     const sleeper = sleepers[0];
@@ -370,11 +426,174 @@ test.describe('living isometric camp', () => {
     await expect(page.getByRole('dialog', { name: `Profile: ${sleeper.name}`, exact: true })).toBeVisible();
   });
 
+  test('covers a sleeper\'s legs with its blanket and still answers a click on them', async ({ page }) => {
+    await openCamp(page);
+    const sleeper = (await campState(page)).actors.find(a => a.kind === 'player' && a.action === 'sleep' && !a.walking && onBed(a))!;
+    expect(sleeper, 'the fixture camp has a gladiator asleep on a bed').toBeTruthy();
+    const beds = campMap.props.filter(p => /^bedroll-/.test(p.frame));
+    expect(beds.length).toBe(12);
+    for (const bed of beds) expect(bed.cover, bed.id).toBe(`${bed.frame}-cover`);
+    const bedOf = (a: { x: number; y: number }) => beds.find(b => b.x === Math.floor(a.x) && b.y === Math.floor(a.y))!;
+    const bed = bedOf(sleeper);
+    await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 3), { x: sleeper.x, y: sleeper.y });
+    await nextFrames(page);
+    const state = await campState(page);
+    const now = state.actors.find(a => a.id === sleeper.id)!;
+    const cover = state.covers.find(c => c.id === bed.id)!;
+    expect(cover.visible, 'the sleeper\'s blanket shows').toBe(true);
+    expect(cover.depth).toBeGreaterThan(now.depth);
+    expect(cover.depth - now.depth).toBeLessThan(1);
+    // Every other bed lies bare: a blanket shows only over a sleeper, on the bed's head tile.
+    const sleeping = new Set(state.actors.filter(a => a.kind === 'player' && a.action === 'sleep' && !a.walking && onBed(a)).map(a => bedOf(a).id));
+    for (const c of state.covers) expect(c.visible, c.id).toBe(sleeping.has(c.id));
+    expect(state.covers.some(c => !c.visible), 'an empty bed is in the fixture camp').toBe(true);
+    // The blanket draws over the legs, and a click on them still reaches the sleeper (the cover answers no click).
+    const box = (await page.locator('canvas').boundingBox())!;
+    const at = (await page.evaluate(id => window.__cloudiatorCamp!.screenOf(id), sleeper.id))!;
+    await page.mouse.click(box.x + at.x + 26 * state.camera.zoom, box.y + at.y + (20 + 4) * state.camera.zoom);
+    expect((await campState(page)).selected).toBe(sleeper.id);
+    // Awake again, the blanket goes at once (the cover never waits for the ZzZ's fade).
+    const awake = state.actors.find(a => a.kind === 'player' && a.action !== 'sleep' && a.zone !== 'rest' && a.location)!;
+    await page.evaluate(({ id, location }) => {
+      const hook = window.__cloudiatorCamp!;
+      const world = hook.world()!;
+      hook.setWorld({ ...world, actors: world.actors.map(a => (a.gladiatorId === id ? { ...a, location: location as typeof a.location } : a)) });
+    }, { id: sleeper.id, location: awake.location! });
+    await expect.poll(async () => (await campState(page)).covers.find(c => c.id === bed.id)!.visible).toBe(false);
+  });
+
+  test('keeps a blanket hidden with reduced motion once its sleeper is up', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCamp(page);
+    const state = await campState(page);
+    const sleeper = state.actors.find(a => a.kind === 'player' && a.action === 'sleep' && !a.walking && onBed(a))!;
+    const beds = campMap.props.filter(p => /^bedroll-/.test(p.frame));
+    const bed = beds.find(b => b.x === Math.floor(sleeper.x) && b.y === Math.floor(sleeper.y))!;
+    expect(state.covers.find(c => c.id === bed.id)!.visible).toBe(true);
+    const awake = state.actors.find(a => a.kind === 'player' && a.action !== 'sleep' && a.zone !== 'rest' && a.location)!;
+    await page.evaluate(({ id, location }) => {
+      const hook = window.__cloudiatorCamp!;
+      const world = hook.world()!;
+      hook.setWorld({ ...world, actors: world.actors.map(a => (a.gladiatorId === id ? { ...a, location: location as typeof a.location } : a)) });
+    }, { id: sleeper.id, location: awake.location! });
+    await expect.poll(async () => (await campState(page)).covers.find(c => c.id === bed.id)!.visible).toBe(false);
+  });
+
+  /** A tap at a world point (art px): the camera centres on it first, so nothing in the shell covers it. */
+  async function tapWorld(page: Page, wx: number, wy: number) {
+    await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn((x / 32 + y / 16) / 2, (y / 16 - x / 32) / 2, 2), { x: wx, y: wy });
+    await nextFrames(page);
+    const { camera } = await campState(page);
+    const box = (await page.locator('canvas').boundingBox())!;
+    const at = { x: box.x + (wx - camera.worldView.x) * camera.zoom, y: box.y + (wy - camera.worldView.y) * camera.zoom };
+    expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y) instanceof HTMLCanvasElement, at)).toBe(true);
+    if (await touchLayout(page)) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+    await nextFrames(page);
+  }
+  const hallAlpha = (frame: string, fx: number, fy: number) => propsImage.rgba[((propFrames[frame].frame.y + fy) * propsImage.width + propFrames[frame].frame.x + fx) * 4 + 3];
+
+  test('taps on the Meadow buildings', async ({ page }) => {
+    await openCamp(page);
+    await expectOwnerShown(page, 'Aster');
+    const inventory = menuDialog(page, 'Inventory and shops');
+    const pressed = () => inventory.getByRole('group', { name: 'Shop filters', exact: true }).getByRole('button', { pressed: true });
+    const roof = (frame: string) => {
+      const prop = campMap.props.find(p => p.frame === frame)!;
+      const a = worldToScreen(prop.x, prop.y);
+      // The point (14, -23) from the anchor: on the hall's roof, over the hall's own opaque pixels.
+      const f = propFrames[frame];
+      expect(hallAlpha(frame, f.anchorPx.x + 14, f.anchorPx.y - 23), `${frame} is drawn at its roof point`).toBe(255);
+      return { x: a.x + 14, y: a.y - 23 };
+    };
+    // The forge opens Weapons, the armorer Armor.
+    for (const [frame, filter] of [['hall-forge', 'Weapons'], ['hall-armorer', 'Armor']] as const) {
+      const p = roof(frame);
+      await tapWorld(page, p.x, p.y);
+      await expect(inventory).toBeVisible();
+      await expect(pressed()).toHaveText([filter]);
+      await closeMenu(page);
+    }
+    // The healer's hall opens nothing (Decision 3): its tap leaves the camp as it was, no shop and no bubble.
+    const healer = roof('hall-healer');
+    await tapWorld(page, healer.x, healer.y);
+    await page.waitForTimeout(300);
+    await expect(inventory).toHaveCount(0);
+    await expect(page.getByTestId('npc-bubble')).toHaveCount(0);
+    // The smith in front of the forge talks (and opens no shop).
+    const smith = (await campState(page)).actors.find(a => a.id === 'npc:smith')!;
+    const feet = worldToScreen(smith.x, smith.y);
+    await tapWorld(page, feet.x, feet.y - 20);
+    expect((await campState(page)).talk?.npcId).toBe('smith');
+    await expect(inventory).toHaveCount(0);
+  });
+
+  test('keeps the merchant in front and anyone in a hall\'s shadow tappable, not the hall', async ({ page }) => {
+    await openCamp(page);
+    await expectOwnerShown(page, 'Aster');
+    // The clock stands still at a moment both merchants tend their stalls, so every actor stays where it was sampled while the
+    // taps run (final review: the positions were sampled once while the clock ran, and the smith leaves his stall each minute).
+    const base = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    const round = NPC_ROUTINES.find(r => r.npcId === 'smith')!.periodMs;
+    const still = base - (base % round) + round + 10_000;
+    for (const id of ['smith', 'armorer']) {
+      const routine = NPC_ROUTINES.find(r => r.npcId === id)!;
+      expect(planNpcPosition(routine, campMap as unknown as MapData, still).action, `${id} tends the stall`).toBe('tend');
+    }
+    await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), still);
+    await nextFrames(page);
+    const halls = campMap.props.filter(p => /^hall-/.test(p.frame)).map(p => {
+      const f = propFrames[p.frame];
+      const a = worldToScreen(p.x, p.y);
+      const slices = drawSlices(p, { w: f.frame.w, anchorX: f.anchorPx.x }).map(sl => ({ x0: a.x + sl.left, x1: a.x + sl.left + sl.width, depth: a.y + sl.depthOffset }));
+      const alphaAt = (x: number, y: number) => hallAlpha(p.frame, x, y);
+      return { prop: p, f, alphaAt, image: { left: a.x - f.anchorPx.x, top: a.y - f.anchorPx.y, width: f.frame.w, height: f.frame.h, slices } };
+    });
+    // Every actor whose body overlaps a hall's opaque pixels without being hidden by it (the merchants standing in front of the hall,
+    // anyone in its ground shadow): a click on that overlap must reach the actor, not the hall's shop.
+    const overlaps: { id: string; x: number; y: number }[] = [];
+    for (const a of (await campState(page)).actors) {
+      const feet = worldToScreen(a.x, a.y);
+      for (const h of halls) {
+        if (hidesActor(h.image, h.alphaAt, feet) || overlaps.some(o => o.id === a.id)) continue;
+        for (let dy = -40; dy <= -6 && !overlaps.some(o => o.id === a.id); dy += 4) for (let dx = -10; dx <= 10; dx += 4) {
+          const fx = Math.round(feet.x + dx - h.image.left), fy = Math.round(feet.y + dy - h.image.top);
+          if (fx >= 0 && fy >= 0 && fx < h.f.frame.w && fy < h.f.frame.h && h.alphaAt(fx, fy) === 255) { overlaps.push({ id: a.id, x: feet.x + dx, y: feet.y + dy }); break; }
+        }
+      }
+    }
+    for (const id of ['npc:smith', 'npc:armorer']) expect(overlaps.map(o => o.id), `${id} stands over its hall's pixels`).toContain(id);
+    expect(overlaps.some(o => !o.id.startsWith('npc:')), 'a gladiator stands over a hall\'s pixels too (the barracks\' weights stations)').toBe(true);
+    const inventory = menuDialog(page, 'Inventory and shops');
+    for (const o of overlaps) {
+      await tapWorld(page, o.x, o.y);
+      await expect(inventory, `${o.id}: the tap reached the hall`).toHaveCount(0);
+      const state = await campState(page);
+      if (o.id.startsWith('npc:')) expect(state.talk?.npcId, o.id).toBe(o.id.slice(4));
+      else expect(state.selected, o.id).toBe(o.id);
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('paints water around the island', async ({ page }) => {
+    await openCamp(page);
+    await page.evaluate(() => window.__cloudiatorCamp!.freezeClock(window.__cloudiatorCamp!.world()!.serverNowMs));
+    for (let i = 0; i < 8; i += 1) await page.evaluate(() => window.__cloudiatorCamp!.emit('camera-zoom', { direction: 'out' }));
+    await nextFrames(page);
+    const { camera, lighting } = await campState(page);
+    const shot = decodePng(await page.locator('canvas').screenshot());
+    // The light lies over the water as over everything: the water's colour under the tint the camp shows now.
+    const mix = (base: number, tint: number) => Math.round(base * (1 - lighting.overlayAlpha) + tint * lighting.overlayAlpha);
+    const expected = [16, 8, 0].map(shift => mix((WATER_BG >> shift) & 255, (lighting.overlayColor >> shift) & 255));
+    const corners = [[2, 2], [shot.width - 3, 2], [2, shot.height - 3], [shot.width - 3, shot.height - 3]];
+    const pixel = ([x, y]: number[]) => [0, 1, 2].map(c => shot.rgba[(y * shot.width + x) * 4 + c]);
+    const matching = corners.filter(c => pixel(c).every((v, i) => Math.abs(v - expected[i]) <= 3));
+    expect(matching.length, `zoom ${camera.zoom}: corner pixels ${JSON.stringify(corners.map(pixel))} against the water ${JSON.stringify(expected)}`).toBeGreaterThanOrEqual(2);
+  });
+
   for (const reduced of [false, true]) {
     test(`a sleeper who gets up ${reduced ? 'loses its ZzZ at once with reduced motion' : 'fades its ZzZ out over the letters\' own fade time, over its bed'} (Task 21 item 10)`, async ({ page }) => {
       if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
       await openCamp(page);
-      const onBed = (a: { x: number; y: number }) => [14, 16, 18].includes(Math.floor(a.x)) && [35, 36, 39, 40].includes(Math.floor(a.y));
       const players = (await campState(page)).actors.filter(a => a.kind === 'player' && !a.walking);
       const sleeper = players.find(a => a.action === 'sleep' && onBed(a))!;
       const awake = players.find(a => a.action !== 'sleep' && a.zone !== 'rest' && a.location)!;
@@ -419,7 +638,6 @@ test.describe('living isometric camp', () => {
     await openCamp(page);
     const HIDDEN = ['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest'];
     const HAIR = ['hair', 'hair-long', 'hair-ponytail'];
-    const onBed = (a: { x: number; y: number }) => [14, 16, 18].includes(Math.floor(a.x)) && [35, 36, 39, 40].includes(Math.floor(a.y));
     const players = (await campState(page)).actors.filter(a => a.kind === 'player' && !a.walking);
     const sleeper = players.find(a => a.action === 'sleep' && onBed(a))!;
     const awake = players.find(a => a.action !== 'sleep' && a.id !== sleeper.id)!;
@@ -466,9 +684,11 @@ test.describe('living isometric camp', () => {
     for (const a of actors) expect(a.depth, a.id).toBeCloseTo(worldToScreen(a.x, a.y).y, 6);
   });
 
-  test('draws the guard behind the watchtower and fades the tower while he is selected', async ({ page }, testInfo) => {
-    // From the shared routines, find a moment when an NPC stands behind a building (not a tree or wall).
-    const occluders = campMap.props.filter(p => p.occludes && !/^(tree|palisade|arena-wall)/.test(p.frame)).map(p => {
+  test('draws the North Wall Patrol behind the watch house and fades the house while he is selected', async ({ page }, testInfo) => {
+    // From the shared routines, find a moment when an NPC stands behind a building, one of the Meadow halls (not a tree, a
+    // fence, a tower or the Arena's stands). The Meadow camp (2.0.4): the Gate Guard's posts moved off the watch house's
+    // hidden tiles, so the first routine to pass behind it is the North Wall Patrol's walk along the north wall.
+    const occluders = campMap.props.filter(p => p.occludes && /^hall-/.test(p.frame)).map(p => {
       const f = propFrames[p.frame];
       const a = worldToScreen(p.x, p.y);
       const slices = drawSlices(p, { w: f.frame.w, anchorX: f.anchorPx.x }).map(sl => ({ x0: a.x + sl.left, x1: a.x + sl.left + sl.width, depth: a.y + sl.depthOffset }));
@@ -487,8 +707,8 @@ test.describe('living isometric camp', () => {
     }
     expect(moment, 'some NPC route passes behind a building').not.toBeNull();
     const { routine, t, x, y, covering } = moment!;
-    expect(routine.npcId).toBe('guard');
-    expect(covering).toContain('watchtower@38,16');
+    expect(routine.npcId).toBe('patrol-north');
+    expect(covering).toContain('hall-barracks@38,12');
 
     await openCamp(page);
     const base = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
@@ -741,10 +961,60 @@ test.describe('living isometric camp', () => {
     expect((await campState(page)).camera.zoom).toBeCloseTo(1.25, 5);
   });
 
+  /**
+   * Opaque pixels of one ground decal (the yard, the dust, the Arena forecourt) with no prop drawn over them, and the colour each
+   * should show: `matched` counts those a screenshot of the camp shows in that colour (under the light the camp has now).
+   */
+  async function decalPixelsShown(page: Page) {
+    const free = (wx: number, wy: number) => campMap.props.every(p => {
+      const f = propFrames[p.frame];
+      const a = worldToScreen(p.x, p.y);
+      const x = Math.round(wx - (a.x - f.anchorPx.x)), y = Math.round(wy - (a.y - f.anchorPx.y));
+      return x < 0 || y < 0 || x >= f.frame.w || y >= f.frame.h || propsImage.rgba[((f.frame.y + y) * propsImage.width + f.frame.x + x) * 4 + 3] === 0;
+    });
+    let best: { x: number; y: number; colour: number[] }[] = [];
+    for (const d of campMap.groundDecals.filter(g => /^(meadow-yard|meadow-dust|arena-forecourt)$/.test(g.frame))) {
+      const f = propFrames[d.frame];
+      const a = worldToScreen(d.x, d.y);
+      const points: typeof best = [];
+      for (let fy = 4; fy < f.frame.h - 4; fy += 6) for (let fx = 4; fx < f.frame.w - 4; fx += 6) {
+        const at = ((f.frame.y + fy) * propsImage.width + f.frame.x + fx) * 4;
+        if (propsImage.rgba[at + 3] !== 255) continue;
+        const wx = a.x - f.anchorPx.x + fx, wy = a.y - f.anchorPx.y + fy;
+        if (free(wx, wy)) points.push({ x: wx, y: wy, colour: [propsImage.rgba[at], propsImage.rgba[at + 1], propsImage.rgba[at + 2]] });
+      }
+      if (points.length > best.length) best = points;
+    }
+    // One view holds them: the camera on the middle of the decal's free points, at zoom 1 (one art px a screen px).
+    const mid = { x: (Math.min(...best.map(b => b.x)) + Math.max(...best.map(b => b.x))) / 2, y: (Math.min(...best.map(b => b.y)) + Math.max(...best.map(b => b.y))) / 2 };
+    await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn((x / 32 + y / 16) / 2, (y / 16 - x / 32) / 2, 1), mid);
+    await nextFrames(page);
+    const { camera, lighting, actors } = await campState(page);
+    const shot = decodePng(await page.locator('canvas').screenshot());
+    // A phone's screenshot has the device's pixel ratio over the canvas's CSS px.
+    const ratio = shot.width / (await page.locator('canvas').boundingBox())!.width;
+    const mix = (base: number, tint: number) => base * (1 - lighting.overlayAlpha) + tint * lighting.overlayAlpha;
+    let total = 0, matched = 0;
+    for (const b of best) {
+      const x = Math.round((b.x - camera.worldView.x) * camera.zoom * ratio), y = Math.round((b.y - camera.worldView.y) * camera.zoom * ratio);
+      if (x < 0 || y < 0 || x >= shot.width || y >= shot.height) continue;
+      // Nobody stands there (a body reaches 46 px up and 13 px either side of the feet).
+      if (actors.some(a => { const f = worldToScreen(a.x, a.y); return Math.abs(f.x - b.x) < 16 && b.y > f.y - 50 && b.y < f.y + 6; })) continue;
+      total += 1;
+      const want = [16, 8, 0].map((shift, i) => mix(b.colour[i], (lighting.overlayColor >> shift) & 255));
+      if (want.every((w, i) => Math.abs(w - shot.rgba[(y * shot.width + x) * 4 + i]) <= 4)) matched += 1;
+    }
+    return { total, matched };
+  }
+
   test('repaints the baked ground after the WebGL context is lost and restored', async ({ page }) => {
     await openCamp(page);
     await page.evaluate(() => window.__cloudiatorCamp!.freezeClock(window.__cloudiatorCamp!.world()!.serverNowMs));
     await nextFrames(page);
+    // The decals are drawn into the baked ground: a ground decal's pixels show in its colour before the loss, and again after it.
+    const drawn = await decalPixelsShown(page);
+    expect(drawn.total, 'free decal pixels to look at').toBeGreaterThanOrEqual(20);
+    expect(drawn.matched / drawn.total, `${JSON.stringify(drawn)} decal pixels drawn`).toBeGreaterThan(0.6);
     const canvas = page.locator('canvas');
     const before = decodePng(await canvas.screenshot());
     await page.evaluate(async () => {
@@ -763,6 +1033,8 @@ test.describe('living isometric camp', () => {
       if (Math.abs(before.rgba[i] - after.rgba[i]) + Math.abs(before.rgba[i + 1] - after.rgba[i + 1]) + Math.abs(before.rgba[i + 2] - after.rgba[i + 2]) > 24) differing += 1;
     }
     expect(differing / (before.width * before.height)).toBeLessThan(0.02);
+    const restored = await decalPixelsShown(page);
+    expect(restored.matched / restored.total, `${JSON.stringify(restored)} decal pixels drawn again`).toBeGreaterThan(0.6);
   });
 
   test('keeps management usable when the camp art cannot load', async ({ page }) => {

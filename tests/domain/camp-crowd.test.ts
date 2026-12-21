@@ -5,14 +5,15 @@ import { describe, expect, it } from 'vitest';
 import type { PublicActor } from '@contracts/reads';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
 import { layoutCamp } from '@/game/actors';
-import { crowdTiles, crowding, hiddenTiles } from '@/game/crowd';
+import { blockedCrowdTiles, crowdTiles, crowding, hiddenTiles } from '@/game/crowd';
 import { npcPostTiles } from '@/game/npcs';
 import { freeSeats, spectatorSpots } from '@/game/tournament-camp';
 import { campOccluders } from '../fixtures/camp-occluders';
 
 const camp = loadAssetManifest().maps.find(map => map.id === 'camp')!;
 const key = ({ x, y }: TilePoint) => `${x},${y}`;
-const hidden = hiddenTiles(crowdTiles(camp), campOccluders());
+/** The tiles the camp scene blocks (`blockedCrowdTiles`), from the shipped art. */
+const hidden = blockedCrowdTiles(camp, campOccluders());
 const posts = npcPostTiles();
 const actor = (i: number, location: PublicActor['location']): PublicActor => ({
   gladiatorId: `00000000-0000-4000-8000-${String(900 + i).padStart(12, '0')}`, name: `G${i}`, classId: 'duelist', equipmentSilhouettes: ['weapon-sword'],
@@ -23,14 +24,16 @@ const actor = (i: number, location: PublicActor['location']): PublicActor => ({
 const overlapping = (spots: TilePoint[]) => spots.flatMap((a, i) => spots.slice(i + 1).filter(b => Math.abs(b.x - a.x) === 1 && b.x - a.x === b.y - a.y).map(b => `${key(a)}/${key(b)}`));
 
 describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
-  it('finds the tiles where a stall roof, the Arena wall or a tree hides a standing gladiator', () => {
-    for (const t of ['16,4', '17,4', '18,4', '19,4', '22,4', '23,4', '24,4', '25,4']) expect(hidden.has(t), `${t} behind a stall`).toBe(true);
+  it('finds the tiles where a hall roof, the Arena wall or a tree hides a standing gladiator', () => {
+    // The Meadow camp (2.0.4): the market's three halls stand where the stalls stood, so the tiles beside and behind them hide.
+    for (const t of ['16,4', '16,5', '20,4', '21,4', '20,5', '21,5', '28,4', '28,5']) expect(hidden.has(t), `${t} behind a hall`).toBe(true);
     for (const t of ['22,28', '23,28']) expect(hidden.has(t), `${t} behind the front wall`).toBe(true);
     for (const t of ['21,15', '22,15']) expect(hidden.has(t), `${t} behind the back wall, outside`).toBe(true);
-    // Feet on the wall's top edge or a stall's corner, behind it: the body shows, but the gladiator seems to stand on it.
-    for (const t of ['20,15', '15,20', '21,4']) expect(hidden.has(t), `${t} with its feet behind the wall or a stall`).toBe(true);
-    for (const t of ['20,4', '22,23', '16,9', '18,22']) expect(hidden.has(t), `${t} is open ground`).toBe(false);
-    // No authored spot is hidden; the gate arch is drawn over everyone on purpose, so the gate stays open.
+    // Feet on the wall's top edge, behind it: the body shows, but the gladiator seems to stand on it.
+    for (const t of ['27,23', '17,11']) expect(hidden.has(t), `${t} with its feet behind the wall`).toBe(true);
+    for (const t of ['20,6', '25,5', '22,23', '16,9', '18,22']) expect(hidden.has(t), `${t} is open ground`).toBe(false);
+    // No authored spot is blocked: the gate arch (drawn over everyone) crosses only two samples of the Gate Guard's post and
+    // departure-0 with its rope and rim, so the gate stays open; the tiles behind its columns are blocked (the test below).
     for (const s of camp.zones.flatMap(zone => zone.stations)) expect(hidden.has(key(s)), s.id).toBe(false);
     expect(crowdTiles(camp).every(t => camp.walkable[t.y][t.x] === '1')).toBe(true);
   });
@@ -42,7 +45,11 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
     for (const t of [{ x: 11, y: 9 }, { x: 9, y: 11 }, { x: 12, y: 12 }, { x: 12, y: 10 }]) expect(crowding(t, people), key(t)).toBe(0);
   });
 
-  it('puts a crowded market in front of the stalls, never behind a roof or on top of another', () => {
+  it('puts a crowded market in front of the halls, never behind a roof or on top of another', () => {
+    // The Meadow camp (2.0.4): the halls stand in rows 4 to 6 with open ground beside them, where a gladiator may stand in
+    // clear view; one in those rows never has a hall in front of it.
+    const halls = camp.props.filter(prop => /^hall-/.test(prop.frame));
+    const inHall = (x: number, y: number) => halls.some(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.d);
     for (const n of [9, 12, 20, 30]) {
       const { placements } = layoutCamp(Array.from({ length: n }, (_, i) => actor(i, 'camp')), camp, 373_248, { reserved: posts, blocked: hidden });
       const market = [...placements.values()];
@@ -50,7 +57,7 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
       for (const p of market) {
         expect(p.zone).toBe('merchants');
         expect(hidden.has(key(p)), `${n}: ${key(p)}`).toBe(false);
-        expect(p.y, `${n}: ${key(p)} stands in front of the stalls`).toBeGreaterThanOrEqual(7);
+        expect(p.y >= 7 || ![[1, 0], [0, 1], [1, 1]].some(([dx, dy]) => inHall(p.x + dx, p.y + dy)), `${n}: ${key(p)} stands in front of or beside the halls`).toBe(true);
       }
       expect(overlapping(market), `${n}`).toEqual([]);
     }
@@ -62,6 +69,21 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
       const { placements } = layoutCamp(Array.from({ length: n }, (_, i) => actor(i, 'orientation')), camp, 373_248, { reserved: posts, blocked: hidden });
       expect(placements.size, `${n}`).toBe(n);
       for (const p of placements.values()) expect(key(p), `${n}`).not.toBe(key(gate));
+    }
+  });
+
+  it('never puts a newcomer behind the gate arch\'s columns, which are drawn over everyone (the Meadow camp, 2.0.4)', () => {
+    // Final review I2: the foreground arch covers every body and feet sample of a gladiator on (40, 18), (41, 19), (40, 22) and
+    // (41, 23), and some of them on the tiles around. Only the authored gate spots under its rope and rim keep their places.
+    const arch = campOccluders().filter(o => o.layer === 'foreground');
+    expect(arch.map(o => o.id)).toEqual(['gate-arch-meadow@42,21']);
+    const stations = new Set(camp.zones.flatMap(zone => zone.stations.map(key)));
+    const behindArch = new Set([...hiddenTiles(crowdTiles(camp), arch)].filter(t => !stations.has(t)));
+    for (const t of ['40,18', '41,19', '40,22', '41,23', '38,19', '40,19']) expect(behindArch.has(t), `${t} behind the arch`).toBe(true);
+    for (const n of [10, 20, 30]) for (const slot of [373_248, 373_249]) {
+      const { placements } = layoutCamp(Array.from({ length: n }, (_, i) => actor(i, 'orientation')), camp, slot, { reserved: posts, blocked: hidden });
+      expect(placements.size, `${n}`).toBe(n);
+      expect([...placements.values()].filter(p => behindArch.has(key(p))).map(key), `${n} newcomers, slot ${slot}`).toEqual([]);
     }
   });
 

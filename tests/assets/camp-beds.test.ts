@@ -7,8 +7,9 @@ import { findPath, gridFromMap } from '@/game/paths';
 import { worldToScreen } from '@/game/iso';
 
 // Task 7c, Punchy's request (approved by Avi on 2026-10-28): the camp's 12 beds are low cots two tiles long, not one-tile
-// bedrolls. This pins the approved layout: two blocks of six beside the tents, aisles between and around them, the bed's head
-// tile as the sleep station, and every bed still a walkable floor prop that a gladiator can reach.
+// bedrolls. The Meadow camp (2.0.4, Task 6) lays them in two rows of six from the approved mockup, teal at y 36 and crimson at
+// y 40, with the aisle between them; this pins that layout, the bed's head tile as the sleep station, and every bed still a
+// walkable floor prop that a gladiator can reach.
 
 const manifest: AssetManifest = loadAssetManifest();
 const camp: MapData = manifest.maps.find(m => m.id === 'camp')!;
@@ -31,8 +32,8 @@ function opaque(atlasKey: string, frameName: string) {
   return { frame, at: (x: number, y: number) => x >= 0 && y >= 0 && x < frame.w && y < frame.h && rgba[((frame.y + y) * width + frame.x + x) * 4 + 3] > 0 };
 }
 
-/** The approved anchors: x 14, 16, 18 by y 35 and 36 (north block), and by y 39 and 40 (south block). */
-const APPROVED_ANCHORS = [14, 16, 18].flatMap(x => [35, 36, 39, 40].map(y => `${x},${y}`)).sort();
+/** The approved Meadow anchors: x 5, 8, 11, 14, 17 and 20 by y 36 (teal row) and y 40 (crimson row). */
+const APPROVED_ANCHORS = [5, 8, 11, 14, 17, 20].flatMap(x => [36, 40].map(y => `${x},${y}`)).sort();
 
 describe('camp beds (Task 7c)', () => {
   it('has 12 beds, six teal and six crimson, each a two by one cot', () => {
@@ -45,13 +46,31 @@ describe('camp beds (Task 7c)', () => {
     }
   });
 
-  it('places the beds in the two approved blocks of six, with aisles at y 34, y 37-38 and y 41', () => {
+  it('gives every bed its blanket frame, a floor frame of the same footprint (Task 7 of the Meadow)', () => {
+    const frames = manifest.atlases[camp.propsAtlas].frames;
+    for (const bed of beds) {
+      expect(bed.cover, bed.id).toBe(`${bed.frame}-cover`);
+      expect(frames[bed.cover!], `${bed.id}: ${bed.cover} is in the atlas`).toBeTruthy();
+      expect(frames[bed.cover!].meta?.footprint, bed.cover).toEqual(frames[bed.frame].meta?.footprint);
+      expect(frames[bed.cover!].meta?.layer, bed.cover).toBe('floor');
+    }
+    // Only the beds carry one.
+    expect(camp.props.filter(p => p.cover).map(p => p.id).sort()).toEqual(beds.map(b => b.id).sort());
+  });
+
+  it('places the beds in the two approved rows of six, teal in front and crimson behind, each with a free tile before and behind it', () => {
     expect(beds.map(b => `${b.x},${b.y}`).sort()).toEqual(APPROVED_ANCHORS);
-    const ys = new Set(beds.flatMap(tiles).map(t => t.y));
-    for (const aisle of [34, 37, 38, 41]) expect(ys.has(aisle), `y ${aisle}`).toBe(false);
-    // Three beds end to end: each block spans x 14 to 19.
-    expect(Math.min(...beds.map(b => b.x))).toBe(14);
-    expect(Math.max(...beds.map(b => b.x + b.w - 1))).toBe(19);
+    for (const bed of beds) expect(bed.frame, bed.id).toBe(bed.y === 36 ? 'bedroll-teal' : 'bedroll-crimson');
+    // A tile a gladiator can step onto: walkable, and no prop's footprint covers it.
+    const covered = new Set(camp.props.flatMap(tiles).map(t => `${t.x},${t.y}`));
+    const open = (x: number, y: number) => camp.walkable[y]?.[x] === '1' && !covered.has(`${x},${y}`);
+    for (const bed of beds) {
+      expect([0, 1].some(dx => open(bed.x + dx, bed.y + 1)), `${bed.id}: a free tile in front`).toBe(true);
+      expect([0, 1].some(dx => open(bed.x + dx, bed.y - 1)), `${bed.id}: a free tile behind`).toBe(true);
+    }
+    // Six beds end to end with a tile between them: each row spans x 5 to 21.
+    expect(Math.min(...beds.map(b => b.x))).toBe(5);
+    expect(Math.max(...beds.map(b => b.x + b.w - 1))).toBe(21);
   });
 
   it('keeps every bed a walkable floor prop, so it blocks no tile and draws under every actor', () => {
@@ -90,8 +109,8 @@ describe('camp beds (Task 7c)', () => {
     }
     for (const bed of beds) for (const t of tiles(bed)) {
       expect(sandTiles.has(`${t.x},${t.y}`), `${bed.id} on sand at ${t.x},${t.y}`).toBe(false);
-      // The foot tile of the east beds (x 19) is where the grass meets the lane, as in the approved mockup: at most the lane's
-      // two edge corners, never more.
+      // A bed may stand where the grass meets a worn path, as in the approved mockup: at most the path's two edge corners, never
+      // more.
       expect(sandCorners(t.x, t.y), `${bed.id} at ${t.x},${t.y} reaches into the sand lane`).toBeLessThanOrEqual(2);
       expect(pathTiles.has(`${t.x},${t.y}`), `${bed.id} on a path tile at ${t.x},${t.y}`).toBe(false);
     }
@@ -143,7 +162,8 @@ describe('camp beds (Task 7c)', () => {
 
   it('lays the sleeper along the bed (Task 11b): head on the pillow, feet on the foot tile, the body on the 2:1 diagonal', () => {
     // Avi, 2026-11-11: "could you make the character sleep straight on the bed". A bed runs along map x, which slopes down to the
-    // right at 2:1 on screen; the pillow is at u 0.17-0.44 of the head tile and the gold band at u 1.31-1.37 (props.mjs bedroll).
+    // right at 2:1 on screen. In the projection below, the Meadow cot's pillow is at u 0.20-0.61 and its blanket's top starts at
+    // u 1.02, on the foot tile (cotStyle in meadow-furnishings.mjs; the pillow lies 6 px up and the blanket 4 px up, not 8).
     // A body pixel is taken to lie on the blanket's top, 8 px over the ground (the bed's top plus one), and is projected to the
     // bed's own (u along, v across) tile coordinates from the station's tile centre, (0.5, 0.5).
     const SURFACE = 8;

@@ -2,6 +2,7 @@
 // corner-based autotiles (N=1, E=2, S=4, W=8 set when that corner is the top material).
 // Boundary noise vanishes on tile edges, so neighbouring tiles always meet seamlessly.
 import { PixelCanvas } from '../tools/canvas.mjs';
+import { createPixelContext, toPropCanvas } from '../tools/pixel-context.mjs';
 import { createRandom, hashSeed } from '../tools/random.mjs';
 import { PVE_THEMES } from './pve30.mjs';
 
@@ -115,8 +116,86 @@ function valueNoise(seed) {
   };
 }
 
-/** Paint one autotile. mask bits: N=1, E=2, S=4, W=8 (corner uses the top material). */
+/** Paint one autotile. mask bits: N=1, E=2, S=4, W=8 (corner uses the top material). The camp's is the Meadow tile. */
 export function renderTile(setId, mask, variant) {
+  return setId === 'camp' ? renderMeadowCampTile(mask, variant) : paintTile(setId, mask, variant);
+}
+
+/**
+ * The camp's grass-and-sand tile before the Meadow camp (2.0.4), unchanged: the fitting room's camp backdrop keeps today's
+ * look (Meadow Task 5 ruling), so it still paints its camp view with these.
+ */
+export function renderTodayCampTile(mask, variant) {
+  return paintTile('camp', mask, variant);
+}
+
+/** The blend weight of the top material at a tile pixel: the corners' bilinear mix plus edge-free noise (0 on every edge). */
+function cornerWeight(mask, noise, x, y) {
+  const px = x + 0.5;
+  const py = y + 0.5;
+  const u = Math.min(1, Math.max(0, ((px - 32) / 32 + py / 16) / 2));
+  const v = Math.min(1, Math.max(0, (py / 16 - (px - 32) / 32) / 2));
+  const corner = bit => ((mask & bit) ? 1 : 0);
+  const w = corner(1) * (1 - u) * (1 - v) + corner(2) * u * (1 - v) + corner(4) * u * v + corner(8) * (1 - u) * v;
+  return w + Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * noise(x, y) * 0.55;
+}
+
+// Meadow camp ground (2.0.4, Task 6), in the colours of Codex's approved Meadow preview, 20 Dec 2026
+// (`.superpowers/design/camp-meadow/paint.js` `landscape` and `meadow.js` `meadowGround`). The grass is the meadow
+// gradient's middle stops with `landscape`'s tuft colours and shapes (a 1–5 px dash, every third with a blade and a dot);
+// the worn ground is `meadowGround`'s path rings, from the grass inward `#afb361`, `#c5ac62`, the edge `#d8ac6e` and the
+// core `#e1b27a`, with its speckles. A tile cannot know its place on the map, so the gradient's light and shade across the
+// whole island is not repeated here. The ring bands follow the corner weight, which is the same on both sides of every tile
+// edge, so neighbouring tiles meet seamlessly. Painted through the pixel context and snapped to the palette (toPropCanvas).
+const MEADOW_GRASS = ['#95b864', '#a9c66d', '#82aa55'];
+const MEADOW_TUFTS = ['#eae67862', '#4f813c86', '#baef7761', '#fff0a44d', '#37653478', '#42724480'];
+/** The worn-ground rings by corner weight: [weight above which, colour], the core first. */
+const MEADOW_RINGS = [[0.66, '#e1b27a'], [0.5, '#d8ac6e'], [0.42, '#c5ac62'], [0.34, '#afb361']];
+const MEADOW_SPECKS = ['#ca8a513b', '#dc935022', '#ffdc951c', '#fff0b432'];
+const MEADOW_GRIT = ['#b5754542', '#ffdd9569', '#ffd59268'];
+
+function renderMeadowCampTile(mask, variant) {
+  const rand = createRandom(hashSeed(`camp/${mask}/${variant}`));
+  const noise = valueNoise(hashSeed(`camp/noise/${mask}/${variant}`));
+  const g = createPixelContext(TILE_W, TILE_H);
+  const weight = new Float32Array(TILE_W * TILE_H);
+  const inside = (x, y) => y >= 0 && y < TILE_H && x >= diamondRow(y)[0] && x <= diamondRow(y)[1];
+  const isDirt = (x, y) => weight[y * TILE_W + x] > 0.5;
+  for (let y = 0; y < TILE_H; y += 1) {
+    const [x0, x1] = diamondRow(y);
+    for (let x = x0; x <= x1; x += 1) {
+      const w = mask === 15 ? 1 : mask === 0 ? 0 : cornerWeight(mask, noise, x, y);
+      weight[y * TILE_W + x] = w;
+      const ring = MEADOW_RINGS.find(([edge]) => w > edge);
+      g.fillStyle = ring ? ring[1] : MEADOW_GRASS[0];
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  // Light and shade in the grass from the gradient's neighbouring stops, then the tufts; speckles and grit on worn ground.
+  const marks = rand.int(18, 26);
+  for (let i = 0; i < marks; i += 1) {
+    const y = rand.int(1, TILE_H - 2);
+    const [x0, x1] = diamondRow(y);
+    const x = rand.int(x0 + 1, x1 - 1);
+    if (isDirt(x, y)) {
+      g.fillStyle = rand.pick(MEADOW_SPECKS);
+      g.fillRect(x, y, rand.int(1, 5), rand.int(1, 2));
+      g.fillStyle = rand.pick(MEADOW_GRIT);
+      g.fillRect(x, y - 1, rand.int(1, 3), 1);
+    } else if (weight[y * TILE_W + x] <= 0.34) {
+      if (i % 4 === 0) { g.fillStyle = rand.pick(MEADOW_GRASS.slice(1)); g.fillRect(x, y, rand.int(2, 6), 1); continue; }
+      g.fillStyle = rand.pick(MEADOW_TUFTS);
+      g.fillRect(x, y, rand.int(1, 5), 1);
+      if (i % 3 === 0) { g.fillRect(x - 1, y - rand.int(1, 3), 1, 1); g.fillRect(x + 2, y - 1, 1, 1); }
+    }
+  }
+  const c = toPropCanvas(g);
+  // Nothing outside the diamond, and no mark across the worn ground's edge.
+  for (let y = 0; y < TILE_H; y += 1) for (let x = 0; x < TILE_W; x += 1) if (!inside(x, y)) c.data.fill(0, (y * TILE_W + x) * 4, (y * TILE_W + x) * 4 + 4);
+  return c;
+}
+
+function paintTile(setId, mask, variant) {
   const { base, top } = TILESETS[setId];
   const c = new PixelCanvas(TILE_W, TILE_H);
   const rand = createRandom(hashSeed(`${setId}/${mask}/${variant}`));

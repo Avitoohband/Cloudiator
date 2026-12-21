@@ -24,12 +24,17 @@ import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/cr
 import { PETS, renderPets } from './generators/pets.mjs';
 import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
-import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
+import { renderHomes } from './generators/homes.mjs';
 import { renderHouseSkins } from './generators/house-skins.mjs';
 import { renderMapTiles, renderTileset } from './generators/tiles.mjs';
-import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
+import { PROP_ANIMATIONS, arenaForecourt, arenaGatePost, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
 import { renderPveMapProps } from './generators/pve30-props.mjs';
-import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
+import { meadowHomeEntrance, renderMeadowStructures } from './generators/meadow-structures.mjs';
+import { renderMeadowFurnishings } from './generators/meadow-furnishings.mjs';
+import { meadowGreenery, meadowGroundDecals, renderMeadowNature } from './generators/meadow-nature.mjs';
+import { renderMeadowGround } from './generators/meadow-ground.mjs';
+import { meadowForecourt, renderMeadowArena } from './generators/meadow-arena.mjs';
+import { CAMP, CAMP_HOME, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps, todayCampArena } from './generators/maps.mjs';
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
 import { renderRaidArt } from './generators/raid-art.mjs';
 import { renderScheduleCards } from './generators/schedule-cards.mjs';
@@ -51,7 +56,7 @@ const LICENSE = 'Project-original artwork generated from repository source (asse
 
 const files = new Map(); // relative path -> { bytes, generator, inputs }
 const src = name => `assets/source/${name}`;
-const COMMON = [src('build-assets.mjs'), src('tools/canvas.mjs'), src('tools/palette.mjs'), src('tools/atlas.mjs'), src('tools/png.mjs'), src('tools/random.mjs'), src('tools/content-names.mjs')];
+const COMMON = [src('build-assets.mjs'), src('tools/canvas.mjs'), src('tools/palette.mjs'), src('tools/pixel-context.mjs'), src('tools/atlas.mjs'), src('tools/png.mjs'), src('tools/random.mjs'), src('tools/content-names.mjs')];
 const emitJson = (path, data, generator, inputs = []) => files.set(path, { bytes: Buffer.from(`${JSON.stringify(data)}\n`), generator, inputs });
 /** The committed bytes at `path` (under public/assets) when they decode to exactly these pixels, else null. */
 function samePixels(path, sheet) {
@@ -142,16 +147,46 @@ Object.assign(animations, pets.animations);
 
 // ----------------------------------------------------------------- camp
 addAtlas('camp', 'camp/tiles.png', renderTileset('camp'), 'tiles', src('generators/tiles.mjs'), { columns: 8, padding: 2 });
+// Meadow camp (2.0.4): the halls, pavilion, towers, gate, fountain and flags ported from Codex's preview (Task 3); the
+// timber fence, field cots and straw dummies (Task 4; today's `dummy` stays for the training schedule card); the trees,
+// bushes and ground decals (Task 4); the Meadow Arena cut from the preview's two Arena faces into `arena-meadow/<index>`
+// (today's segment geometry), `arena-meadow-gate-<side>` and the `arena-forecourt` ground decal (Task 5). Task 6 places
+// them all in the Meadow layout, with the island's cliffs, the gate's bridge and the trees' and cots' ground shadows.
+// Today's `arena-wall/<index>` stays in the atlas for the fitting room's camp backdrop, which keeps today's look.
+const MEADOW_ART = [src('generators/meadow-structures.mjs'), src('generators/meadow-kit.mjs'),
+  src('generators/meadow-furnishings.mjs'), src('generators/meadow-nature.mjs'), src('generators/meadow-ground.mjs')];
+const ARENA_ART = src('generators/meadow-arena.mjs');
+const arenaFaces = renderMeadowArena();
 const campProps = [
   ...renderCampProps(),
   ...arenaSegmentAnchors().map(({ index, anchorTile }) => ({ name: `arena-wall/${index}`, ...arenaSegment(index, CAMP.arenaCentre, anchorTile) })),
+  ...arenaSegmentAnchors().map(({ index, anchorTile }) => ({ name: `arena-meadow/${index}`, ...arenaSegment(index, CAMP.arenaCentre, anchorTile, arenaFaces) })),
+  ...['left', 'right'].map(side => ({ name: `arena-meadow-gate-${side}`, ...arenaGatePost(side, arenaFaces, CAMP.arenaCentre) })),
+  { name: 'arena-forecourt', ...arenaForecourt(arenaFaces, meadowForecourt()) },
+  ...renderMeadowStructures(),
+  ...renderMeadowFurnishings(),
+  ...renderMeadowNature(),
 ];
-addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 });
 const meta = list => Object.fromEntries(list.map(({ name, canvas, anchorX, anchorY, ...m }) => [name, m]));
-const camp = buildCamp(meta(campProps));
-emitJson('camp/map.json', camp, src('generators/maps.mjs'), [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs')]);
+// The camp NPCs' posts (src/game/npcs.ts NPC_ROUTINES, every `{ x, y, at }` step): no tree or bush stands on one or hides it.
+const NPC_SOURCE = 'src/game/npcs.ts';
+const npcPosts = [...readFileSync(join(ROOT, NPC_SOURCE), 'utf8').matchAll(/\{ x: (\d+), y: (\d+), at: /g)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }));
+const camp = buildCamp(meta(campProps), {
+  art: Object.fromEntries(campProps.map(f => [f.name, f])), greenery: meadowGreenery(), groundDecals: meadowGroundDecals(), npcPosts,
+});
+// A tree, cypress or bush the layout leaves out (no free tile near its preview point) ships no frame (final review, dead frames).
+const placedGreenery = new Set(camp.props.map(p => p.frame));
+for (let i = campProps.length - 1; i >= 0; i -= 1) {
+  if (/^meadow-(tree|cypress|bush)\//.test(campProps[i].name) && !placedGreenery.has(campProps[i].name)) campProps.splice(i, 1);
+}
+// The ground decals this module draws: the island's cliffs, the gate's bridge, and a shadow for each placed tree's kind and size.
+campProps.push(...renderMeadowGround(camp.props.map(p => p.frame).filter(f => /^meadow-(tree|cypress)\//.test(f))));
+addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, [...MEADOW_ART, ARENA_ART]);
+emitJson('camp/map.json', camp, src('generators/maps.mjs'),
+  [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), src('tools/depth.mjs'), ...MEADOW_ART, ARENA_ART, NPC_SOURCE]);
 const christmas = renderChristmasProps();
-addAtlas('camp-christmas', 'camp/christmas.png', propFrames(christmas), 'props', src('generators/christmas.mjs'), { padding: 2, maxWidth: 256 }, [src('generators/props.mjs')]);
+addAtlas('camp-christmas', 'camp/christmas.png', propFrames(christmas), 'props', src('generators/christmas.mjs'), { padding: 2, maxWidth: 256 },
+  [src('generators/props.mjs'), ...MEADOW_ART]);
 const campAnimals = renderCampAnimals();
 addAtlas('camp-animals', 'camp/animals.png', actorFrames(campAnimals.frames), 'actor', src('generators/camp-animals.mjs'), { columns: 8 }, [src('generators/pets.mjs'), src('generators/rig.mjs')]);
 Object.assign(animations, campAnimals.animations);
@@ -205,7 +240,7 @@ addAtlas(GEAR.atlas, 'ui/looks.png', [...renderSeasonBanners(), ...actorFrames(g
   'looks', src('generators/gear.mjs'), { maxWidth: 55 * 64 }, [...RIG, src('generators/season-looks.mjs'), ...gearSources]);
 
 // ----------------------------------------------------------------- close-up battle backdrops
-addAtlas('closeups', 'battle/closeups.png', [...renderCloseups(), ...renderFittingRoom(camp, campProps)],
+addAtlas('closeups', 'battle/closeups.png', [...renderCloseups(), ...renderFittingRoom(todayCampArena(meta(campProps)), campProps)],
   'backdrop', src('generators/closeups.mjs'), { maxWidth: CLOSEUP.width },
   ['pve30', 'fitting-room', 'maps', 'props', 'tiles'].map(name => src(`generators/${name}.mjs`)));
 
@@ -226,10 +261,12 @@ addAtlas(scheduleCards.atlas, 'ui/schedule-cards.png', cardFrames, 'backdrop',
 // ----------------------------------------------------------------- homes
 const HOME_SOURCE = src('generators/homes.mjs');
 const homes = renderHomes();
-const entrance = renderHomeEntrance();
-addAtlas('camp-homes', 'camp/homes.png', propFrames([entrance]), 'props', HOME_SOURCE, { columns: 1 }, [src('generators/props.mjs')]);
+// The Meadow camp's house (2.0.4): the training hall's barracks under the name `home-entrance`, at the mockup's tile.
+const entrance = meadowHomeEntrance();
+addAtlas('camp-homes', 'camp/homes.png', propFrames([entrance]), 'props', src('generators/meadow-structures.mjs'), { columns: 1 },
+  [src('generators/meadow-kit.mjs'), src('generators/maps.mjs')]);
 const homeEntrance = { atlas: 'camp-homes', prop: {
-  id: 'home-entrance@29,35', frame: entrance.name, x: 29, y: 35, w: entrance.footprint.w, d: entrance.footprint.d,
+  id: `home-entrance@${CAMP_HOME.x},${CAMP_HOME.y}`, frame: entrance.name, x: CAMP_HOME.x, y: CAMP_HOME.y, w: entrance.footprint.w, d: entrance.footprint.d,
   sortY: entrance.sortY, layer: entrance.layer, occludes: entrance.occludes, walkable: entrance.walkable, interact: 'home',
 } };
 const houseSkins = renderHouseSkins();

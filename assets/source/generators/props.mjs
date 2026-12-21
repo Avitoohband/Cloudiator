@@ -3,6 +3,7 @@
 // depth offset (pixels below the anchor) the renderer uses for painter ordering.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom, hashSeed } from '../tools/random.mjs';
+import { toPropCanvas } from '../tools/pixel-context.mjs';
 
 const shade = PixelCanvas.shade;
 const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -75,35 +76,8 @@ const bricks = (light, mid, dark, mortar) => (x, y, mk) => {
   if (y % 4 === 0) return mortar;
   return (x + row * 4) % 8 === 0 ? mortar : mid;
 };
-const stripes = (a, b, width = 4) => x => (Math.floor(x / width) % 2 === 0 ? a : b);
 
 // ------------------------------------------------------------------ camp structures
-function tentLarge() {
-  const P = proto(3, 3, 64);
-  const { c, m, g } = P;
-  const ridgeA = up(g(0.4, 1.5), 50);
-  const ridgeB = up(g(2.7, 1.5), 50);
-  // back roof plane (north-east facing, slightly visible above ridge)
-  c.stamp(m().polygon([g(0.2, 0.2), g(2.9, 0.2), ridgeB, ridgeA]), shade('canvas2', 'canvas2', 'canvas3'));
-  // front roof plane (south-west facing)
-  c.stamp(m().polygon([ridgeA, ridgeB, g(2.9, 2.9), g(0.2, 2.9)]), (x, y, mk) => {
-    const v = shade('canvas1', 'canvas1', 'canvas3')(x, y, mk);
-    return v === 'canvas1' && x % 9 === 0 ? 'canvas2' : v;
-  });
-  // gable end (south-east facing)
-  const gable = m().polygon([g(2.9, 0.2), ridgeB, g(2.9, 2.9)]);
-  c.stamp(gable, shade('canvas2', 'canvas2', 'canvas3'));
-  // doorway and banner
-  const door = m().polygon([up(g(2.9, 1.1), 0), up(g(2.9, 1.5), 30), up(g(2.9, 1.9), 0)]);
-  c.paint(door, 'shadow');
-  const b0 = up(g(1.2, 2.9), 36);
-  c.stamp(m().polygon([b0, add(b0, [14, 7]), add(b0, [14, 25]), add(b0, [7, 21]), add(b0, [0, 18])]), shade('teal1', 'teal2', 'teal3'));
-  c.stamp(m().ellipse(b0[0] + 7, b0[1] + 11, 2.6, 2.6), 'gold2');
-  // ropes and pegs
-  for (const [a, b] of [[ridgeA, g(-0.2, 1.5)], [ridgeB, g(3.3, 1.5)]]) c.paint(m().line(...a, ...b, 1), 'wood3');
-  return finish(P, { occludes: true });
-}
-
 function tentSmall(variant = 'teal') {
   const P = proto(2, 2, 44);
   const { c, m, g } = P;
@@ -118,56 +92,6 @@ function tentSmall(variant = 'teal') {
   c.set(apex[0], apex[1] - 1, 'wood3'); c.set(apex[0], apex[1] - 2, 'wood3');
   c.set(apex[0] + 1, apex[1] - 3, trim); c.set(apex[0] + 2, apex[1] - 3, trim);
   return finish(P, { occludes: true });
-}
-
-/**
- * Camp bed (Punchy's request, approved by Avi on 2026-10-28): a low wooden cot two tiles long along x (footprint 2 x 1).
- * The plank headboard and the pillow are at the north-west end, over the footprint's first tile where the sleeper lies with
- * its head to the left. A cream mattress carries a turned-down white sheet and a blanket in the bed's colour with a gold
- * band, which hangs over the near side and the foot. u runs along the bed (0 to 2) and v across it (0 to 1).
- */
-function bedroll(color = 'teal') {
-  const P = proto(2, 1, 24);
-  const { c, m, g } = P;
-  // the frame's extent: it stops a little short of the footprint's edges, and the blanket hangs just past the foot
-  const [u0, u1, v0, v1] = [0.04, 1.56, 0.14, 0.86];
-  const LEG = 2;
-  const RAIL = 3;
-  const MAT = 2;
-  const TOP = LEG + RAIL; // top of the frame
-  const bedTop = TOP + MAT;
-  /** A horizontal rectangle over u in [a, b] and v in [va, vb], `h` pixels above the ground. */
-  const quad = (a, va, b, vb, h) => [up(g(a, va), h), up(g(b, va), h), up(g(b, vb), h), up(g(a, vb), h)];
-  // shade under the cot, then the legs that show below the rail
-  c.paint(m().polygon(quad(u0 + 0.06, v0 + 0.06, u1 + 0.02, v1 + 0.02, 0)), 'shadow');
-  for (const [u, v] of [[u1 - 0.05, v0 + 0.05], [u0 + 0.05, v1 - 0.05], [u1 - 0.05, v1 - 0.05]]) {
-    const p = g(u, v);
-    c.stamp(m().rect(p[0] - 1, p[1] - TOP, 2, TOP + 1), 'wood3');
-  }
-  // side rails and foot rail
-  box(P, up(g(u0, v0), LEG), u1 - u0, v1 - v0, RAIL, { left: shade('wood1', 'wood2', 'wood3'), right: shade('wood2', 'wood3', 'wood4'), top: 'wood2' });
-  // headboard: a plank panel across the head end, seen from the foot of the bed (a pitch of 99 draws it as one smooth panel)
-  box(P, up(g(u0, v0), LEG), 0.1, v1 - v0, RAIL + 8, { left: 'wood3', right: planks('wood1', 'wood2', 'wood3', 99), top: 'wood1' });
-  // mattress
-  box(P, up(g(u0 + 0.1, v0 + 0.04), TOP), u1 - u0 - 0.13, v1 - v0 - 0.08, MAT, { left: shade('canvas2', 'canvas2', 'canvas3'), right: 'canvas3', top: shade('canvas1', 'canvas1', 'canvas2') });
-  // pillow at the head end
-  c.stamp(m().polygon(quad(u0 + 0.13, v0 + 0.08, u0 + 0.4, v1 - 0.07, bedTop + 2)).polygon(quad(u0 + 0.13, v0 + 0.08, u0 + 0.4, v1 - 0.07, bedTop)), shade('white', 'canvas1', 'canvas2'));
-  // blanket: over the top, hanging over the near side (v = ve) and the foot (u = ue)
-  const ub = u0 + 0.56;
-  const ue = u1 + 0.02;
-  const vb = v0 + 0.02;
-  const ve = v1 + 0.03;
-  /** The near side of the blanket between u = a and u = b, hanging from the top of the bed down to just above the rail's foot. */
-  const near = (a, b) => [up(g(a, ve), bedTop + 1), up(g(b, ve), bedTop + 1), up(g(b, ve), TOP - 1), up(g(a, ve), TOP - 1)];
-  const foot = [up(g(ue, vb), bedTop + 1), up(g(ue, ve), bedTop + 1), up(g(ue, ve), TOP - 1), up(g(ue, vb), TOP - 1)];
-  const blanket = m().polygon(quad(ub, vb, ue, ve, bedTop + 1)).polygon(near(ub, ue)).polygon(foot);
-  c.stamp(blanket, shade(`${color}1`, `${color}2`, `${color}3`));
-  /** A band across the blanket between u = a and u = b, over the top and down the near side. */
-  const band = (a, b) => m().polygon(quad(a, vb, b, ve, bedTop + 1)).polygon(near(a, b)).intersect(blanket);
-  // turned-down sheet at the blanket's head edge, and a woven band near the foot
-  c.paint(band(ub, ub + 0.09), 'canvas1');
-  c.paint(band(ue - 0.27, ue - 0.21), 'gold2');
-  return finish(P, { walkable: true, layer: 'floor', sortY: 0 });
 }
 
 function bench() {
@@ -239,6 +163,8 @@ function torch(frame = 0) {
   return finish(P, { light: { radius: 4, color: 'fire2' } });
 }
 
+// Today's dummy. The camp no longer places it (Meadow, 2.0.4: `dummy-crimson` and `dummy-teal` from meadow-furnishings.mjs
+// stand at the practice stations), but the approved training schedule card draws it (schedule-cards.mjs), so it stays.
 function dummy() {
   const P = proto(1, 1, 50);
   const { c, m, g } = P;
@@ -287,34 +213,6 @@ function weaponRack() {
   return finish(P);
 }
 
-function stall(kind) {
-  const P = proto(3, 2, 62);
-  const { c, m, g } = P;
-  const [awA, awB] = kind === 'weapons' ? ['crimson2', 'canvas1'] : ['teal2', 'canvas1'];
-  for (const p of [g(0.1, 0.1), g(2.9, 0.1), g(2.9, 1.9), g(0.1, 1.9)]) c.stamp(m().rect(p[0] - 1, p[1] - 40, 3, 40), shade('wood1', 'wood2', 'wood3'));
-  // counter along the south-west edge
-  box(P, up(g(0.2, 1.3), 0), 2.6, 0.5, 14, { left: planks('wood2', 'wood2', 'wood4', 5), right: 'wood4', top: planks('wood1', 'wood1', 'wood2', 7) });
-  // goods on the counter
-  const top = (u) => up(g(u, 1.55), 15);
-  if (kind === 'weapons') {
-    for (const [u, len] of [[0.5, 12], [0.9, 10], [1.3, 12]]) { const p = top(u); c.stamp(m().line(p[0], p[1], p[0] + len, p[1] + len / 2, 1), 'steel2'); c.set(p[0] - 1, p[1], 'gold2'); }
-    const p = top(1.9); c.stamp(m().polygon([[p[0], p[1] - 4], [p[0] + 6, p[1] - 6], [p[0] + 6, p[1]], [p[0], p[1] + 1]]), shade('steel1', 'steel2', 'steel3'));
-    const q = top(2.4); c.stamp(m().ellipse(q[0], q[1] - 3, 4, 5), shade('teal1', 'teal2', 'teal3')); c.set(q[0], q[1] - 3, 'gold1');
-  } else {
-    const p = top(0.7); c.stamp(m().ellipse(p[0], p[1] - 4, 5, 4), shade('steel1', 'steel2', 'steel3'));
-    const q = top(1.5); c.stamp(m().rect(q[0] - 4, q[1] - 9, 9, 9), shade('leather1', 'leather2', 'leather3'));
-    const r = top(2.3); c.stamp(m().ellipse(r[0], r[1] - 4, 4, 5), shade('steel1', 'steel2', 'steel4')); c.paint(m().rect(r[0] - 1, r[1] - 9, 3, 3), 'crimson2');
-  }
-  // striped awning sloping toward the front
-  const a0 = up(g(0, 0), 46);
-  const a1 = up(g(3, 0), 46);
-  const a2 = up(g(3, 2.2), 36);
-  const a3 = up(g(0, 2.2), 36);
-  c.stamp(m().polygon([a0, a1, a2, a3]), (x, y) => stripes(awA, awB, 6)(x + Math.floor(y / 2)));
-  for (let u = 0; u <= 3; u += 0.5) { const p = up(g(u, 2.2), 36); c.stamp(m().polygon([p, add(p, [10, 5]), add(p, [5, 8])]), Math.round(u * 2) % 2 ? awA : awB); }
-  return finish(P, { occludes: true });
-}
-
 function crate() {
   const P = proto(1, 1, 22);
   const { c } = P;
@@ -335,80 +233,6 @@ function barrel() {
   return finish(P);
 }
 
-function sacks() {
-  const P = proto(1, 1, 18);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().ellipse(b[0] - 4, b[1] - 6, 6, 7), shade('canvas1', 'canvas2', 'canvas3'));
-  c.stamp(m().ellipse(b[0] + 5, b[1] - 4, 5, 5.5), shade('canvas1', 'canvas2', 'canvas3'));
-  return finish(P);
-}
-
-function palisade(axis) {
-  const P = proto(1, 1, 46);
-  const { c, m, g } = P;
-  const pts = [0.1, 0.35, 0.6, 0.85].map(t => (axis === 'x' ? g(t, 0.5) : g(0.5, t)));
-  pts.sort((a, b) => a[1] - b[1]);
-  for (const p of pts) {
-    c.stamp(m().rect(p[0] - 3, p[1] - 36, 7, 36).polygon([[p[0] - 3, p[1] - 36], [p[0] + 0.5, p[1] - 42], [p[0] + 4, p[1] - 36]]), planks('wood1', 'wood2', 'wood3', 99));
-  }
-  const a = axis === 'x' ? g(0, 0.5) : g(0.5, 0);
-  const b = axis === 'x' ? g(1, 0.5) : g(0.5, 1);
-  c.paint(new Mask(c.width, c.height).line(a[0], a[1] - 26, b[0], b[1] - 26, 2), 'wood4');
-  return finish(P, { occludes: true });
-}
-
-function gatePillar() {
-  const P = proto(1, 1, 70);
-  const { c, m, g } = P;
-  box(P, P.g(0.15, 0.15), 0.7, 0.7, 50, { left: bricks('stone1', 'stone2', 'stone3', 'stone4'), right: bricks('stone2', 'stone3', 'stone4', 'stone5'), top: 'stone1' });
-  const t = up(g(0.5, 0.5), 54);
-  c.stamp(m().ellipse(t[0], t[1], 7, 3), shade('steel2', 'steel3', 'steel4'));
-  flame(c, t[0], t[1] - 1, 0.8, 0);
-  const banner = up(g(0.85, 0.85), 44);
-  c.stamp(m().polygon([banner, add(banner, [9, -4]), add(banner, [9, 18]), add(banner, [4.5, 15]), add(banner, [0, 22])]), shade('crimson1', 'crimson2', 'crimson3'));
-  c.stamp(m().ellipse(banner[0] + 4.5, banner[1] + 6, 2, 2), 'gold2');
-  return finish(P, { occludes: true, light: { radius: 4, color: 'fire2' } });
-}
-
-function gateArch() {
-  // Wooden crossbeam with banner spanning three tiles along the y axis; drawn over walkers.
-  const P = proto(1, 3, 80, 40);
-  const { c, m, g } = P;
-  // Seated between the pillars' inner faces, below their braziers.
-  const a = up(g(0.5, -0.15), 44);
-  const b = up(g(0.5, 3), 44); // ends at the near pillar's hidden face; at 1x it just meets the top corner
-  c.stamp(m().polygon([a, b, add(b, [0, 7]), add(a, [0, 7])]), planks('wood1', 'wood2', 'wood3', 7));
-  const mid = lerp(a, b, 0.5);
-  c.stamp(m().polygon([add(mid, [-9, 8]), add(mid, [9, 8]), add(mid, [9, 30]), add(mid, [0, 25]), add(mid, [-9, 30])]), shade('teal1', 'teal2', 'teal3'));
-  c.stamp(m().ellipse(mid[0], mid[1] + 15, 3, 3), shade('gold1', 'gold2', 'gold3'));
-  return finish(P, { occludes: true, layer: 'foreground', walkable: true, sortY: 9999 });
-}
-
-function bannerPole(color) {
-  const P = proto(1, 1, 64);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().rect(b[0] - 1, b[1] - 56, 2, 56), shade('wood1', 'wood2', 'wood3'));
-  c.set(b[0], b[1] - 58, 'gold1');
-  c.stamp(m().polygon([[b[0] + 1, b[1] - 54], [b[0] + 16, b[1] - 50], [b[0] + 12, b[1] - 44], [b[0] + 16, b[1] - 38], [b[0] + 1, b[1] - 40]]), shade(`${color}1`, `${color}2`, `${color}3`));
-  return finish(P);
-}
-
-function watchtower() {
-  const P = proto(2, 2, 110);
-  const { c, m, g } = P;
-  for (const p of [g(0.2, 0.2), g(1.8, 0.2), g(1.8, 1.8), g(0.2, 1.8)]) c.stamp(m().rect(p[0] - 2, p[1] - 72, 4, 72), shade('wood1', 'wood2', 'wood3'));
-  c.paint(m().line(...up(g(0.2, 1.8), 10), ...up(g(1.8, 1.8), 50), 2), 'wood3');
-  c.paint(m().line(...up(g(1.8, 1.8), 10), ...up(g(1.8, 0.2), 50), 2), 'wood3');
-  box(P, up(g(0, 0), 70), 2, 2, 14, { left: planks('wood1', 'wood2', 'wood3', 5), right: planks('wood2', 'wood3', 'wood4', 5), top: 'wood2' });
-  for (const p of [g(0.15, 0.15), g(1.85, 0.15), g(1.85, 1.85), g(0.15, 1.85)]) c.stamp(m().rect(p[0] - 1, p[1] - 92, 3, 8), 'wood3');
-  const apex = up(g(1, 1), 106);
-  c.stamp(m().polygon([up(g(-0.1, 1), 86), apex, up(g(1, 2.1), 86)]), shade('crimson1', 'crimson2', 'crimson3'));
-  c.stamp(m().polygon([up(g(1, 2.1), 86), apex, up(g(2.1, 1), 86)]), shade('crimson2', 'crimson3', 'crimson4'));
-  return finish(P, { occludes: true });
-}
-
 function well() {
   const P = proto(1, 1, 40);
   const { c, m, g } = P;
@@ -425,11 +249,85 @@ function well() {
 export const ARENA = { radius: 6.5, segments: 16, wallHeight: 26, gateAngle: 45, gateHalfWidth: 13 };
 
 /**
+ * Meadow (2.0.4, Task 5): the Arena's pixels come from the preview's two faces (meadow-arena.mjs `renderMeadowArena`),
+ * cut here once per faces object. Offsets are screen pixels from the ring centre (vertex `CAMP.arenaCentre`).
+ * - Each face pixel goes by its screen column: column X belongs to the angle of the ring's middle circle (R) at X, on the
+ *   front half for the front face and the back half for the back face; that angle's segment owns it, or the gate post on
+ *   its side when the angle is in the gate. A column past the ring's ends goes to the nearest end segment (front 5 and 14,
+ *   back 6 and 13). (Ruling: where two segments' bands (R ± 0.45) both cover a column, the middle circle decides.)
+ * - A front-face pixel below the ring's outer ground line (R + 0.45) in its column goes to the forecourt decal instead,
+ *   and the back-face pixel under it is dropped, so the decal shows what the preview shows there.
+ */
+const ARENA_CUTS = new WeakMap();
+function arenaCut(faces) {
+  if (ARENA_CUTS.has(faces)) return ARENA_CUTS.get(faces);
+  const { radius: R, segments, gateAngle, gateHalfWidth } = ARENA;
+  const span = 360 / segments;
+  const [ax, ay] = faces.anchor;
+  const middle = 32 * R * Math.SQRT2;
+  const outer = 32 * (R + 0.45) * Math.SQRT2;
+  const eps = 1e-9;
+  const owner = (X, front) => {
+    const a = (Math.acos(Math.max(-1, Math.min(1, (X + 0.5) / middle))) * 180) / Math.PI;
+    const t = front ? Math.min(135 - eps, Math.max(-45 + eps, a - 45)) : Math.min(315 - eps, Math.max(135 + eps, 315 - a));
+    if (front && Math.abs(t - gateAngle) < gateHalfWidth) return X + 0.5 < 0 ? 'left' : 'right';
+    return ((Math.floor(t / span) % segments) + segments) % segments;
+  };
+  const below = (X, Y) => {
+    const u = (X + 0.5) / outer;
+    return Math.abs(u) <= 1 && Y + 0.5 > (outer / 2) * Math.sqrt(1 - u * u);
+  };
+  const pieces = new Map();
+  const add = (key, X, Y, rgba) => { if (!pieces.has(key)) pieces.set(key, []); pieces.get(key).push([X, Y, rgba]); };
+  const front = toPropCanvas(faces.front);
+  const back = toPropCanvas(faces.back);
+  const routed = new Set();
+  for (let y = 0; y < front.height; y += 1) for (let x = 0; x < front.width; x += 1) {
+    if (!front.opaque(x, y)) continue;
+    const [X, Y] = [x - ax, y - ay];
+    const rgba = front.data.slice((y * front.width + x) * 4, (y * front.width + x) * 4 + 4);
+    if (below(X, Y)) { add('forecourt', X, Y, rgba); routed.add(`${X},${Y}`); } else add(owner(X, true), X, Y, rgba);
+  }
+  for (let y = 0; y < back.height; y += 1) for (let x = 0; x < back.width; x += 1) {
+    const [X, Y] = [x - ax, y - ay];
+    if (back.opaque(x, y) && !routed.has(`${X},${Y}`)) add(owner(X, false), X, Y, back.data.slice((y * back.width + x) * 4, (y * back.width + x) * 4 + 4));
+  }
+  ARENA_CUTS.set(faces, pieces);
+  return pieces;
+}
+
+/**
+ * A canvas holding `pixels` ([X, Y, rgba] from the ring centre) for a frame anchored `offset` from the ring centre, drawn
+ * over `base` (a canvas with its `anchor` pixel on the frame's anchor) when given.
+ */
+function arenaPiece(pixels, offset, base = null) {
+  const at = [];
+  if (base) for (let y = 0; y < base.canvas.height; y += 1) for (let x = 0; x < base.canvas.width; x += 1) {
+    if (base.canvas.opaque(x, y)) at.push([x - base.anchor[0], y - base.anchor[1], base.canvas.data.slice((y * base.canvas.width + x) * 4, (y * base.canvas.width + x) * 4 + 4)]);
+  }
+  for (const [X, Y, rgba] of pixels) at.push([X - offset[0], Y - offset[1], rgba]);
+  // Like `cropFrame`: the art's box with a 1 px margin, the anchor at least 1 px inside.
+  let [x0, y0, x1, y1] = [-1, -1, 1, 1];
+  const columns = new Set();
+  for (const [u, v] of at) {
+    x0 = Math.min(x0, u - 1); y0 = Math.min(y0, v - 1); x1 = Math.max(x1, u + 1); y1 = Math.max(y1, v + 1);
+    columns.add(u);
+  }
+  const canvas = new PixelCanvas(x1 - x0 + 1, y1 - y0 + 1);
+  for (const [u, v, rgba] of at) canvas.data.set(rgba, ((v - y0) * canvas.width + u - x0) * 4);
+  return { canvas, anchorX: -x0, anchorY: -y0, columns: [...columns].sort((a, b) => a - b) };
+}
+
+/**
  * One arc segment of the arena wall. Geometry is computed in tile space around the
  * ring centre vertex; the frame anchor is the north vertex of `anchorTile` so the map
- * can place it like any other prop.
+ * can place it like any other prop. Meadow (Task 5): the geometry, sortY and depth slices are today's (computed from
+ * today's wall drawing, kept below for that), the pixels are the segment's share of the preview faces (`arenaCut`). An
+ * end segment's outermost slice widens outward, at its own depth, over the art past the ring's ends. Without `faces` it
+ * is today's stone wall, the `arena-wall/<index>` frames the fitting room's camp backdrop draws (the camp places the
+ * Meadow ones from Task 6).
  */
-export function arenaSegment(index, centre, anchorTile) {
+export function arenaSegment(index, centre, anchorTile, faces) {
   const { radius: R, segments, wallHeight: H, gateAngle, gateHalfWidth } = ARENA;
   const span = 360 / segments;
   const t0 = index * span;
@@ -511,7 +409,29 @@ export function arenaSegment(index, centre, anchorTile) {
     const deepest = Math.max(...(inside.length ? inside : [nearest]).map(u => groundMax.get(u)));
     slices.push({ left: l, width: r - l, depthOffset: Math.round((deepest - 0.5) * 2) / 2 });
   }
-  return { ...cropped, slices };
+  if (!faces) return { ...cropped, slices };
+  const [cx, cy] = toScreen(centre[0], centre[1]);
+  const [tx, ty] = toScreen(anchorTile[0], anchorTile[1]);
+  const piece = arenaPiece(arenaCut(faces).get(index) ?? [], [tx - cx, ty - cy]);
+  const [lo, hi] = piece.columns.length ? [piece.columns[0], piece.columns[piece.columns.length - 1] + 1] : [0, 0];
+  const first = slices[0];
+  const last = slices[slices.length - 1];
+  if ((t0 === 135 || t1 === 135) && lo < first.left) slices[0] = { ...first, left: lo, width: first.left + first.width - lo };
+  if ((t0 === 315 || t1 === 315) && hi > last.left + last.width) slices[slices.length - 1] = { ...last, width: hi - last.left };
+  const stray = piece.columns.find(u => !slices.some(s => u >= s.left && u < s.left + s.width));
+  if (stray !== undefined) throw new Error(`arena-meadow/${index}: face pixel in column ${stray} lies outside the segment's slices`);
+  const { canvas, anchorX, anchorY } = piece;
+  return { ...cropped, canvas, anchorX, anchorY, slices };
+}
+
+/**
+ * The Meadow forecourt decal (Task 5): the preview's forecourt (meadow-arena.mjs `meadowForecourt`) with the front-face
+ * pixels that lie below the ring's outer ground line on top, anchored on the ring centre. A floor-layer frame the Meadow
+ * layout (Task 6) lists in the map's `groundDecals` (never placed as a prop).
+ */
+export function arenaForecourt(faces, ground) {
+  const piece = arenaPiece(arenaCut(faces).get('forecourt') ?? [], [0, 0], { canvas: toPropCanvas(ground.ctx), anchor: ground.anchor });
+  return { canvas: piece.canvas, anchorX: piece.anchorX, anchorY: piece.anchorY, footprint: { w: 1, d: 1 }, sortY: 0, occludes: false, walkable: true, layer: 'floor' };
 }
 
 function cropFrame(frame) {
@@ -528,14 +448,17 @@ function cropFrame(frame) {
   return { ...frame, canvas: c.crop(x0, y0, x1 - x0 + 1, y1 - y0 + 1), anchorX: frame.anchorX - x0, anchorY: frame.anchorY - y0 };
 }
 
-function arenaGatePost(side) {
-  const P = proto(1, 1, 64);
-  const { c, m, g } = P;
-  box(P, P.g(0.2, 0.2), 0.6, 0.6, 38, { left: bricks('stone1', 'stone2', 'stone3', 'stone4'), right: bricks('stone2', 'stone3', 'stone4', 'stone5'), top: 'stone1' });
-  const t = up(g(0.5, 0.5), 40);
-  c.stamp(m().ellipse(t[0], t[1], 5, 2.5), shade('steel2', 'steel3', 'steel4'));
-  flame(c, t[0], t[1] - 1, 0.6, side === 'left' ? 0 : 1);
-  return finish(P, { occludes: true, light: { radius: 4, color: 'fire2' } });
+/**
+ * A Meadow Arena gate post (Task 5): the preview's front-face pixels in the gate's columns on its side of screen x = 0
+ * (`arenaCut`), anchored on the tile today's post stood on (the ring just past the gate's edge: left (26, 28), right (28, 26)
+ * in the camp), with no light: the Arena flames (maps.mjs `ARENA_FLAMES`) light it. Today's stone post with its own flame
+ * stood nowhere in the Meadow camp and was removed (final review, dead frames).
+ */
+export function arenaGatePost(side, faces, centre = [23, 23]) {
+  const a = ((ARENA.gateAngle + (side === 'left' ? 1 : -1) * (ARENA.gateHalfWidth + 2)) * Math.PI) / 180;
+  const tile = [Math.floor(centre[0] + ARENA.radius * Math.cos(a)), Math.floor(centre[1] + ARENA.radius * Math.sin(a))];
+  const piece = arenaPiece(arenaCut(faces).get(side) ?? [], [(tile[0] - tile[1] - centre[0] + centre[1]) * 32, (tile[0] + tile[1] - centre[0] - centre[1]) * 16]);
+  return { canvas: piece.canvas, anchorX: piece.anchorX, anchorY: piece.anchorY, footprint: { w: 1, d: 1 }, sortY: 32, occludes: true, walkable: false, layer: 'object' };
 }
 
 // ------------------------------------------------------------------ nature
@@ -741,17 +664,15 @@ function raiderTent() {
 }
 
 // ------------------------------------------------------------------ catalogue
+// The Meadow camp (2.0.4, Task 6): today's frames the Meadow map no longer places (the stalls, tents, watchtower, banner
+// poles, gate pillar and arch, trees, bushes, rocks and flowers) are gone; `dummy` stays for the training schedule card.
+// The final review removed the last ones nothing drew: the crate, the sacks and today's Arena gate posts (the outpost keeps
+// its own crate).
 export function renderCampProps() {
   const list = [
-    ['tent-large', tentLarge()], ['tent-small', tentSmall('teal')], ['bedroll-teal', bedroll('teal')], ['bedroll-crimson', bedroll('crimson')],
     ['bench', bench()], ['log-seat', logSeat()], ['table', table()], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
     ['torch/0', torch(0)], ['torch/1', torch(1)], ['torch/2', torch(2)], ['dummy', dummy()], ['weight-rack', weightRack()], ['weapon-rack', weaponRack()],
-    ['stall-weapons', stall('weapons')], ['stall-armor', stall('armor')], ['crate', crate()], ['barrel', barrel()], ['sacks', sacks()],
-    ['palisade-x', palisade('x')], ['palisade-y', palisade('y')], ['gate-pillar', gatePillar()], ['gate-arch', gateArch()],
-    ['banner-teal', bannerPole('teal')], ['banner-crimson', bannerPole('crimson')], ['watchtower', watchtower()], ['well', well()],
-    ['arena-gate-post-left', arenaGatePost('left')], ['arena-gate-post-right', arenaGatePost('right')],
-    ['tree-oak/0', treeOak(0)], ['tree-oak/1', treeOak(1)], ['tree-pine/0', treePine(0)], ['bush/0', bush(0)], ['bush/1', bush(1)],
-    ['rock-small', rock(1, 0.7)], ['rock-large', rock(2, 1.2)], ['flowers', flowers()],
+    ['barrel', barrel()], ['well', well()],
   ];
   return list.map(([name, f]) => ({ name, ...f }));
 }

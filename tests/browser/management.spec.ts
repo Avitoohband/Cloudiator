@@ -53,9 +53,10 @@ const boxOf = async (locator: Locator) => (await locator.boundingBox())!;
 const campProps = (JSON.parse(readFileSync('public/assets/camp/map.json', 'utf8')) as { props: { frame: string; x: number; y: number }[] }).props;
 /**
  * Clicks a merchant's stall on its awning, above anyone at the counter, centred at zoom 2 (a click on the merchant talks
- * since Patch 1.9, Task 11). With `clearOf`, the camp is first panned so the awning is beside that panel.
+ * since Patch 1.9, Task 11). With `clearOf`, the camp is first panned so the awning is beside that panel. The Meadow camp (2.0.4): the
+ * stalls are the forge's and the armorer's halls, and the same point (14, −23) from the anchor lies on the hall's roof.
  */
-async function clickStall(page: Page, frame: 'stall-weapons' | 'stall-armor', clearOf?: Locator) {
+async function clickStall(page: Page, frame: 'hall-forge' | 'hall-armorer', clearOf?: Locator) {
   const prop = campProps.find(p => p.frame === frame)!;
   await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 2), { x: prop.x + 1.5, y: prop.y + 1 });
   await nextFrames(page);
@@ -197,7 +198,7 @@ test.describe('profile cards and merchants in the fixture preview', () => {
     await expectOwnerShown(page, 'Aster');
     // Hold the camp still so the merchants stay where they are drawn.
     await page.evaluate(() => window.__cloudiatorCamp!.freezeClock(window.__cloudiatorShell!.clock.now()));
-    await clickStall(page, 'stall-weapons');
+    await clickStall(page, 'hall-forge');
     const inventory = menuDialog(page, 'Inventory and shops');
     await expect(inventory).toBeVisible();
     // Patch 1.9: the merchant chooses the shop's filter (Weapons or Armor) and its first piece.
@@ -212,7 +213,7 @@ test.describe('profile cards and merchants in the fixture preview', () => {
     // Close the menu before the camp click. 2.0.4 part 3 (Decision 1): on a desktop too, the framed menu window and its veil cover the whole
     // camp (the stall was panned into the camp beside the 380 px panel before), as the phone sheet does.
     await closeMenu(page);
-    await clickStall(page, 'stall-armor');
+    await clickStall(page, 'hall-armorer');
     await expect(inventory).toBeVisible();
     await expect(shopFilters.getByRole('button', { pressed: true })).toHaveText(['Armor']);
     await expect(inventory.getByTestId('offer-round-shield:1:common')).toHaveAttribute('aria-pressed', 'true');
@@ -223,7 +224,7 @@ test.describe('profile cards and merchants in the fixture preview', () => {
   test('opens My gladiator’s sign-in prompt when a visitor clicks a merchant’s stall', async ({ page }) => {
     await openCamp(page, '/game/?mode=fixture&as=visitor');
     await page.evaluate(() => window.__cloudiatorCamp!.freezeClock(window.__cloudiatorShell!.clock.now()));
-    await clickStall(page, 'stall-weapons');
+    await clickStall(page, 'hall-forge');
     const mine = menuDialog(page, 'My gladiator');
     await expect(mine).toBeVisible();
     await expect(mine.getByRole('button', { name: 'Sign in with Google to create your gladiator' })).toBeVisible();

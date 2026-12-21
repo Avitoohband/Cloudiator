@@ -23,11 +23,29 @@ const OLD_ICONS = ['money', 'renown', 'stamina', 'xp', 'level', 'hp', 'training'
 const UNCHANGED_OUTPUTS = {
   'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
-  'camp/map.json': '3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66',
-  'camp/props.b2b178ef35.png': 'b2b178ef35165fbc9060971260a48b36f1e21c0e1d25fe0575930090bc14ed2b',
-  'camp/props.json': 'df207616073ceea9ad943d6163d1bf74bc0f64d6dd6a084736f2f056197cf599',
-  'camp/tiles.ceaf9f6a97.png': 'ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b',
-  'camp/tiles.json': '24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259',
+  // Meadow Task 4 (2.0.4): the practice stations' dummies are now `dummy-crimson` and `dummy-teal` (sortY 16); nothing
+  // else in the map changed. Was 3094df2b…. Meadow Task 6 moved the camp to the Meadow layout (every placement, path, zone
+  // station and decal of the approved preview). Was 09a9525c…. Meadow Task 7 gave each of the 12 beds its blanket frame
+  // (`cover`); nothing else in the map changed. Was f094f03c….
+  'camp/map.json': '23d48b06625c2f6e35687089381a288bde8ca4f14df5b878fca648de55afe5c3',
+  // Meadow Task 3 (2.0.4) appended the Meadow halls, towers, gate, fountain and flags to the camp props page; today's 55
+  // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json). Task 4 redrew the palisade and
+  // the beds in place and appended the rails, blankets, dummies, trees, bushes and ground decals; today's 62 other frames
+  // kept their pixels and entries (only their places on the page moved). Was 94fa3f78e8… (png) and 50d5bdc7… (json).
+  // Task 5 appended the Meadow Arena (`arena-meadow/<index>`, `arena-meadow-gate-<side>`, `arena-forecourt`), unplaced
+  // until Task 6; all 108 earlier frames kept their pixels and entries (only their places on the page moved). Was
+  // 40d62e929f… (png) and c6d43ee3… (json). Task 6 dropped today's frames the Meadow map no longer places (stalls, tents,
+  // the watchtower, banner poles, today's trees, bushes, rocks and flowers, the gate pillar and arch) and appended the ground
+  // decals (the island's cliffs, the gate bridge, tree and cot shadows) and the near rail's post-less span (`rail-*-span`).
+  // Was ae2c269a33… (png) and 6412e734… (json). The final review dropped the frames nothing drew (the crate, the sacks,
+  // today's Arena gate posts and the three trees the layout leaves out); the 115 others kept their pixels and entries (only
+  // their places on the page moved). Was 5bf91422b5… (png) and d9c74576… (json).
+  'camp/props.84ec117f0b.png': '84ec117f0bb2226cc36656d894726271e91306ab0fa26332fa9e5fcd93f24efc',
+  'camp/props.json': '35c6c84f5c1a1de909822c703926940a832d6a3244fc9835e80b465cd560febb',
+  // Meadow Task 6 (2.0.4): the camp tiles are the Meadow ground (grass and worn paths in the preview's colours). Was
+  // ceaf9f6a97… (png) and 24de619f… (json).
+  'camp/tiles.d089aeea66.png': 'd089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd',
+  'camp/tiles.json': '3d2514da7970bba4226f2540d4b55c57edf13a4ddc6cb78cbfe2b8d810a0b6d0',
   'effects/combat.24a3bf1210.png': '24a3bf121083d7be89c13c68388f097dd9063633b9e7624c0ef2dbce740f7a42',
   'effects/combat.json': 'c4800538e212af1a3ec56f9df2b47f2c71fc263593c0077434d5dbcbba5ca095',
   'expeditions/mountain-map.json': '7f971e2c87594803f83e98c5da81337820ec609e87c131cef2c7dd5e9c4962c1',

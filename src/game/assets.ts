@@ -92,6 +92,8 @@ export type MapProp = {
   slices?: { left: number; width: number; depthOffset: number }[];
   /** Click target for a shared camp landmark. */
   interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate' | 'home';
+  /** A cot's blanket (Meadow, 2.0.4): a frame of the same atlas, drawn over a sleeper's legs only while one lies on the cot's head tile. */
+  cover?: string;
 };
 export type MapLight = { x: number; y: number; radius: number; color: string; kind: string };
 export type TilePoint = { x: number; y: number };
@@ -112,6 +114,8 @@ export type MapData = {
   props: MapProp[]; zones: MapZone[]; lights: MapLight[]; spawn: TilePoint;
   paths: { nodes: { id: string; x: number; y: number }[]; edges: [string, string][] };
   arena?: { centre: [number, number]; radius: number };
+  /** Floor images from the props atlas, anchored on a tile's north vertex and drawn under every prop (the Meadow forecourt). */
+  groundDecals?: { frame: string; x: number; y: number }[];
   expedition?: ExpeditionLayout;
   raid?: RaidLayout;
 };

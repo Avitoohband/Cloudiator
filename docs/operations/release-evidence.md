@@ -2089,3 +2089,20 @@ deploy. Candidate `0dc6465a` (claude/2.0, exactly what went live). Evidence: par
 - **Not yet done:** the Meadow camp (its own small release after its final review fixes and full gate), part 4 (feedback
   follow-ups, the paid class change and points reset, emotes, Season pass Wear), then the pet coats build. The clips session
   was told part 3 is live, for the patch video.
+
+## Season close fix (M62, 2.0.4 hotfix) released — 2026-12-21
+
+Avi's go (21 Dec morning, form): "Fix the freeze first (Recommended)", "Yes, replay and roll back (Recommended)" for the
+read-only diagnosis, then "Yes, push when it passes (Recommended)". Database only: M62 (record in
+[migrations.md](migrations.md)); no Edge deploy; the client files equal `0dc6465a`'s. Evidence: parent
+`logs/p206-release-seasonfix-20261221/`.
+
+- **Production 10:09 Israel (08:09 UTC):** M62 pushed with `--db-url --skip-vault`; the dry run named only
+  `20261221075035_season_close.sql` (no seeds, no roles); linked history and the state read (`v2_platinum`, `v2_diamond` true)
+  read back; hosted audit 1,214 rows, equal to M61's. Nobody was in an activity (the world was stopped).
+- **Client:** release `0dc6465a..84f3f551` (fast-forward). The Cloudflare Pages check succeeded at 08:13:39 UTC; the 27 live
+  asset paths equal the ones before the push.
+- **Recovery:** boundary 374533 closed season 1 (6 awards) and opened season 2 under v4 at 08:11 UTC; the coordinator then
+  published the missed slots in order, about one every 10 minutes (374538 at 09:02 UTC).
+- **Players:** a "Known bug" notice ran during the freeze; the "Fixed" notice, an Admin message about the freeze and the
+  apology gift (patch 2.0.5) follow once the world has caught up.

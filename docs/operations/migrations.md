@@ -1,5 +1,28 @@
 # Local identity backend and migrations
 
+## Season close under older rules (M62, the 2.0.4 hotfix), applied to production 2026-12-21
+
+**Applied to production 2026-12-21 (10:09 Israel, 08:09 UTC; Avi's go: "Yes, push when it passes (Recommended)").** The dry run
+named only this file, linked history read back with it, and the hosted access audit equals M61's (1,214 rows; the 36 local-only
+rows are the platform's default grants). Release `84f3f551` (database only; the client assets are unchanged).
+
+`20261221075035_season_close.sql` follows M61. It is generated from the whole of `supabase/sql/71-season-close.sql` (SHA-256
+`d0a03b713eb8353998c59dc6fb4e9f63df137e6694e3bf9befaef3e57e1bddc5`); the sealed migration SHA-256 is
+`ffb09ed0324dd76523df7c952579d5b1d91e080c32c6eed9786fc2d9e7b21c79`. Evidence: parent `logs/p206-season-fix-20261221/` (the red
+and green runs, `m62/`) and the release kit `logs/p206-release-seasonfix-20261221/` (RUNBOOK.md, go-times.txt, catchup-watch.log).
+
+- **What broke.** Season 1 opened under rules v2 (four leagues). The 2.0 switch to v4 added Platinum and Diamond during that
+  season, so its close at boundary 374533 (20 Dec 09:20 UTC) found ratings in leagues `private.season_prizes('v2', …)` did not
+  know. The close raised P0001, the coordinator retried every minute, and no slot was published for about 23 hours.
+- **Fix.** A v2 season pays Platinum and Diamond Gold's table, as v3 and v4 do. Unknown versions and leagues still refuse.
+- **Tests.** The new season cases failed first (3 of 45) and passed after the source (112 of 112 focused). Clean M01-M62
+  replay: schema fingerprint (3,163 lines), access audit and function registry byte-equal to the source-applied capture; lint
+  passed. Full `npm run test:db`: 1,229 passed, 23 skipped (78 files), with the Edge runtime settled and unchanged.
+- **After the push.** Season 1 closed with 6 awards and season 2 opened under v4 at the next tick; the coordinator then played
+  the missed slots in order (about one slot every 10 minutes).
+- **Lesson.** A season that opens under older rules can outlive a rules switch. Any lookup keyed by the season's rules version
+  must cover every league or value the newer rules can add while the season is open; test a close across a switch.
+
 ## Weapon skins and dyes (M61, patch 2.0.4), applied to production 2026-12-18
 
 **Applied to production 2026-12-18 (21:03 Israel, 19:03 UTC; Avi's go), after M60.** The dry run named only this file, linked history read back with it, and the hosted access audit matched the local reference plus exactly the 19 rows below (1,214 hosted rows). The Edge functions followed at 21:18 and the client at about 23:18 (release f109539d). Evidence: parent `logs/p206-release-204-20261218/`.

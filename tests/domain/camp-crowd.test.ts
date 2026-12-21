@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicActor } from '@contracts/reads';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
-import { layoutCamp } from '@/game/actors';
+import { IDLE_MIX, idlePlace, layoutCamp, planActorRoutine, type IdlePlace } from '@/game/actors';
 import { blockedCrowdTiles, crowdTiles, crowding, hiddenTiles } from '@/game/crowd';
 import { npcPostTiles } from '@/game/npcs';
 import { freeSeats, spectatorSpots } from '@/game/tournament-camp';
@@ -52,10 +52,10 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
     const inHall = (x: number, y: number) => halls.some(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.d);
     for (const n of [9, 12, 20, 30]) {
       const { placements } = layoutCamp(Array.from({ length: n }, (_, i) => actor(i, 'camp')), camp, 373_248, { reserved: posts, blocked: hidden });
-      const market = [...placements.values()];
-      expect(market, `${n}`).toHaveLength(n);
+      // 2.0.6: idle gladiators spread over the camp; the ones who browse still stand in front of the halls.
+      expect(placements.size, `${n}`).toBe(n);
+      const market = [...placements.values()].filter(p => p.zone === 'merchants');
       for (const p of market) {
-        expect(p.zone).toBe('merchants');
         expect(hidden.has(key(p)), `${n}: ${key(p)}`).toBe(false);
         expect(p.y >= 7 || ![[1, 0], [0, 1], [1, 1]].some(([dx, dy]) => inHall(p.x + dx, p.y + dy)), `${n}: ${key(p)} stands in front of or beside the halls`).toBe(true);
       }
@@ -112,5 +112,66 @@ describe('the camp crowd stands on free ground, spread out (2.0.3)', () => {
     // The spectator's own staging spot does not keep a seat from it.
     expect(freeSeats(spots, placements, new Set(['watcher']))).toEqual(spots.slice(1));
     expect(freeSeats(spots, [], new Set())).toEqual(spots);
+  });
+});
+
+describe('idle gladiators spread over the camp (2.0.6)', () => {
+  const ids = Array.from({ length: 2000 }, (_, i) => `00000000-0000-4000-8000-${String(100000 + i).padStart(12, '0')}`);
+
+  it('picks each place at its approved share, steady for an id and slot, changing across slots', () => {
+    const count = new Map<IdlePlace, number>();
+    for (const id of ids) count.set(idlePlace(id, 373_248), (count.get(idlePlace(id, 373_248)) ?? 0) + 1);
+    for (const [place, weight] of IDLE_MIX) expect(Math.abs(((count.get(place) ?? 0) / ids.length) * 100 - weight), place).toBeLessThanOrEqual(3);
+    expect(ids.every(id => idlePlace(id, 5) === idlePlace(id, 5))).toBe(true);
+    expect(ids.some(id => idlePlace(id, 5) !== idlePlace(id, 6))).toBe(true);
+  });
+
+  it('plans each place as a zone and variant, and every other kind with no idle place', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i += 1) {
+      const a = actor(i, 'camp');
+      const r = planActorRoutine(a, 7);
+      const place = idlePlace(a.gladiatorId, 7);
+      expect(r.idle).toBe(place);
+      if (place === 'dummies') expect([r.zone, r.variant]).toEqual(['training', 'practice']);
+      else if (place === 'stalls') expect([r.zone, r.variant]).toEqual(['merchants', 'browse']);
+      else { expect(r.zone).toBe('rest'); expect(['sit', 'eat']).toContain(r.variant); seen.add(r.variant!); }
+    }
+    expect([...seen].sort()).toEqual(['eat', 'sit']);
+    expect(planActorRoutine(actor(1, 'orientation'), 7)).toMatchObject({ idle: null, zone: 'expedition-gate' });
+    expect(planActorRoutine(actor(1, 'training'), 7).idle).toBeNull();
+    expect(planActorRoutine(actor(1, 'rest'), 7).idle).toBeNull();
+  });
+
+  it('gives real trainers their stations before idle gladiators', () => {
+    const training = camp.zones.find(z => z.id === 'training')!.stations.filter(s => !s.npc);
+    const real = Array.from({ length: 6 }, (_, i) => actor(i, 'training'));
+    const idle = Array.from({ length: 40 }, (_, i) => actor(100 + i, 'camp'));
+    for (const slot of [373_248, 373_249, 373_250]) {
+      const { placements } = layoutCamp([...idle, ...real], camp, slot, { reserved: posts, blocked: hidden });
+      const stationIds = new Set(training.map(s => s.id));
+      const trainers = real.map(a => placements.get(a.gladiatorId)!);
+      for (const p of trainers) if (p.routine.variant !== 'spar') expect(p.stationId && stationIds.has(p.stationId), `${slot} ${p.gladiatorId}`).toBeTruthy();
+    }
+  });
+
+  it('lays out 50 idle gladiators on the Meadow: few at the market, none on a bed, gate or post, none on one tile', () => {
+    const beds = new Set(camp.zones.flatMap(z => z.stations).filter(s => s.kind === 'sleep').map(key));
+    const gates = new Set(camp.zones.flatMap(z => z.stations).filter(s => s.kind === 'gate').map(key));
+    for (const slot of [373_248, 373_249, 373_250]) {
+      const { placements, away } = layoutCamp(Array.from({ length: 50 }, (_, i) => actor(i, 'camp')), camp, slot, { reserved: posts, blocked: hidden });
+      const all = [...placements.values()];
+      expect(all, `${slot}`).toHaveLength(50);
+      expect(away).toEqual([]);
+      expect(all.filter(p => p.zone === 'merchants').length, `${slot} at the market`).toBeLessThanOrEqual(14);
+      for (const p of all) {
+        expect(beds.has(key(p)), `${slot} bed ${key(p)}`).toBe(false);
+        expect(gates.has(key(p)), `${slot} gate ${key(p)}`).toBe(false);
+        expect(posts.has(key(p)), `${slot} post ${key(p)}`).toBe(false);
+        expect(hidden.has(key(p)), `${slot} blocked ${key(p)}`).toBe(false);
+        expect(p.action, `${slot}`).not.toBe('sleep');
+      }
+      expect(new Set(all.map(key)).size, `${slot} tiles`).toBe(50);
+    }
   });
 });

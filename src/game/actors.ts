@@ -6,7 +6,7 @@ import type { DyeId } from '@domain/dyes';
 import { isSkinId, SKINS, type SkinId } from '@domain/skins';
 import type { WeaponSkinId } from '@domain/weapon-skins';
 import manifest from '../../public/assets/manifest.json' with { type: 'json' };
-import type { ActionId, AssetManifest, Direction, MapData, MapStation, TintKey } from './assets';
+import type { ActionId, AssetManifest, Direction, MapData, MapStation, TilePoint, TintKey } from './assets';
 import { activeExtras, NO_EXTRAS, type ActiveExtras } from './dye-looks';
 import { atlasLayer, gearRecord, type GearRecord, type GearSlot } from './gear-looks';
 import { crowding, spreadOut } from './crowd';
@@ -34,7 +34,25 @@ export type ActorRoutine = {
   sleepLayers: string[];
   /** 2.0.4: the running dye color of each drawn atlas layer the manifest lets a dye recolor (`lookFor`); such a layer takes no tint. */
   dyes: Readonly<Record<string, DyeId>>;
+  /** 2.0.6: where an idle gladiator spends the slot (`idlePlace`); null for every other kind. */
+  idle: IdlePlace | null;
 };
+
+/** 2.0.6: the camp spot an idle gladiator heads for; a stroller is placed like the campfire until it has its own stops. */
+export type IdlePlace = 'campfire' | 'dummies' | 'stalls' | 'stroll';
+/** Approved mix (Avi, 21 Dec 2026): campfire and tents 35%, dummies 30%, stalls 20%, strolling 15%. */
+export const IDLE_MIX: readonly [IdlePlace, number][] = [['campfire', 35], ['dummies', 30], ['stalls', 20], ['stroll', 15]];
+
+/** An idle gladiator's place for a slot, picked from its id and the slot. */
+export function idlePlace(gladiatorId: string, slotIndex: number): IdlePlace {
+  const total = IDLE_MIX.reduce((sum, [, w]) => sum + w, 0);
+  let roll = hashString(`${gladiatorId}/${slotIndex}/idle`) % total;
+  for (const [place, weight] of IDLE_MIX) {
+    if (roll < weight) return place;
+    roll -= weight;
+  }
+  return IDLE_MIX[0][0];
+}
 
 export type Placement = {
   gladiatorId: string;
@@ -45,6 +63,8 @@ export type Placement = {
   action: ActionId;
   stationId: string | null;
   partnerId?: string;
+  /** 2.0.6: a stroller's stops (filled in by the stroll task); unset for everyone else. */
+  stroll?: readonly TilePoint[];
   routine: ActorRoutine;
 };
 
@@ -505,6 +525,7 @@ export function lookFor(appearance: Appearance | null, gladiatorId: string, silh
 export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest, nowMs: number = serverNowMs()): ActorRoutine {
   const kind = locationKind(actor.location);
   const seed = hashString(`${actor.gladiatorId}/${slotIndex}`);
+  const idle = kind === 'idle' ? idlePlace(actor.gladiatorId, slotIndex) : null;
   const variants = VARIANTS[kind];
   const bot = actor.botTeam === 'ludus-nimbus';
   const look = lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes,
@@ -512,13 +533,15 @@ export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest
   return {
     gladiatorId: actor.gladiatorId,
     kind,
-    zone: ZONE_FOR[kind],
-    variant: variants.length ? pick(variants, seed >>> 8) : null,
+    zone: idle === 'dummies' ? 'training' : idle === 'campfire' || idle === 'stroll' ? 'rest' : ZONE_FOR[kind],
+    variant: idle === 'dummies' ? 'practice' : idle === 'campfire' || idle === 'stroll' ? pick<Variant>([['sit', 1], ['eat', 1]], seed >>> 8)
+      : variants.length ? pick(variants, seed >>> 8) : null,
     offsetMs: seed % 12_007,
     tint: look.tint,
     layers: look.layers,
     sleepLayers: look.sleepLayers,
     dyes: look.dyes,
+    idle,
   };
 }
 
@@ -670,7 +693,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   }
   const order = routines
     .map((routine, i) => ({ routine, actor: actors[i], rank: hashString(`${routine.gladiatorId}#${slotIndex}`) }))
-    .sort((a, b) => a.rank - b.rank || a.routine.gladiatorId.localeCompare(b.routine.gladiatorId));
+    .sort((a, b) => Number(a.routine.idle !== null) - Number(b.routine.idle !== null) || a.rank - b.rank || a.routine.gladiatorId.localeCompare(b.routine.gladiatorId));
 
   const place = (routine: ActorRoutine, zone: ZoneId, x: number, y: number, facing: Direction, action: ActionId, stationId: string | null, partnerId?: string) => {
     taken.add(`${x},${y}`);
@@ -684,7 +707,9 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   // Lexicographic: the smaller key wins.
   const before = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
   const placeSolo = (routine: ActorRoutine, zone: ZoneId, preferred: Variant) => {
-    const options = [preferred, ...FALLBACK[zone].filter(v => v !== preferred && !PAIRED.has(v))];
+    // An idle gladiator never takes a bed, and stands (sits, eats, practises) where it overflows rather than lying down.
+    const idle = routine.idle !== null && routine.zone === zone;
+    const options = [preferred, ...FALLBACK[zone].filter(v => v !== preferred && !PAIRED.has(v) && !(idle && v === 'sleep'))];
     type Spot = { x: number; y: number; facing: Direction; action: ActionId; stationId: string | null };
     // Asserted, so the closures' assignments are not narrowed away.
     let best = null as (Spot & { rank: number[] }) | null;
@@ -699,7 +724,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     freeTiles(map, zone, taken).forEach((t, i) => {
       const crowd = crowding(t, people);
       const distance = near ? nearest(zone, t.x, t.y) : 0;
-      consider({ x: t.x, y: t.y, facing: (routine.offsetMs & 1) === 0 ? 'se' : 'sw', action: OVERFLOW_ACTION[zone], stationId: null },
+      consider({ x: t.x, y: t.y, facing: (routine.offsetMs & 1) === 0 ? 'se' : 'sw', action: idle ? ACTION_FOR[preferred] : OVERFLOW_ACTION[zone], stationId: null },
         [crowd === 2 ? 1 : 0, distance <= CORE_TILES ? 1 : 2, 0, crowd, distance, i]);
     });
     if (zone === 'arena') aroundArena(map).forEach((s, i) => {

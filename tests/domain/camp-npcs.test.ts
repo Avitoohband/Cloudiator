@@ -306,7 +306,8 @@ describe('patch 1.5.1 camp NPCs: posts and rounds', () => {
         expect(posts.has(key(p)), `${key(p)} is an NPC post`).toBe(false);
       }
       expect([...placements.values()].filter(p => p.zone === 'expedition-gate')).toHaveLength(gate);
-      expect([...placements.values()].filter(p => p.zone === 'merchants')).toHaveLength(merchants);
+      // 2.0.6: idle gladiators spread over the camp, so only some of them stand in the merchants' zone.
+      expect([...placements.values()].filter(p => p.zone !== 'expedition-gate')).toHaveLength(merchants);
     }
   });
 

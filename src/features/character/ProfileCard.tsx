@@ -367,13 +367,14 @@ export function placeCard(screen: Point | null, card: Size, view: Size, side: Me
  * Why Follow cannot apply to `actor` now (the camera only follows a gladiator drawn in the camp), or null. A gladiator
  * resting at home is never drawn, whatever the roster last said (Task 23.9 fix round 1).
  */
-function followReasonOf(actor: PublicActor, roster: Roster | null, sceneStatus: 'loading' | 'ready' | 'unavailable'): string | null {
+export function followReasonOf(actor: PublicActor, roster: Roster | null, sceneStatus: 'loading' | 'ready' | 'unavailable'): string | null {
   if (sceneStatus === 'unavailable') return 'The camp view is unavailable, so gladiators cannot be shown on the map.';
   if (sceneStatus === 'loading' || !roster) return 'The camp view is still opening.';
   if (!actor.resting && roster.inCamp.includes(actor.gladiatorId)) return null;
   const dungeon = dungeonPlace(actor.location);
   return dungeon ? `${actor.name} is away. ${dungeon}.`
-    : isAway(actor) ? `${actor.name} is away on an expedition.` : `${actor.name} is not in the camp right now.`;
+    : actor.location.startsWith('expedition:') ? `${actor.name} is away on an expedition.`
+    : isAway(actor) ? `${actor.name} is away. ${placeOf(actor)}.` : `${actor.name} is not in the camp right now.`;
 }
 
 /** The profile card over the camp: resolves the actor, loads the public profile and places the card. */

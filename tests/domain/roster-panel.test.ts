@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
+import { followReasonOf } from '@/features/character/ProfileCard';
 import { RosterPanel, type Roster } from '@/features/character/RosterPanel';
 import { countLine, isAway, matchLine, placeOf, playerCounts } from '@/features/character/actor-text';
 import { createSceneBridge } from '@/game/bridge';
@@ -36,6 +37,24 @@ describe('Gladiators', () => {
     expect(placeOf(raider)).toBe('On a raid');
     expect(placeOf({ ...raider, location: 'deep' })).toBe('The Deep');
     expect(playerCounts([raider, actor('Pip', 'camp')])).toMatchObject({ away: 1, inCamp: 1 });
+  });
+
+  it('a raider row shows where it is and offers no expedition watch; the expedition row keeps its button (Task 13 round 1)', () => {
+    const raider = { ...actor('Rhea', 'camp'), location: 'raid' as PublicActor['location'], activityId: 'raid-1' };
+    const html = panel({ world: { ...WORLD, actors: [WORLD.actors[0], raider] } });
+    expect(html).toContain('On a raid');
+    expect(html).not.toContain('Watch expedition');
+    expect(html).not.toContain('aria-label="Find Rhea"');
+    const trip = { ...actor('Sable', 'expedition:woodland'), activityId: 'exp-1' };
+    expect(button(panel({ world: { ...WORLD, actors: [WORLD.actors[0], trip] } }), 'Watch Sable&#x27;s expedition')).not.toBe('');
+  });
+
+  it('says why Follow cannot apply to a raider, in place words, not "on an expedition" (Task 13 round 1)', () => {
+    const raider = { ...actor('Aster', 'camp'), location: 'raid' as PublicActor['location'] };
+    const roster = { inCamp: [], away: [] } as unknown as Roster;
+    expect(followReasonOf(raider, roster, 'ready')).toBe('Aster is away. On a raid.');
+    expect(followReasonOf({ ...raider, location: 'deep' }, roster, 'ready')).toBe('Aster is away. The Deep.');
+    expect(followReasonOf({ ...raider, location: 'expedition:woodland' }, roster, 'ready')).toBe('Aster is away on an expedition.');
   });
 
   it('groups trusted bots separately from the players and never marks a bot as a new arrival', () => {

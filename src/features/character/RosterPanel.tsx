@@ -98,6 +98,8 @@ export function RosterPanel({ world, ownerId, ownPlace = null, roster, sceneStat
     // never drawn, whatever the roster last said; its row says where it is instead, once.
     const away = isAway(actor);
     const dungeon = dungeonPlace(actor.location);
+    // A raid has no expedition timeline to open (its live view is opened by the raid booking, not the actor's activity): the row says where.
+    const raidLike = actor.location === 'raid' || actor.location === 'deep';
     // Bot activities are internal. A public dungeon timeline belongs to a human member.
     const activityId = actor.botTeam ? null : actor.activityId;
     const duty = actor.botTeam ? botDutyText(actor, clock) : null;
@@ -121,14 +123,14 @@ export function RosterPanel({ world, ownerId, ownPlace = null, roster, sceneStat
           {duty && <span className={styles.oneLine} title={duty}>{duty}</span>}
           {absentLine && <span className={styles.oneLine} id={`${absentId}-${actor.gladiatorId}`} title={absentLine}>{absentLine}</span>}
         </p>
-        {away ? (activityId ? (
+        {away ? (activityId && !raidLike ? (
           <span className={styles.actions}>
             <button type="button" aria-label={`Watch ${actor.name}'s ${dungeon ? 'dungeon' : 'expedition'}`}
               onClick={() => bridge.emit(dungeon ? 'view-dungeon' : 'view-expedition', { activityId, from: 'gladiators' })}>
               {dungeon ? 'Watch dungeon' : 'Watch expedition'}
             </button>
           </span>
-        ) : !actor.botTeam && <span className={styles.away}>{dungeon ?? 'On an expedition'}</span>) : (
+        ) : !actor.botTeam && <span className={styles.away}>{dungeon ?? (raidLike ? placeOf(actor) : 'On an expedition')}</span>) : (
           <span className={styles.actions}>
             <button type="button" disabled={!!reason || absent} aria-describedby={describedBy} aria-label={`Find ${actor.name}`} onClick={() => find(actor.gladiatorId)}>Find</button>
             <button type="button" disabled={!!reason || absent} aria-describedby={describedBy} aria-label={`Follow ${actor.name}`}

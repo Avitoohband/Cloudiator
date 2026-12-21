@@ -14,7 +14,7 @@ const GEAR: Record<EquipmentSilhouette, string> = {
 };
 
 export const title = (value: string) => (value ? value[0].toUpperCase() + value.slice(1) : value);
-/** Whether the gladiator is away from the camp on an expedition or in a dungeon. */
+/** Whether the gladiator is away from the camp: on an expedition, in a dungeon, in the Deep or on a raid. */
 export const isAway = (actor: Pick<PublicActor, 'location'>) =>
   actor.location === 'raid' || actor.location === 'deep' || actor.location.startsWith('expedition:') || actor.location.startsWith('dungeon:') || actor.location.startsWith('deep:');
 

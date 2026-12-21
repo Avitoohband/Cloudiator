@@ -129,6 +129,8 @@ import { PromoWelcome } from '../promo/PromoWelcome';
 import { promoWelcomeBlocked, usePromoWelcome } from '../promo/usePromoWelcome';
 import { WelcomeGiftCard } from '../welcome-gift/WelcomeGiftCard';
 import { useWelcomeGift } from '../welcome-gift/useWelcomeGift';
+import { GiftCard } from '../gifts/GiftCard';
+import { useGifts } from '../gifts/useGifts';
 import type { PromoSource } from '../promo/source';
 import { MenuRail } from './MenuRail';
 import { MenuChooser } from './MenuChooser';
@@ -1069,6 +1071,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     && game.sceneStatus !== 'loading' && !modal && patchNotice === null && signInNotice === null && !summaryOpen && !practising
     && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen;
   const closeGift = () => { gift.hide(); focusCamp(); };
+  // Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): the reusable gift card, under the same conditions; the Welcome gift goes first.
+  const crewGift = useGifts({ gateway, ownerId: !fixture && !fixtureRefused && viewer === 'player' ? ownerId : null, refresh: refreshOwner });
+  const crewGiftShown = crewGift.visible && crewGift.gift !== null && !giftShown && !gift.visible && owner !== null && viewer === 'player' && !fixture && !promo.visible
+    && !openedSurface && scene === null && game.sceneStatus !== 'loading' && !modal && patchNotice === null && signInNotice === null && !summaryOpen
+    && !practising && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen;
+  const closeCrewGift = () => { crewGift.hide(); focusCamp(); };
   useEffect(() => {
     if (promo.visible || !restoreVisitorFocus.current) return;
     restoreVisitorFocus.current = false;
@@ -1234,6 +1242,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onClaim={() => void gift.claim().then(outcome => { if (outcome === 'gone') focusCamp(); })}
         onLater={closeGift} onClose={closeGift}
         onOpenBag={() => { if (gift.view === 'claimed') gift.hide(); else gift.reopen(); show('inventory'); }} />}
+      {crewGiftShown && crewGift.gift && <GiftCard gift={crewGift.gift} state={crewGift.view} failed={crewGift.failed}
+        onClaim={() => void crewGift.claim().then(outcome => { if (outcome === 'gone') focusCamp(); })}
+        onLater={closeCrewGift} onClose={closeCrewGift}
+        onOpenBag={() => { if (crewGift.view === 'claimed') crewGift.hide(); else crewGift.reopen(); show('inventory'); }} />}
       {fixture && <p className={styles.pill} role="status">Fixture mode — progress is not saved online</p>}
       {fixtureRefused && <p className={styles.pill} role="status">Fixture preview is unavailable in this build.</p>}
       <div className={styles.notices} data-notices="" data-stacked={place.stacked ? 'true' : undefined}>

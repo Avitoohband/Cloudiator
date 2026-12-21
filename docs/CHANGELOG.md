@@ -34,11 +34,18 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
+## 2.0.5 — A gift after the frozen day (in progress, not yet released)
+
+### Built
+
+- Fix: on 20 December the world stopped for a day when Season 1 could not close. It is moving again: Season 1 closed, Season 2 began and every missed hour was played.
+- A gift for everyone who played through the frozen day: 200 gold, 3 health potions, 3 stamina potions and full stamina. Claim it from its card in the camp by 4 January.
+
 ## 2.0.4 — Gear looks, weapon skins and dyes (2026-12-18)
 
 Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60 and M61). Part 2, the items under Built in part 2, went live on 19 December (release 3bd71b23, no database update), and the items under Built in the 19 December fixes went live the same afternoon (release 3343fbc3, no database update). Part 3, the items under Built in part 3, went live on 21 December (release 0dc6465a, no database update).
 
-### Built
+### Built in part 1
 
 - Level 15 to 30 gear shows on your gladiator, each piece with its own look: in the camp, on trips and in dungeons, in replays, on profile and Showoff cards and asleep at home.
 - Level 17 heavy armor stronger than level 10's: Sluiceplate 12.5 and Mooring Boots 4.25 Armor (Common), for pieces you already own too.

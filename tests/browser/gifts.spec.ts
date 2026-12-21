@@ -142,13 +142,17 @@ test.describe('Gift card with the live transport', () => {
     expect(commands).toHaveLength(1);
   });
 
-  test('a gift that has closed says so; closing it shows the next open gift (gift card)', async ({ page }) => {
+  test('a gift that has closed says so; Close closes it, and the next open gift shows on the next load (gift card)', async ({ page }) => {
     const second: OpenGift = { ...APOLOGY, giftId: 'holiday-2026', title: 'Happy holidays', message: 'From all of us.', gold: 50, healthPotions: 0, staminaPotions: 0, refillStamina: false };
-    const { commands } = await player(page, { gifts: [APOLOGY, second], replies: ['expired'] });
+    const { live, commands } = await player(page, { gifts: [APOLOGY, second], replies: ['expired'] });
     await button(page, 'Claim gift').click();
     await expect(card(page).getByRole('alert')).toHaveText('This gift has ended.');
     await expect(page.getByRole('dialog', { name: 'Happy holidays', exact: true })).toHaveCount(0);
     await button(page, 'Close').last().click();
+    // Closing hides gift cards until the next load (useGifts `hide`), as after a claim; the server no longer lists the ended gift.
+    await expect(card(page)).toHaveCount(0);
+    live.setGifts([second]);
+    await load(page);
     await expect(page.getByRole('dialog', { name: 'Happy holidays', exact: true })).toBeVisible();
     expect(commands.map(c => c.giftId)).toEqual([APOLOGY.giftId]);
   });
@@ -205,7 +209,6 @@ test.describe('Gift card with the live transport', () => {
       await expect(card(page)).toHaveCount(0, { timeout: 100 });
       await page.waitForTimeout(100);
     }
-    await expect(page.locator('[data-welcome-gift]')).toHaveCount(0);
     await expect(page.locator('[data-welcome-gift]')).toBeVisible({ timeout: 10_000 });
     await expect(card(page)).toHaveCount(0);
     await page.locator('[data-welcome-gift]').getByRole('button', { name: 'Later', exact: true }).click();

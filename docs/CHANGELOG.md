@@ -63,12 +63,12 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 - The practice dummy's points go up or down five at a time, as well as one.
 - Fixes: dyes count their 30 days by the game's clock, not your device's. Show original in Try this look shows your worn look on its buttons. A practice result names the rules it was fought under.
 
-### Planned
+### Built in part 3
 
-- Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
-- The schedule shows a picture card for each activity: small tiles to see many at once, or big cards with its foes, boss, rewards and the level it needs.
-- Find my gladiator in My gladiator: in the camp it shows your gladiator on the map; away, it opens the live view of the expedition, dungeon, raid or bout it is in. Try other points in Plan a build, with a dummy fight.
-- Tick several items in Inventory and sell or salvage them all with one confirm. Fix: gladiators on a raid show as away, not standing at the market.
+- Camp menus: a framed window, a rail of pixel icons and labels, Place, Size, Lists and Wide in the footer, a Menu chooser on phones, section tabs, More and Details. My gladiator has eight sections; Find my gladiator shows you in camp.
+- Schedule picture cards: tiles or big cards with foes, boss, rewards and level, used in the Regular schedule, Day plans and the Rotation, and to book the Deep and raids.
+- Tick several items in Inventory and sell or salvage them with one confirm. An item card's More holds the resale value, Salvage and Discard. Fix: gladiators on a raid show as away (On a raid), not standing at the market.
+- Plan a build says when every point is placed, and when your free reset can still move them. Try other points shows your stats with other points and lets you fight the practice dummy with them. Nothing is saved.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 

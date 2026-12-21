@@ -135,6 +135,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'public.daily_rewards': { retention: 'player' },
   // Patch 2.0.3 (SQL64, M56): one row per gladiator that claimed its welcome gift.
   'public.welcome_gifts': { retention: 'player' },
+  // Patch 2.0.5 (SQL72, M63): the gifts, one row per gift the operator adds by hand (a few a year, kept: configuration), and one
+  // claim row per gladiator and gift claimed, kept with the gladiator.
+  'public.gifts': { retention: 'singleton' }, 'public.gift_claims': { retention: 'player' },
   // Patch 2.0 (M40): one stamina-potion row per gladiator that has drunk (the game day of its last drink and how many that day),
   // updated in place by each drink: one row per player, kept with the gladiator.
   'public.stamina_potion_days': { retention: 'player' },

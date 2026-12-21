@@ -498,6 +498,8 @@ const SERVICE_ROLE = [
   // Patch 2.0 (M39): the command claim-daily-reward, backend only like buy_back.
   'function public.claim_daily_reward(uuid, uuid, jsonb): EXECUTE',
   'function public.claim_friend_spars(integer): EXECUTE',
+  // Patch 2.0.5 (SQL72, M63): a gift's claim, backend only like claim_welcome_gift.
+  'function public.claim_gift(uuid, uuid, jsonb): EXECUTE',
   'function public.claim_jobs(uuid, text, integer): EXECUTE',
   // Patch 2.0.3 (SQL64, M56): the welcome gift's claim, backend only like claim_daily_reward.
   'function public.claim_welcome_gift(uuid, uuid, jsonb): EXECUTE',
@@ -709,6 +711,10 @@ const SERVICE_ROLE = [
   'relation public.game_info_reads: SELECT,UPDATE',
   // Game messages (M25): the backend only reads them (the owner read's inbox, read_message); the operator writes as postgres.
   'relation public.game_messages: SELECT',
+  // Patch 2.0.5 (SQL72, M63): the claims, inserted once each by claim_gift; the gifts, which the backend only reads (the operator
+  // writes them as postgres).
+  'relation public.gift_claims: INSERT,SELECT',
+  'relation public.gifts: SELECT',
   // Patch 1.9 (M37): every gladiator's history and its counts, invoker views the backend may read like any reader.
   'relation public.gladiator_history_counts: SELECT',
   'relation public.gladiator_history_reads: SELECT',
@@ -1181,6 +1187,36 @@ describe('release access matrix', () => {
       from pg_proc p where p.oid=to_regprocedure('public.claim_welcome_gift(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
       config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
     expect(lines(rows.filter(r => r.object === 'public.claim_welcome_gift(uuid, uuid, jsonb)'))).toEqual(['function public.claim_welcome_gift(uuid, uuid, jsonb) service_role EXECUTE']);
+  });
+
+  it('keeps the gifts and their claims signed-in-read by auth.uid(), the open gifts view signed-in only and the claim backend-only (M63)', async () => {
+    const rows = await audit();
+    const clients = (relation: string) => lines(rows.filter(r => relationOf(r.object) === relation && r.grantee !== 'service_role'))
+      .map(l => l.replace(/ md5:[0-9a-f]{32}$/, ''));
+    // A gift: a signed-in player reads, through player_read, only the gifts open now for its own gladiator and not yet claimed (what
+    // public.open_gifts lists: the invoker view reads the table as the player); visitors and PUBLIC nothing; no client role writes.
+    expect(clients('public.gifts')).toEqual(['policy public.gifts.player_read authenticated SELECT permissive', 'relation public.gifts authenticated SELECT']);
+    // A claim: its gladiator's owner reads it, through the owner_read recipe.
+    expect(clients('public.gift_claims')).toEqual(['policy public.gift_claims.owner_read authenticated SELECT permissive',
+      'relation public.gift_claims authenticated SELECT']);
+    expect((await sql`select c.relname as name, p.polname as policy, p.polcmd as command, p.polpermissive as permissive,
+      p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) like '%auth.uid()%' as filtered, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid in ('public.gifts'::regclass,'public.gift_claims'::regclass) order by 1`)
+      .map(r => ({ ...r }))).toEqual([
+      { name: 'gift_claims', policy: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], filtered: true, rls: true },
+      { name: 'gifts', policy: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], filtered: true, rls: true }]);
+    // The open gifts: invoker, filtered by auth.uid(), readable by a signed-in player only (not even the backend).
+    expect(await sql`select c.reloptions as options, has_table_privilege('anon', c.oid, 'SELECT') as anon,
+      has_table_privilege('authenticated', c.oid, 'SELECT') as authenticated, has_table_privilege('service_role', c.oid, 'SELECT') as backend,
+      pg_get_viewdef(c.oid) like '%auth.uid()%' as filtered from pg_class c where c.oid='public.open_gifts'::regclass`)
+      .toEqual([{ options: ['security_invoker=true'], anon: false, authenticated: true, backend: false, filtered: true }]);
+    expect(clients('public.open_gifts')).toEqual(['relation public.open_gifts authenticated SELECT']);
+    // The claim: an invoker function with an empty search path, executable by the backend alone (no client role, no PUBLIC).
+    expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+      has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+      from pg_proc p where p.oid=to_regprocedure('public.claim_gift(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
+      config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    expect(lines(rows.filter(r => r.object === 'public.claim_gift(uuid, uuid, jsonb)'))).toEqual(['function public.claim_gift(uuid, uuid, jsonb) service_role EXECUTE']);
   });
 
   it('keeps the league demotion records backend-only (2.0 balance, M41)', async () => {
@@ -1987,23 +2023,48 @@ describe('release access matrix', () => {
       return [activityId, orderId];
     };
     const [ownerActivities, otherActivities] = [await seed(owner.gid, owner.owner.id), await seed(other.gid, other.owner.id)];
-    // Every relation a signed-in player may read that is not an open projection: the owner-filtered state.
-    // M34: game_messages is OPEN for its broadcasts but holds each recipient's team replies too, so it is probed as owner state.
-    // 2.0 payments: the price list and checkout switch (SIGNED_IN_OPEN) are every signed-in player's and hold no account's rows.
-    const owned = (await signedInReadable()).filter(r => (!OPEN.includes(r.name) || (RECIPIENT_ROWS as readonly string[]).includes(r.name))
-      && !(SIGNED_IN_OPEN as readonly string[]).includes(r.name));
-    expect(owned.length).toBeGreaterThan(0);
-    const holding = (read: Record<string, string>, ids: string[]) =>
-      Object.entries(read).filter(([, text]) => ids.some(id => text.includes(id))).map(([name]) => name).sort();
-    const names = owned.map(r => r.name).sort();
-    // Each relation's own read holds an id of its reader (account, gladiator or activity), relation by relation, so the
-    // absence below is never vacuous: a relation that returns nothing to its owner fails here by name.
-    const ownerIds = [owner.owner.id, owner.gid, ...ownerActivities], otherIds = [other.owner.id, other.gid, ...otherActivities];
-    const mine = await readAll(owner.owner.client, owned);
-    expect(holding(mine, ownerIds), 'relations whose read by their owner holds no owner id').toEqual(names);
-    const theirs = await readAll(other.owner.client, owned);
-    expect(holding(theirs, otherIds), 'relations whose read by the other account holds none of its own ids').toEqual(names);
-    // The other account reads, from no relation, any id of the owner's.
-    expect(holding(theirs, ownerIds), "relations that showed the other account the owner's ids").toEqual([]);
+    // Patch 2.0.5 (SQL72, M63): gifts are rows of no account, so each account gets one only it may claim, whose id joins its own
+    // ids: the owner's (open, for gladiators created before the other's) and the other's (open to all, claimed by the owner). Each
+    // also holds a claim (gift_claims, owner-only by gladiator), the other's of a closed gift. Removed in `finally`.
+    const tag = randomUUID().slice(0, 8);
+    const [ownerGift, otherGift, closedGift] = [`matrix-mine-${tag}`, `matrix-theirs-${tag}`, `matrix-closed-${tag}`];
+    const [{ cut }] = await sql`select created_at_ms::text as cut from public.gladiators where id=${other.gid}`;
+    // Strictly earlier than the cut, whatever the two creations' milliseconds.
+    await sql`update public.gladiators set created_at_ms=least(created_at_ms,${cut}::bigint-1) where id=${owner.gid}`;
+    const claimGift = async (giftId: string, gid: string, ownerId: string) => {
+      const receipt = randomUUID();
+      await sql`insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+        values(${ownerId},${randomUUID()},${receipt},${gid},'{"kind":"claim-gift"}',${Buffer.from('matrix')},'{"ok":true}')`;
+      await sql`insert into public.gift_claims(gift_id,gladiator_id,claimed_at_ms,receipt_id) values(${giftId},${gid},0,${receipt})`;
+    };
+    await sql`insert into public.gifts(id,title,message,gold,health_potions,stamina_potions,refill_stamina,opens_at_ms,closes_at_ms,created_before_ms)
+      values(${ownerGift},'Matrix gift','Matrix gift',1,0,0,false,0,4102444800000,${cut}::bigint),
+        (${otherGift},'Matrix gift','Matrix gift',1,0,0,false,0,4102444800000,null),(${closedGift},'Matrix gift','Matrix gift',1,0,0,false,0,1,null)`;
+    try {
+      await claimGift(otherGift, owner.gid, owner.owner.id);
+      await claimGift(closedGift, other.gid, other.owner.id);
+      // Every relation a signed-in player may read that is not an open projection: the owner-filtered state.
+      // M34: game_messages is OPEN for its broadcasts but holds each recipient's team replies too, so it is probed as owner state.
+      // 2.0 payments: the price list and checkout switch (SIGNED_IN_OPEN) are every signed-in player's and hold no account's rows.
+      const owned = (await signedInReadable()).filter(r => (!OPEN.includes(r.name) || (RECIPIENT_ROWS as readonly string[]).includes(r.name))
+        && !(SIGNED_IN_OPEN as readonly string[]).includes(r.name));
+      expect(owned.length).toBeGreaterThan(0);
+      const holding = (read: Record<string, string>, ids: string[]) =>
+        Object.entries(read).filter(([, text]) => ids.some(id => text.includes(id))).map(([name]) => name).sort();
+      const names = owned.map(r => r.name).sort();
+      // Each relation's own read holds an id of its reader (account, gladiator, activity or gift), relation by relation, so the
+      // absence below is never vacuous: a relation that returns nothing to its owner fails here by name.
+      const ownerIds = [owner.owner.id, owner.gid, ...ownerActivities, ownerGift];
+      const otherIds = [other.owner.id, other.gid, ...otherActivities, otherGift];
+      const mine = await readAll(owner.owner.client, owned);
+      expect(holding(mine, ownerIds), 'relations whose read by their owner holds no owner id').toEqual(names);
+      const theirs = await readAll(other.owner.client, owned);
+      expect(holding(theirs, otherIds), 'relations whose read by the other account holds none of its own ids').toEqual(names);
+      // The other account reads, from no relation, any id of the owner's.
+      expect(holding(theirs, ownerIds), "relations that showed the other account the owner's ids").toEqual([]);
+    } finally {
+      await sql`delete from public.gift_claims where gift_id in (${ownerGift},${otherGift},${closedGift})`;
+      await sql`delete from public.gifts where id in (${ownerGift},${otherGift},${closedGift})`;
+    }
   });
 });

@@ -113,7 +113,9 @@ async function reapply(source: string) {
  * boundary_snapshot, boundary_check_stamina and owner_state (the Potions place), which SQL21-36 roll back. SQL69 (M60) restates
  * pve30_item_templates and pve30_item_matches again (the stronger level 17 armor), which SQL67's block rolls back. SQL70 (M61, weapon skins
  * and dyes) restates project_changed_character, project_character, set_looks, owner_state, apply_payment_outcome, redeem_coupon and
- * supporter_shop_v2, which SQL36-68 roll back, and closes the chain with its receipted_command_kinds (buy-dye, use-dye). New tables, rollout metadata,
+ * supporter_shop_v2, which SQL36-68 roll back, and closes the chain with its receipted_command_kinds (buy-dye, use-dye). SQL72 (M63,
+ * 2.0.5 gifts) restates receipted_command_kinds once more with claim-gift (its whole replay block), which SQL64's and SQL70's closes
+ * drop, so its block closes the chain last. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -137,7 +139,7 @@ async function reapplyEconomy() {
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
     [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards'],
     [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place'], [69, 'level-17-armor'], [70, 'weapon-skins-dyes'],
-    [71, 'season-close']] as const;
+    [71, 'season-close'], [72, 'gifts']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');
@@ -176,6 +178,14 @@ async function reapplyEconomy() {
     throw Error('SQL70 does not end its replay block with private.receipted_command_kinds and its ACL');
   }
   await reapply(newest);
+  // SQL72 (M63, 2.0.5 gifts) restates it with claim-gift, which the SQL64 and SQL70 closes above drop: its replay block (the function
+  // and its ACL, nothing else) closes the chain last.
+  const gifts = readFileSync(new URL('72-gifts.sql', folder), 'utf8');
+  const giftKinds = gifts.match(/\n(create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+?\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;)\r?\n-- END SQL72 RESTATEMENTS/)?.[1];
+  if (!giftKinds || !giftKinds.includes("'claim-gift'") || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(giftKinds)) {
+    throw Error('SQL72 does not end its replay block with private.receipted_command_kinds and its ACL');
+  }
+  await reapply(giftKinds);
 }
 
 const ROLLBACK = new Error('rollback-only');

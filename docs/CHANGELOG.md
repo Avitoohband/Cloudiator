@@ -40,6 +40,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 - Fix: on 20 December the world stopped for a day when Season 1 could not close. It is moving again: Season 1 closed, Season 2 began and every missed hour was played.
 - A gift for everyone who played through the frozen day: 200 gold, 3 health potions, 3 stamina potions and full stamina. Claim it from its card in the camp by 4 January.
+- Known bug and Fixed notices also go to Messages › Admin messages, so you can read one again after closing it.
 
 ## 2.0.4 — Gear looks, weapon skins and dyes (2026-12-18)
 

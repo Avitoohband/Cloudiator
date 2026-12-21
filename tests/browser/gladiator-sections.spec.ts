@@ -1,9 +1,12 @@
 import { expect, test, type Locator, type Page } from './fixtures';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 import { ownerFixture } from '../fixtures/domain';
-import { screenToWorld } from '../../src/game/iso';
+import { screenToWorld, worldToScreen } from '../../src/game/iso';
+import { hidesActor } from '../../src/game/depth';
+import { SLOT_MS } from '../../src/game/lighting';
+import { campOccluders } from '../fixtures/camp-occluders';
 import { dungeonLiveData, routeLiveReads, seedSession } from './live-routes';
-import { campReady, openMenu, quietArrivals } from './shell-helpers';
+import { campReady, closeMenu, openMenu, quietArrivals } from './shell-helpers';
 import { cosmeticsPanel, openSection, sectionBar, sectionStrip, sectionTab, shownSection } from './section-helpers';
 import { supporterFlow } from './supporter-helpers';
 import { watchSyncPoll } from './sync-poll';
@@ -145,6 +148,81 @@ test.describe('My gladiator Overview (fixture preview)', () => {
     await expect.poll(tilesAway).toBeLessThanOrEqual(2);
     await expect(menu).toBeHidden();
     await expect(page.locator('[data-camp-view] [role="application"]')).toBeFocused();
+  });
+
+  // 2.0.4 Meadow camp (Task 8): the camera is unchanged, so this proves the new layout leaves the owner findable wherever a station puts them.
+  test('Find my gladiator keeps the owner visible and tappable in every zone', async ({ page }, info) => {
+    const phone = info.project.name === 'mobile';
+    await page.setViewportSize(phone ? { width: 360, height: 780 } : { width: 1280, height: 720 });
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // a move to another zone takes its place at once, not mid-walk
+    await quietArrivals(page.context());
+    await page.goto('/game/?mode=fixture'); await campReady(page);
+    const ownerId = await page.evaluate(() => window.__cloudiatorCamp!.world()!.actors[0].gladiatorId);
+    const base = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    const slotStart = base - (base % SLOT_MS);
+    const occluders = campOccluders();
+    const ownerNow = async () => (await campState(page)).actors.find(actor => actor.id === ownerId)!;
+    const place = async (location: string, slot: number) => {
+      await page.evaluate(({ id, location, slot, at }) => {
+        const hook = window.__cloudiatorCamp!, world = hook.world()!;
+        // The routine's variant (and so the station) is drawn from the slot, and the clock sets the evening light.
+        hook.setWorld({ ...world, slotIndex: world.slotIndex + slot, actors: world.actors.map(a => (a.gladiatorId === id ? { ...a, location: location as typeof a.location } : a)) });
+        hook.freezeClock(at);
+      }, { id: ownerId, location, slot, at: slotStart + slot * SLOT_MS + 1_200_000 });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    };
+    // Rest is checked asleep on a cot, found by trying slots.
+    const cases: { zone: string; location: string; slots: number[]; want?: (owner: Awaited<ReturnType<typeof ownerNow>>) => boolean }[] = [
+      { zone: 'training', location: 'training', slots: [0, 1] },
+      { zone: 'rest', location: 'rest', slots: Array.from({ length: 12 }, (_, i) => i), want: owner => owner.action === 'sleep' },
+      { zone: 'merchants', location: 'idle', slots: [0, 1] },
+      { zone: 'arena', location: 'arena', slots: [0, 1] },
+      { zone: 'expedition-gate', location: 'orientation', slots: [0, 1] },
+    ];
+    const box = (await page.locator('canvas').boundingBox())!;
+    for (const { zone, location, slots, want } of cases) {
+      let tried = 0;
+      for (const slot of slots) {
+        await place(location, slot);
+        const owner = await ownerNow();
+        expect(owner.zone, `${zone} slot ${slot}`).toBe(zone);
+        if (want && !want(owner)) continue;
+        tried += 1;
+        // Somewhere else first, so Find has to move the camera.
+        await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x < 30 ? x + 14 : x - 14, y < 30 ? y + 10 : y - 10, 1), { x: owner.x, y: owner.y });
+        const menu = await openSection(await openMenu(page, 'My gladiator'), 'Overview');
+        await expect(findButton(menu)).toBeEnabled();
+        await findButton(menu).click();
+        await expect(menu).toBeHidden();
+        await expect.poll(async () => (await campState(page)).selected).toBe(ownerId);
+        const at = (await page.evaluate(id => window.__cloudiatorCamp!.screenOf(id), ownerId))!;
+        const where = `${zone} slot ${slot} (${owner.action}) at ${owner.x.toFixed(1)},${owner.y.toFixed(1)}`;
+        expect(at, where).not.toBeNull();
+        expect(at.x, where).toBeGreaterThan(0); expect(at.x, where).toBeLessThan(box.width);
+        expect(at.y, where).toBeGreaterThan(0); expect(at.y, where).toBeLessThan(box.height);
+        // No building that hides the owner stays drawn over them: each is faded.
+        const state = await campState(page), now = state.actors.find(actor => actor.id === ownerId)!;
+        const covering = occluders.filter(o => hidesActor(o.image, o.alphaAt, worldToScreen(now.x, now.y))).map(o => o.id);
+        for (const id of covering) expect(state.faded, `${where}: ${id} stays over the owner`).toContain(id);
+        // A tap on the body reaches the owner: their profile opens. The tap is the middle of the click box (a sleeper's box covers the
+        // lying body, and `screenOf`, 20 art px over the feet, lies just over its top edge).
+        const { camera } = state;
+        const tap = { x: box.x + (now.hit.x + now.hit.width / 2 - camera.worldView.x) * camera.zoom, y: box.y + (now.hit.y + now.hit.height / 2 - camera.worldView.y) * camera.zoom };
+        expect(tap.x, where).toBeGreaterThan(box.x); expect(tap.x, where).toBeLessThan(box.x + box.width);
+        expect(tap.y, where).toBeGreaterThan(box.y); expect(tap.y, where).toBeLessThan(box.y + box.height);
+        // The profile opens; an Arena entrant opens its Arena card instead (a tap on a fighter there).
+        const arena = zone === 'arena';
+        const answer = arena ? page.getByRole('dialog', { name: 'Arena', exact: true }) : page.getByRole('dialog', { name: /^Profile: /u });
+        await expect(answer).toHaveCount(0);
+        await page.mouse.click(tap.x, tap.y);
+        await expect(answer, where).toBeVisible();
+        if (arena) await closeMenu(page);
+        else await answer.getByRole('button', { name: 'Close profile', exact: true }).click();
+        await expect(answer).toHaveCount(0);
+        if (want) break;
+      }
+      expect(tried, `${zone} was reached`).toBeGreaterThan(0);
+    }
   });
 });
 

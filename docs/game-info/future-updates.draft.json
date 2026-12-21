@@ -196,6 +196,17 @@
       "title": "A livelier camp",
       "body": "Gladiators with nothing to do, and the Ludus Nimbus fighters when they are off duty, will spread over the camp: they wander, sit by the campfire, rest by the tents or train at the dummies, instead of all standing at the market stalls.",
       "patch": "2.0.6"
+    },
+    {
+      "id": "new-maps-first",
+      "title": "New maps: the first three places",
+      "body": "Woodland Path, the Ruined Outpost and the Mountain Pass get new maps in the style of the Meadow camp, each with its own trail and landmarks: a brook and a waterfall on the way to the Wolf Den, a walled raiders' courtyard with red towers, and a firelit bridge over a snowy ravine to Troll Hall. The dungeons that use them change too.",
+      "patch": "2.0.6"
+    },
+    {
+      "id": "new-maps-more",
+      "title": "New maps for every place outside the camp",
+      "body": "After the first three, every other place gets its own new map too: the four expeditions and the three dungeons for levels 15 to 30 (the Siltgate Cistern, the Ashvault Foundry and the Skychain Bastion), The Deep and both raids. They arrive a few at a time."
     }
   ]
 }

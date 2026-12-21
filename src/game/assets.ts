@@ -92,6 +92,8 @@ export type MapProp = {
   slices?: { left: number; width: number; depthOffset: number }[];
   /** Click target for a shared camp landmark. */
   interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate' | 'home';
+  /** A cot's blanket (Meadow, 2.0.4): a frame of the same atlas, drawn over a sleeper's legs only while one lies on the cot's head tile. */
+  cover?: string;
 };
 export type MapLight = { x: number; y: number; radius: number; color: string; kind: string };
 export type TilePoint = { x: number; y: number };

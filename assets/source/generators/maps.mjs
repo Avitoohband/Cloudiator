@@ -82,6 +82,7 @@ export class MapBuilder {
     const placement = { id: `${frame.replace(/\//g, '-')}@${x},${y}`, frame, x, y, w, d, sortY: meta.sortY, layer: meta.layer, occludes: meta.occludes, walkable: !!(meta.walkable || extra.passable) };
     if (extra.animation) placement.animation = extra.animation;
     if (extra.interact) placement.interact = extra.interact;
+    if (extra.cover) placement.cover = extra.cover;
     this.props.push(placement);
     // A light's point is the tile's centre, or `at` tiles from the anchor tile's north corner (a hall's hearth or window).
     if (meta.light) this.lights.push({ x: x + (meta.light.at?.[0] ?? 0.5), y: y + (meta.light.at?.[1] ?? 0.5), radius: meta.light.radius, color: meta.light.color, kind: frame.split('/')[0] });
@@ -373,7 +374,8 @@ export function buildCamp(propMeta, { art, greenery = [], groundDecals = [], npc
   // three-tile aisle y 37-39 between the rows (the preview's rows at v 36.2 and 40.1). The sleeper lies on the bed's first
   // (head) tile, which is the sleep station. A bed is a walkable floor prop.
   [5, 8, 11, 14, 17, 20].flatMap(x => [[x, 36], [x, 40]]).forEach(([x, y], i) => {
-    b.place(y === 36 ? 'bedroll-teal' : 'bedroll-crimson', x, y);
+    const bedroll = y === 36 ? 'bedroll-teal' : 'bedroll-crimson';
+    b.place(bedroll, x, y, { cover: `${bedroll}-cover` });
     rest.push({ id: `sleep-${i}`, kind: 'sleep', x, y, facing: 'se' });
   });
   const fire = [25, 35];

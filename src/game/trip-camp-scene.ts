@@ -19,7 +19,7 @@ import { dyeDetailsNow, keepDyeDetails, type DyeDetails } from './dye-swap';
 import { drawsDye, heroSprites, heroTextures, loadLookArt, lookArtReady, lookAtlasKeys, releaseHero, sameLook, type HeroLayer } from './look-art';
 import { ZOOM_STEP } from './camera';
 import { worldToScreen } from './iso';
-import { NAME_LABEL_DEPTH, NAME_LABEL_STYLE, createMapCamera, createMapLayer, type MapCamera, type MapLayer } from './map-layer';
+import { NAME_LABEL_DEPTH, NAME_LABEL_STYLE, WATER_BG, createMapCamera, createMapLayer, type MapCamera, type MapLayer } from './map-layer';
 import { vignettePose, type VignettePose } from './trip-vignette';
 import { SLEEP_NAME_LIFT, createZzz, destroyZzz, drawZzz, ensureZzzTexture, zzzDebug, type ZzzSprites } from './sleep-zzz';
 
@@ -78,7 +78,6 @@ export type TripCampSceneDeps = {
   following?: boolean;
 };
 
-const BG = 0x1c3f24;
 /** As the expedition scene: one actor fills more of the view than in the busy camp. */
 const DEFAULT_ZOOM = ZOOM_STEP ** 2;
 /**
@@ -144,7 +143,7 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
     create() {
       if (failed) return;
       try {
-        this.cameras.main.setBackgroundColor(BG);
+        this.cameras.main.setBackgroundColor(WATER_BG);
         layer = createMapLayer(P, this, manifest, map);
         ensureZzzTexture(this, manifest.palette);
         if (!details && this.cache.json.exists(DYE_DETAILS)) {

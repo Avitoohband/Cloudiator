@@ -531,8 +531,8 @@
     },
     {
       "file": "camp/map.json",
-      "sha256": "f094f03ca68c9e9035d9256a9d18d3f773f9270b53053447d44e03c4cf703512",
-      "bytes": 77936,
+      "sha256": "23d48b06625c2f6e35687089381a288bde8ca4f14df5b878fca648de55afe5c3",
+      "bytes": 78302,
       "source": "generated",
       "generator": "assets/source/generators/maps.mjs",
       "inputs": [

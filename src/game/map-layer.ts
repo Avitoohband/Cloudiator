@@ -13,6 +13,7 @@ import { clampView, panBy, stepZoom, zoomAround, type ViewState } from './camera
 import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
 import { lightingAt } from './lighting';
+import { decalStamps } from './ground-decals';
 
 type Phaser = typeof PhaserNS;
 type Image = PhaserNS.GameObjects.Image;
@@ -20,6 +21,12 @@ type Image = PhaserNS.GameObjects.Image;
 /** The name over an actor, the same in every map scene: one style, so the gladiator's and a creature's cannot drift apart. */
 export const NAME_LABEL_STYLE: PhaserNS.Types.GameObjects.Text.TextStyle = { fontFamily: 'monospace', fontSize: '10px', color: '#f4e8cb', stroke: '#1a1423', strokeThickness: 3 };
 export const NAME_LABEL_DEPTH = 2_000_002;
+
+/**
+ * The water around the camp's island, the middle stop of the Meadow preview's water (2.0.4): the camera's background for the camp
+ * map and for the camp chapters of a trip replay (src/game/trip-camp-scene.ts), never for another map.
+ */
+export const WATER_BG = 0x338e9e;
 
 const FADED_ALPHA = 0.45;
 const WHEEL_STEP = 100;
@@ -50,15 +57,16 @@ export type MapLayer = {
 export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: AssetManifest, map: MapData): MapLayer {
   const tileBounds = mapScreenBounds(map.width, map.height);
   const bounds: Rect = { x: tileBounds.x, y: tileBounds.y - 96, width: tileBounds.width, height: tileBounds.height + 96 };
-  let groundChunks: { rt: PhaserNS.GameObjects.RenderTexture; left: number; top: number; tiles: { frame: string; left: number; top: number }[] }[] = [];
+  let groundChunks: { rt: PhaserNS.GameObjects.RenderTexture; left: number; top: number; tiles: { frame: string; left: number; top: number }[]; decals: { frame: string; left: number; top: number }[] }[] = [];
   const propGroups: PropGroup[] = [];
   const faded = new Set<PropGroup>();
   const alphaMasks = new Map<string, { width: number; alpha: Uint8Array }>();
   const animatedProps: { image: Image; anim: AnimationDef; index: number }[] = [];
   const lights: { image: Image; seed: number }[] = [];
 
-  /** Ground tiles never change, so they are baked into four render textures. */
+  /** Ground tiles and decals never change, so they are baked into four render textures (the chunks span every decal too). */
   function buildGround() {
+    if (map.id === 'camp') scene.cameras.main.setBackgroundColor(WATER_BG);
     const frames = manifest.atlases[map.tilesAtlas].frames;
     const tiles: { frame: string; left: number; top: number; w: number; h: number }[] = [];
     let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
@@ -71,6 +79,11 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
       minX = Math.min(minX, t.left); minY = Math.min(minY, t.top);
       maxX = Math.max(maxX, t.left + t.w); maxY = Math.max(maxY, t.top + t.h);
     }
+    const decals = decalStamps(map, manifest.atlases[map.propsAtlas].frames);
+    for (const d of decals) {
+      minX = Math.min(minX, d.left); minY = Math.min(minY, d.top);
+      maxX = Math.max(maxX, d.left + d.w); maxY = Math.max(maxY, d.top + d.h);
+    }
     const chunkW = Math.ceil((maxX - minX) / 2);
     const chunkH = Math.ceil((maxY - minY) / 2);
     groundChunks = [];
@@ -79,15 +92,17 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
       const top = minY + cy * chunkH;
       const rt = scene.add.renderTexture(left, top, chunkW, chunkH).setOrigin(0, 0).setDepth(-10_000_000);
       const inside = tiles.filter(t => t.left < left + chunkW && t.left + t.w > left && t.top < top + chunkH && t.top + t.h > top);
-      groundChunks.push({ rt, left, top, tiles: inside });
+      const overlaps = <T extends { left: number; top: number; w: number; h: number }>(t: T) => t.left < left + chunkW && t.left + t.w > left && t.top < top + chunkH && t.top + t.h > top;
+      groundChunks.push({ rt, left, top, tiles: inside, decals: decals.filter(overlaps) });
     }
     paint();
   }
 
   function paint() {
-    for (const { rt, left, top, tiles } of groundChunks) {
+    for (const { rt, left, top, tiles, decals } of groundChunks) {
       rt.clear();
       for (const t of tiles) rt.stamp(map.tilesAtlas, t.frame, t.left - left, t.top - top, { originX: 0, originY: 0 });
+      for (const d of decals) rt.stamp(map.propsAtlas, d.frame, d.left - left, d.top - top, { originX: 0, originY: 0 });
       rt.render();
     }
   }

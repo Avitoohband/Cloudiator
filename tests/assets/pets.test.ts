@@ -25,8 +25,9 @@ const UNCHANGED_OUTPUTS = {
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
   // Meadow Task 4 (2.0.4): the practice stations' dummies are now `dummy-crimson` and `dummy-teal` (sortY 16); nothing
   // else in the map changed. Was 3094df2b…. Meadow Task 6 moved the camp to the Meadow layout (every placement, path, zone
-  // station and decal of the approved preview). Was 09a9525c….
-  'camp/map.json': 'f094f03ca68c9e9035d9256a9d18d3f773f9270b53053447d44e03c4cf703512',
+  // station and decal of the approved preview). Was 09a9525c…. Meadow Task 7 gave each of the 12 beds its blanket frame
+  // (`cover`); nothing else in the map changed. Was f094f03c….
+  'camp/map.json': '23d48b06625c2f6e35687089381a288bde8ca4f14df5b878fca648de55afe5c3',
   // Meadow Task 3 (2.0.4) appended the Meadow halls, towers, gate, fountain and flags to the camp props page; today's 55
   // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json). Task 4 redrew the palisade and
   // the beds in place and appended the rails, blankets, dummies, trees, bushes and ground decals; today's 62 other frames

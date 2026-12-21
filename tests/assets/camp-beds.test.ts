@@ -46,6 +46,18 @@ describe('camp beds (Task 7c)', () => {
     }
   });
 
+  it('gives every bed its blanket frame, a floor frame of the same footprint (Task 7 of the Meadow)', () => {
+    const frames = manifest.atlases[camp.propsAtlas].frames;
+    for (const bed of beds) {
+      expect(bed.cover, bed.id).toBe(`${bed.frame}-cover`);
+      expect(frames[bed.cover!], `${bed.id}: ${bed.cover} is in the atlas`).toBeTruthy();
+      expect(frames[bed.cover!].meta?.footprint, bed.cover).toEqual(frames[bed.frame].meta?.footprint);
+      expect(frames[bed.cover!].meta?.layer, bed.cover).toBe('floor');
+    }
+    // Only the beds carry one.
+    expect(camp.props.filter(p => p.cover).map(p => p.id).sort()).toEqual(beds.map(b => b.id).sort());
+  });
+
   it('places the beds in the two approved rows of six, teal in front and crimson behind, each with a free tile before and behind it', () => {
     expect(beds.map(b => `${b.x},${b.y}`).sort()).toEqual(APPROVED_ANCHORS);
     for (const bed of beds) expect(bed.frame, bed.id).toBe(bed.y === 36 ? 'bedroll-teal' : 'bedroll-crimson');

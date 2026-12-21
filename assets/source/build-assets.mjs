@@ -174,6 +174,11 @@ const npcPosts = [...readFileSync(join(ROOT, NPC_SOURCE), 'utf8').matchAll(/\{ x
 const camp = buildCamp(meta(campProps), {
   art: Object.fromEntries(campProps.map(f => [f.name, f])), greenery: meadowGreenery(), groundDecals: meadowGroundDecals(), npcPosts,
 });
+// A tree, cypress or bush the layout leaves out (no free tile near its preview point) ships no frame (final review, dead frames).
+const placedGreenery = new Set(camp.props.map(p => p.frame));
+for (let i = campProps.length - 1; i >= 0; i -= 1) {
+  if (/^meadow-(tree|cypress|bush)\//.test(campProps[i].name) && !placedGreenery.has(campProps[i].name)) campProps.splice(i, 1);
+}
 // The ground decals this module draws: the island's cliffs, the gate's bridge, and a shadow for each placed tree's kind and size.
 campProps.push(...renderMeadowGround(camp.props.map(p => p.frame).filter(f => /^meadow-(tree|cypress)\//.test(f))));
 addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, [...MEADOW_ART, ARENA_ART]);

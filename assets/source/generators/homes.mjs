@@ -2,7 +2,6 @@
 // packed sprites and precise anchors let the client show a gladiator and the player's trophy selections.
 import { PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom, hashSeed } from '../tools/random.mjs';
-import { finishProp, propCanvas } from './props.mjs';
 import { renderSignalLanternTrophy } from './raid-art.mjs';
 
 const WIDTH = 352, HEIGHT = 192;
@@ -299,35 +298,6 @@ export function renderHomes() {
       })),
     },
   };
-}
-
-/** A small timber doorway and one fixed lantern for the shared Camp entrance. */
-export function renderHomeEntrance() {
-  const prop = propCanvas(1, 1, 39);
-  const brush = homeBrush(prop.c);
-  const projection = (u, v, z = 0) => {
-    const [x, y] = prop.g(u, v);
-    return [x, y - z];
-  };
-  const { slab, box } = prismAt(brush, projection);
-  const panel = (a, b, low, high) => [projection(a, 0.62, high), projection(b, 0.62, high),
-    projection(b, 0.62, low), projection(a, 0.62, low)];
-  brush.poly(slab(0.02, 0.53, 0.95, 0.4), 'beam');
-  box(0.02, 0.49, 0.92, 0.33, 0, 4, 'stone', 'slate', 'coal', 'line');
-  brush.poly(panel(0.08, 0.91, 3, 34), 'bark', 'line');
-  brush.poly(panel(0.19, 0.78, 4, 30), 'line');
-  brush.poly(panel(0.23, 0.72, 6, 28), 'beam');
-  for (const board of [0.30, 0.44, 0.59]) brush.poly(panel(board, board + 0.03, 6, 26), 'wood');
-  box(0.07, 0.56, 0.12, 0.19, 4, 28, 'oak', 'wood', 'beam', 'line');
-  box(0.76, 0.56, 0.14, 0.19, 4, 28, 'oak', 'wood', 'beam', 'line');
-  box(0.03, 0.52, 0.91, 0.24, 31, 5, 'oak', 'wood', 'beam', 'line');
-  const [knobX, knobY] = projection(0.64, 0.62, 15);
-  brush.rect(knobX, knobY, 3, 2, 'gold');
-  const [x, y] = projection(0.82, 0.79, 24);
-  brush.line([x, y - 5], [x, y - 2], 'line');
-  brush.poly([[x - 3, y - 2], [x + 2, y - 4], [x + 4, y], [x + 3, y + 6], [x - 3, y + 7]], 'gold', 'line');
-  brush.rect(x - 1, y, 3, 4, 'light');
-  return { name: 'home-entrance', ...finishProp(prop, { walkable: true, occludes: true }) };
 }
 
 const homeTrophies = {

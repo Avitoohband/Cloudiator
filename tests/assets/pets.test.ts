@@ -37,9 +37,11 @@ const UNCHANGED_OUTPUTS = {
   // 40d62e929f… (png) and c6d43ee3… (json). Task 6 dropped today's frames the Meadow map no longer places (stalls, tents,
   // the watchtower, banner poles, today's trees, bushes, rocks and flowers, the gate pillar and arch) and appended the ground
   // decals (the island's cliffs, the gate bridge, tree and cot shadows) and the near rail's post-less span (`rail-*-span`).
-  // Was ae2c269a33… (png) and 6412e734… (json).
-  'camp/props.5bf91422b5.png': '5bf91422b5d92c36378c26b949879444424d79658ff939bf120386a87bb991ac',
-  'camp/props.json': 'd9c7457649b3038a803b634cad04e2f2519cddfbe374cfc140468e3e03f44044',
+  // Was ae2c269a33… (png) and 6412e734… (json). The final review dropped the frames nothing drew (the crate, the sacks,
+  // today's Arena gate posts and the three trees the layout leaves out); the 115 others kept their pixels and entries (only
+  // their places on the page moved). Was 5bf91422b5… (png) and d9c74576… (json).
+  'camp/props.84ec117f0b.png': '84ec117f0bb2226cc36656d894726271e91306ab0fa26332fa9e5fcd93f24efc',
+  'camp/props.json': '35c6c84f5c1a1de909822c703926940a832d6a3244fc9835e80b465cd560febb',
   // Meadow Task 6 (2.0.4): the camp tiles are the Meadow ground (grass and worn paths in the preview's colours). Was
   // ceaf9f6a97… (png) and 24de619f… (json).
   'camp/tiles.d089aeea66.png': 'd089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd',

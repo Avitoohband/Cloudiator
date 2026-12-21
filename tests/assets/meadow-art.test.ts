@@ -396,16 +396,34 @@ describe('Meadow nature', () => {
     return import(NATURE);
   }
 
-  it('ships one frame for each tree, cypress and bush the preview\'s explicit lists use, standing on its tile and occluding', async () => {
+  it('ships one frame for each tree, cypress and bush the camp places from the preview\'s explicit lists, standing on its tile and occluding', async () => {
     const { meadowGreenery } = await nature();
-    const used = new Set<string>(meadowGreenery().map((p: { frame: string }) => p.frame));
+    const listed = new Set<string>(meadowGreenery().map((p: { frame: string }) => p.frame));
+    // Final review (dead frames): a piece the layout leaves out (no free tile near its preview point) ships no frame.
+    const used = new Set(camp.props.map(p => p.frame).filter(f => /^meadow-(tree|cypress|bush)\//.test(f)));
     expect(used.size).toBeGreaterThan(10);
+    for (const name of used) expect(listed.has(name), `${name} in the preview's lists`).toBe(true);
     const shipped = Object.keys(atlas.frames).filter(n => /^meadow-(tree|cypress|bush)\//.test(n));
     expect(shipped.sort()).toEqual([...used].sort());
     for (const name of shipped) {
       expect(name, 'type 0-5, size 0.8-1.1, or a bush palette and flower flag').toMatch(/^meadow-(tree|cypress)\/[0-5]\/(0\.8|0\.9|1\.0|1\.1)$|^meadow-bush\/[0-5]\/[01]$/);
       expect(atlas.frames[name].meta, name).toEqual(OBJECT(true));
     }
+  });
+
+  it('ships no camp-props frame that nothing draws (final review: the frames of before the Meadow camp)', () => {
+    // Off the camp map, the training and rest schedule cards draw their scenery from this atlas's source frames
+    // (assets/source/generators/schedule-cards.mjs), and the fitting room's camp backdrop draws today's Arena wall
+    // (maps.mjs `todayCampArena`).
+    const cards = readFileSync(join(__dirname, '..', '..', 'assets', 'source', 'generators', 'schedule-cards.mjs'), 'utf8');
+    const cardFrames = [...cards.matchAll(/^\s*(?:training|rest): \[(.*)\],$/gm)].flatMap(([, list]) => [...list.matchAll(/\['([^']+)'/g)].map(([, f]) => f));
+    expect(new Set(cardFrames)).toEqual(new Set(['weight-rack', 'dummy', 'weapon-rack', 'torch/0', 'log-seat', 'campfire/0']));
+    const drawn = new Set<string>([
+      ...camp.props.flatMap(p => [p.frame, ...(p.cover ? [p.cover] : [])]), ...(camp.groundDecals ?? []).map(d => d.frame),
+      ...Object.values(manifest.animations).filter(a => a.atlas === 'camp-props').flatMap(a => a.frames), ...cardFrames,
+    ]);
+    const undrawn = Object.keys(atlas.frames).filter(n => !drawn.has(n) && !/^arena-wall\/\d+$/.test(n));
+    expect(undrawn.sort()).toEqual([]);
   });
 
   it('ships the decals walkable on the floor layer, with no animation', () => {
@@ -700,8 +718,9 @@ describe('Meadow Arena', () => {
     const glows = ARENA_FLAMES.map((l: { x: number; y: number }) => { const p = worldToScreen(l.x, l.y); return `${p.x},${p.y - 24}`; });
     expect(glows.sort()).toEqual(flames.sort());
     for (const name of ['arena-meadow-gate-left', 'arena-meadow-gate-right']) expect(atlas.frames[name].meta, name).toEqual(OBJECT(true));
-    // The gate posts of before keep their own light where they still stand (the fitting room's today-camp); the camp has none.
-    for (const name of ['arena-gate-post-left', 'arena-gate-post-right']) expect(atlas.frames[name].meta?.light, name).toEqual({ radius: 4, color: 'fire2' });
+    // The gate posts of before stood nowhere once the Meadow layout replaced them (the fitting room's today-camp draws only
+    // today's Arena wall), so the final review removed them with their light: changed deliberately from the pin on their light.
+    for (const name of ['arena-gate-post-left', 'arena-gate-post-right']) expect(atlas.frames[name], name).toBeUndefined();
     expect(camp.lights.filter(l => /^arena-gate-post-/.test(l.kind ?? ''))).toEqual([]);
     expect(camp.lights.filter(l => /^arena-/.test(l.kind ?? ''))).toEqual([]);
   });

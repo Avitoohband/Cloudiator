@@ -233,15 +233,6 @@ function barrel() {
   return finish(P);
 }
 
-function sacks() {
-  const P = proto(1, 1, 18);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().ellipse(b[0] - 4, b[1] - 6, 6, 7), shade('canvas1', 'canvas2', 'canvas3'));
-  c.stamp(m().ellipse(b[0] + 5, b[1] - 4, 5, 5.5), shade('canvas1', 'canvas2', 'canvas3'));
-  return finish(P);
-}
-
 function well() {
   const P = proto(1, 1, 40);
   const { c, m, g } = P;
@@ -458,27 +449,16 @@ function cropFrame(frame) {
 }
 
 /**
- * An Arena gate post. Without `faces` it is today's stone post with its own flame and light. Meadow (Task 5): with the
- * preview's faces it is the front-face pixels in the gate's columns on its side of screen x = 0 (`arenaCut`), anchored on
- * the tile maps.mjs places today's post on (the ring just past the gate's edge: left (26, 28), right (28, 26) in the camp),
- * with no light: the Arena flames (maps.mjs `ARENA_FLAMES`) replace it once the Meadow layout places the frames (Task 6).
+ * A Meadow Arena gate post (Task 5): the preview's front-face pixels in the gate's columns on its side of screen x = 0
+ * (`arenaCut`), anchored on the tile today's post stood on (the ring just past the gate's edge: left (26, 28), right (28, 26)
+ * in the camp), with no light: the Arena flames (maps.mjs `ARENA_FLAMES`) light it. Today's stone post with its own flame
+ * stood nowhere in the Meadow camp and was removed (final review, dead frames).
  */
 export function arenaGatePost(side, faces, centre = [23, 23]) {
-  if (!faces) return todayGatePost(side);
   const a = ((ARENA.gateAngle + (side === 'left' ? 1 : -1) * (ARENA.gateHalfWidth + 2)) * Math.PI) / 180;
   const tile = [Math.floor(centre[0] + ARENA.radius * Math.cos(a)), Math.floor(centre[1] + ARENA.radius * Math.sin(a))];
   const piece = arenaPiece(arenaCut(faces).get(side) ?? [], [(tile[0] - tile[1] - centre[0] + centre[1]) * 32, (tile[0] + tile[1] - centre[0] - centre[1]) * 16]);
   return { canvas: piece.canvas, anchorX: piece.anchorX, anchorY: piece.anchorY, footprint: { w: 1, d: 1 }, sortY: 32, occludes: true, walkable: false, layer: 'object' };
-}
-
-function todayGatePost(side) {
-  const P = proto(1, 1, 64);
-  const { c, m, g } = P;
-  box(P, P.g(0.2, 0.2), 0.6, 0.6, 38, { left: bricks('stone1', 'stone2', 'stone3', 'stone4'), right: bricks('stone2', 'stone3', 'stone4', 'stone5'), top: 'stone1' });
-  const t = up(g(0.5, 0.5), 40);
-  c.stamp(m().ellipse(t[0], t[1], 5, 2.5), shade('steel2', 'steel3', 'steel4'));
-  flame(c, t[0], t[1] - 1, 0.6, side === 'left' ? 0 : 1);
-  return finish(P, { occludes: true, light: { radius: 4, color: 'fire2' } });
 }
 
 // ------------------------------------------------------------------ nature
@@ -686,12 +666,13 @@ function raiderTent() {
 // ------------------------------------------------------------------ catalogue
 // The Meadow camp (2.0.4, Task 6): today's frames the Meadow map no longer places (the stalls, tents, watchtower, banner
 // poles, gate pillar and arch, trees, bushes, rocks and flowers) are gone; `dummy` stays for the training schedule card.
+// The final review removed the last ones nothing drew: the crate, the sacks and today's Arena gate posts (the outpost keeps
+// its own crate).
 export function renderCampProps() {
   const list = [
     ['bench', bench()], ['log-seat', logSeat()], ['table', table()], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
     ['torch/0', torch(0)], ['torch/1', torch(1)], ['torch/2', torch(2)], ['dummy', dummy()], ['weight-rack', weightRack()], ['weapon-rack', weaponRack()],
-    ['crate', crate()], ['barrel', barrel()], ['sacks', sacks()], ['well', well()],
-    ['arena-gate-post-left', arenaGatePost('left')], ['arena-gate-post-right', arenaGatePost('right')],
+    ['barrel', barrel()], ['well', well()],
   ];
   return list.map(([name, f]) => ({ name, ...f }));
 }

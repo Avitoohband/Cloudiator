@@ -33,7 +33,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 | `appearance-and-ui-update` | 2026-10-28 | 1.1 and 1.2. It showed 1.3's free look change as "coming soon". It did not show 1.2.1. |
 | `concept-video` | 2026-10-23 | Before 1.0: the concept trailer. |
 
-**Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
+**Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
 ## 2.0.5 — A gift after the frozen day (in progress, not yet released)
 

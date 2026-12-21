@@ -116,18 +116,39 @@ test.describe('Gift card with the live transport', () => {
     expect(commands[0].operationId).not.toBe(commands[1].operationId);
   });
 
-  test('a redeemed answer closes the card for good (gift card)', async ({ page }) => {
-    const { commands } = await player(page, { gifts: [APOLOGY], replies: ['redeemed'] });
+  test('a redeemed answer says so, and Close closes the card for good (gift card)', async ({ page }) => {
+    const { live, commands } = await player(page, { gifts: [APOLOGY], replies: ['redeemed'] });
+    const reads = live.count('owner_state');
     await button(page, 'Claim gift').click();
+    await expect(card(page).getByRole('alert')).toHaveText('You already claimed this gift.');
+    await expect(button(page, 'Close').last()).toBeFocused();
+    await expect(button(page, 'Claim gift')).toHaveCount(0);
+    await expect(card(page).getByText(/Claim it by/)).toHaveCount(0);
+    await expect.poll(() => live.count('owner_state')).toBeGreaterThan(reads);
+    await button(page, 'Close').last().click();
     await expect(card(page)).toHaveCount(0);
     await expect(page.locator('[data-camp-view] [role="application"]')).toBeFocused();
     expect(commands).toHaveLength(1);
   });
 
-  test('a gift that has closed drops, and the next open gift shows (gift card)', async ({ page }) => {
+  test('an ended gift says so, and Escape closes the card for good (gift card)', async ({ page }) => {
+    const { commands } = await player(page, { gifts: [APOLOGY], replies: ['expired'] });
+    await button(page, 'Claim gift').click();
+    await expect(card(page).getByRole('alert')).toHaveText('This gift has ended.');
+    await expect(button(page, 'Close').last()).toBeFocused();
+    await expect(button(page, 'Claim gift')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toHaveCount(0);
+    expect(commands).toHaveLength(1);
+  });
+
+  test('a gift that has closed says so; closing it shows the next open gift (gift card)', async ({ page }) => {
     const second: OpenGift = { ...APOLOGY, giftId: 'holiday-2026', title: 'Happy holidays', message: 'From all of us.', gold: 50, healthPotions: 0, staminaPotions: 0, refillStamina: false };
     const { commands } = await player(page, { gifts: [APOLOGY, second], replies: ['expired'] });
     await button(page, 'Claim gift').click();
+    await expect(card(page).getByRole('alert')).toHaveText('This gift has ended.');
+    await expect(page.getByRole('dialog', { name: 'Happy holidays', exact: true })).toHaveCount(0);
+    await button(page, 'Close').last().click();
     await expect(page.getByRole('dialog', { name: 'Happy holidays', exact: true })).toBeVisible();
     expect(commands.map(c => c.giftId)).toEqual([APOLOGY.giftId]);
   });
@@ -176,9 +197,15 @@ test.describe('Gift card with the live transport', () => {
     await page.addInitScript(({ id, since }) => localStorage.setItem('cloudiator.away-seen.v1', JSON.stringify({ [id]: since })),
       { id: owner.gladiatorId, since: NOW });
     await load(page);
-    // The gifts read has answered long before the welcome read; the gift card must not have shown in between.
+    // The gifts read has answered long before the welcome read; the gift card must not show in between. Hold the check over a settle
+    // window (1.5 s, inside the welcome read's 2.5 s delay), so a card that shows late is caught: every sample must find no card.
     await expect.poll(() => live.count('open_gifts')).toBeGreaterThan(0);
-    await expect(card(page)).toHaveCount(0);
+    const settleUntil = Date.now() + 1_500;
+    while (Date.now() < settleUntil) {
+      await expect(card(page)).toHaveCount(0, { timeout: 100 });
+      await page.waitForTimeout(100);
+    }
+    await expect(page.locator('[data-welcome-gift]')).toHaveCount(0);
     await expect(page.locator('[data-welcome-gift]')).toBeVisible({ timeout: 10_000 });
     await expect(card(page)).toHaveCount(0);
     await page.locator('[data-welcome-gift]').getByRole('button', { name: 'Later', exact: true }).click();

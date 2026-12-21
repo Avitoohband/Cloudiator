@@ -1243,7 +1243,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onLater={closeGift} onClose={closeGift}
         onOpenBag={() => { if (gift.view === 'claimed') gift.hide(); else gift.reopen(); show('inventory'); }} />}
       {crewGiftShown && crewGift.gift && <GiftCard gift={crewGift.gift} state={crewGift.view} failed={crewGift.failed}
-        onClaim={() => void crewGift.claim().then(outcome => { if (outcome === 'gone') focusCamp(); })}
+        onClaim={() => void crewGift.claim()}
         onLater={closeCrewGift} onClose={closeCrewGift}
         onOpenBag={() => { if (crewGift.view === 'claimed') crewGift.hide(); else crewGift.reopen(); show('inventory'); }} />}
       {fixture && <p className={styles.pill} role="status">Fixture mode — progress is not saved online</p>}

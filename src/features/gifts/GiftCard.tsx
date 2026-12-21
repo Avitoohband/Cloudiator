@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { OpenGift } from '@contracts/reads';
 import { PotionArt } from '../inventory/PotionArt';
 import { GoldCoin } from '../welcome-gift/GoldCoin';
+import { AtlasIcon } from '../shops/ShopArt';
 import styles from '../welcome-gift/welcome-gift.module.css';
 import type { GiftView } from './useGifts';
 
@@ -29,7 +30,8 @@ export function giftWords(gift: Pick<OpenGift, 'gold' | 'healthPotions' | 'stami
 
 /**
  * Patch 2.0.5 (Avi, 2026-12-21): the reusable gift card, the Welcome gift card's twin (same look and focus rules). The title and message
- * are the gift's own; only the things it gives are listed. A labelled dialog over the camp (not modal); Escape is Later.
+ * are the gift's own; only the things it gives are listed. A labelled dialog over the camp (not modal); Escape is Later. A gift the server
+ * refused (`redeemed`, `ended`) says why in one line, with only a Close button; closing it closes it for good.
  */
 export function GiftCard({ gift, state, failed, onClaim, onLater, onOpenBag, onClose }: {
   gift: OpenGift; state: GiftView; failed: boolean;
@@ -42,6 +44,7 @@ export function GiftCard({ gift, state, failed, onClaim, onLater, onOpenBag, onC
     if (state !== 'busy') primary.current?.focus({ preventScroll: true });
   }, [state, failed]);
   const bag = state === 'claimed' || state === 'full';
+  const refused = state === 'redeemed' || state === 'ended';
   return <section className={styles.card} role="dialog" aria-labelledby={titleId} data-gift="" onKeyDown={event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
@@ -55,12 +58,17 @@ export function GiftCard({ gift, state, failed, onClaim, onLater, onOpenBag, onC
       </div>
       <button type="button" className={styles.close} aria-label="Close" disabled={busy} onClick={onClose}>×</button>
     </div>
-    <div className={styles.body}>
+    {refused ? <div className={styles.body}>
+      <p className={styles.warn} role="alert">{state === 'redeemed' ? 'You already claimed this gift.' : 'This gift has ended.'}</p>
+      <div className={styles.row}>
+        <button ref={primary} type="button" className={styles.primary} onClick={onClose}>Close</button>
+      </div>
+    </div> : <div className={styles.body}>
       <ul className={styles.items} aria-label="In the gift">
         {gift.healthPotions > 0 && <li><PotionArt potion="health-potion" size={48} /><span className={styles.amount}>× {gift.healthPotions}</span><span className={styles.name}>Health potion</span></li>}
         {gift.staminaPotions > 0 && <li><PotionArt potion="stamina-potion" size={48} /><span className={styles.amount}>× {gift.staminaPotions}</span><span className={styles.name}>Stamina potion</span></li>}
         {gift.gold > 0 && <li><GoldCoin size={48} /><span className={styles.amount}>{gift.gold}</span><span className={styles.name}>Gold</span></li>}
-        {gift.refillStamina && <li><span className={styles.name}>Full stamina</span></li>}
+        {gift.refillStamina && <li><AtlasIcon frame="stamina" size={48} /><span className={styles.name}>Full stamina</span></li>}
       </ul>
       <p className={state === 'claimed' ? styles.done : styles.sr} role="status">
         {state === 'claimed' && <span>Added: <b>{giftWords(gift)}</b>.</span>}
@@ -76,6 +84,6 @@ export function GiftCard({ gift, state, failed, onClaim, onLater, onOpenBag, onC
         </button>
       </div>
       {!bag && <p className={styles.note}>One per gladiator. Claim it by {claimByDate(gift.closesAtMs)}.</p>}
-    </div>
+    </div>}
   </section>;
 }

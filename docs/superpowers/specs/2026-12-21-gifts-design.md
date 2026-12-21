@@ -75,8 +75,11 @@ Contracts: `ClaimGiftCommand`, `GiftValue`, and the read type `OpenGift`.
 - `src/features/gifts/`: `useGifts` and `GiftCard`, built from the welcome gift's card and hook: the card shows the gift's own
   title and message, a line per thing inside (gold, health potions, stamina potions, "Full stamina"), and Claim, Later and ×.
   Later, × and Escape hide it until the next load. A full bag shows Open bag, and the card returns when the bag closes. A
-  `redeemed`, `expired` or `disabled` answer closes it for good. After a claim it says what was added, then closes.
-- CampShell shows at most one card at a time: the welcome gift first, then the oldest open gift. A visitor and the fixture
+  `redeemed` answer says "You already claimed this gift."; an `expired`, `disabled` or `not-found` answer says "This gift has ended."
+  The card then shows one line and a Close button only (Escape and × close it too), and closing it closes it for good (the server
+  no longer lists it after a reload). After a claim it says what was added and stays until Close or Open bag.
+- CampShell shows at most one card at a time: the welcome gift first, then the open gift that closes soonest (the client orders by
+  `closes_at_ms, gift_id`; the view's own order, `opens_at_ms, gift_id`, stays as written). A visitor and the fixture
   preview never see a gift.
 
 ### Notices also in Messages (Avi, 21 Dec, question form)

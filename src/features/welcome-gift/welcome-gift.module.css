@@ -29,7 +29,7 @@
 .close { flex: none; width: 44px; height: 44px; margin-top: -4px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #c8d0e0; font-size: 22px; cursor: pointer; }
 
 .body { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 16px; }
-.items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.items { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .items li { display: grid; justify-items: center; gap: 4px; padding: 12px 6px 10px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 10px; background: rgba(255, 255, 255, .05); text-align: center; }
 .items svg { width: 48px; height: 48px; image-rendering: pixelated; }
 .amount { font: 800 16px/1 system-ui, sans-serif; color: #ffd47a; }

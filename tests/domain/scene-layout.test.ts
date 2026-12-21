@@ -210,6 +210,9 @@ describe('actor routines', () => {
     expect(locationKind('tournament')).toBe('tournament');
     expect(locationKind('expedition:woodland')).toBe('away');
     expect(locationKind('deep:25')).toBe('away');
+    expect(locationKind('deep')).toBe('away');
+    expect(locationKind('raid')).toBe('away');
+    expect(locationKind('camp')).toBe('idle');
     expect(locationKind('orientation')).toBe('orientation');
     expect(locationKind('somewhere unknown')).toBe('idle');
   });
@@ -428,6 +431,15 @@ describe('actor routines', () => {
     }
     // The beds' head tiles are still every sleep station.
     expect([...placements.values()].filter(p => p.stationId?.startsWith('sleep-'))).toHaveLength(12);
+  });
+
+  it('puts a gladiator on a raid in the away list, not at the market; an off-duty camp bot stays in camp (Task 13)', () => {
+    const raider = actor(1, 'raid' as CampLocation);
+    const bot = actor(2, 'camp');
+    const { placements, away } = layoutCamp([raider, bot], camp, SLOT);
+    expect(away.map(a => a.gladiatorId)).toEqual([raider.gladiatorId]);
+    expect(placements.has(raider.gladiatorId)).toBe(false);
+    expect(placements.has(bot.gladiatorId)).toBe(true);
   });
 
   it('pairs sparring partners face to face and keeps a mixed camp unique', () => {

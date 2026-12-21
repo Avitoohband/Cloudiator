@@ -57,7 +57,7 @@ export function hashString(text: string): number {
 /** Contract CampLocation ids ('camp' means idling about camp), with a keyword fallback for older display labels. */
 export function locationKind(location: string): RoutineKind {
   const l = location.toLowerCase();
-  if (l.startsWith('expedition') || l.startsWith('dungeon:') || l.startsWith('deep:')) return 'away';
+  if (l === 'raid' || l === 'deep' || l.startsWith('expedition') || l.startsWith('dungeon:') || l.startsWith('deep:')) return 'away';
   if (l === 'training' || /train|practice|yard/.test(l)) return 'training';
   if (l === 'rest' || /rest|sleep|quarters/.test(l)) return 'rest';
   if (l === 'tournament' || /tournament/.test(l)) return 'tournament';

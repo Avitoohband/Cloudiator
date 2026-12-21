@@ -206,7 +206,7 @@ export type GameMessage = {
 };
 /** Whitelisted public projection: never spread an OwnerState into this shape. */
 export type CampLocation = 'orientation' | 'camp' | 'training' | 'rest' | 'arena' | 'tournament'
-  | `expedition:${ExpeditionId}` | `dungeon:${DungeonSiteId}` | 'deep' | `deep:${DeepDepth}`;
+  | `expedition:${ExpeditionId}` | `dungeon:${DungeonSiteId}` | 'deep' | `deep:${DeepDepth}` | 'raid';
 export type EquipmentSilhouette = 'weapon-sword' | 'weapon-axe' | 'weapon-spear' | 'weapon-bow' | 'offhand-shield' | 'armor-light' | 'armor-heavy' | 'head-hood' | 'head-helmet' | 'feet-light' | 'feet-heavy';
 export type PublicActor = {
   gladiatorId: GladiatorId; name: string; classId: ClassId; equipmentSilhouettes: EquipmentSilhouette[];

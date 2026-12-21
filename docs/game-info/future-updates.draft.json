@@ -198,6 +198,12 @@
       "patch": "2.0.6"
     },
     {
+      "id": "camp-water",
+      "title": "Water with life around the camp",
+      "body": "The water around the camp's island comes alive: gentle waves and a little shine, foam along the shore, a sailboat and rowboats drifting by, and fish jumping now and then. The bridge by the gate gets a proper end too: a timber dock with a boat moored at it.",
+      "patch": "2.0.6"
+    },
+    {
       "id": "new-maps-first",
       "title": "New maps: the first three places",
       "body": "Woodland Path, the Ruined Outpost and the Mountain Pass get new maps in the style of the Meadow camp, each with its own trail and landmarks: a brook and a waterfall on the way to the Wolf Den, a walled raiders' courtyard with red towers, and a firelit bridge over a snowy ravine to Troll Hall. The dungeons that use them change too.",

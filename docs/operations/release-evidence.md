@@ -2133,3 +2133,25 @@ Pages and Game Info files, go-times.txt) and the gate in parent `logs/p206-meado
 - **Not yet done:** 2.0.5 (the frozen-day gift and notices copied to Messages), 2.0.6 (idle gladiators spread over the camp and
   four small fixes), part 4 (feedback follow-ups, the paid class change and points reset, emotes, Season pass Wear). The clips
   session was told Meadow is live, for the part 3 patch film.
+
+## A gift after the frozen day (patch 2.0.5, M63) released — 2026-12-21
+
+Avi's go (21 Dec ~20:10 form): "Go, database at 21:00 (Recommended)" and "Yes, both (Recommended)" for the patch note and the
+Future Updates publish. Candidate `73c5d227` (claude/2.0.5-gifts: the gift build, its final review fixes 56ced733 and the test
+fix 73c5d227). Evidence: parent `logs/p206-release-205gift-20261221/` (RUNBOOK.md, go-times.txt, audit, Pages and Game Info
+files) and the gates in parent `logs/gift-20261221/gate1/` and `gate2/`.
+
+- **Gates:** gate 1 passed 12 of 12 on `bb3fabbe` (database 1,248; browser 3,368 of 3,368 in both modes). Gate 2 on `73c5d227`
+  passed 11 of 12 (browser 3,370 of 3,370 in both modes); its database stage failed one case, `restore-hosted.test.ts`, because
+  the kit's `prep-audit-refs.sh` had run just before it and left the local database at M62 plus M63 applied by psql, without
+  M63's history row (62 entries, not 63). Environment, not product: after `db reset --local` (63 entries) the full
+  `CAPACITY_GATE=1 npm run test:db` passed 1,250 with 23 skipped; the Edge container start time was unchanged throughout.
+  Lesson: run the kit's audit-reference reset after the gate, not before it.
+- **Database 21:01 Israel (19:01 UTC):** M63 pushed with `--db-url --skip-vault`; record in [migrations.md](migrations.md).
+  The world slot was published and no boundary was open; no transaction was running.
+- **Edge 21:01:** `game-command` v21 ACTIVE; every other function unchanged (`functions-before.txt`, `functions-after.txt`).
+- **Client:** release `b435d7d7..73c5d227` (fast-forward). The Cloudflare Pages check succeeded at 19:13:21 UTC, deployment
+  `8eb734d0-1b64-413b-a7e7-3054e3ef0963`; the live asset paths equal the deployment's (27) and differ from the ones before (4 new).
+- **Game Info:** Future Updates v28 published (38 plans, 11,723 bytes: camp spread, the first three new maps, new maps later);
+  the live v26 read back equal to the kit's copy first. Wiki unchanged (v36). Patch note "Patch 2.0.5: a gift after the frozen
+  day" is message 26, with 3 features; latest patch 2.0.5.

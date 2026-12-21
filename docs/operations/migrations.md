@@ -1,6 +1,13 @@
 # Local identity backend and migrations
 
-## Gifts and notices in Admin messages (M63, patch 2.0.5), verified locally only
+## Gifts and notices in Admin messages (M63, patch 2.0.5), applied to production 2026-12-21
+
+**Applied to production 2026-12-21 (21:01 Israel, 19:01 UTC; Avi's go: "Go, database at 21:00 (Recommended)").** The dry run named
+only this file (no seeds, no roles), linked history read back with it (63 entries), and the hosted access audit matched the
+local reference plus exactly the 9 rows below (1,223 hosted rows; 36 platform-default differences, no finding rows). The gift
+row read back as planned (200 gold, 3 + 3 potions, full stamina, 21 Dec 00:00 to 5 Jan 00:00 UTC, gladiators made before
+08:10 UTC, no claims yet). `game-command` v21 followed at 21:01 and the client at 21:13 (release 73c5d227). Evidence: parent
+`logs/p206-release-205gift-20261221/`.
 
 **Not yet applied to production.** Each release step needs Avi's go.
 

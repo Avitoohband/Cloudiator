@@ -35,9 +35,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
-## 2.0.5 — A gift after the frozen day (in progress, not yet released)
-
-### Built
+## 2.0.5 — A gift after the frozen day (2026-12-21)
 
 - Fix: on 20 December the world stopped for a day when Season 1 could not close. It is moving again: Season 1 closed, Season 2 began and every missed hour was played.
 - A gift for everyone who played through the frozen day: 200 gold, 3 health potions, 3 stamina potions and full stamina. Claim it from its card in the camp by 4 January.

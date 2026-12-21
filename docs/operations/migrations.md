@@ -1,5 +1,60 @@
 # Local identity backend and migrations
 
+## Gifts and notices in Admin messages (M63, patch 2.0.5), verified locally only
+
+**Not yet applied to production.** Each release step needs Avi's go.
+
+`20261221132241_gifts.sql` follows M62. It is generated from the whole of `supabase/sql/72-gifts.sql` (SHA-256
+`13d32108455cde4b530bce2d58f385ed797470a336a21b79db9066e9a900288a`) and `supabase/sql/73-notice-messages.sql` (SHA-256
+`ec752215dea6b023a61a0c5d1ecfc2dd41113e3169ffdf70035a927e4901b5a8`) (Avi, 2026-12-21, through the question form: a reusable gift
+card, first used for the frozen day, and each Known bug or Fixed notice copied to Admin messages; design:
+`docs/superpowers/specs/2026-12-21-gifts-design.md`). The sealed migration SHA-256 is
+`8da0ffcad2c36b1d21b3b1aad38997fe5a8e2a732c1a69b31bdd49acbe06170d`. Evidence: parent `logs/gift-20261221/` (`task3/` for the red
+and green source runs, `m63/` for the migration).
+
+- **What changes.** `public.gifts` (one row per gift; its window, what it gives and who may claim) and `public.gift_claims` (one row
+  per gladiator and gift), both with row security: the signed-in player has SELECT on both, through the `player_read` policy on
+  gifts (exactly the rows `public.open_gifts` lists; the view is security invoker, so it reads the table with the player's rights)
+  and `owner_read` on claims; the backend has SELECT on gifts and SELECT, INSERT on claims; no API role writes a gift. The
+  security-invoker view `public.open_gifts` (SELECT for `authenticated`); `public.claim_gift` (EXECUTE for `service_role` only);
+  the replay block restating `private.receipted_command_kinds` (`claim-gift`); the first gift row `frozen-day-2026-12` (200 gold,
+  3 + 3 potions, full stamina; open 2026-12-21 00:00 to 2027-01-05 00:00 UTC; gladiators created before 2026-12-21 08:10 UTC;
+  `on conflict (id) do nothing`). SQL73 restates `public.owner_notices` (a post also inserts one Admin message, and takes the
+  revision row before it reads the clock) and `private.guard_team_reply` (the backend may also insert exactly a notice's Admin
+  copy), their ACLs unchanged. No function is SECURITY DEFINER. No new trigger; no CHECK calls a function.
+- **Generation.** The labelled stack was reset to M62; fingerprint (3,163 lines), audit (1,250 rows), history (62) and registry
+  (13) matched M62's replay byte for byte (`source-reset`). SQL72, then SQL73, applied once each through the psql fallback (exit 0);
+  the source-applied state (`source-clean`: fingerprint 3,212, audit 1,259) added exactly 9 audit rows (`claim_gift` EXECUTE for
+  `service_role`; the `owner_read` and `player_read` policies; SELECT on `gift_claims`, `gifts` and `open_gifts` for
+  `authenticated`; INSERT and SELECT on `gift_claims` and SELECT on `gifts` for `service_role`); the changed functions are exactly
+  `claim_gift` (new), `owner_notices`, `guard_team_reply` and `receipted_command_kinds`; registry and history did not change;
+  source lint passed; advisors were M62's plus one INFO `unused_index` (`gift_claims_gladiator_idx`). CLI 2.120.0 ran `db pull
+  gifts --local --schema public,private --diff-engine pg-delta --yes` (13:22:39 to 13:22:48 UTC, image list kept, unchanged from
+  M62's). The draft (338 lines, 38 statements) created both tables with their checks, re-created the three relations' ACLs from
+  Supabase's default privileges, added the foreign keys after the functions, emitted the four function bodies (character for
+  character the sources') with ACL statements only for `claim_gift`, and had no gift row (the generator emits no data) and no
+  reload. A `gifts.txt` capture (every `public.gifts` row in full) was added to the M62 capture, because the fingerprint holds no
+  data.
+- **Completion** (`complete-m63.mjs`, hashed before its one run, which passed every check): a provenance header,
+  `SET local check_function_bodies = off;`, SQL72's sections 1-6 verbatim (the gift row included), SQL73's sections 1-2 verbatim,
+  in place of the generated statements (checked to cover them one for one; against the clean M62 fingerprint no function is
+  re-emitted unchanged; the eight dollar-quote delimiters intact), then the schema reload last. 325 lines, LF.
+- **Replay.** A clean M01-M63 reset matched the source-applied fingerprint, audit, registry and gift row byte for byte and added
+  exactly M63 to history (63 entries). Lint passed; advisors equal the source-applied state's (133 INFO, no WARN or ERROR); the
+  new tables raise no `rls_enabled_no_policy`.
+- **Tests.** The Task 3 source runs: red before SQL72/73, then 203/203 focused (gifts, bug-notices, messages, feedback,
+  access-matrix, economy, action-cap, capacity, welcome-gift). On the clean M63 replay, the full `npm run test:db` passed 1,248 with 23 skipped in 79 files
+  (932 s; the skipped file is the fake-PayPal Edge payments file, as in M62), with the Edge runtime settled and its start time
+  unchanged (`full-db.log`). Vitest 5,227/5,227 (391 files); typecheck passed (`tsc-m63.log`).
+- **Release order** (not executed here; each step needs Avi's go). 1. DB: M63 to production with `--db-url`, `--skip-vault` and
+  `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate` false, exactly the M63 filename and empty
+  `seeds` and `roles`; then `db push`, and read M63 back from linked history. 2. Edge, only after M63 is verified in linked
+  history: `game-command` (it sends `claim-gift` to `public.claim_gift` and counts it in `RECEIPTED_KINDS`). 3. Client: Pages, with
+  the deployment proof. Before M63 the client's `open_gifts` read fails and shows no card, and `claim-gift` has no function to
+  call. Notices need no Edge or client change: after M63 each post also lists under Messages › Admin messages. Push 20-60 minutes
+  after a slot cutoff, with no open boundary. After the push, the hosted access audit (`scripts/access-audit.sql`) must equal
+  M62's plus exactly the 9 rows above, and `public.gifts` must hold the one `frozen-day-2026-12` row.
+
 ## Season close under older rules (M62, the 2.0.4 hotfix), applied to production 2026-12-21
 
 **Applied to production 2026-12-21 (10:09 Israel, 08:09 UTC; Avi's go: "Yes, push when it passes (Recommended)").** The dry run

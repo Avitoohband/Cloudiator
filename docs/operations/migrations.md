@@ -63,7 +63,7 @@ rows are the platform's default grants). Release `84f3f551` (database only; the 
 
 `20261221075035_season_close.sql` follows M61. It is generated from the whole of `supabase/sql/71-season-close.sql` (SHA-256
 `d0a03b713eb8353998c59dc6fb4e9f63df137e6694e3bf9befaef3e57e1bddc5`); the sealed migration SHA-256 is
-`ffb09ed0324dd76523df7c952579d5b1d91e080c32c6eed9786fc2d9e7b21c79`. Evidence: parent `logs/p206-season-fix-20261221/` (the red
+`556e01e5c7daa014e9b2172ec4bbd4df8e9427191dda7c16e3fcc59b12f0c1bd`. Evidence: parent `logs/p206-season-fix-20261221/` (the red
 and green runs, `m62/`) and the release kit `logs/p206-release-seasonfix-20261221/` (RUNBOOK.md, go-times.txt, catchup-watch.log).
 
 - **What broke.** Season 1 opened under rules v2 (four leagues). The 2.0 switch to v4 added Platinum and Diamond during that

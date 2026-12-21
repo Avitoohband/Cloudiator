@@ -120,11 +120,13 @@ describe('six leagues (Option A)', () => {
       expect((await sql`select private.index_league_v3(${level},${points},${peak}::numeric) as league`)[0].league, `${level}/${points}/${peak}`)
         .toBe(leagueFor(level, points, peak, RULES_V3));
     }
-    // Season prizes: a v3 season pays Platinum and Diamond Gold's table; no older version has them.
+    // Season prizes: a v3 season pays Platinum and Diamond Gold's table, and so does a v2 season, whose rows in those leagues can only
+    // come from the switch to v3 or later during it (SQL71, 2.0.4); v1 seasons, all closed before the switch, have none.
     for (const league of ['platinum', 'diamond'] as const) {
       expect((await sql`select private.season_prizes('v3',${league}) as prizes`)[0].prizes).toEqual(seasonPrizes(RULES_V3, league));
       expect(seasonPrizes(RULES_V3, league)).toEqual(seasonPrizes(RULES_V2, 'gold'));
-      expect(await sql`select private.season_prizes('v1',${league}) as v1,private.season_prizes('v2',${league}) as v2`).toEqual([{ v1: null, v2: null }]);
+      expect(await sql`select private.season_prizes('v1',${league}) as v1,private.season_prizes('v2',${league}) as v2`)
+        .toEqual([{ v1: null, v2: seasonPrizes(RULES_V2, 'gold') }]);
     }
 
     // A real v3 Saturday evening (slot 302, a tournament slot): two Platinum and two Diamond regular entrants, and two of each opted in.

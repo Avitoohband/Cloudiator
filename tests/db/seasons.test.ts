@@ -105,8 +105,12 @@ describe('retained season prizes', () => {
       expect((await sql`select private.season_prizes('v1',${league}) as prizes`)[0].prizes).toEqual(RULES_V1.seasons.placements);
       expect((await sql`select private.season_prizes('v2',${league}) as prizes`)[0].prizes).toEqual(RULES_V2.seasons.placementsByLeague[league]);
     }
-    expect(await sql`select private.season_prizes('v9','bronze') as version,
-      private.season_prizes('v2','diamond') as league`).toEqual([{ version: null, league: null }]);
+    expect(await sql`select private.season_prizes('v9','bronze') as version,private.season_prizes('v2','mythic') as league,
+      private.season_prizes('v1','diamond') as v1`).toEqual([{ version: null, league: null, v1: null }]);
+    // SQL71 (2.0.4, the season close fix): a v2 season pays Platinum and Diamond Gold's table, as v3 and v4 do.
+    for (const league of ['platinum', 'diamond']) {
+      expect((await sql`select private.season_prizes('v2',${league}) as prizes`)[0].prizes).toEqual(RULES_V2.seasons.placementsByLeague.gold);
+    }
     expect(await sql`select provolatile as volatility,prosecdef as definer,proconfig as config
       from pg_proc where oid='private.season_prizes(text,text)'::regprocedure`)
       .toEqual([{ volatility: 'i', definer: false, config: ['search_path=""'] }]);
@@ -128,6 +132,24 @@ describe('retained season prizes', () => {
     expect(await awards()).toEqual([expect.objectContaining({ league: 'silver', money, renown: 100, title: 'champion', badge: 'gold' })]);
     expect(await close()).toBe(0);
     expect(await ledgerOf(f)).toHaveLength(1);
+  });
+
+  // Production, 2026-12-20: season 1 opened under v2 (four leagues), the 2.0 switch placed players in Platinum and Diamond during it,
+  // and its close raised 'unknown season prizes' at every boundary (phase 2), so no slot was published until SQL71.
+  it('closes a v2 season whose Platinum and Diamond rows came from the v3 switch, paying them Gold\'s table', async () => {
+    const [p, d] = await fighters(2);
+    await openSeason(0, 'v2');
+    await sql`insert into private.arena_ratings(gladiator_id,league,season_index,rating,human_wins,human_losses)
+      values(${p.gid},'platinum',0,1300,${QUALIFIED.wins},${QUALIFIED.losses}),(${d.gid},'diamond',0,1300,${QUALIFIED.wins},${QUALIFIED.losses})`;
+    const before = [await walletOf(p), await walletOf(d)];
+    const gold = RULES_V2.seasons.placementsByLeague.gold[0];
+    expect(await close()).toBe(2);
+    expect(await walletOf(p)).toEqual({ money: before[0].money + gold.money, renown: before[0].renown + gold.renown });
+    expect(await walletOf(d)).toEqual({ money: before[1].money + gold.money, renown: before[1].renown + gold.renown });
+    expect((await awards()).map(a => [a.league, a.place, a.money, a.renown, a.title, a.badge]).sort()).toEqual([
+      ['diamond', 1, gold.money, gold.renown, gold.title, gold.badge], ['platinum', 1, gold.money, gold.renown, gold.title, gold.badge]]);
+    expect(await sql`select closed_at_ms is not null as closed from public.seasons where season_index=0`).toEqual([{ closed: true }]);
+    expect(await close()).toBe(0);
   });
 
   it('refuses an unknown season version atomically with a qualifying award', async () => {

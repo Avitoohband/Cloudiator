@@ -1164,11 +1164,26 @@ test.describe('strollers on the camp paths', () => {
       expect(dog.action).toBe('walk');
       expect(Math.hypot(dog.x - walker.x, dog.y - walker.y)).toBeCloseTo(0.6, 1);
     }
+    // A tap on it opens its card. The walk may pass behind a building, which fades but takes the tap (the home opens), as for
+    // anyone behind it: so the tap waits for a moment in the open, still mid-walk.
+    let open: number | null = null;
+    for (let ms = leaves + 5_000; ms < leaves + 60_000 && open === null; ms += 1_000) {
+      if (plan(ownerId, owner.stroll, slot, ms).action !== 'walk') continue;
+      await freeze(page, ms);
+      await nextFrames(page);
+      if ((await campState(page)).faded.length === 0) open = ms;
+    }
+    expect(open, 'the walk comes out in the open').not.toBeNull();
+    await page.evaluate(() => window.__cloudiatorCamp!.emit('follow-character', { gladiatorId: null }));
+    const walker = (await campState(page)).actors.find(a => a.id === ownerId)!;
+    expect(walker.action).toBe('walk');
+    await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 2), { x: walker.x, y: walker.y });
+    await nextFrames(page);
     const box = (await page.locator('canvas').boundingBox())!;
     const at = (await page.evaluate(id => window.__cloudiatorCamp!.screenOf(id), ownerId))!;
     await page.mouse.click(box.x + at.x, box.y + at.y - 16);
-    expect((await campState(page)).selected).toBe(ownerId);
     await expect(page.getByRole('dialog', { name: 'Profile: Aster', exact: true })).toBeVisible();
+    expect((await campState(page)).selected).toBe(ownerId);
   });
 
   test('a new slot sends strollers on from where they are, mid-walk too, with no jump', async ({ page }) => {
@@ -1196,7 +1211,7 @@ test.describe('strollers on the camp paths', () => {
     expect(strollers.length).toBeGreaterThan(0);
     // Those who strolled before went on: to the new slot's walk, or to the place they were given.
     for (const [id] of midWalk) expect(Math.hypot(last.actors[id].x - before.actors[id].x, last.actors[id].y - before.actors[id].y), id).toBeGreaterThan(0.1);
-    // By now every stroller is where anyone who opens the camp sees it.
+    // By now every stroller is on its new slot's walk, where its plan has it.
     const later = change + 10 * 60_000;
     const [settled] = await watch(page, later, later, 1);
     for (const [id, a] of strollers) {

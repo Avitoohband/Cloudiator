@@ -6,6 +6,7 @@ import type { PublicActor } from '@contracts/reads';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
 import { IDLE_MIX, idlePlace, layoutCamp, planActorRoutine, type IdlePlace } from '@/game/actors';
 import { blockedCrowdTiles, crowdTiles, crowding, hiddenTiles } from '@/game/crowd';
+import { tileCentre } from '@/game/iso';
 import { npcPostTiles } from '@/game/npcs';
 import { facingFor } from '@/game/paths';
 import { freeSeats, spectatorSpots } from '@/game/tournament-camp';
@@ -181,6 +182,71 @@ describe('idle gladiators spread over the camp (2.0.6)', () => {
   const layout = (actors: PublicActor[], slot: number, previous?: ReturnType<typeof layoutCamp>['placements']) =>
     layoutCamp(actors, camp, slot, { reserved: posts, blocked: hidden, previous }).placements;
 
+  /**
+   * Whether the Arena's drawn stonework (the opaque pixels of its wall and gate pieces, from the shipped art) is under a
+   * gladiator standing on a tile: under its feet, or anywhere behind its body, 40 px up (someone right in front of the wall).
+   */
+  const stonework = campOccluders().filter(o => o.id.startsWith('arena-meadow'));
+  const onArena = (tile: TilePoint) => {
+    const feet = tileCentre(tile.x, tile.y);
+    return stonework.some(({ image, alphaAt }) => [0, 8, 16, 24, 32, 40].some(up => [-6, 0, 6].some(dx => {
+      const x = Math.floor(feet.x + dx - image.left), y = Math.floor(feet.y - up - image.top);
+      return x >= 0 && y >= 0 && x < image.width && y < image.height && alphaAt(x, y) > 0;
+    })));
+  };
+  const spotsOf = (...kinds: string[]) => camp.zones.flatMap(z => z.stations).filter(s => kinds.includes(s.kind));
+  const awayFrom = (spots: TilePoint[], p: TilePoint) => Math.min(...spots.map(s => Math.hypot(s.x - p.x, s.y - p.y)));
+  const SEATS = spotsOf('sit', 'eat'), DUMMIES = spotsOf('practice'), STALLS = spotsOf('browse');
+  /** How far (tiles) from a seat or table, a dummy or a stall's front an idle gladiator settles at most. */
+  const CLOSE = 3;
+
+  it('keeps the idle by the fire and tables, the dummies and the stalls, nobody on or against the Arena wall', () => {
+    expect(stonework).toHaveLength(18);
+    expect([onArena({ x: 24, y: 30 }), onArena({ x: 25, y: 31 }), onArena({ x: 25, y: 33 })]).toEqual([true, true, false]);
+    const overflow = new Set<string>();
+    for (let slot = 373_248; slot < 373_268; slot += 1) for (const actors of [crowd(50), [...crowd(30), ...crowd(10, 'training', 200), ...crowd(10, 'rest', 300)]]) {
+      const idle = [...layout(actors, slot).values()].filter(p => p.routine.idle !== null);
+      for (const p of idle) {
+        const where = `${slot}: ${p.routine.idle} ${p.action} at ${key(p)}`;
+        for (const spot of p.stroll ?? [p]) expect(onArena(spot), `${where}, ${key(spot)} at the Arena wall`).toBe(false);
+        // A stroller walks; an authored station (a seat, a dummy, the weights) is where it was drawn to be.
+        if (p.stroll || p.stationId) continue;
+        overflow.add(p.zone);
+        const spots = { rest: SEATS, training: DUMMIES, merchants: STALLS }[p.zone as 'rest' | 'training' | 'merchants'];
+        expect(awayFrom(spots, p), where).toBeLessThanOrEqual(CLOSE);
+      }
+    }
+    expect([...overflow].sort()).toEqual(['merchants', 'rest', 'training']);
+  });
+
+  it('leaves the idle where they are over a slot change, unless a busy gladiator or a stroller takes the spot', () => {
+    let stayed = 0;
+    for (let slot = 373_248; slot < 373_258; slot += 1) {
+      const before = layout([...crowd(30), ...crowd(10, 'training', 200), ...crowd(10, 'rest', 300)], slot);
+      const after = layout([...crowd(30), ...crowd(10, 'training', 200), ...crowd(10, 'rest', 300)], slot + 1, before);
+      const first = new Set([...after.values()].filter(p => p.stroll || p.routine.idle === null).flatMap(p => (p.stroll ?? [p]).map(key)));
+      for (const p of after.values()) {
+        const was = before.get(p.gladiatorId)!;
+        if (p.stroll || p.routine.idle === null || was.routine.idle !== p.routine.idle || was.routine.variant !== p.routine.variant) continue;
+        if (first.has(key(was)) || crowding(was, first) === 2) continue;
+        stayed += 1;
+        expect(key(p), `${slot}: ${p.routine.idle} ${p.gladiatorId}`).toBe(key(was));
+      }
+    }
+    expect(stayed).toBeGreaterThan(20);
+  });
+
+  it('gives a rester who goes idle a spot by the fire, not the bed or the ground it lay on', () => {
+    const slot = 373_248;
+    // More resters than seats and beds: some lie on a bed, some on the ground, whatever they came for.
+    const resting = layout(crowd(50, 'rest'), slot);
+    expect([...resting.values()].some(p => p.stationId === null && p.action === 'sleep')).toBe(true);
+    for (const next of [slot, slot + 1]) for (const p of layout(crowd(50), next, resting).values()) {
+      expect(p.action, `${next}: ${p.routine.idle} at ${key(p)}`).not.toBe('sleep');
+      if (p.routine.idle === 'campfire') expect(awayFrom(SEATS, p), `${next}: ${key(p)}`).toBeLessThanOrEqual(CLOSE);
+    }
+  });
+
   it('gives every stroller three stops, the first its own tile, where it stands; nobody else is placed on any of them', () => {
     let strollers = 0;
     for (const slot of [373_248, 373_249, 373_250, 373_251]) {
@@ -219,13 +285,34 @@ describe('idle gladiators spread over the camp (2.0.6)', () => {
       expect(grown.get(p.gladiatorId)!.stroll, p.gladiatorId).toBe(p.stroll);
       for (const stop of p.stroll!) expect(later.has(key(stop)), `${key(stop)} taken by someone who came later`).toBe(false);
     }
-    // One who strolls again next slot sets out anew, on the stops every viewer gets for that slot.
+    // One who strolls again next slot sets out anew. (These three are alone in the camp; the next test has a full one.)
     const again = crowd(400).filter(a => idlePlace(a.gladiatorId, slot) === 'stroll' && idlePlace(a.gladiatorId, slot + 1) === 'stroll').slice(0, 3);
     expect(again).toHaveLength(3);
     const now = layout(again, slot);
     const next = layout(again, slot + 1, now);
     expect([...next.values()].map(p => p.stroll)).toEqual([...layout(again, slot + 1).values()].map(p => p.stroll));
     for (const [id, p] of now) expect(next.get(id)!.stroll, id).not.toEqual(p.stroll);
+  });
+
+  it('gives a viewer who was in camp all along and one who has just come the same walks, all but a few', () => {
+    // The first keeps the idle spots it knows (`previous`), the second plans them all afresh, so who stands where differs.
+    // Strollers choose before the idle who stay on, and give way only to someone on a stop or right behind or in front of it.
+    const mixed = [...crowd(30), ...crowd(10, 'training', 200), ...crowd(10, 'rest', 300)];
+    const differing = (staying: ReturnType<typeof layout>, fresh: ReturnType<typeof layout>) =>
+      [...staying.values()].filter(p => p.stroll && JSON.stringify(p.stroll) !== JSON.stringify(fresh.get(p.gladiatorId)!.stroll)).length;
+    let strollers = 0, afterSlots = 0, afterArrival = 0;
+    let staying = layout(mixed, 373_248);
+    for (let slot = 373_249; slot < 373_349; slot += 1) {
+      const fresh = layout(mixed, slot);
+      strollers += [...fresh.values()].filter(p => p.stroll).length;
+      staying = layout(mixed, slot, staying);
+      afterSlots += differing(staying, fresh);
+      // The first gladiator comes in the middle of the slot.
+      afterArrival += differing(layout(mixed, slot, layout(mixed.slice(1), slot)), fresh);
+    }
+    expect(strollers).toBeGreaterThan(300);
+    expect((100 * afterSlots) / strollers, '% that differ after slot changes').toBeLessThanOrEqual(2);
+    expect((100 * afterArrival) / strollers, '% that differ after an arrival').toBeLessThanOrEqual(6);
   });
 
   it('drops nobody when the camp is too full for three stops each', () => {

@@ -9,7 +9,7 @@ import manifest from '../../public/assets/manifest.json' with { type: 'json' };
 import type { ActionId, AssetManifest, Direction, MapData, MapStation, TilePoint, TintKey } from './assets';
 import { activeExtras, NO_EXTRAS, type ActiveExtras } from './dye-looks';
 import { atlasLayer, gearRecord, type GearRecord, type GearSlot } from './gear-looks';
-import { crowding, freeTiles, ranksBefore, spreadOut } from './crowd';
+import { BESIDE_TILES, atArenaWall, crowding, freeTiles, idleSpotDistance, ranksBefore, spreadOut } from './crowd';
 import { hashString } from './hash';
 import { strollFacing, strollStops } from './stroll';
 import { spectatorSpots, type SpectatorSpot } from './tournament-camp';
@@ -584,14 +584,6 @@ export type LayoutOptions = {
   nowMs?: number;
 };
 
-/**
- * The market's overflow fills outward from its browse spots, which stand in front of the stalls: tiles within
- * `CORE_TILES` of one before the rest, nearest first (2.0.3; Avi: they "should stand on free ground in front of the
- * stalls"). Other zones fill their free tiles in tile order, as before.
- */
-const NEAR_STATIONS: ReadonlySet<ZoneId> = new Set(['merchants']);
-const CORE_TILES = 3;
-
 const AROUND_ARENA = new WeakMap<MapData, SpectatorSpot[]>();
 /**
  * The ground just outside the Arena wall (the spectator spots), spread out (`spreadOut`): where Arena entrants stand once
@@ -610,12 +602,15 @@ function aroundArena(map: MapData): SpectatorSpot[] {
  * Patch 2.0.3 (the camp crowd fix): nobody stands on a `blocked` tile, and a crowd spreads out. A gladiator never takes a
  * station or tile where its body would overlap someone's (`crowding` 2) while another is free; otherwise it takes its
  * activity's stations first, in their order (the authored spots, some of them side by side on purpose); past the stations
- * it takes a free tile apart from everyone before one shoulder to shoulder, the market's near its browse spots first
- * (`NEAR_STATIONS`), other zones' in tile order. Arena entrants for whom the floor has
- * no such spot left stand just outside the wall, facing it (`aroundArena`).
+ * it takes a free tile apart from everyone before one shoulder to shoulder, in tile order. Arena entrants for whom the floor
+ * has no such spot left stand just outside the wall, facing it (`aroundArena`).
  *
- * Patch 2.0.6: idle gladiators take what the others leave, and strollers come last of all: a stroller's stops are its own for
- * the whole slot, wherever on its walk it is, so nobody else is placed on one. A stroller with no stop left stays by the campfire.
+ * Patch 2.0.6: idle gladiators take what the others leave, the strollers first. A stroller's stops are its own for the whole
+ * slot, wherever on its walk it is, so nobody else is placed on one; choosing them before the other idle settle, who may have
+ * stayed on from an earlier slot, keeps its walk the same for nearly every viewer. The other idle take the stations left, then
+ * stay close to where the idle of their zone gather, the seats and tables, the dummies or the stalls (`IDLE_SPOTS`): free tiles
+ * within `BESIDE_TILES` first, nearest first, and those at the Arena wall (`atArenaWall`) last of all. A stroller with no stop
+ * left stays by the campfire.
  */
 export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, options: LayoutOptions = {}): {
   placements: Map<string, Placement>; away: PublicActor[]; sleepOverflow: string[];
@@ -633,20 +628,25 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   // Keep previous spots for actors whose zone and variant did not change (and pairs whose partner stays).
   const previous = options.previous;
   const kept = new Set<string>();
+  // The idle who would stay on from an earlier slot: they give way to whoever does something and to the new slot's strollers.
+  const staying: Placement[] = [];
   if (previous) {
     const byId = new Map(routines.map(r => [r.gladiatorId, r]));
     for (const [id, prev] of previous) {
       const routine = byId.get(id);
       if (!routine) continue;
-      // A stroller keeps its walk for its slot only: the next slot's is the one every viewer sees then.
-      if (routine.idle === 'stroll' || prev.stroll) {
-        if (routine.idle !== 'stroll' || !prev.stroll || prev.routine.slotIndex !== routine.slotIndex || prev.stroll.some(t => taken.has(`${t.x},${t.y}`))) continue;
+      // Someone who goes idle leaves its bed or its place on the ground for a spot where the idle gather, and the other way round.
+      if (prev.routine.idle !== routine.idle) continue;
+      // A stroller keeps its walk for its slot only, then plans a new one like someone who has just come.
+      if (routine.idle === 'stroll') {
+        if (!prev.stroll || prev.routine.slotIndex !== routine.slotIndex || prev.stroll.some(t => taken.has(`${t.x},${t.y}`))) continue;
         kept.add(id);
         claim(prev.stroll);
         placements.set(id, { ...prev, routine });
         continue;
       }
       if (routine.zone !== prev.zone || prev.routine.variant !== routine.variant || taken.has(`${prev.x},${prev.y}`)) continue;
+      if (routine.idle !== null && prev.routine.slotIndex !== routine.slotIndex) { staying.push({ ...prev, routine }); continue; }
       if (prev.partnerId) {
         const partner = previous.get(prev.partnerId);
         const partnerRoutine = byId.get(prev.partnerId);
@@ -672,7 +672,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   }
   const order = routines
     .map((routine, i) => ({ routine, actor: actors[i], rank: hashString(`${routine.gladiatorId}#${slotIndex}`) }))
-    .sort((a, b) => Number(a.routine.idle !== null) - Number(b.routine.idle !== null) || a.rank - b.rank || a.routine.gladiatorId.localeCompare(b.routine.gladiatorId));
+    .sort((a, b) => a.rank - b.rank || a.routine.gladiatorId.localeCompare(b.routine.gladiatorId));
 
   const place = (routine: ActorRoutine, zone: ZoneId, x: number, y: number, facing: Direction, action: ActionId, stationId: string | null, partnerId?: string) => {
     claim([{ x, y }]);
@@ -680,8 +680,6 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     placements.set(routine.gladiatorId, { gladiatorId: routine.gladiatorId, zone, x, y, facing, action, stationId, ...(partnerId ? { partnerId } : {}), routine });
   };
   const stationsOf = (zone: ZoneId) => map.zones.find(z => z.id === zone)!.stations.filter(s => !s.npc);
-  // Distance from a tile to the nearest of its zone's own spots (any non-NPC station).
-  const nearest = (zone: ZoneId, x: number, y: number) => Math.min(Infinity, ...stationsOf(zone).map(s => Math.hypot(s.x - x, s.y - y)));
   const placeSolo = (routine: ActorRoutine, zone: ZoneId, preferred: Variant) => {
     // An idle gladiator never takes a bed, and stands (sits, eats, practises) where it overflows rather than lying down.
     const idle = routine.idle !== null && routine.zone === zone;
@@ -696,12 +694,11 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
       const crowd = crowding(s, people);
       consider({ x: s.x, y: s.y, facing: s.facing, action: ACTION_FOR[variant], stationId: s.id }, [crowd === 2 ? 1 : 0, 0, order, i]);
     }));
-    const near = NEAR_STATIONS.has(zone);
     freeTiles(map, zone, taken).forEach((t, i) => {
       const crowd = crowding(t, people);
-      const distance = near ? nearest(zone, t.x, t.y) : 0;
+      const distance = idle ? idleSpotDistance(map, zone, t) : 0;
       consider({ x: t.x, y: t.y, facing: (routine.offsetMs & 1) === 0 ? 'se' : 'sw', action: idle ? ACTION_FOR[preferred] : OVERFLOW_ACTION[zone], stationId: null },
-        [crowd === 2 ? 1 : 0, distance <= CORE_TILES ? 1 : 2, 0, crowd, distance, i]);
+        [crowd === 2 ? 1 : 0, idle && atArenaWall(map, t) ? 3 : distance <= BESIDE_TILES ? 1 : 2, 0, crowd, distance, i]);
     });
     if (zone === 'arena') aroundArena(map).forEach((s, i) => {
       if (taken.has(`${s.x},${s.y}`)) return;
@@ -727,10 +724,11 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
 
   const pending = new Map<ZoneId, { routine: ActorRoutine; variant: Variant }[]>();
   const strollers: ActorRoutine[] = [];
+  const idlers: ActorRoutine[] = [];
   for (const { routine, actor } of order) {
     if (kept.has(routine.gladiatorId)) continue;
     if (!routine.zone) { away.push(actor); continue; }
-    if (routine.idle === 'stroll') { strollers.push(routine); continue; }
+    if (routine.idle !== null) { (routine.idle === 'stroll' ? strollers : idlers).push(routine); continue; }
     const variant = routine.variant!;
     if (PAIRED.has(variant)) {
       const list = pending.get(routine.zone) ?? [];
@@ -762,7 +760,16 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     }
     if (list.length % 2 === 1) placeSolo(list[list.length - 1].routine, zone, FALLBACK[zone][0]);
   }
-  for (const routine of strollers) if (!placeStroller(routine)) placeSolo(routine, routine.zone!, routine.variant!);
+  // The idle, once everyone who does something has a place: the strollers, those who stay on, the rest.
+  for (const routine of strollers) if (!placeStroller(routine)) idlers.push(routine);
+  for (const spot of staying) {
+    if (taken.has(`${spot.x},${spot.y}`) || crowding(spot, people) === 2) continue;
+    kept.add(spot.gladiatorId);
+    claim([spot]);
+    if (spot.stationId) usedStations.add(spot.stationId);
+    placements.set(spot.gladiatorId, spot);
+  }
+  for (const routine of idlers) if (!kept.has(routine.gladiatorId)) placeSolo(routine, routine.zone!, routine.variant!);
   const sleepOverflow = routines.filter(({ gladiatorId, variant }) =>
     variant === 'sleep' && !placements.get(gladiatorId)?.stationId?.startsWith('sleep-')).map(routine => routine.gladiatorId);
   return { placements, away, sleepOverflow };

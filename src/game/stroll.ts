@@ -1,10 +1,12 @@
 // Patch 2.0.6: the strollers. Some idle gladiators walk slowly between the campfire, the dummies and the stalls for the slot
 // (`idlePlace`, src/game/actors.ts), pausing at each. A stroller's stops come from its id, the slot, the map and the tiles
-// others have taken (`layoutCamp`), its walk from those stops on the shared clock like the camp NPCs' rounds (src/game/npcs.ts),
-// so viewers of the same camp see the same walk; nothing here is random or reads a clock. Strolling is only a way of standing
+// others stand on (`layoutCamp`), its walk from those stops on the shared clock like the camp NPCs' rounds (src/game/npcs.ts);
+// nothing here is random or reads a clock. Viewers with the same stops for a stroller see the same walk. Someone who was in camp
+// before the slot or an arrival keeps the idle spots it knows, so a few stops differ from a newcomer's when someone stands on
+// one, or right behind or in front of it (tests/domain/camp-crowd.test.ts holds the share). Strolling is only a way of standing
 // about the camp: it grants nothing and changes nothing the game reports.
 import type { Direction, MapData, MapZone, TilePoint } from './assets';
-import { crowding, freeTiles, ranksBefore } from './crowd';
+import { BESIDE_TILES, IDLE_SPOTS, atArenaWall, crowding, freeTiles, idleSpotDistance, ranksBefore } from './crowd';
 import { hashString } from './hash';
 import { NPC_ROUTINES, NPC_WALK_TILES_PER_SECOND, keepClearTiles, routePaths, type NpcRoutine } from './npcs';
 import { facingFor, findPath, gridFromMap, pathLength, type Grid } from './paths';
@@ -15,12 +17,8 @@ export const STROLL_TILES_PER_SECOND = NPC_WALK_TILES_PER_SECOND * STROLL_PACE;
 /** The shortest pause at a stop, and how much longer the longest is (ms). */
 const PAUSE_MS = 20_000;
 const PAUSE_SPREAD_MS = 20_000;
-/** Where a stroller stops, once in each zone: beside the seats round the campfire and the tables, the dummies and the stalls. */
-const PLACES: readonly { zone: MapZone['id']; beside: readonly string[] }[] = [
-  { zone: 'rest', beside: ['sit', 'eat'] }, { zone: 'training', beside: ['practice'] }, { zone: 'merchants', beside: ['browse'] },
-];
-/** A stop is at most this far (tiles) from one of its place's spots while such a tile is free. */
-const BESIDE_TILES = 3;
+/** Where a stroller stops, once in each: beside the seats round the campfire and the tables, the dummies and the stalls. */
+const PLACES: readonly MapZone['id'][] = Object.keys(IDLE_SPOTS);
 
 const key = (x: number, y: number) => `${x},${y}`;
 
@@ -32,14 +30,17 @@ function roll(text: string): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** The ground of a map strollers use: where they walk, and the tiles they may stop on by zone, `beside` its spots or not. */
-type Ground = { grid: Grid; stops: ReadonlyMap<MapZone['id'], readonly (TilePoint & { beside: boolean })[]> };
+/**
+ * The ground of a map strollers use: where they walk, and the tiles they may stop on by zone, with how far each is from where
+ * the idle gather there (every tile within `BESIDE_TILES` counts the same).
+ */
+type Ground = { grid: Grid; stops: ReadonlyMap<MapZone['id'], readonly (TilePoint & { distance: number })[]> };
 const GROUND = new WeakMap<MapData, Ground>();
 
 /**
  * Strollers walk where a camp NPC that keeps clear does (`keepClearTiles`): round every station, bed, seat and NPC post, the
- * Arena and the gate's road. They stop only on tiles joined to one another by that ground, off the NPCs' own rounds (the paths
- * everyone walks) and off the halls' doorsteps (they open to the south-west; the home's own is in none of the three zones).
+ * Arena and the gate's road. They stop only on tiles joined to one another by that ground, away from the Arena wall, off the
+ * NPCs' own rounds (the paths everyone walks) and off the halls' doorsteps (they open to the south-west; the home's own is in none of the three zones).
  */
 function groundOf(map: MapData): Ground {
   const known = GROUND.get(map);
@@ -50,11 +51,9 @@ function groundOf(map: MapData): Ground {
   const joined = largestStretch(grid);
   const never = new Set<string>(NPC_ROUTINES.flatMap(routine => routePaths(routine, map).flat()).map(p => key(p.x, p.y)));
   for (const p of map.props) if (/^hall-/.test(p.frame)) for (let dx = 0; dx < p.w; dx += 1) never.add(key(p.x + dx, p.y + p.d));
-  const stops = new Map(PLACES.map(({ zone, beside }) => {
-    const spots = map.zones.find(z => z.id === zone)?.stations.filter(s => beside.includes(s.kind)) ?? [];
-    return [zone, spots.length === 0 ? [] : freeTiles(map, zone, never).filter(t => joined.has(key(t.x, t.y)))
-      .map(t => ({ ...t, beside: spots.some(s => Math.hypot(s.x - t.x, s.y - t.y) <= BESIDE_TILES) }))] as const;
-  }));
+  const stops = new Map(PLACES.filter(zone => map.zones.some(z => z.id === zone)).map(zone => [zone, freeTiles(map, zone, never)
+    .filter(t => joined.has(key(t.x, t.y)) && !atArenaWall(map, t))
+    .map(t => ({ ...t, distance: Math.max(BESIDE_TILES, idleSpotDistance(map, zone, t)) }))] as const));
   const ground = { grid, stops };
   GROUND.set(map, ground);
   return ground;
@@ -85,21 +84,21 @@ function largestStretch(grid: Grid): ReadonlySet<string> {
 /**
  * A stroller's stops for a slot, in a seeded order: one free tile by the campfire, one by the dummies and one by the stalls,
  * none of them `taken`. Nobody sets out from the stalls: they were where everyone idle stood before 2.0.6, and with reduced
- * motion a stroller keeps to its first stop all slot. In each place it takes the tile its own seed likes best of those that
- * keep clear of the `people` there (as the crowd does, `crowding`), so a tile someone else takes moves only the strollers who
- * stopped on or beside it. A place with no free tile left is skipped: fewer stops, none in a camp with no room at all.
+ * motion a stroller keeps to its first stop all slot. In each place it takes the tile its own seed likes best of those close by
+ * (`BESIDE_TILES`, else the nearest) where nobody's body overlaps its own (`crowding` 2: one of the `people` right behind or in
+ * front). Someone standing beside a stop does not count, so that people coming and going move as few walks as can be. A place
+ * with no free tile left is skipped: fewer stops, none in a camp with no room at all.
  */
 export function strollStops(map: MapData, gladiatorId: string, slotIndex: number, taken: ReadonlySet<string>, people: ReadonlySet<string> = taken): TilePoint[] {
   const seed = `${gladiatorId}/${slotIndex}/stroll`;
   const { stops } = groundOf(map);
-  const order = PLACES.map(({ zone }) => ({ zone, roll: roll(`${seed}/${zone}`) })).sort((a, b) => a.roll - b.roll);
+  const order = PLACES.map(zone => ({ zone, roll: roll(`${seed}/${zone}`) })).sort((a, b) => a.roll - b.roll);
   if (order[0].zone === 'merchants') order.push(order.shift()!);
   return order.flatMap(({ zone }) => {
     let best: { tile: TilePoint; rank: number[] } | null = null;
-    for (const { x, y, beside } of stops.get(zone) ?? []) {
+    for (const { x, y, distance } of stops.get(zone) ?? []) {
       if (taken.has(key(x, y))) continue;
-      const crowd = crowding({ x, y }, people);
-      const rank = [crowd === 2 ? 1 : 0, beside ? 0 : 1, crowd, roll(`${seed}/${x},${y}`)];
+      const rank = [crowding({ x, y }, people) === 2 ? 1 : 0, distance, roll(`${seed}/${x},${y}`)];
       if (!best || ranksBefore(rank, best.rank)) best = { tile: { x, y }, rank };
     }
     return best ? [best.tile] : [];
@@ -140,7 +139,7 @@ const JOIN_WITHIN_MS = 600_000;
 /**
  * Where a gladiator on tile `from` at `nowMs` joins a stroll that is under way: the first stop it can walk to
  * (`tilesPerSecond`) before the stroll leaves it, and when the stroll gets there (`atMs`; it waits at the stop until then).
- * From `atMs` or its arrival on, whichever is later, it is where every other viewer sees it.
+ * From `atMs` or its arrival on, whichever is later, it is where the stroll has it, as for anyone with the same stops.
  */
 export function strollJoin(routine: NpcRoutine, map: MapData, from: TilePoint, nowMs: number, tilesPerSecond: number): TilePoint & { facing: Direction; atMs: number } {
   const grid = gridFromMap(map);

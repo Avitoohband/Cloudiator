@@ -111,6 +111,28 @@ export function spreadOut<T extends TilePoint>(spots: readonly T[]): T[] {
   return chosen;
 }
 
+/** Where the idle gather in each zone (2.0.6), by station kind: the seats round the fire and the tables, the dummies, the stalls' fronts. */
+export const IDLE_SPOTS: Readonly<Record<string, readonly string[]>> = { rest: ['sit', 'eat'], training: ['practice'], merchants: ['browse'] };
+/** An idle gladiator with no such spot of its own stays within this many tiles of one while a tile there is free. */
+export const BESIDE_TILES = 3;
+
+/** Distance (tiles) from a tile to the nearest spot where the idle of a zone gather; endless in a zone with none. */
+export function idleSpotDistance(map: MapData, zoneId: MapZone['id'], { x, y }: TilePoint): number {
+  const kinds = IDLE_SPOTS[zoneId] ?? [];
+  const spots = map.zones.find(z => z.id === zoneId)?.stations.filter(s => !s.npc && kinds.includes(s.kind)) ?? [];
+  return Math.min(Infinity, ...spots.map(s => Math.hypot(s.x - x, s.y - y)));
+}
+
+/**
+ * How far past the Arena's wall circle its stonework is drawn behind someone standing outside it, feet to head: 2.8 tiles at
+ * most in the zones where the idle gather (tests/domain/camp-crowd.test.ts checks it against the Meadow Arena's art).
+ */
+const ARENA_WALL_REACH = 3;
+/** Whether a tile is inside the Arena, on its wall or right against it. */
+export function atArenaWall(map: MapData, { x, y }: TilePoint): boolean {
+  return !!map.arena && Math.hypot(x + 0.5 - map.arena.centre[0], y + 0.5 - map.arena.centre[1]) <= map.arena.radius + ARENA_WALL_REACH;
+}
+
 /** Of two ranks of a spot, the smaller number wins, first number first: whether `a` comes before `b`. */
 export function ranksBefore(a: readonly number[], b: readonly number[]): boolean {
   for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] < b[i];

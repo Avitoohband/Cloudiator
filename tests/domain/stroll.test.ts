@@ -1,5 +1,5 @@
-// Patch 2.0.6: some idle gladiators stroll between the campfire, the dummies and the stalls, on the shared clock: viewers of the
-// same camp see the same walk. They stop only on free ground (never the gate, a door, a bed, the Arena floor or an NPC's post) and
+// Patch 2.0.6: some idle gladiators stroll between the campfire, the dummies and the stalls, on the shared clock: the same stops
+// give the same walk. They stop only on free ground (never the gate, a door, a bed, the Arena floor or an NPC's post) and
 // never walk through a prop; a new slot sends them on from where they are.
 import { describe, expect, it } from 'vitest';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
@@ -78,6 +78,31 @@ describe('where a stroller stops', () => {
     expect([moved[0], moved[2]]).toEqual([stops[0], stops[2]]);
   });
 
+  it('gives way to someone right behind or in front of a stop, not to someone beside it', () => {
+    for (const id of ids.slice(0, 40)) {
+      const stops = strollStops(camp, id, SLOT, kept);
+      for (const [i, { x, y }] of stops.entries()) {
+        const others = (...tiles: string[]) => strollStops(camp, id, SLOT, kept, new Set([...npcPostTiles(), ...tiles]));
+        const alone = others();
+        if (key(alone[i]) !== key({ x, y })) continue;
+        expect(others(`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`)[i], `${id}: neighbours beside ${x},${y}`).toEqual({ x, y });
+        for (const tile of [`${x + 1},${y + 1}`, `${x - 1},${y - 1}`]) expect(others(tile)[i], `${id}: someone at ${tile}`).not.toEqual({ x, y });
+      }
+    }
+  });
+
+  it('goes to the nearest free tiles once the ones close by are taken', () => {
+    const seats = [...stationTiles('sit', 'eat')].map(k => k.split(',').map(Number));
+    const away = (p: TilePoint) => Math.min(...seats.map(([x, y]) => Math.hypot(x - p.x, y - p.y)));
+    const close = new Set(kept);
+    for (let y = 0; y < camp.height; y += 1) for (let x = 0; x < camp.width; x += 1) if (away({ x, y }) <= 3) close.add(`${x},${y}`);
+    for (const id of ids.slice(0, 40)) {
+      const stop = strollStops(camp, id, SLOT, close, npcPostTiles()).find(p => zoneOf(p) === 'rest')!;
+      expect(away(stop), `${id} ${key(stop)}`).toBeGreaterThan(3);
+      expect(away(stop), `${id} ${key(stop)}`).toBeLessThan(4);
+    }
+  });
+
   it('makes do with the stops it can get: two when a place is full, one, then none', () => {
     const full = (...zones: string[]) => {
       const taken = new Set(kept);
@@ -146,7 +171,7 @@ describe('a stroller\'s walk', () => {
     });
   });
 
-  it('never jumps: a slot sampled every 250 ms moves at most a quarter second\'s walk, the same for every viewer', () => {
+  it('never jumps: a slot sampled every 250 ms moves at most a quarter second\'s walk, the same each time it is planned', () => {
     for (const id of ids.slice(0, 8)) {
       const mine = walkOf(id), theirs = walkOf(id);
       let previous = at(mine, START);

@@ -935,7 +935,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
     /**
      * Sends a gladiator to its placement: it walks there from where it is (or `from` a tile). A stroller walks to the stop where
-     * it can join its stroll, which goes on meanwhile for everyone who has just opened the camp.
+     * it can join its stroll, which has gone on by the clock meanwhile.
      */
     goToPlacement(v: ActorView, placement: Placement, now: number, from?: TilePoint) {
       if (!v.stroll || reducedMotion) {

@@ -49,7 +49,7 @@ window; a new player (made after the fix) seeing an apology for a day they never
    message, gold, health_potions, stamina_potions, refill_stamina, closes_at_ms`, ordered by `opens_at_ms, gift_id`.
 4. `public.claim_gift(actor_id, operation_id, input)`: the command `claim-gift` `{kind, operationId, giftId}`, in
    `public.claim_welcome_gift`'s order and with its refusals: unauthenticated; invalid shape; account lock; receipt replay and
-   conflict; not-found (no gladiator, or no such gift); processing while the world is behind; `closed` outside the window;
+   conflict; not-found (no gladiator, or no such gift); processing while the world is behind; `expired` outside the window;
    `disabled` when the gladiator may not claim it; `redeemed` when already claimed; `inventory-full` decided before any write
    (each potion kind with too little stack room opens one new row); a wallet past the safe integer is invalid. A success writes
    the receipt, the potions (`private.place_daily_units`, as the welcome gift), the gold (wallet and one ledger row, reason
@@ -74,7 +74,7 @@ Contracts: `ClaimGiftCommand`, `GiftValue`, and the read type `OpenGift`.
 - `src/features/gifts/`: `useGifts` and `GiftCard`, built from the welcome gift's card and hook: the card shows the gift's own
   title and message, a line per thing inside (gold, health potions, stamina potions, "Full stamina"), and Claim, Later and ×.
   Later, × and Escape hide it until the next load. A full bag shows Open bag, and the card returns when the bag closes. A
-  `redeemed`, `closed` or `disabled` answer closes it for good. After a claim it says what was added, then closes.
+  `redeemed`, `expired` or `disabled` answer closes it for good. After a claim it says what was added, then closes.
 - CampShell shows at most one card at a time: the welcome gift first, then the oldest open gift. A visitor and the fixture
   preview never see a gift.
 

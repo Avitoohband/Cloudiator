@@ -423,7 +423,11 @@ test.describe('arena staging and sparring rings in the camp', () => {
     await freezeAt(page, S + 60 * MIN + 500);
     let state = await campState(page);
     const sides = entering.flatMap(f => ([0, 1] as const).map(side => ({ fight: f, side, id: f.fighters[side] ?? f.npc! })));
-    const midway = sides.filter(({ id }) => { const a = state.actors.find(x => x.id === id)!; return a.walking && !ringAt(a.x, a.y); });
+    // On its way in = walking and not yet on its own ring spot: in the Meadow forecourt some paths cross another ring's spot.
+    const midway = sides.filter(({ fight, side, id }) => {
+      const a = state.actors.find(x => x.id === id)!;
+      return a.walking && ringAt(a.x, a.y)?.id !== `arena-ring-${fight.ring}-${side === 0 ? 'a' : 'b'}`;
+    });
     expect(midway.length, 'fighters still on their way in').toBeGreaterThanOrEqual(8);
     // The display clock jumps past every bout's end with no frame in between (a hidden tab coming back, or a late
     // timeline read), so the walk-in never finished on screen.

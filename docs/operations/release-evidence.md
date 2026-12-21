@@ -2106,3 +2106,30 @@ read-only diagnosis, then "Yes, push when it passes (Recommended)". Database onl
   published the missed slots in order, about one every 10 minutes (374538 at 09:02 UTC).
 - **Players:** a "Known bug" notice ran during the freeze; the "Fixed" notice, an Admin message about the freeze and the
   apology gift (patch 2.0.5) follow once the world has caught up.
+
+## The Meadow camp (patch 2.0.4) released — 2026-12-21
+
+Avi's go (21 Dec ~07:58 form, "Yes, when it passes (Recommended)"; 21 Dec afternoon: "I want the meadow released today if
+possible"): put the Meadow camp live when its full gate passes, publish its Wiki line and Future Updates change and a brief patch
+note, and tell the clips session. Client only: no migration and no Edge change since the season-close fix release 84f3f551.
+Candidate `b435d7d7` (claude/2.0, exactly what went live). Evidence: parent `logs/p206-release-204meadow-20261221/` (RUNBOOK.md,
+Pages and Game Info files, go-times.txt) and the gate in parent `logs/p206-meadow-gate3-20261221/`.
+
+- **Gates:** the first two Meadow gates (7465c2bc, then ced28b5c with the M62 merge) each failed one browser case in both modes,
+  `arena.spec.ts` "puts a fighter still walking in on its ring spot": the test counted a fighter crossing another ring's spot
+  as arrived (the Meadow forecourt sends some walk-in paths across other rings' spots). Test-only fix `b435d7d7` counts against
+  the fighter's own ring spot; arena.spec.ts then passed 83 of 83 (1 skipped). The third gate passed 12 of 12 on `b435d7d7`
+  (database 1,229; browser 3,340 of 3,340 case identities in both modes); the Edge container start time was unchanged.
+- **Client 12:50 UTC (14:50 Israel):** release `84f3f551..b435d7d7` (fast-forward). The Cloudflare Pages check succeeded at
+  12:51:46 UTC (deployment `7a8b231c`); the 27 live asset paths and both pages' HTML equal the deployment's, and the assets
+  differ from the previous release's.
+- **Game Info:** live Wiki v34 and Future Updates v24 equalled the drafts before the publish. Wiki v36 (25 topics, 33,130 bytes)
+  from `wiki-2.0.4-meadow-pending.md`; Future Updates v26 (35 plans, 10,629 bytes: meadow-camp removed;
+  feedback-follow-ups and class-change-and-reset keep 2.0.4 for part 4). The 2.0.4 patch record now reads "Gear looks, skins
+  and dyes, new menus and the Meadow camp" with 20 features, and the note "Patch 2.0.4: the Meadow camp" is message 25. The
+  repo drafts now equal both documents.
+- **Same day, before it:** the season-close freeze fix (M62, release 84f3f551) and its catch-up finished at 11:21 UTC; the Known
+  bug notice was ended, a Fixed notice posted for 24 hours and the Admin message "The frozen day is over" (message 24) sent.
+- **Not yet done:** 2.0.5 (the frozen-day gift and notices copied to Messages), 2.0.6 (idle gladiators spread over the camp and
+  four small fixes), part 4 (feedback follow-ups, the paid class change and points reset, emotes, Season pass Wear). The clips
+  session was told Meadow is live, for the part 3 patch film.

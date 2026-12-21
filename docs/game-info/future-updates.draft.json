@@ -197,6 +197,12 @@
       "title": "A balance pass",
       "body": "Heavier gear will need more Endurance to carry. Precision will be worth raising, and the spear and the other two-handed weapons will get a real edge over a sword and shield. We test every change in simulated fights first.",
       "patch": "2.1"
+    },
+    {
+      "id": "camp-spread",
+      "title": "A livelier camp",
+      "body": "Gladiators with nothing to do, and the Ludus Nimbus fighters when they are off duty, will spread over the camp: they wander, sit by the campfire, rest by the tents or train at the dummies, instead of all standing at the market stalls.",
+      "patch": "2.0.6"
     }
   ]
 }

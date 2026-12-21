@@ -78,6 +78,20 @@ Contracts: `ClaimGiftCommand`, `GiftValue`, and the read type `OpenGift`.
 - CampShell shows at most one card at a time: the welcome gift first, then the oldest open gift. A visitor and the fixture
   preview never see a gift.
 
+### Notices also in Messages (Avi, 21 Dec, question form)
+
+Avi, 21 Dec: "it should be also in the notifications, even if some player press the X button and then he refresh the game, maybe it
+doesn't show up, but you can see it in the messages." Through the form he chose "Copy each to Admin messages, 2.0.5 (Recommended)".
+Checked the same day: the live Known-bug notice shows to a signed-out visitor too (every player and visitor sees notices, by design).
+
+Source `supabase/sql/73-notice-messages.sql`, in the same migration M63. Posting a notice (Game Info › Notices, `public.owner_notices`
+action `post`) also posts one broadcast message in the same transaction: kind `admin`, title `Known bug` or `Fixed` (the notice's
+lead word), preview the notice's text, body `[{"p": <text>}]`, stamped with the posting time. Ending a notice early leaves its
+message. A refused post (invalid, rate-limited, live cap) posts no message. The message is a normal Admin message: it shows under
+Messages › Admin messages, counts in the unread badge for gladiators made before it, and an operator can hide it. Least privilege:
+keep the invoker style of `public.owner_notices`; grant only what the copy needs (no client role gains anything). No client change.
+CHANGELOG 2.0.5 gains: "Known bug and Fixed notices also go to Messages › Admin messages, so you can read one again after closing it."
+
 ### Patch 2.0.5
 
 `PATCH` becomes `2.0.5`. CHANGELOG section "2.0.5 — A gift after the frozen day" with two bullets:

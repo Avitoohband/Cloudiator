@@ -382,10 +382,21 @@ describe('camp and expedition maps', () => {
     }
   });
 
+  // Past the ring's ends no wall band stands, but the end segments' outermost slices reach there (Task 5 widened them over
+  // the Meadow art beyond the ends: segments 5 and 6 at the left end, 13 and 14 at the right). That art stands on the end's
+  // ground line, given here in px below the ring centre, as meadow-arena.mjs draws it. On the back face (segments 6, 13)
+  // the stands, the plinth and the end pillars `pillar(±315,3,…)` end on the ring's end line, θ = 135° / 315°, the
+  // line through the ring centre; in front of it lie only the plinth's rim and its shadow on the grass. The front face's
+  // end (segments 5, 14) is its end pillar, `pillar(±302,35,…)`, whose base stands 35 px below that line.
+  const ARENA_END_GROUND: Record<number, number> = { 5: 35, 6: 0, 13: 0, 14: 35 };
+  /** The screen columns past the ring's ends, where only ARENA_END_GROUND can say where the art stands. */
+  const pastRingEnd = (sx: number, centreX: number, R: number) => Math.abs(sx - centreX) > (R + 0.45) * 32 * Math.SQRT2;
+
   it('sorts every walker pixel on both sides of the arena wall by the exact wall geometry', () => {
     const camp = manifest.maps.find(m => m.id === 'camp')!;
     const [cx, cy] = camp.arena!.centre;
     const R = camp.arena!.radius;
+    const centre = worldToScreen(cx, cy);
     // The Meadow camp (2.0.4): the Meadow Arena's segments stand on the wall's tiles of before, with its slices.
     const segments = camp.props.filter(p => p.frame.startsWith('arena-meadow/'));
     expect(segments).toHaveLength(16);
@@ -417,6 +428,7 @@ describe('camp and expedition maps', () => {
     const walls = segments.map(p => ({ p, f: propFrames[p.frame], px: framePixels(camp.propsAtlas, p.frame), anchor: worldToScreen(p.x, p.y) }));
     const wrong = new Set<string>();
     let checked = 0;
+    const pastEnd: Record<number, number> = {};
     for (let y = 0; y < camp.height; y += 1) for (let x = 0; x < camp.width; x += 1) {
       if (camp.walkable[y][x] !== '1') continue;
       if (Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - R) > 3) continue;
@@ -431,16 +443,66 @@ describe('camp and expedition maps', () => {
           const lx = sx - left;
           const ly = sy - top;
           if (lx < 0 || ly < 0 || lx >= f.w || ly >= f.h || !px[(ly * f.w + lx) * 4 + 3]) continue;
-          const wallY = ground[i].get(sx);
+          // Every overlapping pixel is checked: by the band's ground in its column, or past the ring's end by the end's
+          // ground line. A walker on that line stands at the end, so it draws over (the slices' half-pixel rule).
+          const k = Number(p.frame.split('/')[1]);
+          const endY = k in ARENA_END_GROUND && pastRingEnd(sx, centre.x, R) ? centre.y + ARENA_END_GROUND[k] : undefined;
+          const wallY = endY === undefined ? ground[i].get(sx) : undefined;
           const slice = p.slices!.find(sl => sx >= anchor.x + sl.left && sx < anchor.x + sl.left + sl.width);
-          if (wallY === undefined || !slice) continue;
+          if (!slice || (wallY === undefined && endY === undefined)) {
+            wrong.add(`${x},${y} vs ${p.id} at column ${sx}: no ${slice ? 'ground' : 'slice'} there`);
+            continue;
+          }
           checked += 1;
-          if ((feet.y > anchor.y + slice.depthOffset) !== (feet.y > wallY)) wrong.add(`${x},${y} vs ${p.id} at column ${sx}`);
+          if (endY !== undefined) pastEnd[k] = (pastEnd[k] ?? 0) + 1;
+          const inFront = endY === undefined ? feet.y > wallY! : feet.y >= endY;
+          if ((feet.y > anchor.y + slice.depthOffset) !== inFront) wrong.add(`${x},${y} vs ${p.id} at column ${sx}`);
         }
       });
     }
     expect(checked).toBeGreaterThan(1000);
+    // Walkers overlap the art past both ends of the ring, on both faces.
+    expect(Object.keys(pastEnd).map(Number).sort((a, b) => a - b), JSON.stringify(pastEnd)).toEqual([5, 6, 13, 14]);
     expect([...wrong]).toEqual([]);
+  });
+
+  it('sorts a walker just in front of the ring\'s end over each widened end column, and one just behind under it', () => {
+    const camp = manifest.maps.find(m => m.id === 'camp')!;
+    const [cx, cy] = camp.arena!.centre;
+    const R = camp.arena!.radius;
+    const centre = worldToScreen(cx, cy);
+    // Where walkers stand: every walkable tile's centre on the camp.
+    const standing: { x: number; y: number }[] = [];
+    for (let y = 0; y < camp.height; y += 1) for (let x = 0; x < camp.width; x += 1) {
+      if (camp.walkable[y][x] === '1') standing.push(worldToScreen(x + 0.5, y + 0.5));
+    }
+    const wrong: string[] = [];
+    const probed: Record<number, number> = {};
+    for (const k of [5, 6, 13, 14]) {
+      const p = camp.props.find(q => q.frame === `arena-meadow/${k}`)!;
+      const anchor = worldToScreen(p.x, p.y);
+      // The widened slice: the outermost one, at the left end the first, at the right end the last.
+      const slice = k === 5 || k === 6 ? p.slices![0] : p.slices![p.slices!.length - 1];
+      const depth = anchor.y + slice.depthOffset;
+      const lineY = centre.y + ARENA_END_GROUND[k];
+      const columns = Array.from({ length: slice.width }, (_, u) => anchor.x + slice.left + u).filter(sx => pastRingEnd(sx, centre.x, R));
+      probed[k] = columns.length;
+      for (const sx of columns) {
+        const at = `${p.id} column ${sx - centre.x}`;
+        // The walkers whose 64 px sprite spans this column, nearest the end's ground line on either side of it.
+        const spanning = standing.filter(f => f.x - 32 <= sx && sx < f.x + 32);
+        const inFront = spanning.filter(f => f.y >= lineY).map(f => f.y);
+        const behind = spanning.filter(f => f.y < lineY).map(f => f.y);
+        if (!inFront.length || !behind.length) { wrong.push(`${at}: no walker stands ${inFront.length ? 'behind' : 'in front'}`); continue; }
+        const front = Math.min(...inFront);
+        const back = Math.max(...behind);
+        if (!(front > depth)) wrong.push(`${at}: the walker just in front (feet ${front - centre.y}) draws under`);
+        if (!(back <= depth)) wrong.push(`${at}: the walker just behind (feet ${back - centre.y}) draws over`);
+      }
+    }
+    // Every widened slice reaches past its end of the ring (Task 5: by up to 40 px).
+    for (const k of [5, 6, 13, 14]) expect(probed[k], `arena-meadow/${k} columns past the ring's end`).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
   });
 
   it('marks merchant stalls as click targets', () => {

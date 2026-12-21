@@ -530,6 +530,17 @@ test.describe('living isometric camp', () => {
   test('keeps the merchant in front and anyone in a hall\'s shadow tappable, not the hall', async ({ page }) => {
     await openCamp(page);
     await expectOwnerShown(page, 'Aster');
+    // The clock stands still at a moment both merchants tend their stalls, so every actor stays where it was sampled while the
+    // taps run (final review: the positions were sampled once while the clock ran, and the smith leaves his stall each minute).
+    const base = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    const round = NPC_ROUTINES.find(r => r.npcId === 'smith')!.periodMs;
+    const still = base - (base % round) + round + 10_000;
+    for (const id of ['smith', 'armorer']) {
+      const routine = NPC_ROUTINES.find(r => r.npcId === id)!;
+      expect(planNpcPosition(routine, campMap as unknown as MapData, still).action, `${id} tends the stall`).toBe('tend');
+    }
+    await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), still);
+    await nextFrames(page);
     const halls = campMap.props.filter(p => /^hall-/.test(p.frame)).map(p => {
       const f = propFrames[p.frame];
       const a = worldToScreen(p.x, p.y);

@@ -6,9 +6,9 @@
 // button and Escape go back through that entry (`back.go`). The fighters' looks are the sides' own; the dummy, which has no gladiator, is
 // drawn with its look under a stand-in id, so the scene draws it as it draws any gladiator (no new tint path). Each roll remounts the viewer.
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import type { Appearance } from '@domain/appearance';
 import type { BattleLog } from '@contracts/events';
 import type { ReplayView } from '../../game/replay';
+import type { LookMap, LookReader, LookSource, ReplayLookValue } from '../../game/replay-looks';
 import { BattleReplay } from '../arena/BattleReplay';
 import { SoundSpeaker } from '../audio/SoundControls';
 import { practiceEyebrow } from '../bouts/bout-text';
@@ -18,15 +18,26 @@ import shell from '../shell/shell.module.css';
 /** The id the dummy's look goes under: it has no gladiator, and the replay finds a fighter's look by its gladiator id. */
 export const PRACTICE_DUMMY_ID = 'practice-dummy';
 
-/** The fight's log with the dummy under its stand-in id, and the looks of both sides by those ids. */
-function shown(fight: PracticeFight): { log: BattleLog; looks: Map<string, Appearance | null> } {
-  const log: BattleLog = { ...fight.log, participants: fight.log.participants.map(p => (p.gladiatorId === null ? { ...p, gladiatorId: PRACTICE_DUMMY_ID } : p)) as unknown as BattleLog['participants'] };
-  const looks = new Map<string, Appearance | null>();
-  for (const side of [fight.you, fight.opponent]) looks.set(side.gladiatorId ?? PRACTICE_DUMMY_ID, side.look);
-  return { log, looks };
+/**
+ * The looks a practice replay draws with. The sides' own appearances (the dummy's under its stand-in id) are the fallback; with a reader
+ * the replay also reads each real gladiator's current weapon skin and dyes by id (the same fresh read other replays make, with its
+ * 1.5 s limit). The stand-in id is never sent to the reader: it is no gladiator, and one unknown id could fail the whole batch.
+ */
+export function practiceLooks(fight: PracticeFight, read: LookReader | null): LookSource {
+  const known = new Map<string, ReplayLookValue>();
+  for (const side of [fight.you, fight.opponent]) known.set(side.gladiatorId ?? PRACTICE_DUMMY_ID, side.look);
+  const real: LookReader | null = read
+    ? ids => { const wanted = ids.filter(id => id !== PRACTICE_DUMMY_ID); return wanted.length ? read(wanted) : Promise.resolve(new Map() as LookMap); }
+    : null;
+  return { known, read: real };
 }
 
-export function PracticeResult({ fight, back, again, change }: {
+/** The fight's log with the dummy under its stand-in id. */
+function shown(fight: PracticeFight): BattleLog {
+  return { ...fight.log, participants: fight.log.participants.map(p => (p.gladiatorId === null ? { ...p, gladiatorId: PRACTICE_DUMMY_ID } : p)) as unknown as BattleLog['participants'] };
+}
+
+export function PracticeResult({ fight, back, again, change, looks: read = null }: {
   fight: PracticeFight;
   /** Where Back, Escape and the browser's Back go ("My gladiator"; a spar's "Camp"). */
   back: { label: string; go(): void };
@@ -34,6 +45,8 @@ export function PracticeResult({ fight, back, again, change }: {
   again(): void;
   /** The end card's third action: "Change dummy" (a spar's way back). */
   change: { label: string; go(): void };
+  /** The gateway's reader for the fighters' current looks (skin and dyes); without one the replay draws their normal looks. */
+  looks?: LookReader | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
@@ -48,7 +61,8 @@ export function PracticeResult({ fight, back, again, change }: {
     return () => { if (element.open) element.close(); };
   }, []);
 
-  const { log, looks } = useMemo(() => shown(fight), [fight]);
+  const log = useMemo(() => shown(fight), [fight]);
+  const looks = useMemo(() => practiceLooks(fight, read), [fight, read]);
   const view = useMemo<ReplayView>(() => ({
     kind: 'replay', selected: 0, summary: null,
     battles: [{ stage: { id: 'practice', kind: 'bout', revealedAtMs: 0, startedAtMs: 0, endsAtMs: log.durationMs, label: 'Practice' }, log }],
@@ -66,7 +80,7 @@ export function PracticeResult({ fight, back, again, change }: {
         <SoundSpeaker className={shell.sceneSpeaker} />
       </div>
       <div className={shell.sceneBody}>
-        <BattleReplay key={fight.seed} view={view} headingLevel={2} viewerId={null} looks={{ known: looks }} takeFocus practice={practice} />
+        <BattleReplay key={fight.seed} view={view} headingLevel={2} viewerId={null} looks={looks} takeFocus practice={practice} />
       </div>
     </dialog>
   );

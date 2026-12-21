@@ -731,15 +731,16 @@ test.describe('practice in the live camp', () => {
   test.skip(production, 'Live UI uses the development-only intercepted Supabase transport.');
 
   /** A camp with Aster (away on the Woodland Path when `away`) and Lucilla, read live; `owner` null is an account with no gladiator. */
-  async function live(context: BrowserContext, { owner, away = false }: { owner: OwnerState | null; away?: boolean }) {
+  async function live(context: BrowserContext, { owner, away = false, skin = null }: { owner: OwnerState | null; away?: boolean; skin?: 'bellgrove-guardian' | null }) {
     await seedSession(context);
     await quietArrivals(context);
     const start = WOODLAND.stages[0].startedAtMs;
     const at = away ? start + 30 * MIN : worldFixture.serverNowMs;
     const aster: PublicActor = away ? { ...worldFixture.actors[0], gladiatorId: EXPEDITION_GLADIATORS.aster.id, location: 'expedition:woodland', activityId: TRIP_ID,
       activityStatus: 'active', startsAtMs: start, endsAtMs: start + SLOT_MS, visibleStage: null, resting: false } : worldFixture.actors[0];
+    const withSkin = (actor: PublicActor): PublicActor => skin ? { ...actor, looks: { banner: null, pet: null, skin } } : actor;
     const lucilla: PublicActor = { ...worldFixture.actors[0], gladiatorId: '6c1f0d2e-0000-4000-8000-00000000c0de', name: 'Lucilla', classId: 'duelist', location: 'training' };
-    const world: WorldSnapshot = { ...emptyWorld(at), revision: 'practice-live-1', actors: [aster, lucilla] };
+    const world: WorldSnapshot = { ...emptyWorld(at), revision: 'practice-live-1', actors: [withSkin(aster), lucilla] };
     const profiles = Object.fromEntries([aster, lucilla].map(actor => [actor.gladiatorId, { actor, combatStrength: null, rating: 1000, prestige: [],
       build: { stance: 'balanced', allocations: { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 },
         equipment: { weapon: null, offHand: null, head: null, body: null, feet: null } } }]));
@@ -784,6 +785,21 @@ test.describe('practice in the live camp', () => {
     await expect(resultScene(page)).toHaveCount(0);
     expect(commands).toEqual([]);
     expect(writes).toEqual([]);
+  });
+
+  // 2.0.6 follow-up 1: the replay reads the worn weapon skin like every other replay does (it drew plain gear before).
+  test('a practice replay draws the weapon skin the owner wears', async ({ page, context }) => {
+    await live(context, { owner: structuredClone(ownerFixture), skin: 'bellgrove-guardian' });
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
+    const dialog = await openPractice(page);
+    await fightToEnd(page, dialog);
+    await page.waitForFunction(() => window.__cloudiatorBattle?.debug()?.ready === true, null, { timeout: 45_000 });
+    const fighters = await page.evaluate(() => window.__cloudiatorBattle!.debug()!.fighters.map(f => ({ name: f.name, layers: f.layers })));
+    expect(fighters.find(f => f.name === 'Aster')?.layers.map(layer => layer.id)).toContain('skin-bellgrove-guardian');
+    expect(fighters.find(f => f.name === 'Training dummy')?.layers.some(layer => layer.id.startsWith('skin-'))).toBe(false);
+    await shot(page, 'practice-looks');
   });
 
   test('an account with no gladiator is offered no ⚔ Spar a copy', async ({ page, context }) => {

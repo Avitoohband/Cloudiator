@@ -669,6 +669,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
 
   // Practice fights (Task 18): the owner's; while one is shown the camp is paused beneath it, and its banner and away button wait, as under a scene.
   const practice = usePractice(viewer === 'player' ? owner : null, game.rules);
+  // The same gateway read the replays use for current skins and dyes (the fixture preview's, once loaded).
+  const readLooks = reads?.looks;
+  const practiceLookReader = useMemo(() => readLooks ? (ids: readonly string[]) => readLooks(ids) : null, [readLooks]);
   const practising = practice.fight !== null;
   const viewingCamp = scene === null && !practising && friends.replay === null;
   useSoundScene(viewingCamp ? 'camp' : null);
@@ -1360,7 +1363,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       {lookOpen && owner && reads && (
         <ChangeLookDialog key={owner.gladiatorId} owner={owner} gateway={reads} refresh={refreshLook} preview={fixture} onClose={closeLook} />
       )}
-      <PracticeLayer practice={practice} owner={viewer === 'player' ? owner : null} rules={game.rules} />
+      <PracticeLayer practice={practice} owner={viewer === 'player' ? owner : null} rules={game.rules} looks={practiceLookReader} />
       {friends.replay && <FriendSparScene replay={friends.replay} readLooks={reads?.looks} onClose={closeFriends} />}
       {titleOpen && pickerOwner && reads && (
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}

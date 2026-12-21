@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import type { Rules } from '@domain/types';
+import type { LookReader } from '../../game/replay-looks';
 import type { PublicBuild } from '../../lib/api/reads';
 import { dummySide, ownSide, practiceFight, practiceSeed, presetSetup, type DummySetup, type PracticeContext, type PracticeFight, type PracticeSide } from './practice';
 import { fightable } from './practice-setup';
@@ -174,12 +175,12 @@ export function usePractice(owner: OwnerState | null, rules?: Rules): PracticeSt
 }
 
 /** The dialog over My gladiator and the fight over the camp. */
-export function PracticeLayer({ practice, owner, rules }: { practice: PracticeState; owner: OwnerState | null; rules?: Rules }) {
+export function PracticeLayer({ practice, owner, rules, looks }: { practice: PracticeState; owner: OwnerState | null; rules?: Rules; looks?: LookReader | null }) {
   return <>
     {practice.dialogOpen && owner && practice.setup && (
       <PracticeDialog key={owner.gladiatorId} owner={owner} setup={practice.setup} context={practice.context} onContext={practice.chooseContext} onChange={practice.edit} onFight={practice.start} onClose={practice.cancel} rules={rules}
         triedBuild={practice.triedBuild} />
     )}
-    {practice.fight && <PracticeResult fight={practice.fight} back={practice.back} again={practice.again} change={practice.change} />}
+    {practice.fight && <PracticeResult fight={practice.fight} back={practice.back} again={practice.again} change={practice.change} looks={looks} />}
   </>;
 }

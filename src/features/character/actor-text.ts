@@ -35,35 +35,46 @@ export const placeOf = (actor: Pick<PublicActor, 'location' | 'name' | 'resting'
 export const classLine = (actor: Pick<PublicActor, 'classId' | 'level' | 'league' | 'botTeam'>) =>
   `${title(actor.classId)} · Level ${actor.level}${actor.botTeam ? '' : ` · ${title(actor.league)} league`}`;
 
-export function botDutyText(actor: Pick<PublicActor, 'botDuty' | 'botReturnsAtMs'>, clock: ClockMode): string | null {
-  if (actor.botDuty === 'on-duty') return 'Available for eligible dungeon parties';
+export function botDutyText(actor: Pick<PublicActor, 'botDuty' | 'botReturnsAtMs' | 'location'>, clock: ClockMode): string | null {
+  // An away bot is not offered for parties, whatever its duty says.
+  if (actor.botDuty === 'on-duty') return isAway(actor) ? null : 'Available for eligible dungeon parties';
   if (actor.botDuty !== 'off-duty') return null;
   const returns = actor.botReturnsAtMs == null ? '' : timeOfDay(actor.botReturnsAtMs, clock);
   return returns ? `Off duty · Back at ${returns}` : 'Off duty';
 }
 /** How many gladiators there are and where they are now (Patch A item 8): every gladiator counts, those resting at home too. */
-export type PlayerCounts = { total: number; inCamp: number; away: number; resting: number };
+export type PlayerCounts = { total: number; inCamp: number; expeditions: number; raid: number; dungeons: number; deep: number; resting: number };
 
-/** Counts the world's gladiators: away on an expedition; resting at home (and not away); the rest are in the camp. */
+/** Counts the world's gladiators: away (on an expedition, a raid, in a dungeon or The Deep); resting at home (and not away); the rest are in the camp. */
 export function playerCounts(actors: readonly Pick<PublicActor, 'location' | 'resting'>[]): PlayerCounts {
-  let away = 0;
-  let resting = 0;
+  let expeditions = 0, raid = 0, dungeons = 0, deep = 0, resting = 0;
   for (const actor of actors) {
-    if (isAway(actor)) away += 1;
-    else if (actor.resting) resting += 1;
+    if (!isAway(actor)) { if (actor.resting) resting += 1; continue; }
+    if (actor.location === 'raid') raid += 1;
+    else if (actor.location === 'deep' || actor.location.startsWith('deep:')) deep += 1;
+    else if (actor.location.startsWith('dungeon:')) dungeons += 1;
+    else expeditions += 1;
   }
-  return { total: actors.length, inCamp: actors.length - away - resting, away, resting };
+  const away = expeditions + raid + dungeons + deep;
+  return { total: actors.length, inCamp: actors.length - away - resting, expeditions, raid, dungeons, deep, resting };
 }
 
 /**
- * The line over the Gladiators list: ["50 players", " · 43 in camp · 6 on expeditions · 1 resting at home"]. The first part
- * is shown bold. A part with a zero count is left out, never the total; `compact` (the phone) says "away" for "on an
- * expedition(s)".
+ * The line over the Gladiators list: ["50 players", " · 43 in camp · 6 on expeditions · 5 on a raid · 2 in dungeons · 1 in The Deep · 1 resting at home"].
+ * The first part is shown bold. A part with a zero count is left out, never the total; `compact` (the phone) says "away" for all
+ * four away kinds together.
  */
 export function countLine(counts: PlayerCounts, compact: boolean): [lead: string, rest: string] {
+  const away = counts.expeditions + counts.raid + counts.dungeons + counts.deep;
+  const awayParts = compact ? [away > 0 ? `${away} away` : ''] : [
+    counts.expeditions > 0 ? `${counts.expeditions} ${counts.expeditions === 1 ? 'on an expedition' : 'on expeditions'}` : '',
+    counts.raid > 0 ? `${counts.raid} on a raid` : '',
+    counts.dungeons > 0 ? `${counts.dungeons} in ${counts.dungeons === 1 ? 'a dungeon' : 'dungeons'}` : '',
+    counts.deep > 0 ? `${counts.deep} in The Deep` : '',
+  ];
   const parts = [
     counts.inCamp > 0 ? `${counts.inCamp} in camp` : '',
-    counts.away > 0 ? `${counts.away} ${compact ? 'away' : counts.away === 1 ? 'on an expedition' : 'on expeditions'}` : '',
+    ...awayParts,
     counts.resting > 0 ? `${counts.resting} resting at home` : '',
   ].filter(Boolean);
   return [`${counts.total} ${counts.total === 1 ? 'player' : 'players'}`, parts.map(part => ` · ${part}`).join('')];

@@ -42,7 +42,7 @@ export function switchRefusal(code: string): string {
 /** The help under the health potion setting: what the share does, and that it is the battle plan's own setting. */
 export function healthHelp(below: HealthPotionBelow): string {
   return `${below === 0 ? 'Your gladiator never drinks one in a fight.' : `Your gladiator drinks one by itself when its health falls below ${below}%.`}`
-    + ' The same setting as the battle plan in Worn equipment › Plan a build; a change there shows here too.';
+    + ' The same setting as the battle plan in My gladiator › Plan a build; a change there shows here too.';
 }
 
 type QueueBuild = Extract<GameCommand, { kind: 'queue-build' }>;

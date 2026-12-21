@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
 import { followReasonOf } from '@/features/character/ProfileCard';
 import { RosterPanel, type Roster } from '@/features/character/RosterPanel';
-import { countLine, isAway, matchLine, placeOf, playerCounts } from '@/features/character/actor-text';
+import { botDutyText, countLine, isAway, matchLine, placeOf, playerCounts } from '@/features/character/actor-text';
 import { createSceneBridge } from '@/game/bridge';
 import { campActorTag, locationKind } from '@/game/actors';
 import { worldFixture } from '../fixtures/domain';
@@ -36,7 +36,7 @@ describe('Gladiators', () => {
     const raider = { ...actor('Rhea', 'camp'), location: 'raid' as PublicActor['location'], activityId: 'raid-1' };
     expect(placeOf(raider)).toBe('On a raid');
     expect(placeOf({ ...raider, location: 'deep' })).toBe('The Deep');
-    expect(playerCounts([raider, actor('Pip', 'camp')])).toMatchObject({ away: 1, inCamp: 1 });
+    expect(playerCounts([raider, actor('Pip', 'camp')])).toMatchObject({ raid: 1, inCamp: 1 });
   });
 
   it('a raider row shows where it is and offers no expedition watch; the expedition row keeps its button (Task 13 round 1)', () => {
@@ -177,16 +177,25 @@ describe('Gladiators', () => {
 
 // Patch A item 8: a line over the Gladiators list says how many players there are and where they are now.
 describe('players count', () => {
+  it('an away bot is not offered for dungeon parties; one in camp still is', () => {
+    const bot = { botDuty: 'on-duty' as const, botReturnsAtMs: null };
+    for (const location of ['raid', 'dungeon:x', 'deep', 'deep:x', 'expedition:woodland'] as PublicActor['location'][]) expect(botDutyText({ ...bot, location }, '24')).toBeNull();
+    expect(botDutyText({ ...bot, location: 'camp' }, '24')).toBe('Available for eligible dungeon parties');
+  });
   const four = [actor('Aster', 'training'), actor('Brutus', 'orientation'), actor('Corvina', 'expedition:woodland'), { ...actor('Otho', 'camp'), resting: true }];
   it('counts every gladiator and where they are now', () => {
-    expect(playerCounts(four)).toEqual({ total: 4, inCamp: 2, away: 1, resting: 1 });
+    expect(playerCounts(four)).toEqual({ total: 4, inCamp: 2, expeditions: 1, raid: 0, dungeons: 0, deep: 0, resting: 1 });
     expect(countLine(playerCounts(four), false)).toEqual(['4 players', ' · 2 in camp · 1 on an expedition · 1 resting at home']);
-    expect(countLine({ total: 50, inCamp: 43, away: 6, resting: 1 }, false)).toEqual(['50 players', ' · 43 in camp · 6 on expeditions · 1 resting at home']);
-    expect(countLine({ total: 50, inCamp: 43, away: 6, resting: 1 }, true)).toEqual(['50 players', ' · 43 in camp · 6 away · 1 resting at home']);
+    const zero = { expeditions: 0, raid: 0, dungeons: 0, deep: 0 };
+    expect(countLine({ ...zero, total: 50, inCamp: 43, expeditions: 6, resting: 1 }, false)).toEqual(['50 players', ' · 43 in camp · 6 on expeditions · 1 resting at home']);
+    expect(countLine({ total: 58, inCamp: 43, expeditions: 6, raid: 5, dungeons: 2, deep: 1, resting: 1 }, false))
+      .toEqual(['58 players', ' · 43 in camp · 6 on expeditions · 5 on a raid · 2 in dungeons · 1 in The Deep · 1 resting at home']);
+    expect(countLine({ total: 4, inCamp: 0, expeditions: 1, raid: 1, dungeons: 1, deep: 1, resting: 0 }, false)).toEqual(['4 players', ' · 1 on an expedition · 1 on a raid · 1 in a dungeon · 1 in The Deep']);
+    expect(countLine({ total: 64, inCamp: 43, expeditions: 6, raid: 5, dungeons: 2, deep: 1, resting: 1 }, true)).toEqual(['64 players', ' · 43 in camp · 14 away · 1 resting at home']);
   });
   it('leaves out a zero part, never the total', () => {
-    expect(countLine({ total: 1, inCamp: 1, away: 0, resting: 0 }, false)).toEqual(['1 player', ' · 1 in camp']);
-    expect(countLine({ total: 2, inCamp: 0, away: 2, resting: 0 }, true)).toEqual(['2 players', ' · 2 away']);
+    expect(countLine({ total: 1, inCamp: 1, expeditions: 0, raid: 0, dungeons: 0, deep: 0, resting: 0 }, false)).toEqual(['1 player', ' · 1 in camp']);
+    expect(countLine({ total: 2, inCamp: 0, expeditions: 1, raid: 1, dungeons: 0, deep: 0, resting: 0 }, true)).toEqual(['2 players', ' · 2 away']);
   });
   it('says how many match a filter', () => {
     expect(matchLine(4, 50, 'ar')).toEqual(['4 of 50 players', ' match “ar”']);

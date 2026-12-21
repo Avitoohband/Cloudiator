@@ -55,7 +55,7 @@ it('draws the stamina card at 64, after a drink at 94, at the limit and at full 
 it("draws the health card with the build's share and the battle-plan link (potions)", () => {
   const owner = state('health-potion'); owner.currentBuild.healthPotionBelow = 60;
   const card = render(owner);
-  for (const text of ['40% of health', 'By itself in a fight', inFightText(60), 'Change it in the battle plan ›', 'Set in My gladiator › Worn equipment, next to your stance.']) expect(card).toContain(text);
+  for (const text of ['40% of health', 'By itself in a fight', inFightText(60), 'Change it in the battle plan ›', 'Set in My gladiator › Plan a build, next to your stance.']) expect(card).toContain(text);
   expect(card).not.toContain('>Drink<');
   expect(card).not.toContain('Drink ·');
   owner.currentBuild.healthPotionBelow = 0;

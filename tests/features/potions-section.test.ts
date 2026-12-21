@@ -44,8 +44,8 @@ describe('the switch\'s refusals', () => {
 
 describe('the health potion setting', () => {
   it('explains the share and where else it is set', () => {
-    expect(healthHelp(40)).toBe('Your gladiator drinks one by itself when its health falls below 40%. The same setting as the battle plan in Worn equipment › Plan a build; a change there shows here too.');
-    expect(healthHelp(0)).toBe('Your gladiator never drinks one in a fight. The same setting as the battle plan in Worn equipment › Plan a build; a change there shows here too.');
+    expect(healthHelp(40)).toBe('Your gladiator drinks one by itself when its health falls below 40%. The same setting as the battle plan in My gladiator › Plan a build; a change there shows here too.');
+    expect(healthHelp(0)).toBe('Your gladiator never drinks one in a fight. The same setting as the battle plan in My gladiator › Plan a build; a change there shows here too.');
   });
 
   it('queues the battle plan it starts from (the pending one, else the current one) with only the share changed', () => {

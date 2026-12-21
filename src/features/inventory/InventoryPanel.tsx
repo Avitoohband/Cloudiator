@@ -677,7 +677,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       {item.catalogId === 'stamina-potion' && <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clockMode} busy={locked} drink={() => void send({ kind: 'drink-stamina-potion' }, undefined, item.id)} />}
       {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
         <button type="button" className={styles.linkButton} onClick={openBattlePlan}>Change it in the battle plan ›</button>
-        <p className={styles.hint}>Set in My gladiator › Worn equipment, next to your stance.</p></div>}
+        <p className={styles.hint}>Set in My gladiator › Plan a build, next to your stance.</p></div>}
       {setAside && <p id={setAsideId} className="gear-note">{SET_ASIDE_TEXT}</p>}
       {item.catalogId === 'salvage' && <div className={styles.sellBox}><h4>The forge</h4><p>Salvage upgrades weapons at the Forge.</p>
         <button type="button" className={styles.sellButton} onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}

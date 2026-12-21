@@ -166,6 +166,25 @@ test.describe('Gift card with the live transport', () => {
     await expect(card(page)).toBeVisible();
   });
 
+  test('the gift card waits for a slow Welcome gift read, so it never shows before the welcome card (gift card)', async ({ page }) => {
+    const user = await seedSession(page.context());
+    const owner: OwnerState = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(NOW / 4_800_000) };
+    owner.inbox = { ...owner.inbox, notificationsSeenMs: NOW };
+    const live = await routeLiveReads(page.context(), { world: emptyWorld(NOW), owner, ownerAccountId: user.id, serverNowMs: () => NOW,
+      gifts: [APOLOGY], welcomeGift: 'ready' });
+    live.delay('welcome_gift_state', 2_500);
+    await page.addInitScript(({ id, since }) => localStorage.setItem('cloudiator.away-seen.v1', JSON.stringify({ [id]: since })),
+      { id: owner.gladiatorId, since: NOW });
+    await load(page);
+    // The gifts read has answered long before the welcome read; the gift card must not have shown in between.
+    await expect.poll(() => live.count('open_gifts')).toBeGreaterThan(0);
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator('[data-welcome-gift]')).toBeVisible({ timeout: 10_000 });
+    await expect(card(page)).toHaveCount(0);
+    await page.locator('[data-welcome-gift]').getByRole('button', { name: 'Later', exact: true }).click();
+    await expect(card(page)).toBeVisible();
+  });
+
   test('nothing for no open gifts or a failed read (gift card)', async ({ page }) => {
     const { live } = await player(page, { gifts: [APOLOGY], failRead: true });
     await expect.poll(() => live.count('open_gifts')).toBeGreaterThan(0);

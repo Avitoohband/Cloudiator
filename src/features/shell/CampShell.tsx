@@ -1073,7 +1073,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const closeGift = () => { gift.hide(); focusCamp(); };
   // Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): the reusable gift card, under the same conditions; the Welcome gift goes first.
   const crewGift = useGifts({ gateway, ownerId: !fixture && !fixtureRefused && viewer === 'player' ? ownerId : null, refresh: refreshOwner });
-  const crewGiftShown = crewGift.visible && crewGift.gift !== null && !giftShown && !gift.visible && owner !== null && viewer === 'player' && !fixture && !promo.visible
+  const crewGiftShown = crewGift.visible && crewGift.gift !== null && !giftShown && gift.settled && !gift.visible && owner !== null && viewer === 'player' && !fixture && !promo.visible
     && !openedSurface && scene === null && game.sceneStatus !== 'loading' && !modal && patchNotice === null && signInNotice === null && !summaryOpen
     && !practising && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen;
   const closeCrewGift = () => { crewGift.hide(); focusCamp(); };

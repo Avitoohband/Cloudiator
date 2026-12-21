@@ -88,5 +88,8 @@ export function useWelcomeGift({ gateway, ownerId, refresh }: { gateway: GameGat
     }
   }, [gateway, ownerId, refresh]);
 
-  return { status, view, failed, hidden, visible: !hidden && (view === 'claimed' || status === 'ready'), hide, reopen, claim };
+  /** True once the read has answered, or when none will be made: the gift card waits for it so it never shows and is then replaced. */
+  const settled = !ownerId || !gateway.welcomeGift || (read !== null && read.ownerId === ownerId);
+
+  return { status, view, failed, hidden, settled, visible: !hidden && (view === 'claimed' || status === 'ready'), hide, reopen, claim };
 }

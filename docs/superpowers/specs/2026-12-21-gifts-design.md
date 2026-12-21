@@ -39,7 +39,8 @@ window; a new player (made after the fix) seeing an apology for a day they never
    `title` (1-60 characters); `message` (1-400 characters); `gold` bigint 0-100,000; `health_potions` and `stamina_potions`
    integer 0-20; `refill_stamina` boolean; `opens_at_ms` and `closes_at_ms` bigint (closes after opens);
    `created_before_ms` bigint or null (only gladiators created before this moment may claim; null means everyone). At least
-   one of gold, potions or refill must give something. Readable by nobody directly (the view below shows what a player needs);
+   one of gold, potions or refill must give something. A signed-in player reads, through the `player_read` policy, exactly the rows `open_gifts` lists (the view is security
+   invoker, so it reads the table with the player's own rights; ruling 21 Dec, Task 3); visitors read nothing;
    written by the service role only through migrations or operator steps.
 2. `public.gift_claims`: `(gift_id, gladiator_id)` primary key, `claimed_at_ms`, `receipt_id` unique (the operation receipt).
    Owner-read, written only by the claim.

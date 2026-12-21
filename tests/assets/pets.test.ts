@@ -24,8 +24,10 @@ const UNCHANGED_OUTPUTS = {
   'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
   'camp/map.json': '3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66',
-  'camp/props.b2b178ef35.png': 'b2b178ef35165fbc9060971260a48b36f1e21c0e1d25fe0575930090bc14ed2b',
-  'camp/props.json': 'df207616073ceea9ad943d6163d1bf74bc0f64d6dd6a084736f2f056197cf599',
+  // Meadow Task 3 (2.0.4) appended the Meadow halls, towers, gate, fountain and flags to the camp props page; today's 55
+  // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json).
+  'camp/props.94fa3f78e8.png': '94fa3f78e8f44988cdbcd55107e23938a3d1f37c9ee8a2e3049ea4a7847f16aa',
+  'camp/props.json': '50d5bdc76cf2fdbfae6c543f084906a1b9cc40091444c1d8808db34cc7e42bef',
   'camp/tiles.ceaf9f6a97.png': 'ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b',
   'camp/tiles.json': '24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259',
   'effects/combat.24a3bf1210.png': '24a3bf121083d7be89c13c68388f097dd9063633b9e7624c0ef2dbce740f7a42',

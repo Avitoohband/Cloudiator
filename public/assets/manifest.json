@@ -979,10 +979,10 @@
    "kind": "tiles"
   },
   "camp-props": {
-   "image": "camp/props.b2b178ef35.png",
+   "image": "camp/props.94fa3f78e8.png",
    "data": "camp/props.json",
-   "width": 2026,
-   "height": 240,
+   "width": 2048,
+   "height": 576,
    "kind": "props"
   },
   "camp-christmas": {
@@ -18818,6 +18818,8 @@
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/creatures.mjs",
+    "assets/source/generators/meadow-kit.mjs",
+    "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/tiles.mjs",
     "assets/source/tools/atlas.mjs",
@@ -18832,13 +18834,15 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "camp/props.b2b178ef35.png",
-   "sha256": "b2b178ef35165fbc9060971260a48b36f1e21c0e1d25fe0575930090bc14ed2b",
-   "bytes": 29721,
+   "file": "camp/props.94fa3f78e8.png",
+   "sha256": "94fa3f78e8f44988cdbcd55107e23938a3d1f37c9ee8a2e3049ea4a7847f16aa",
+   "bytes": 102390,
    "source": "generated",
    "generator": "assets/source/generators/props.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/meadow-kit.mjs",
+    "assets/source/generators/meadow-structures.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -18852,12 +18856,14 @@
   },
   {
    "file": "camp/props.json",
-   "sha256": "df207616073ceea9ad943d6163d1bf74bc0f64d6dd6a084736f2f056197cf599",
-   "bytes": 21900,
+   "sha256": "50d5bdc76cf2fdbfae6c543f084906a1b9cc40091444c1d8808db34cc7e42bef",
+   "bytes": 25884,
    "source": "generated",
    "generator": "assets/source/generators/props.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/meadow-kit.mjs",
+    "assets/source/generators/meadow-structures.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -20111,6 +20117,8 @@
     "assets/source/generators/ironwake-guards.mjs",
     "assets/source/generators/ironwake-keeper.mjs",
     "assets/source/generators/maps.mjs",
+    "assets/source/generators/meadow-kit.mjs",
+    "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/props.mjs",
@@ -20153,6 +20161,8 @@
     "assets/source/generators/ironwake-guards.mjs",
     "assets/source/generators/ironwake-keeper.mjs",
     "assets/source/generators/maps.mjs",
+    "assets/source/generators/meadow-kit.mjs",
+    "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/props.mjs",

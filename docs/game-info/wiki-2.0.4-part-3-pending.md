@@ -1,5 +1,7 @@
 # Wiki changes to make when 2.0.4 part 3 ships
 
+**Applied 2026-12-21** with the part 3 release (0dc6465a): published as Wiki v34 (25 topics, 32,985 bytes) and Future Updates v24 (36 plans, 10,938 bytes), with Avi's go ("Release now (Recommended)"). `wiki.draft.json` and `future-updates.draft.json` now equal the published documents. Kit: parent `logs/p206-release-204p3-20261221/`.
+
 Staged 2026-12-21 at Task 9. Nothing here is published, and `wiki.draft.json` and `future-updates.draft.json` are NOT edited yet: as in part 2, the release step applies these edits to the drafts, publishes them with Avi's go, and then marks this file Applied. Do not apply it before part 3 ships.
 
 ## Size check (measured 21 December)

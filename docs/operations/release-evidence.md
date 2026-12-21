@@ -2067,3 +2067,25 @@ exactly what went live). Evidence: parent `logs/p206-release-204p2-20261219/` (R
 - **Not yet done:** part 3 (camp menus and the schedule picture cards; Codex drawing the cards' missing art), part 4 (the
   paid class change and points reset, emotes, Season pass Wear), then the pet coats build. The clips session was asked to
   make and publish the 2.0.4 patch video and the brief posts.
+
+## Camp menus, schedule picture cards, sell or salvage many and Try other points (patch 2.0.4 part 3) released — 2026-12-21
+
+Avi's go (21 Dec morning form, "Release now (Recommended)"): put part 3 live, publish its Wiki and Future Updates changes and
+patch note, and tell the clips session for the patch video. Client only: no migration (`git diff origin/release 0dc6465a --
+supabase/migrations` empty); the one `supabase/` change is a type-only line in `_shared/contracts/reads.ts`, so no Edge
+deploy. Candidate `0dc6465a` (claude/2.0, exactly what went live). Evidence: parent `logs/p206-release-204p3-20261221/`
+(RUNBOOK.md, Pages and Game Info files, go-times.txt) and the gate in parent `logs/p206-part3-gate-20261221/`.
+
+- **Gate:** passed 12 of 12 on `0dc6465a` (database 1,251; browser 3,320 of 3,320 case identities in both modes); the Edge
+  container start time was unchanged.
+- **Client about 07:49 Israel (05:49 UTC):** release `3343fbc3..0dc6465a` (fast-forward). The Cloudflare Pages check succeeded
+  at 05:52:30 UTC (deployment `e6c490c5`, commit 0dc6465); the 27 live asset paths and both pages' HTML equal the
+  deployment's, and the assets differ from the fixes release's.
+- **Game Info:** live Wiki v32 equalled the candidate's draft before the publish. Wiki v34 (25 topics, 32,985 bytes) from
+  `wiki-2.0.4-part-3-pending.md`; Future Updates v24 (36 plans, 10,938 bytes: cleaner-menus, schedule-picture-tiles,
+  sell-or-salvage-many and try-other-points removed; meadow-camp, feedback-follow-ups and class-change-and-reset keep 2.0.4).
+  The 2.0.4 patch record now reads "Gear looks, skins and dyes, new menus and picture cards" with 20 features, and the note
+  "Patch 2.0.4 part 3: new menus and picture cards" is message 23. The repo drafts now equal both documents.
+- **Not yet done:** the Meadow camp (its own small release after its final review fixes and full gate), part 4 (feedback
+  follow-ups, the paid class change and points reset, emotes, Season pass Wear), then the pet coats build. The clips session
+  was told part 3 is live, for the patch video.

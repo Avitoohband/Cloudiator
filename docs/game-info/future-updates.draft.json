@@ -42,24 +42,6 @@
       "title": "More Ludus Nimbus gladiators"
     },
     {
-      "id": "cleaner-menus",
-      "body": "Find your way around camp with pixel icons on desktop and a compact menu on phones. Roomier panels give you one main action at a time. Use the tabs or arrows to change sections, More for extra actions and Details for longer help. My gladiator gets a Find my gladiator button: in the camp it shows your gladiator on the map, and while it is away it opens the live view of where it is.",
-      "title": "Cleaner menus",
-      "patch": "2.0.4"
-    },
-    {
-      "id": "sell-or-salvage-many",
-      "title": "Sell or salvage many items at once",
-      "patch": "2.0.4",
-      "body": "In Inventory you will be able to tick several different items and sell or salvage them all with one confirm."
-    },
-    {
-      "id": "try-other-points",
-      "title": "Try other points before you change them",
-      "patch": "2.0.4",
-      "body": "In Plan a build you will be able to try a different spread of your points, even lower ones, see how your stats change, and fight the practice dummy with them. Nothing is saved until you choose."
-    },
-    {
       "id": "meadow-camp",
       "title": "More room around camp",
       "patch": "2.0.4",
@@ -91,12 +73,6 @@
       "id": "more-game-sounds",
       "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music.",
       "title": "More sounds in the game"
-    },
-    {
-      "id": "schedule-picture-tiles",
-      "body": "Choosing Morning, Afternoon or Evening will show pictures instead of a list, in two sizes. Small tiles show many places at once: the Arena, an expedition, the dragon of the Cinder Aerie and more. Big cards fill the window one at a time: swipe left and right to see each place's foes and boss, what happens there and the items, gold and XP it can give.",
-      "patch": "2.0.4",
-      "title": "Pictures for your day plans"
     },
     {
       "id": "friend-search",

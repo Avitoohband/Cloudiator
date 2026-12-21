@@ -5,6 +5,9 @@ import { screenToWorld, worldToScreen } from '../../src/game/iso';
 import { hidesActor } from '../../src/game/depth';
 import { SLOT_MS } from '../../src/game/lighting';
 import { campOccluders } from '../fixtures/camp-occluders';
+import { NPC_ROUTINES, planNpcPosition } from '../../src/game/npcs';
+import type { MapData } from '../../src/game/assets';
+import { readFileSync } from 'node:fs';
 import { dungeonLiveData, routeLiveReads, seedSession } from './live-routes';
 import { campReady, closeMenu, openMenu, quietArrivals } from './shell-helpers';
 import { cosmeticsPanel, openSection, sectionBar, sectionStrip, sectionTab, shownSection } from './section-helpers';
@@ -161,6 +164,7 @@ test.describe('My gladiator Overview (fixture preview)', () => {
     const base = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
     const slotStart = base - (base % SLOT_MS);
     const occluders = campOccluders();
+    const coveredAt = (x: number, y: number) => occluders.filter(o => hidesActor(o.image, o.alphaAt, worldToScreen(x, y))).map(o => o.id).sort();
     const ownerNow = async () => (await campState(page)).actors.find(actor => actor.id === ownerId)!;
     const place = async (location: string, slot: number) => {
       await page.evaluate(({ id, location, slot, at }) => {
@@ -200,16 +204,28 @@ test.describe('My gladiator Overview (fixture preview)', () => {
         expect(at, where).not.toBeNull();
         expect(at.x, where).toBeGreaterThan(0); expect(at.x, where).toBeLessThan(box.width);
         expect(at.y, where).toBeGreaterThan(0); expect(at.y, where).toBeLessThan(box.height);
-        // No building that hides the owner stays drawn over them: each is faded.
+        // No building that hides the owner stays drawn over them: the faded buildings are exactly those over them (the fade lands a
+        // scene tick after the selection, so it is polled).
         const state = await campState(page), now = state.actors.find(actor => actor.id === ownerId)!;
-        const covering = occluders.filter(o => hidesActor(o.image, o.alphaAt, worldToScreen(now.x, now.y))).map(o => o.id);
-        for (const id of covering) expect(state.faded, `${where}: ${id} stays over the owner`).toContain(id);
-        // A tap on the body reaches the owner: their profile opens. The tap is the middle of the click box (a sleeper's box covers the
-        // lying body, and `screenOf`, 20 art px over the feet, lies just over its top edge).
+        const covering = coveredAt(now.x, now.y);
+        await expect.poll(async () => [...(await campState(page)).faded].sort(), { message: `${where}: faded buildings` }).toEqual(covering);
+        // A tap reaches the owner: their profile opens. For a standing owner the tap is `screenOf`, the point the camp reports, and it
+        // lies inside the click box. A sleeper's box covers the lying body and `screenOf` (20 art px over the feet) lies about 3 art px
+        // over its top edge (known offset), so the tap is the middle of the box.
         const { camera } = state;
-        const tap = { x: box.x + (now.hit.x + now.hit.width / 2 - camera.worldView.x) * camera.zoom, y: box.y + (now.hit.y + now.hit.height / 2 - camera.worldView.y) * camera.zoom };
-        expect(tap.x, where).toBeGreaterThan(box.x); expect(tap.x, where).toBeLessThan(box.x + box.width);
-        expect(tap.y, where).toBeGreaterThan(box.y); expect(tap.y, where).toBeLessThan(box.y + box.height);
+        const inCanvas = (hit: { x: number; y: number; width: number; height: number }) => ({ left: (hit.x - camera.worldView.x) * camera.zoom, top: (hit.y - camera.worldView.y) * camera.zoom, right: (hit.x + hit.width - camera.worldView.x) * camera.zoom, bottom: (hit.y + hit.height - camera.worldView.y) * camera.zoom });
+        const hitBox = inCanvas(now.hit);
+        let tap: { x: number; y: number };
+        if (owner.action === 'sleep') {
+          expect(at.x, where).toBeGreaterThan(hitBox.left); expect(at.x, where).toBeLessThan(hitBox.right);
+          expect(hitBox.top - at.y, `${where}: screenOf over the box's top edge`).toBeGreaterThanOrEqual(0);
+          expect(hitBox.top - at.y, `${where}: screenOf within 3 art px of the box`).toBeLessThanOrEqual(3 * camera.zoom + 0.5);
+          tap = { x: box.x + (hitBox.left + hitBox.right) / 2, y: box.y + (hitBox.top + hitBox.bottom) / 2 };
+        } else {
+          expect(at.x, where).toBeGreaterThanOrEqual(hitBox.left); expect(at.x, where).toBeLessThanOrEqual(hitBox.right);
+          expect(at.y, where).toBeGreaterThanOrEqual(hitBox.top); expect(at.y, where).toBeLessThanOrEqual(hitBox.bottom);
+          tap = { x: box.x + at.x, y: box.y + at.y };
+        }
         // The profile opens; an Arena entrant opens its Arena card instead (a tap on a fighter there).
         const arena = zone === 'arena';
         const answer = arena ? page.getByRole('dialog', { name: 'Arena', exact: true }) : page.getByRole('dialog', { name: /^Profile: /u });
@@ -223,6 +239,30 @@ test.describe('My gladiator Overview (fixture preview)', () => {
       }
       expect(tried, `${zone} was reached`).toBeGreaterThan(0);
     }
+    // No fixture position puts the owner behind a building (the Meadow keeps every station in clear view; 24 slots per zone were probed), so
+    // the comparisons above are empty against empty; the next case is the control over a real occluder.
+  });
+
+  // Control for the case above: the same exact-fade check, over a real occluder, the North Wall Patrol passing behind a hall (as camp.spec.ts).
+  test('Find fades exactly the buildings over a hidden target (control for the zone case)', async ({ page }) => {
+    await quietArrivals(page.context());
+    await page.goto('/game/?mode=fixture'); await campReady(page);
+    const base = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    const occluders = campOccluders();
+    const coveredAt = (x: number, y: number) => occluders.filter(o => hidesActor(o.image, o.alphaAt, worldToScreen(x, y))).map(o => o.id).sort();
+    const map = JSON.parse(readFileSync('public/assets/camp/map.json', 'utf8')) as MapData;
+    let moment: { periodMs: number; t: number; x: number; y: number; npcId: string } | null = null;
+    for (const routine of NPC_ROUTINES) for (let t = 0; t < routine.periodMs && !moment; t += 250) {
+      const p = planNpcPosition(routine, map, t);
+      if (coveredAt(p.x, p.y).length) moment = { periodMs: routine.periodMs, t, x: p.x, y: p.y, npcId: routine.npcId };
+    }
+    expect(moment, 'some NPC route passes behind a building').not.toBeNull();
+    const cover = coveredAt(moment!.x, moment!.y);
+    expect(cover.length).toBeGreaterThan(0);
+    await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), base - (base % moment!.periodMs) + moment!.t);
+    await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 2), { x: moment!.x, y: moment!.y });
+    await page.evaluate(id => window.__cloudiatorCamp!.emit('find-character', { gladiatorId: id }), `npc:${moment!.npcId}`);
+    await expect.poll(async () => [...(await campState(page)).faded].sort(), { message: 'the hall over the NPC is faded' }).toEqual(cover);
   });
 });
 

@@ -14,6 +14,7 @@ import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
 import { lightingAt } from './lighting';
 import { decalStamps } from './ground-decals';
+import { bleedJoins, joinedSides, sliceColumns } from './prop-joins';
 
 type Phaser = typeof PhaserNS;
 type Image = PhaserNS.GameObjects.Image;
@@ -42,7 +43,7 @@ type PropGroup = Omit<PlacedImage, 'slices'> & {
 };
 
 export type MapLayer = {
-  /** Paints the baked ground again (render textures come back empty after a WebGL context restore). */
+  /** Paints the baked ground and the props' joins again (render textures come back empty, and atlases as loaded, after a WebGL context restore). */
   paint(): void;
   /** The light at display time `now` (steady torches with reduced motion) and the props' own loops (still with reduced motion). */
   update(now: number, reducedMotion: boolean): void;
@@ -58,6 +59,8 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
   const tileBounds = mapScreenBounds(map.width, map.height);
   const bounds: Rect = { x: tileBounds.x, y: tileBounds.y - 96, width: tileBounds.width, height: tileBounds.height + 96 };
   let groundChunks: { rt: PhaserNS.GameObjects.RenderTexture; left: number; top: number; tiles: { frame: string; left: number; top: number }[]; decals: { frame: string; left: number; top: number }[] }[] = [];
+  const propsAtlas = manifest.atlases[map.propsAtlas];
+  const joins = joinedSides(map.props, propsAtlas.frames);
   const propGroups: PropGroup[] = [];
   const faded = new Set<PropGroup>();
   const alphaMasks = new Map<string, { width: number; alpha: Uint8Array }>();
@@ -105,10 +108,11 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
       for (const d of decals) rt.stamp(map.propsAtlas, d.frame, d.left - left, d.top - top, { originX: 0, originY: 0 });
       rt.render();
     }
+    bleedJoins(scene, propsAtlas, joins);
   }
 
   function buildProps() {
-    const frames = manifest.atlases[map.propsAtlas].frames;
+    const { frames } = propsAtlas;
     for (const p of map.props) {
       const s = worldToScreen(p.x, p.y);
       const f = frames[p.frame];
@@ -121,7 +125,8 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
       for (const slice of slices) {
         // Wide props draw as slices so an actor in front of any face draws over it (src/game/depth.ts).
         const image = scene.add.image(s.x, s.y, map.propsAtlas, p.frame).setDepth(s.y + slice.depthOffset);
-        if (!whole) image.setCrop(slice.left + f.anchorX, 0, slice.width, f.h);
+        const columns = sliceColumns(slice, f, joins.get(p.frame));
+        if (!whole || columns.width !== f.w) image.setCrop(columns.x, 0, columns.width, f.h);
         group.images.push(image);
         group.slices.push({ x0: s.x + slice.left, x1: s.x + slice.left + slice.width, depth: s.y + slice.depthOffset, left: slice.left, width: slice.width });
       }

@@ -39,6 +39,7 @@ import { STROLL_PACE, STROLL_TILES_PER_SECOND, strollJoin, strollRoutine } from 
 import { SLOT_MS, lightingAt } from './lighting';
 import { decalStamps } from './ground-decals';
 import { WATER_BG } from './map-layer';
+import { bleedJoins, joinedSides, sliceColumns } from './prop-joins';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
 import type { ArenaFightSummary, SceneBridge } from './bridge';
 import { DEFAULT_LABEL_PREFS, FADED_LABEL_ALPHA, labelScale, labelsShown as namesShown, tidyLabels, type LabelPrefs, type TidyItem } from './labels';
@@ -396,6 +397,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     pointer: null as Point | null, now: 0, elapsed: 0, delta: 0 };
   const actorBounds = { x: 0, y: 0, width: 0, height: 0 };
   const animatedProps: { image: Image; anim: AnimationDef; index: number }[] = [];
+  const propsAtlas = manifest.atlases[map.propsAtlas];
+  const joins = joinedSides(map.props, propsAtlas.frames);
   const propGroups: PropGroup[] = [];
   const faded = new Set<PropGroup>();
   const alphaMasks = new Map<string, { width: number; alpha: Uint8Array }>();
@@ -471,8 +474,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         document.addEventListener('visibilitychange', resetCombatSound);
         window.addEventListener('blur', resetCombatSound);
       }
-      // Render textures come back empty after a WebGL context restore; repaint the baked ground.
-      const repaint = () => { this.paintGround(); seasonal.restore(); };
+      // After a WebGL context restore render textures come back empty and atlases as loaded; repaint the baked ground and the props' joins.
+      const repaint = () => { this.paintGround(); bleedJoins(this, propsAtlas, joins); seasonal.restore(); };
       this.renderer.on(P.Renderer.Events.RESTORE_WEBGL, repaint);
       this.events.once(P.Scenes.Events.DESTROY, () => this.renderer.off(P.Renderer.Events.RESTORE_WEBGL, repaint));
     }
@@ -494,6 +497,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         // The water around the island (the Meadow, 2.0.4): what shows past the baked ground at every zoom.
         this.cameras.main.setBackgroundColor(WATER_BG);
         this.buildGround();
+        bleedJoins(this, propsAtlas, joins);
         this.buildProps();
         this.blockHiddenTiles();
         this.buildLights();
@@ -592,7 +596,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       for (const slice of slices) {
         // Wide props draw as slices so actors in front of any face draw over it (src/game/depth.ts).
         const image = this.add.image(s.x, s.y, atlas, p.frame).setDepth(s.y + slice.depthOffset);
-        if (!whole) image.setCrop(slice.left + f.anchorX, 0, slice.width, f.h);
+        const columns = sliceColumns(slice, f, atlas === map.propsAtlas ? joins.get(p.frame) : undefined);
+        if (!whole || columns.width !== f.w) image.setCrop(columns.x, 0, columns.width, f.h);
         group.images.push(image);
         group.slices.push({ x0: s.x + slice.left, x1: s.x + slice.left + slice.width, depth: s.y + slice.depthOffset, left: slice.left, width: slice.width });
       }

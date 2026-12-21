@@ -129,6 +129,8 @@ export type DailyRewardValue = { day: number; gold: number; renown: number; salv
   staminaPotions?: number; healthPotions?: number; potionsSoldFor?: number };
 /** Patch 2.0.3 (SQL64, M56): the welcome gift's units and gold, always 3, 3 and 100. */
 export type WelcomeGiftValue = { healthPotions: number; staminaPotions: number; gold: number };
+/** Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): what a claimed gift added; `staminaRefilled` is true when the gift refilled stamina. */
+export type GiftValue = { giftId: string; gold: number; healthPotions: number; staminaPotions: number; staminaRefilled: boolean };
 /** 2.0.4: `unused` is the stock of that color after the command. */
 export type BuyDyeValue = { color: DyeId; unused: number };
 export type UseDyeValue = { color: DyeId; endsAtMs: number; unused: number };
@@ -174,6 +176,8 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | Ho
   | { kind: 'claim-daily-reward' }
   // Patch 2.0.3 (SQL64, M56): the welcome gift; no other field (the server decides eligibility and the gift).
   | { kind: 'claim-welcome-gift' }
+  // Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): one gift card by its id (a-z, 0-9 and dashes, 3 to 48); the server decides eligibility and the contents.
+  | { kind: 'claim-gift'; giftId: string }
   | { kind: 'claim-season-day'; gladiatorId: GladiatorId; seasonId: string }
   | { kind: 'claim-season-reward'; gladiatorId: GladiatorId; seasonId: string; milestoneId: SeasonRewardSku }
   | { kind: 'drink-stamina-potion' }
@@ -190,6 +194,7 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | Ho
 ));
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
 export type ClaimWelcomeGiftCommand = Extract<GameCommand, { kind: 'claim-welcome-gift' }>;
+export type ClaimGiftCommand = Extract<GameCommand, { kind: 'claim-gift' }>;
 export type SeasonPassCommand = Extract<GameCommand, { kind: 'claim-season-day' | 'claim-season-reward' }>;
 export type DrinkStaminaCommand = Extract<GameCommand, { kind: 'drink-stamina-potion' }>;
 export type SalvageItemCommand = Extract<GameCommand, { kind: 'salvage-item' }>;

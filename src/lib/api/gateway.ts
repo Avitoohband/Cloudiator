@@ -9,7 +9,7 @@ import { CATALOG_V2 } from '@domain/catalog-v2';
 import type { RaidOwnerRead, RaidReadRequest, RaidRunRead } from '@contracts/raids';
 import { isRotationCommandKind, isRotationMutationValue, parseScheduleRotationsRead, type RotationReadRequest, type ScheduleRotationsRead } from '@contracts/rotations';
 import type { ReplayLook } from '../../game/replay-looks';
-import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, WelcomeGiftStatus, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
+import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OpenGift, WelcomeGiftStatus, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
 import type { CheckoutRequest, CheckoutResult, SupporterShopReadRequest } from '@contracts/payments';
@@ -19,7 +19,7 @@ import { parseSeasonPass, type SeasonPass } from './season-pass';
 import { crossoverSearch, parseCrossovers, type CrossoverQuery, type CrossoverRead } from './crossovers';
 export type { SupporterShopRead } from './payments';
 import {
-  GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readWelcomeGift, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
+  GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOpenGifts, readWelcomeGift, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
   readDemotionNotices, readRecent, readResultBouts, readRestAfter, readRested, readDrank, readSeasonDemotions, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
   type ResultsSinceRead, type ResultBouts, type DemotionNotice, type SeasonDemotion,
   type DrankActivity, type ProfileRead, type RestedActivity, type RevisionRead, type ShownMessage,
@@ -177,6 +177,11 @@ export interface GameGateway {
    * a backend or a session it rejects as the other owner reads do. The fixture preview answers none.
    */
   welcomeGift?(): Promise<WelcomeGiftStatus>;
+  /**
+   * Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): the gifts the signed-in player can claim now, oldest closing first (at most 10). A failed or
+   * malformed read is an empty list; without a backend or a session it rejects as the other owner reads do. The fixture preview has none.
+   */
+  openGifts?(): Promise<OpenGift[]>;
   /**
    * Patch 1.9 (M37): one page (20) of any gladiator's public history of one kind (`arena`, `tournament` or `expedition`), newest first;
    * `cursor` is a page's `nextCursor`. Public: a visitor, another player and the owner read the same rows, with no reward of any kind;
@@ -425,7 +430,7 @@ export function createLiveGateway(): GameGateway {
     async command<T>(input: CommandInput): Promise<CommandResult<T>> {
       // A presence has no receipt: it goes through `sendPresence`.
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !isRotationCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
-        'buy-listing', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward', 'claim-welcome-gift',
+        'buy-listing', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward', 'claim-welcome-gift', 'claim-gift',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'buy-dye', 'use-dye', 'claim-season-day', 'claim-season-reward',
         'plan-deep', 'cancel-deep', 'save-pve-role', 'plan-solo-raid', 'cancel-raid', 'accept-quest', 'finish-quest'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
@@ -541,6 +546,7 @@ export function createLiveGateway(): GameGateway {
     resultsSince: (gladiatorId, sinceMs) => read(client => readResultsSince(client, gladiatorId, sinceMs)),
     feedback: () => read(readOwnFeedback),
     welcomeGift: () => read(readWelcomeGift),
+    openGifts: () => read(readOpenGifts),
     bouts: (filter, cursor) => read(client => readBouts(client, filter, cursor)),
     world: () => publicRead(readWorld), revision: () => publicRead(readRevision),
     timeline: id => publicRead((client, account) => readTimeline(client, id, { ownerSummary: account !== null })),

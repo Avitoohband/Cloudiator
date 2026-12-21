@@ -52,6 +52,9 @@ export type DeepBookingReceipt = { depth: DeepDepth; difficulty?: HardDifficulty
 /** Today's claim's day, or the day a claim now pays; the server decides the UTC day and streak. */
 /** Patch 2.0.3 (SQL64, M56): the signed-in player's welcome gift, from public.welcome_gift_state; none without a row. */
 export type WelcomeGiftStatus = 'ready' | 'claimed' | 'none';
+/** Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): a gift the signed-in player can claim now, from public.open_gifts; `closesAtMs` is when it goes away. */
+export type OpenGift = { giftId: string; title: string; message: string; gold: number; healthPotions: number; staminaPotions: number;
+  refillStamina: boolean; closesAtMs: number };
 export type DailyRewardState = { day: number; missed: boolean; nextDayAtMs: number; claimed: DailyRewardValue | null };
 /** Authenticated owner-only management DTO. No private activity planning inputs. */
 export type OwnerState = {

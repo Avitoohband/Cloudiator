@@ -232,6 +232,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     checkout: async () => ({ ok: false, code: 'unavailable' }),
     // Patch 2.0.3: the fixture preview shows no welcome gift (its command is refused like every other).
     welcomeGift: async () => 'none' as const,
+    // Patch 2.0.5: nor any gift card.
+    openGifts: async () => [],
     command: async <T,>(input: GameCommand): Promise<CommandResult<T>> => {
       if (input.kind === 'buy-dye' || input.kind === 'use-dye') {
         if (!isDyeId(input.color)) return { ok: false, code: 'invalid' };

@@ -7,7 +7,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { BrowserContext, Page, Request, Route } from '@playwright/test';
 import type { ActivitySummary, RevealedTimeline } from '../../supabase/functions/_shared/contracts/events';
-import type { GameMessage, MarketListing, OwnFeedback, OwnerState, WelcomeGiftStatus, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
+import type { GameMessage, MarketListing, OwnFeedback, OwnerState, OpenGift, WelcomeGiftStatus, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
 import { isLegacySku, isSeasonPassSku, parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
@@ -145,6 +145,8 @@ export type LiveData = {
   feedback?: readonly OwnFeedback[];
   /** Patch 2.0.3 (SQL64, M56): the owner's welcome gift; absent = no row (the camp shows no card). */
   welcomeGift?: WelcomeGiftStatus;
+  /** Patch 2.0.5 (SQL72, M63): the owner's open gifts as open_gifts answers them; absent = none (the camp shows no gift card). */
+  gifts?: readonly OpenGift[];
   /**
    * Patch 1.9 Task 27: the public history (the M37 `gladiator_history_reads` view rows, snake_case, each with its `gladiator_id`), readable by
    * visitors too. Since S-02 (2.0) the transport serves them only through the two history functions (`historyCall`): one gladiator's page
@@ -231,6 +233,8 @@ export type LiveTransport = {
   setFeedback(feedback: readonly OwnFeedback[]): void;
   /** Patch 2.0.3: the owner's welcome gift as welcome_gift_state answers it next (undefined = no row). */
   setWelcomeGift(status: WelcomeGiftStatus | undefined): void;
+  /** Patch 2.0.5: the owner's open gifts as open_gifts answers them next (undefined = none). */
+  setGifts(gifts: readonly OpenGift[] | undefined): void;
   /** Replaces the revision's published slot (a slot's publication), or restores the default with undefined. */
   setPublishedSlotIndex(published: ((serverNowMs: number) => number | null) | undefined): void;
   /** Answers a table's requests `ms` later (a slow page of a load). */
@@ -408,6 +412,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     setBouts: bouts => { data.bouts = bouts; },
     setFeedback: feedback => { data.feedback = feedback; },
     setWelcomeGift: status => { data.welcomeGift = status; },
+    setGifts: gifts => { data.gifts = gifts; },
     setPublishedSlotIndex: published => { data.publishedSlotIndex = published; },
     delay: (table, ms) => { delays.set(table, ms); },
     hold: table => {
@@ -649,6 +654,9 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     // Patch 2.0.3 (M56): the signed-in owner's welcome gift (security-invoker view filtered by auth.uid()); no row unless a spec sets it.
     welcome_gift_state: { private: true, rows: ownsRows && data.welcomeGift && owner
       ? [{ gladiator_id: owner.gladiatorId, status: data.welcomeGift }] : [] },
+    // Patch 2.0.5 (M63): the signed-in owner's open gifts (security-invoker view; the real one filters by the game's clock and eligibility).
+    open_gifts: { private: true, rows: ownsRows && owner ? (data.gifts ?? []).map(g => ({ gift_id: g.giftId, title: g.title, message: g.message, gold: g.gold,
+      health_potions: g.healthPotions, stamina_potions: g.staminaPotions, refill_stamina: g.refillStamina, closes_at_ms: g.closesAtMs })) : [] },
   };
 }
 

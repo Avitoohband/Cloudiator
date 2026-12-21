@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityId, Attributes, ClassId, DungeonSiteId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
 import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, ItemTier, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { PveRoleXp } from '@contracts/roles';
-import type { WelcomeGiftStatus } from '@contracts/reads';
+import type { OpenGift, WelcomeGiftStatus } from '@contracts/reads';
 import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
 import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
@@ -562,6 +562,32 @@ export async function readWelcomeGift(client: SupabaseClient): Promise<WelcomeGi
     return status === 'ready' || status === 'claimed' ? status : 'none';
   } catch {
     return 'none';
+  }
+}
+/** Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): the most gifts the camp ever shows at once (one card at a time; the rest wait). */
+const GIFT_PAGE = 10;
+type GiftRow = { gift_id: unknown; title: unknown; message: unknown; gold: unknown; health_potions: unknown; stamina_potions: unknown;
+  refill_stamina: unknown; closes_at_ms: unknown };
+/**
+ * Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): the gifts the signed-in player can claim now, from `public.open_gifts` (the view filters by the
+ * caller and the game's clock), the one that closes first coming first. Never throws: a row with any wrong field is dropped, and a refusal,
+ * a failed request or a body that is not a list read as `[]`, so the camp shows no card.
+ */
+export async function readOpenGifts(client: SupabaseClient): Promise<OpenGift[]> {
+  try {
+    const { data, error } = await client.from('open_gifts').select('gift_id,title,message,gold,health_potions,stamina_potions,refill_stamina,closes_at_ms')
+      .order('closes_at_ms', { ascending: true }).order('gift_id', { ascending: true }).limit(GIFT_PAGE);
+    if (error || !Array.isArray(data)) return [];
+    const gifts: OpenGift[] = [];
+    for (const row of (data as unknown as GiftRow[]).slice(0, GIFT_PAGE)) {
+      const gold = wholeOf(row?.gold), healthPotions = wholeOf(row?.health_potions), staminaPotions = wholeOf(row?.stamina_potions), closesAtMs = wholeOf(row?.closes_at_ms);
+      if (typeof row?.gift_id !== 'string' || typeof row.title !== 'string' || typeof row.message !== 'string' || typeof row.refill_stamina !== 'boolean'
+        || gold === null || healthPotions === null || staminaPotions === null || closesAtMs === null) continue;
+      gifts.push({ giftId: row.gift_id, title: row.title, message: row.message, gold, healthPotions, staminaPotions, refillStamina: row.refill_stamina, closesAtMs });
+    }
+    return gifts;
+  } catch {
+    return [];
   }
 }
 /** How many of the account's own feedback My feedback lists, newest first (5 a game day: today's are always among them). */

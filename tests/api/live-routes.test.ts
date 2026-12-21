@@ -83,3 +83,19 @@ test('the shared browser transport serves welcome_gift_state to its owner only, 
   expect(liveRows('welcome_gift_state', params, state('someone-else', 'ready'))).toEqual([]);
   expect(liveRows('welcome_gift_state', params, state(null, 'ready'))).toBe('refused');
 });
+
+// Patch 2.0.5 (SQL72, M63): the open gifts view, the signed-in owner's alone; no row unless a spec sets gifts.
+test('the shared browser transport serves open_gifts to its owner only, and no row by default (gifts)', async () => {
+  const { liveRows } = await import('../browser/live-routes');
+  const { ownerFixture } = await import('../fixtures/domain');
+  const now = Date.UTC(2026, 11, 22), world = emptyWorld(now), params = new URLSearchParams('select=gift_id,title,message,gold,health_potions,stamina_potions,refill_stamina,closes_at_ms&limit=10');
+  const gift = { giftId: 'frozen-day-2026-12', title: 'Sorry for the frozen day', message: 'Here is a gift.', gold: 200, healthPotions: 3, staminaPotions: 3,
+    refillStamina: true, closesAtMs: 1799107200000 };
+  const state = (reader: string | null, gifts?: readonly typeof gift[]) =>
+    ({ world, owner: ownerFixture, now, reader, data: { world, ownerAccountId: 'owner', ...(gifts ? { gifts } : {}) } });
+  expect(liveRows('open_gifts', params, state('owner', [gift]))).toEqual([{ gift_id: gift.giftId, title: gift.title, message: gift.message, gold: 200,
+    health_potions: 3, stamina_potions: 3, refill_stamina: true, closes_at_ms: gift.closesAtMs }]);
+  expect(liveRows('open_gifts', params, state('owner'))).toEqual([]);
+  expect(liveRows('open_gifts', params, state('someone-else', [gift]))).toEqual([]);
+  expect(liveRows('open_gifts', params, state(null, [gift]))).toBe('refused');
+});

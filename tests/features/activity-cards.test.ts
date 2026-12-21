@@ -131,7 +131,7 @@ describe('the activity cards', () => {
 
     expect(names('woodland')).toEqual(['Dire wolf', 'Timber wolf', 'Dire wolf']);
     expect(keys('woodland')).toEqual(['dire-wolf', 'timber-wolf', 'dire-wolf']);
-    expect(bosses('woodland')).toEqual([false, false, true]);
+    expect(bosses('woodland')).toEqual([false, false, false]);
     expect(keys('slatewater-ford')).toEqual(['reed-crawler', 'ford-scavenger', 'slateback']);
     expect(bosses('slatewater-ford')).toEqual([false, false, true]);
 

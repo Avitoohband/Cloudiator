@@ -4,7 +4,7 @@ import type { OwnerState } from '@contracts/reads';
 import type { PveRolesState } from '@contracts/roles';
 import type { RotationCommand } from '@contracts/rotations';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
-import { noHorizontalScroll } from './a11y-helpers';
+import { focusDrops, noHorizontalScroll, watchFocus } from './a11y-helpers';
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import { routeLiveReads, seedSession } from './live-routes';
 import { MORNING, rotationsFixture } from './rotations-fixture';
@@ -472,6 +472,42 @@ test.describe('Schedule picture cards', () => {
     await expect(pickerBar(menu).getByRole('button', { name: 'Save this change', exact: true })).toBeDisabled();
     expect(fixture.commands).toEqual([]);
   });
+
+  // Final review (Minor 1): a slot that starts while a keyboard player is on a picker button must not drop the focus to <body>. The
+  // buttons are aria-disabled, not disabled, so they keep the focus (Chrome blurs a natively disabled button a frame after the shell's
+  // focus rescue has looked), and a press on them is ignored.
+  for (const control of ['the Afternoon phase button', 'Save this change'] as const) {
+    test(`stale_day_plans_keeps_keyboard_focus_on: ${control}`, async ({ context, page }) => {
+      await watchFocus(page);
+      await quietArrivals(context);
+      const fixture = await rotationsFixture(context);
+      await page.goto('/game/');
+      const menu = await openMenu(page, 'Schedule');
+      await sectionTab(menu, 'Day plans').click();
+      await dayCard(menu, 'Afternoon').getByRole('button', { name: 'Change once Afternoon', exact: true }).click();
+      await openCard(menu, 'Slatewater Ford');
+      const phase = menu.getByRole('group', { name: 'Time of day', exact: true }).getByRole('button', { name: 'Afternoon', exact: true });
+      const save = pickerBar(menu).getByRole('button', { name: 'Save this change', exact: true });
+      const focused = control === 'Save this change' ? save : phase;
+      await expect(phase).toBeEnabled();
+      await focused.focus();
+      await expect(focused).toBeFocused();
+      fixture.setRunning(MORNING + 1);
+      fixture.live.setOwner({ ...fixture.owner, scheduleVersion: fixture.owner.scheduleVersion + 1 });
+      fixture.live.setWorld({ ...fixture.world, revision: randomUUID() });
+      await expect.poll(async () => {
+        await page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+        return phase.isDisabled();
+      }, { timeout: 20_000, intervals: [500, 1_000, 2_200] }).toBe(true);
+      await expect(save).toBeDisabled();
+      // Let any native blur and the shell's rescue settle, then check where the focus is.
+      await page.waitForTimeout(300);
+      await expect(focused).toBeFocused();
+      expect(await focusDrops(page), 'the focus never fell to <body>').toEqual([]);
+      await focused.press('Enter');
+      expect(fixture.commands).toEqual([]);
+    });
+  }
 
   test('below_level_5_and_visitors', async ({ browser, context, page }, info) => {
     await quietArrivals(context);

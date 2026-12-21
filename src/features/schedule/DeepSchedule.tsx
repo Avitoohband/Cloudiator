@@ -120,7 +120,8 @@ export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, re
   }
   const time = booked ? slotTimeText(booked.slotIndex * RULES_V1.clock.slotMs, nowMs, clock) : null;
   return <section className={styles.deep} aria-label="The Deep" onKeyDown={event => {
-    if (event.key !== 'Escape') return;
+    // Each layer closes only itself: an inner layer that handled this Escape has called preventDefault.
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault(); event.stopPropagation(); onBack();
   }}>
     <h4>The Deep</h4>

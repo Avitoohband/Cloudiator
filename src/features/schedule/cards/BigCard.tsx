@@ -213,8 +213,11 @@ export function BigCard(props: BigCardProps) {
       <div className={styles.bar} data-picker-bar="">
         <p role="status" className={styles.status} data-warn={warn ? '' : undefined}>{view.status}</p>
         <div className={styles.barButtons}>
-          <button type="button" id={primaryId} className="primary-button" disabled={view.primary.disabled}
-            onClick={event => props.onPress(view.primary.kind, event.currentTarget)}>{view.primary.label}</button>
+          {/* Final review (Minor 1, ruling): aria-disabled, not disabled. A background read (the slot starts, the Deep answers) can turn
+              this button unavailable while a keyboard player is on it; a natively disabled button is blurred to <body> a frame after the
+              focus rescue has looked. It keeps the focus and the press is ignored here. */}
+          <button type="button" id={primaryId} className="primary-button" aria-disabled={view.primary.disabled || undefined}
+            onClick={event => { if (!view.primary.disabled) props.onPress(view.primary.kind, event.currentTarget); }}>{view.primary.label}</button>
           {/* 2.0.4 part 3 (Task 6): a read can take an outlined button away while it has the focus (a booking made elsewhere removes
               Ironwake's Choose party); the shell's focus rescue then gives the focus to the card's own button. */}
           {view.extras.map(extra => <button key={extra.kind} type="button" className="outline-button" data-focus-fallback={primaryId}

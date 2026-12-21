@@ -33,7 +33,8 @@ describe('the legacy trips', () => {
     // Each name is the game's name for that creature (the dungeon monsters of the same creature).
     const monsters = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [...dungeon.rooms.flat(), dungeon.major]);
     for (const foe of LEGACY_TRIP_FOES[id]) expect(monsters.some(m => m.creature === foe.key && m.name === foe.name), foe.name).toBe(true);
-    expect(LEGACY_TRIP_FOES[id].map(foe => foe.boss)).toEqual([false, false, true]);
+    // The planner runs three fights from one identical enemy template (no scaled last fight, no boss pay): the card shows no Boss.
+    expect(LEGACY_TRIP_FOES[id].map(foe => foe.boss)).toEqual([false, false, false]);
   });
 });
 

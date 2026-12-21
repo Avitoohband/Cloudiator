@@ -34,11 +34,11 @@ main[tabindex="-1"]:focus { outline: none; }
    off, either is the mockup's quiet grey on navy (no fading: the words keep their contrast). */
 .primary-button, .primary-link { display: inline-flex; justify-content: center; gap: 2rem; color: #211605; background: linear-gradient(#ffe3a1, #eab056); padding: .8rem 1.2rem; border: 1px solid #ffd37b; border-radius: 5px; box-shadow: inset 0 -2px 0 #d39137; font-weight: 700; font-size: .85rem; }
 .primary-button { width: 100%; margin: .5rem 0 1rem; }
-.primary-button:hover:enabled, .primary-link:hover { filter: brightness(1.08); }
+.primary-button:hover:enabled:not([aria-disabled="true"]), .primary-link:hover { filter: brightness(1.08); }
 .outline-button { display: inline-flex; justify-content: center; align-items: center; gap: .5rem; color: var(--gold); background: transparent; border: 1px solid #ad8148; border-radius: 5px; font-weight: 700; }
 .outline-button:hover:enabled { color: #fff0cf; background: #26364d; border-color: var(--gold); }
-.primary-button:active:enabled, .outline-button:active:enabled { transform: translateY(1px); }
-.primary-button:disabled, .outline-button:disabled { color: #a4b2c7; background: #192437; border-color: #354356; box-shadow: none; filter: none; opacity: 1; }
+.primary-button:active:enabled:not([aria-disabled="true"]), .outline-button:active:enabled { transform: translateY(1px); }
+.primary-button:disabled, .outline-button:disabled, .primary-button[aria-disabled="true"] { color: #a4b2c7; background: #192437; border-color: #354356; box-shadow: none; filter: none; opacity: 1; }
 /* The shared disclosures (`More` and `Details`, Disclosure.tsx): a rule above, a gold summary, the content under it. Prices, limits,
    blocked reasons and confirmations never go inside. */
 .more, .details { border-top: 1px solid var(--line); padding: 4px 0; }

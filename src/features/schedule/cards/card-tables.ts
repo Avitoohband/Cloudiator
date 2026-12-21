@@ -7,11 +7,11 @@ import type { CardFoe } from './activity-cards';
 
 const foe = (key: string, name: string, boss = false): CardFoe => ({ key, name, boss });
 
-/** The legacy trips' three fights (`CREATURES` in expedition.ts), named as the game names each creature; the last is the boss. */
+/** The legacy trips' three fights (`CREATURES` in expedition.ts), named as the game names each creature. None is a boss: `planExpedition` runs all three from one identical enemy template. */
 export const LEGACY_TRIP_FOES: Readonly<Record<LegacyExpeditionId, readonly CardFoe[]>> = {
-  woodland: [foe('dire-wolf', 'Dire wolf'), foe('timber-wolf', 'Timber wolf'), foe('dire-wolf', 'Dire wolf', true)],
-  outpost: [foe('raider', 'Raider'), foe('raider-archer', 'Raider archer'), foe('raider', 'Raider', true)],
-  mountain: [foe('rock-troll', 'Rock troll'), foe('frost-troll', 'Frost troll'), foe('rock-troll', 'Rock troll', true)],
+  woodland: [foe('dire-wolf', 'Dire wolf'), foe('timber-wolf', 'Timber wolf'), foe('dire-wolf', 'Dire wolf')],
+  outpost: [foe('raider', 'Raider'), foe('raider-archer', 'Raider archer'), foe('raider', 'Raider')],
+  mountain: [foe('rock-troll', 'Rock troll'), foe('frost-troll', 'Frost troll'), foe('rock-troll', 'Rock troll')],
 };
 
 /**

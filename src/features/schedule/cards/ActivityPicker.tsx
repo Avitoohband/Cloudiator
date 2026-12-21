@@ -63,11 +63,11 @@ export type ActivityPickerProps = {
 const PHASE_NAMES: Readonly<Record<Phase, string>> = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
 const count = (value: number) => value.toLocaleString('en-US');
 
-/** The header's "Time of day" switch. */
+/** The header's "Time of day" switch. A phase that is unavailable is aria-disabled, not disabled, so a read cannot drop the focus a player has on it. */
 export function PhaseSwitch({ phase, phases, onPhase }: { phase: Phase; phases: ActivityPickerProps['phases']; onPhase(phase: Phase): void }) {
   return <div role="group" aria-label="Time of day" className={styles.segments}>
-    {phases.map(entry => <button key={entry.phase} type="button" aria-pressed={entry.phase === phase} disabled={entry.disabled !== null}
-      title={entry.disabled ?? undefined} onClick={() => { if (entry.phase !== phase) onPhase(entry.phase); }}>{PHASE_NAMES[entry.phase]}</button>)}
+    {phases.map(entry => <button key={entry.phase} type="button" aria-pressed={entry.phase === phase} aria-disabled={entry.disabled !== null || undefined}
+      title={entry.disabled ?? undefined} onClick={() => { if (entry.disabled === null && entry.phase !== phase) onPhase(entry.phase); }}>{PHASE_NAMES[entry.phase]}</button>)}
   </div>;
 }
 

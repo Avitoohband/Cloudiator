@@ -311,7 +311,7 @@ describe('markup', () => {
     expect(text(examples)).toContain('Examples');
     expect(examples.match(/data-item-icon=/g)).toHaveLength(2);
     expect(shown).toContain('Level 17 needed. You’re level 15.');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Locked<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Locked<\/button>/);
     expect(html).toContain('data-owner-preparation="siltgate-cistern"');
     expect(html).toMatch(/<input type="checkbox"[^>]*\/>Party challenge/);
     expect(shown).toContain('Dungeon');
@@ -420,7 +420,7 @@ describe('markup', () => {
     const html = renderToStaticMarkup(createElement(PhaseSwitch, { phase: 'afternoon', onPhase() {},
       phases: [{ phase: 'morning', disabled: 'This slot has started or has a booking' }, { phase: 'afternoon', disabled: null }, { phase: 'evening', disabled: null }] }));
     expect(html).toMatch(/role="group"[^>]*aria-label="Time of day"/);
-    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*disabled=""[^>]*title="This slot has started or has a booking"[^>]*>Morning<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-disabled="true"[^>]*title="This slot has started or has a booking"[^>]*>Morning<\/button>/);
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Afternoon<\/button>/);
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Evening<\/button>/);
   });

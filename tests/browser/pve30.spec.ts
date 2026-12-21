@@ -4,7 +4,7 @@ import type { ItemInstance, OwnerState } from '@contracts/reads';
 import type { ActivitySummary, RevealedTimeline } from '@contracts/events';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 import { EXPEDITION_FIXTURE_TIMELINES } from '../fixtures/expeditions';
-import { noHorizontalScroll } from './a11y-helpers';
+import { focusDrops, noHorizontalScroll, watchFocus } from './a11y-helpers';
 import { routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
 import { openCard, pageToTile, pickerBar, showAllTiles } from './schedule-helpers';
@@ -32,6 +32,7 @@ async function player(context: BrowserContext, page: Page, level: number, earned
   let planned: { depth: number; slotIndex: number; version: number; status: 'planned' | 'rested' } | null = null;
   let attemptUsed = false, conflict = false;
   let bookingVersion = 0, failDeepRead = false, interruptAfterCommand = false;
+  let holdDeep: Promise<void> | null = null;
   await page.route('**/functions/v1/game-command', async route => {
     if (route.request().method() !== 'POST') return route.fallback();
     const command = route.request().postDataJSON() as Record<string, unknown>;
@@ -40,6 +41,7 @@ async function player(context: BrowserContext, page: Page, level: number, earned
     } });
     const deepRead = () => ({ slotIndex: slot, weekStartMs: Date.UTC(2026, 9, 5), attemptUsed, booking: planned });
     if (command.kind === 'read-deep') {
+      if (holdDeep) await holdDeep;
       if (failDeepRead) { failDeepRead = false; return reply({ ok: false, code: 'unavailable' }, 503); }
       return reply({ ok: true, value: deepRead() });
     }
@@ -75,7 +77,9 @@ async function player(context: BrowserContext, page: Page, level: number, earned
   await page.goto('/game/');
   await expectOwnerShown(page, owner.name);
   return { sent, live, putOwner: (next: OwnerState) => { owner = next; live.setOwner(next); }, owner: () => owner,
-    setUsed: () => { attemptUsed = true; planned = null; }, setConflict: () => { conflict = true; },
+    setUsed: () => { attemptUsed = true; planned = null; },
+    /** Holds the Deep's read until the returned function is called, which also marks the attempt used. */
+    holdDeepRead: () => { let release = () => {}; holdDeep = new Promise<void>(resolve => { release = resolve; }); return () => { attemptUsed = true; planned = null; release(); }; }, setConflict: () => { conflict = true; },
     interruptBookingRead: () => { interruptAfterCommand = true; },
     setRested: () => { planned = { depth: 15, slotIndex: slot, version: 1, status: 'rested' }; } };
 }
@@ -201,6 +205,48 @@ test.describe('PvE to level 30', () => {
     await expect(pickerBar(schedule).getByRole('status')).toHaveText('Attempt used. Next attempt Monday at 00:00 UTC.');
     await expect(pickerBar(schedule).getByRole('button', { name: 'Attempt used', exact: true })).toBeDisabled();
     expect(flow.sent).toEqual([]);
+  });
+
+  // Final review (Minor 1): the Deep read answering "attempt used" turns the focused Plan The Deep into Attempt used. The button is
+  // aria-disabled, so a keyboard player stays on it; the focus never falls to <body>.
+  test('deep_read_answering_keeps_keyboard_focus_on_the_card_button', async ({ context, page }) => {
+    await watchFocus(page);
+    const flow = await player(context, page, 30);
+    const release = flow.holdDeepRead();
+    const schedule = await openMenu(page, 'Schedule');
+    await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
+    await openCard(schedule, 'The Deep');
+    const primary = pickerBar(schedule).getByRole('button', { name: 'Plan The Deep', exact: true });
+    await primary.focus();
+    await expect(primary).toBeFocused();
+    release();
+    const used = pickerBar(schedule).getByRole('button', { name: 'Attempt used', exact: true });
+    await expect(used).toBeDisabled();
+    await page.waitForTimeout(300);
+    await expect(used).toBeFocused();
+    expect(await focusDrops(page), 'the focus never fell to <body>').toEqual([]);
+    await used.press('Enter');
+    expect(flow.sent).toEqual([]);
+  });
+
+  // Final review (Minor 7, Review Focus 4): each layer closes only itself. No component inside The Deep's schedule handles Escape today
+  // (HardDifficulty, PvePreparation and the buttons have no Escape handler), so a stand-in inner layer handles it natively here and calls
+  // preventDefault, as MenuSurface and Inventory's Select mode do; The Deep must not also go back.
+  test('deep_escape_respects_an_inner_layer_that_handled_it', async ({ context, page }) => {
+    await player(context, page, 17);
+    const schedule = await openMenu(page, 'Schedule');
+    await openDeep(schedule);
+    const deep = schedule.getByRole('region', { name: 'The Deep' });
+    const back = deep.getByRole('button', { name: 'Back', exact: true });
+    await back.evaluate(el => el.addEventListener('keydown', event => { if ((event as KeyboardEvent).key === 'Escape') event.preventDefault(); }));
+    await back.focus();
+    await page.keyboard.press('Escape');
+    await expect(deep).toBeVisible();
+    // An Escape nobody handled still goes back to the schedule.
+    await deep.getByRole('heading', { name: 'The Deep' }).evaluate(el => el.setAttribute('tabindex', '-1'));
+    await deep.getByRole('heading', { name: 'The Deep' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(deep).toHaveCount(0);
   });
 
   test('keeps the Deep attempt when a party blocks it or the start resolves to Rest', async ({ context, page }) => {

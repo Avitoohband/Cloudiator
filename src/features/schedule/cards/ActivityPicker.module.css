@@ -16,7 +16,7 @@
   color: var(--muted, #b5c5da); background: transparent; border: 1px solid transparent; border-radius: 5px; white-space: nowrap;
 }
 .segments button[aria-pressed='true'], .filters button[aria-pressed='true'] { color: var(--gold, #ffcf79); border-color: #b2834d; background: #403127; }
-.segments button:disabled { opacity: .55; cursor: default; }
+.segments button:disabled, .segments button[aria-disabled="true"] { opacity: .55; cursor: default; }
 .segments button[data-size]::before { content: ''; flex: none; width: 15px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 2px currentColor; }
 .segments button[data-size='tiles']::before { width: 6px; height: 5px; margin: 0 9px 7px 0; background: currentColor; border-radius: 1px; box-shadow: 9px 0, 0 7px, 9px 7px; }
 /* 44 px targets on touch screens and phones (mockup schedule.css at ≤ 700 px). A media query, not the picker's container query:

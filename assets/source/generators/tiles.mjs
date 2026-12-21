@@ -99,7 +99,7 @@ function flagstone(x, y, [slab, light, edge, mortar]) {
   return (row + Math.floor(sv)) % 3 === 0 ? light : slab;
 }
 
-function valueNoise(seed) {
+export function valueNoise(seed) {
   const grid = new Map();
   const r = createRandom(seed);
   const at = (i, j) => { const k = `${i},${j}`; if (!grid.has(k)) grid.set(k, r.next() * 2 - 1); return grid.get(k); };
@@ -130,7 +130,7 @@ export function renderTodayCampTile(mask, variant) {
 }
 
 /** The blend weight of the top material at a tile pixel: the corners' bilinear mix plus edge-free noise (0 on every edge). */
-function cornerWeight(mask, noise, x, y) {
+export function cornerWeight(mask, noise, x, y) {
   const px = x + 0.5;
   const py = y + 0.5;
   const u = Math.min(1, Math.max(0, ((px - 32) / 32 + py / 16) / 2));

@@ -28,6 +28,8 @@ import { renderHomes } from './generators/homes.mjs';
 import { renderHouseSkins } from './generators/house-skins.mjs';
 import { renderMapTiles, renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaForecourt, arenaGatePost, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
+import { OUTSIDE } from './generators/outside.mjs';
+import { terrainTiles } from './generators/outside-kit.mjs';
 import { renderPveMapProps } from './generators/pve30-props.mjs';
 import { meadowHomeEntrance, renderMeadowStructures } from './generators/meadow-structures.mjs';
 import { renderMeadowFurnishings } from './generators/meadow-furnishings.mjs';
@@ -196,12 +198,19 @@ const expeditionMaps = {};
 const expeditionIds = ['woodland', 'outpost', 'mountain', ...Object.keys(PVE_THEMES)];
 for (const id of expeditionIds) {
   const pve30 = Boolean(PVE_THEMES[id]);
-  const props = pve30 ? [...renderPveBaseProps(id), ...renderPveMapProps(id)] : renderExpeditionProps(id);
-  const inputs = [src('generators/tiles.mjs'), ...(pve30 ? [src('generators/pve30.mjs'), src('generators/pve30-props.mjs')] : [])];
-  addAtlas(id, `expeditions/${id}.png`, [...renderMapTiles(id), ...propFrames(props)], 'environment', src('generators/props.mjs'), { padding: 2, maxWidth: 1024 }, inputs);
+  const outside = OUTSIDE[id];
+  const props = !outside ? [...renderPveBaseProps(id), ...renderPveMapProps(id)] : renderExpeditionProps(id);
+  const inputs = [src('generators/tiles.mjs'), ...(!outside
+    ? [src('generators/pve30.mjs'), src('generators/pve30-props.mjs')]
+    : [src('generators/outside.mjs'), src('generators/outside-kit.mjs'), src(`generators/${id}.mjs`),
+      src('generators/maps.mjs'), src('generators/meadow-kit.mjs'), src('tools/pixel-context.mjs'),
+      ...(['woodland', 'outpost'].includes(id) ? [src('generators/meadow-nature.mjs')] : []),
+      ...(pve30 ? [src('generators/pve30.mjs'), src('generators/pve30-maps.mjs')] : [])])];
   expeditionMaps[id] = buildExpedition(id, meta(props));
+  const terrain = outside ? terrainTiles(expeditionMaps[id], outside.surfaces) : renderMapTiles(id);
+  addAtlas(id, `expeditions/${id}.png`, [...terrain, ...propFrames(props)], 'environment', src('generators/props.mjs'), { padding: 2, maxWidth: 1024 }, inputs);
   emitJson(`expeditions/${id}-map.json`, expeditionMaps[id], src('generators/maps.mjs'),
-    [...inputs, src('generators/props.mjs'), src('generators/creatures.mjs'), ...(pve30 ? [src('generators/pve30-maps.mjs')] : [])]);
+    [...inputs, src('generators/props.mjs'), src('generators/creatures.mjs'), ...(pve30 && !outside ? [src('generators/pve30-maps.mjs')] : [])]);
 }
 for (const [id, def] of Object.entries(PROP_ANIMATIONS)) {
   for (const key of ['camp-props', ...expeditionIds]) {
@@ -245,7 +254,7 @@ addAtlas('closeups', 'battle/closeups.png', [...renderCloseups(), ...renderFitti
   ['pve30', 'fitting-room', 'maps', 'props', 'tiles'].map(name => src(`generators/${name}.mjs`)));
 
 // Compose from this build's source frames, even on a clean checkout with no prior PNGs.
-const cardInputs = new Set([src('tools/schedule-scene.mjs'),
+const cardInputs = new Set([src('tools/schedule-scene.mjs'), src('generators/card-scenery.mjs'), src('generators/pve30-props.mjs'),
   'supabase/functions/_shared/domain/catalog-v1.ts', 'supabase/functions/_shared/domain/catalog-v2.ts']);
 const { frames: cardFrames, ...scheduleCards } = renderScheduleCards((key, name) => {
   const canvas = artwork.get(key)?.get(name);

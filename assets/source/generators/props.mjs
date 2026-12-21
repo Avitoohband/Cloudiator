@@ -2,7 +2,8 @@
 // Every prop is anchored at the NORTH vertex of its footprint's first tile; sortY is the
 // depth offset (pixels below the anchor) the renderer uses for painter ordering.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
-import { createRandom, hashSeed } from '../tools/random.mjs';
+import { createRandom } from '../tools/random.mjs';
+import { OUTSIDE } from './outside.mjs';
 import { toPropCanvas } from '../tools/pixel-context.mjs';
 
 const shade = PixelCanvas.shade;
@@ -210,14 +211,6 @@ function weaponRack() {
     if (kind === 'axe') c.stamp(m().polygon([[b[0] + dx, b[1] - top + 2], [b[0] + dx + 5, b[1] - top - 1], [b[0] + dx + 5, b[1] - top + 6], [b[0] + dx, b[1] - top + 5]]), 'steel2');
     if (kind === 'sword') c.stamp(m().line(b[0] + dx - 2, b[1] - 9, b[0] + dx + 2, b[1] - 9, 1), 'gold2');
   }
-  return finish(P);
-}
-
-function crate() {
-  const P = proto(1, 1, 22);
-  const { c } = P;
-  box(P, up(P.g(0.2, 0.2), 0), 0.6, 0.6, 16, { left: planks('wood1', 'wood2', 'wood3', 5), right: planks('wood2', 'wood3', 'wood4', 5), top: shade('wood1', 'wood1', 'wood2') });
-  void c;
   return finish(P);
 }
 
@@ -461,213 +454,10 @@ export function arenaGatePost(side, faces, centre = [23, 23]) {
   return { canvas: piece.canvas, anchorX: piece.anchorX, anchorY: piece.anchorY, footprint: { w: 1, d: 1 }, sortY: 32, occludes: true, walkable: false, layer: 'object' };
 }
 
-// ------------------------------------------------------------------ nature
-function treeOak(seed = 1, palette = ['leaf1', 'grass3', 'leaf2', 'leaf3']) {
-  const P = proto(1, 1, 92, 12);
-  const { c, m, g } = P;
-  const r = createRandom(hashSeed(`oak${seed}`));
-  const b = g(0.5, 0.5);
-  c.stamp(m().rect(b[0] - 3, b[1] - 46, 7, 46).polygon([[b[0] - 6, b[1]], [b[0] - 2, b[1] - 6], [b[0] + 3, b[1] - 6], [b[0] + 7, b[1]]]), planks('wood2', 'wood3', 'wood4', 3));
-  const blobs = [];
-  for (let i = 0; i < 9; i += 1) blobs.push([b[0] + r.int(-15, 15), b[1] - 58 + r.int(-14, 8), r.int(9, 12)]);
-  blobs.sort((a, b2) => a[1] - b2[1]);
-  const canopy = m();
-  for (const [x, y, rad] of blobs) canopy.ellipse(x, y, rad, rad * 0.85);
-  c.stamp(canopy, (x, y, mk) => {
-    const v = shade(palette[1], palette[0], palette[2], { depth: 2 })(x, y, mk);
-    if (v === palette[0] && (x * 7 + y * 3) % 11 === 0) return palette[2];
-    if (v === palette[0] && y > b[1] - 50) return palette[2];
-    return v;
-  });
-  for (const [x, y, rad] of blobs.slice(-4)) c.paint(m().ellipse(x - rad * 0.3, y - rad * 0.35, rad * 0.35, rad * 0.25), palette[1]);
-  return finish(P, { occludes: true });
-}
-
-function treePine(seed = 1, snow = false) {
-  const P = proto(1, 1, 100, 6);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().rect(b[0] - 2, b[1] - 16, 5, 16), planks('wood2', 'wood3', 'wood4', 3));
-  const tiers = [[b[1] - 12, 18], [b[1] - 30, 15], [b[1] - 46, 12], [b[1] - 60, 8]];
-  for (const [y, w] of tiers) {
-    c.stamp(m().polygon([[b[0] - w, y], [b[0] + 0.5, y - w * 1.6], [b[0] + w + 1, y]]), (x, yy, mk) => {
-      const v = shade('grass3', 'leaf1', 'leaf2')(x, yy, mk);
-      if (snow && (!mk.has(x, yy - 1) || !mk.has(x, yy - 2))) return 'snow1';
-      if (snow && yy > y - 2) return 'snow2';
-      return x > b[0] + 1 && v === 'leaf1' ? 'leaf2' : v;
-    });
-  }
-  void seed;
-  return finish(P, { occludes: true });
-}
-
-function deadTree() {
-  const P = proto(1, 1, 70, 8);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  const trunk = m().limb(b[0], b[1], b[0] + 2, b[1] - 40, 6, 3).limb(b[0] + 1, b[1] - 24, b[0] - 12, b[1] - 40, 3, 1.5).limb(b[0] + 2, b[1] - 34, b[0] + 14, b[1] - 50, 3, 1.5).limb(b[0] + 2, b[1] - 40, b[0] - 2, b[1] - 56, 2.4, 1.2);
-  c.stamp(trunk, shade('wood2', 'wood3', 'wood4'));
-  return finish(P, { occludes: true });
-}
-
-function bush(seed = 1, palette = ['grass2', 'grass3', 'leaf1']) {
-  const P = proto(1, 1, 24);
-  const { c, m, g } = P;
-  const r = createRandom(hashSeed(`bush${seed}`));
-  const b = g(0.5, 0.5);
-  const mk0 = m();
-  for (let i = 0; i < 4; i += 1) mk0.ellipse(b[0] + r.int(-8, 8), b[1] - 6 + r.int(-4, 2), r.int(5, 8), r.int(4, 6));
-  c.stamp(mk0, shade(palette[0], palette[1], palette[2]));
-  if (r.chance(0.6)) for (let i = 0; i < 3; i += 1) c.set(b[0] + r.int(-7, 7), b[1] - 8 + r.int(-3, 3), r.pick(['crimson1', 'fire2', 'white']));
-  return finish(P);
-}
-
-function rock(seed = 1, size = 1, palette = ['stone1', 'stone2', 'stone4']) {
-  const P = proto(1, 1, 30 * size);
-  const { c, m, g } = P;
-  const r = createRandom(hashSeed(`rock${seed}`));
-  const b = g(0.5, 0.5);
-  const pts = [];
-  const n = 7;
-  for (let i = 0; i < n; i += 1) {
-    const a = Math.PI + (i / (n - 1)) * Math.PI;
-    const rad = (10 + r.int(-2, 3)) * size;
-    pts.push([b[0] + Math.cos(a) * rad * 1.3, b[1] + 2 + Math.sin(a) * rad * 1.1]);
-  }
-  pts.push([b[0] + 13 * size, b[1] + 3], [b[0] - 13 * size, b[1] + 3]);
-  const mk = m().polygon(pts);
-  c.stamp(mk, shade(palette[0], palette[1], palette[2], { depth: 2 }));
-  c.paint(m().line(b[0] - 3 * size, b[1] - 6 * size, b[0] + 2 * size, b[1] - 2 * size, 1), palette[2]);
-  return finish(P);
-}
-
-function logProp() {
-  const P = proto(1, 1, 14);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().polygon([[b[0] - 14, b[1] - 4], [b[0] + 10, b[1] - 9], [b[0] + 12, b[1] - 2], [b[0] - 12, b[1] + 3]]), (x, y, mk) => (x % 5 === 0 ? 'wood3' : shade('wood1', 'wood2', 'wood3')(x, y, mk)));
-  c.stamp(m().ellipse(b[0] + 11, b[1] - 5.5, 2.6, 3.8), shade('sand1', 'sand2', 'wood2'));
-  return finish(P);
-}
-
-function mushrooms() {
-  const P = proto(1, 1, 14);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  for (const [dx, dy, s] of [[-5, 0, 1], [2, 2, 0.8], [6, -2, 0.7]]) {
-    c.stamp(m().rect(b[0] + dx - 1, b[1] + dy - 5 * s, 2, 5 * s), 'canvas1');
-    c.stamp(m().ellipse(b[0] + dx, b[1] + dy - 6 * s, 4 * s, 2.6 * s), shade('crimson1', 'crimson2', 'crimson3'));
-    c.set(b[0] + dx - 1, b[1] + dy - 7 * s, 'white');
-  }
-  return finish(P, { walkable: true, layer: 'floor', sortY: 0 });
-}
-
-function flowers() {
-  const P = proto(1, 1, 10);
-  const { c, g } = P;
-  const r = createRandom(31);
-  const b = g(0.5, 0.5);
-  for (let i = 0; i < 9; i += 1) {
-    const x = b[0] + r.int(-12, 12);
-    const y = b[1] + r.int(-5, 5);
-    c.set(x, y + 1, 'grass3'); c.set(x, y, r.pick(['fire2', 'crimson1', 'white', 'violet1']));
-  }
-  return finish(P, { walkable: true, layer: 'floor', sortY: 0 });
-}
-
-// ------------------------------------------------------------------ outpost & mountain
-function ruinWall(axis, seed = 1) {
-  const P = proto(1, 1, 50);
-  const r = createRandom(hashSeed(`ruin${axis}${seed}`));
-  const h = r.int(22, 40);
-  if (axis === 'x') box(P, P.g(0, 0.3), 1, 0.4, h, { left: bricks('stone2', 'stone2', 'stone4', 'stone4'), right: bricks('stone3', 'stone3', 'stone4', 'stone5'), top: 'stone1' });
-  else box(P, P.g(0.3, 0), 0.4, 1, h, { left: bricks('stone2', 'stone2', 'stone4', 'stone4'), right: bricks('stone3', 'stone3', 'stone4', 'stone5'), top: 'stone1' });
-  // broken top: erase a jagged notch
-  const { c } = P;
-  const notch = new Mask(c.width, c.height);
-  const cx = P.g(0.5, 0.5)[0] + r.int(-6, 6);
-  const topY = P.g(0.5, 0.5)[1] - h - 6;
-  notch.polygon([[cx - 9, topY - 10], [cx + 9, topY - 10], [cx + 4, topY + 8], [cx - 2, topY + 5]]);
-  c.erase(notch);
-  return finish(P, { occludes: true });
-}
-
-function brokenPillar(seed = 1) {
-  const P = proto(1, 1, 60);
-  const { c, m, g } = P;
-  const r = createRandom(hashSeed(`pillar${seed}`));
-  const b = g(0.5, 0.5);
-  const h = r.int(26, 48);
-  c.stamp(m().ellipse(b[0], b[1], 9, 4.5), shade('stone1', 'stone2', 'stone4'));
-  c.stamp(m().rect(b[0] - 6, b[1] - h, 13, h), (x, y, mk) => ((x - b[0] + 6) % 4 === 0 ? 'stone3' : shade('stone1', 'stone2', 'stone4')(x, y, mk)));
-  c.stamp(m().polygon([[b[0] - 6, b[1] - h], [b[0] - 2, b[1] - h - 5], [b[0] + 2, b[1] - h - 1], [b[0] + 7, b[1] - h - 6], [b[0] + 7, b[1] - h]]), 'stone1');
-  return finish(P, { occludes: true });
-}
-
-function rubble(seed = 1) {
-  const P = proto(1, 1, 14);
-  const { c, m, g } = P;
-  const r = createRandom(hashSeed(`rubble${seed}`));
-  const b = g(0.5, 0.5);
-  for (let i = 0; i < 6; i += 1) c.stamp(m().ellipse(b[0] + r.int(-12, 12), b[1] + r.int(-4, 4), r.int(2, 4), r.int(1, 3)), shade('stone1', 'stone2', 'stone4'));
-  return finish(P, { walkable: true, layer: 'floor', sortY: 0 });
-}
-
-function tornBanner() {
-  const P = proto(1, 1, 60);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().line(b[0], b[1], b[0] + 3, b[1] - 50, 2), 'wood3');
-  c.stamp(m().polygon([[b[0] + 3, b[1] - 48], [b[0] + 18, b[1] - 46], [b[0] + 14, b[1] - 40], [b[0] + 17, b[1] - 33], [b[0] + 9, b[1] - 36], [b[0] + 4, b[1] - 30]]), shade('crimson2', 'crimson3', 'crimson4'));
-  return finish(P);
-}
-
-function bones() {
-  const P = proto(1, 1, 12);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().ellipse(b[0] - 4, b[1] - 2, 3.5, 3), shade('white', 'canvas1', 'canvas3'));
-  c.set(b[0] - 5, b[1] - 2, 'outline'); c.set(b[0] - 3, b[1] - 2, 'outline');
-  c.stamp(m().line(b[0], b[1] + 1, b[0] + 9, b[1] - 2, 1), 'canvas1');
-  c.stamp(m().line(b[0] + 2, b[1] - 3, b[0] + 8, b[1] + 2, 1), 'canvas2');
-  return finish(P, { walkable: true, layer: 'floor', sortY: 0 });
-}
-
-function crystal() {
-  const P = proto(1, 1, 34);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  for (const [dx, h, w] of [[-5, 18, 4], [3, 26, 5], [9, 14, 3]]) {
-    c.stamp(m().polygon([[b[0] + dx - w, b[1]], [b[0] + dx - w, b[1] - h * 0.7], [b[0] + dx, b[1] - h], [b[0] + dx + w, b[1] - h * 0.7], [b[0] + dx + w, b[1]]]), (x, y, mk) => (x <= b[0] + dx ? shade('water1', 'violet1', 'violet2')(x, y, mk) : 'violet2'));
-  }
-  return finish(P);
-}
-
-function rockSpire(seed = 1) {
-  const P = proto(1, 1, 80, 6);
-  const { c, m, g } = P;
-  const r = createRandom(hashSeed(`spire${seed}`));
-  const b = g(0.5, 0.5);
-  const h = r.int(50, 70);
-  const mk = m().polygon([[b[0] - 16, b[1] + 2], [b[0] - 10, b[1] - h * 0.5], [b[0] - 4, b[1] - h], [b[0] + 4, b[1] - h * 0.8], [b[0] + 10, b[1] - h * 0.45], [b[0] + 16, b[1] + 2]]);
-  c.stamp(mk, (x, y, k) => {
-    if (!k.has(x, y - 1) || !k.has(x, y - 2)) return y < b[1] - h * 0.3 ? 'snow1' : 'stone1';
-    return x > b[0] ? 'stone3' : shade('stone1', 'stone2', 'stone4')(x, y, k);
-  });
-  c.paint(m().line(b[0] - 2, b[1] - h * 0.7, b[0] + 2, b[1] - h * 0.3, 1), 'stone4');
-  return finish(P, { occludes: true });
-}
-
-function raiderTent() {
-  const f = tentSmall('crimson');
-  return f;
-}
-
 // ------------------------------------------------------------------ catalogue
 // The Meadow camp (2.0.4, Task 6): today's frames the Meadow map no longer places (the stalls, tents, watchtower, banner
 // poles, gate pillar and arch, trees, bushes, rocks and flowers) are gone; `dummy` stays for the training schedule card.
-// The final review removed the last ones nothing drew: the crate, the sacks and today's Arena gate posts (the outpost keeps
-// its own crate).
+// The final review removed the last ones nothing drew: the crate, the sacks and today's Arena gate posts.
 export function renderCampProps() {
   const list = [
     ['bench', bench()], ['log-seat', logSeat()], ['table', table()], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
@@ -705,25 +495,10 @@ function caveFeature(kind) {
 }
 
 export function renderExpeditionProps(id) {
-  const props = {
-    woodland: [
-      ['tree-oak/0', treeOak(10)], ['tree-oak/1', treeOak(11)], ['tree-oak/2', treeOak(12)], ['tree-pine/0', treePine(3)], ['tree-pine/1', treePine(4)],
-      ['bush/0', bush(5)], ['bush/1', bush(6)], ['log', logProp()], ['mushrooms', mushrooms()], ['rock-small', rock(7, 0.7)], ['rock-large', rock(8, 1.1)],
-      ['flowers', flowers()], ['tent-small', tentSmall('teal')], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
-    ],
-    outpost: [
-      ['ruin-wall-x/0', ruinWall('x', 1)], ['ruin-wall-x/1', ruinWall('x', 2)], ['ruin-wall-y/0', ruinWall('y', 3)], ['ruin-wall-y/1', ruinWall('y', 4)],
-      ['pillar/0', brokenPillar(1)], ['pillar/1', brokenPillar(2)], ['rubble/0', rubble(1)], ['rubble/1', rubble(2)], ['crate', crate()], ['barrel', barrel()],
-      ['raider-tent', raiderTent()], ['tent-small', tentSmall('teal')], ['torn-banner', tornBanner()], ['dead-tree', deadTree()], ['rock-small', rock(9, 0.7, ['sand2', 'sand3', 'sand4'])],
-      ['bush/0', bush(9, ['grass3', 'grass4', 'leaf2'])], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
-    ],
-    mountain: [
-      ['pine-snow/0', treePine(5, true)], ['pine-snow/1', treePine(6, true)], ['spire/0', rockSpire(1)], ['spire/1', rockSpire(2)],
-      ['boulder/0', rock(10, 1.2)], ['boulder/1', rock(11, 0.9)], ['rock-small', rock(12, 0.6)], ['crystal', crystal()], ['bones', bones()],
-      ['dead-tree', deadTree()], ['tent-small', tentSmall('crimson')], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
-    ],
-  }[id];
-  return props.map(([name, f]) => ({ name, ...f }));
+  return [
+    ...OUTSIDE[id].scenery(),
+    ...[0, 1, 2].map(i => ({ name: 'campfire/' + i, ...campfire(i) })),
+  ];
 }
 
 export function renderPveBaseProps(id) {

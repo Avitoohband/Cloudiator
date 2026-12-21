@@ -8,6 +8,7 @@ import { treeShadowFrame } from './meadow-ground.mjs';
 import { drawSlices } from '../tools/depth.mjs';
 import { ENCOUNTER_CREATURES } from './creatures.mjs';
 import { artId, PVE_THEMES } from './pve30.mjs';
+import { OUTSIDE } from './outside.mjs';
 import { PVE_LAYOUTS } from './pve30-maps.mjs';
 
 export const CAMP = { width: 46, height: 46, arenaCentre: [23, 23] };
@@ -614,90 +615,31 @@ export const CAMP_LIFE_LAYOUT = {
   crowdNpcIds: ['water-carrier', 'healer', 'cook', 'porter', 'armorer'],
 };
 
-const ROUTES = {
-  woodland: [[3, 11], [8, 7], [14, 12], [20, 9], [26, 14], [32, 9], [38, 12], [42, 10]],
-  outpost: [[3, 10], [9, 13], [15, 8], [21, 12], [27, 7], [33, 12], [39, 9], [42, 11]],
-  mountain: [[3, 12], [9, 8], [14, 13], [21, 9], [27, 13], [33, 8], [38, 12], [42, 9]],
-};
-
-const SCATTER = {
-  woodland: { dense: ['tree-oak/0', 'tree-oak/1', 'tree-oak/2', 'tree-pine/0', 'tree-pine/1'], light: ['bush/0', 'bush/1', 'log', 'mushrooms', 'rock-small', 'rock-large', 'flowers'], density: 0.34 },
-  outpost: { dense: ['ruin-wall-x/0', 'ruin-wall-x/1', 'ruin-wall-y/0', 'ruin-wall-y/1', 'pillar/0', 'pillar/1', 'dead-tree'], light: ['rubble/0', 'rubble/1', 'crate', 'barrel', 'rock-small', 'bush/0', 'torn-banner'], density: 0.22 },
-  mountain: { dense: ['pine-snow/0', 'pine-snow/1', 'spire/0', 'spire/1', 'boulder/0', 'dead-tree'], light: ['boulder/1', 'rock-small', 'crystal', 'bones'], density: 0.26 },
-};
-
+// The original dungeons use searches 1–3 between fights, and search 4
+// doubles as the major's tile. The routes below mark these stops explicitly.
 export function buildExpedition(id, propMeta) {
   if (PVE_LAYOUTS[id]) return buildPveExpedition(id, propMeta);
-  const W = 46;
-  const H = 22;
-  const b = new MapBuilder(id, W, H, id, id, propMeta);
-  const rand = createRandom(hashSeed(`${id}/layout`));
-  const route = ROUTES[id];
-  const nearRoute = (x, y, r) => route.slice(1).some((q, i) => segDist([x, y], route[i], q) < r);
-  // ground: route uses the top material except on the mountain, where the path is bare rock in snow
-  if (id === 'mountain') b.paintVertices((x, y) => !nearRoute(x, y, 1.7) && ((x * 7 + y * 13) % 11 !== 0));
-  else b.paintVertices((x, y) => nearRoute(x, y, 1.6));
-  if (id === 'outpost') b.paintVertices((x, y) => dist([x, y], [24, 10]) < 4 || dist([x, y], [36, 10]) < 3.2);
-
-  // Spread encounters evenly between the entry and exit.
-  const segLens = route.slice(1).map((q, i) => dist(route[i], q));
-  const total = segLens.reduce((s, l) => s + l, 0);
-  const pointAt = f => {
-    let left = f * total;
-    for (let i = 0; i < segLens.length; i += 1) {
-      if (left <= segLens[i]) { const t = left / segLens[i]; return [route[i][0] + (route[i + 1][0] - route[i][0]) * t, route[i][1] + (route[i + 1][1] - route[i][1]) * t]; }
-      left -= segLens[i];
-    }
-    return route[route.length - 1];
-  };
-  const creatures = ENCOUNTER_CREATURES[id];
-  const encounters = creatures.map((creature, i) => {
-    const index = i + 1;
-    const [px, py] = pointAt(index / (creatures.length + 1)).map(Math.floor);
-    return { index, x: px, y: py, enemyX: px + 1, enemyY: py - 1, facing: 'se', enemyFacing: 'sw', creature };
+  const { size: [width, height], route, safe, landscape } = OUTSIDE[id];
+  const b = new MapBuilder(id, width, height, id, id, propMeta);
+  const tiles = route.map(([x, y]) => ({ x, y }));
+  const nodes = tiles.map((tile, i) => ({ id: `route-${i}`, ...tile }));
+  const edges = nodes.slice(1).map((node, i) => [nodes[i].id, node.id]);
+  const encounters = ENCOUNTER_CREATURES[id].map((creature, i) => {
+    const { x, y } = tiles[2 * i + 2];
+    return { index: i + 1, x, y, enemyX: x + 1, enemyY: y - 1, facing: 'se', enemyFacing: 'sw', creature };
   });
-  const safePoint = (() => {
-    const offsets = [];
-    for (let r = 3; r <= 6; r += 1) for (const [dx, dy] of [[0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0]]) offsets.push([dx * r, dy * r]);
-    for (const [dx, dy] of offsets) {
-      const sx = route[0][0] + dx;
-      const sy = route[0][1] + dy;
-      const tiles = [[sx, sy], [sx + 1, sy + 1], [sx - 2, sy - 1], [sx - 1, sy - 1], [sx - 2, sy], [sx - 1, sy]];
-      if (tiles.every(([x, y]) => x >= 1 && y >= 1 && x < W - 1 && y < H - 1 && !nearRoute(x, y, 1.9)) && !nearRoute(sx, sy, 2.2)) return { x: sx, y: sy };
-    }
-    throw new Error(`${id}: no safe point near the route start`);
-  })();
-  const searchFractions = creatures.length === 4 ? [.1, .3, .5, .7, .9] : [.12, .37, .62, .88];
-  const searchSpots = searchFractions.map((f, i) => {
-    const [px, py] = pointAt(f);
-    return { x: Math.floor(px) + (i % 2 ? 1 : -1), y: Math.floor(py) + (i % 2 ? -1 : 1) };
-  });
-  const keepClear = (x, y) => nearRoute(x, y, 2.4)
-    || encounters.some(e => dist([x, y], [e.x, e.y]) < 3)
-    || dist([x, y], [safePoint.x - 0.5, safePoint.y]) < 3.2
-    || searchSpots.some(s => dist([x, y], [s.x, s.y]) < 1.5);
-  b.place('tent-small', safePoint.x - 2, safePoint.y - 1);
-  b.place('campfire/0', safePoint.x + 1, safePoint.y + 1, { animation: 'campfire' });
-  const { dense, light, density } = SCATTER[id];
-  for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
-    if (keepClear(x, y)) continue;
-    const edge = y < 2 || y > H - 3 || x < 1 || x > W - 2;
-    const roll = rand.next();
-    if (roll < density + (edge ? 0.35 : 0)) b.tryPlace(rand.pick(dense), x, y);
-    else if (roll < density + 0.16) b.tryPlace(rand.pick(light), x, y);
-  }
-  const nodes = route.map(([x, y], i) => ({ id: `route-${i}`, x, y }));
-  const edges = route.slice(1).map((_, i) => [`route-${i}`, `route-${i + 1}`]);
+  const [x, y] = safe;
+  b.place('tent-small', x - 2, y - 1);
+  b.place('campfire/0', x + 1, y + 1, { animation: 'campfire' });
+  const groundDecals = [];
+  const ground = landscape(b, createRandom(hashSeed(id + '/landscape')), routeDistance([safe, ...route]), groundDecals);
   return b.build({
-    spawn: { x: route[0][0], y: route[0][1] },
-    paths: { nodes, edges },
+    spawn: tiles[0], paths: { nodes, edges }, groundDecals,
     expedition: {
-      start: { x: route[0][0], y: route[0][1] },
-      end: { x: route[route.length - 1][0], y: route[route.length - 1][1] },
-      route: route.map(([x, y]) => ({ x, y })),
-      encounters, searchSpots, safePoint,
+      start: tiles[0], end: tiles.at(-1), route: tiles, encounters,
+      searchSpots: [tiles[1], tiles[3], tiles[5], tiles[7]], safePoint: { x, y },
     },
-  });
+  }, ground);
 }
 
 function routeDistance(route) {
@@ -719,7 +661,7 @@ function middleOf(leg) {
 }
 
 function buildPveExpedition(id, propMeta) {
-  const { size: [width, height], safe, route, fights, open, surface, landmarks, scatter } = PVE_LAYOUTS[id];
+  const { size: [width, height], safe, route, fights } = PVE_LAYOUTS[id];
   const b = new MapBuilder(id, width, height, id, id, propMeta);
   const rand = createRandom(hashSeed(`${id}/layout`));
   const routeGap = routeDistance(route);
@@ -727,6 +669,31 @@ function buildPveExpedition(id, propMeta) {
   const fightTiles = fights.map(i => route[i]);
   const stops = [0, ...fights, route.length - 1];
   const searches = stops.slice(1).map((end, i) => middleOf(route.slice(stops[i], end + 1)));
+  const [safeX, safeY] = safe;
+  b.place('tent-small', safeX - 2, safeY - 1);
+  b.place('campfire/0', safeX + 1, safeY + 1, { animation: 'campfire' });
+  const groundDecals = [];
+  const ground = OUTSIDE[id]
+    ? OUTSIDE[id].landscape(b, rand, (x, y) => Math.min(routeGap(x, y), safeGap(x, y)), groundDecals,
+      { route, safe, searches, fightTiles })
+    : dungeonLandscape(b, rand, propMeta, routeGap, safeGap, searches, fightTiles);
+  const point = ([x, y]) => ({ x, y });
+  const points = route.map(point);
+  const nodes = points.map((tile, index) => ({ id: `route-${index}`, ...tile }));
+  const edges = nodes.slice(1).map((node, index) => [nodes[index].id, node.id]);
+  const encounters = PVE_THEMES[id].rooms.map((creature, i) => {
+    const [x, y] = fightTiles[i];
+    return { index: i + 1, x, y, enemyX: x + 1, enemyY: y - 1, facing: 'se', enemyFacing: 'sw', creature: artId(creature) };
+  });
+  return b.build({
+    spawn: points[0], paths: { nodes, edges }, ...(groundDecals.length ? { groundDecals } : {}),
+    expedition: { start: points[0], end: points.at(-1), route: points, encounters, searchSpots: searches.map(point), safePoint: point(safe) },
+  }, ground);
+}
+
+function dungeonLandscape(b, rand, propMeta, routeGap, safeGap, searches, fightTiles) {
+  const { id, width, height } = b;
+  const { safe, fights, open, surface, landmarks, scatter } = PVE_LAYOUTS[id];
   // Party dungeons offset their fighters from the two anchors at every encounter.
   const roomRadius = fights.length === 4 && id !== 'deep' ? 3.25 : 2.35;
   const fightGap = (x, y) => Math.min(...fightTiles.map(point => dist([x, y], point)));
@@ -743,9 +710,6 @@ function buildPveExpedition(id, propMeta) {
     if (!standing(x, y, gap) && !open(x, y, gap)) b.block(x, y);
   }
 
-  const [safeX, safeY] = safe;
-  b.place('tent-small', safeX - 2, safeY - 1);
-  b.place('campfire/0', safeX + 1, safeY + 1, { animation: 'campfire' });
   const place = (frame, x, y, paintedLandmark = false) => {
     const { footprint: { w, d }, walkable } = propMeta[frame];
     if (!walkable) {
@@ -765,18 +729,7 @@ function buildPveExpedition(id, propMeta) {
     if (rand.chance(density)) place(rand.pick(frames), x, y);
   }
 
-  const point = ([x, y]) => ({ x, y });
-  const points = route.map(point);
-  const nodes = points.map((tile, index) => ({ id: `route-${index}`, ...tile }));
-  const edges = nodes.slice(1).map((node, index) => [nodes[index].id, node.id]);
-  const encounters = PVE_THEMES[id].rooms.map((creature, i) => {
-    const [x, y] = fightTiles[i];
-    return { index: i + 1, x, y, enemyX: x + 1, enemyY: y - 1, facing: 'se', enemyFacing: 'sw', creature: artId(creature) };
-  });
-  return b.build({
-    spawn: points[0], paths: { nodes, edges },
-    expedition: { start: points[0], end: points.at(-1), route: points, encounters, searchSpots: searches.map(point), safePoint: point(safe) },
-  }, (x, y) => terrain(x + 0.5, y + 0.5)[0]);
+  return (x, y) => terrain(x + 0.5, y + 0.5)[0];
 }
 
 export const MAP_IDS = ['camp', 'woodland', 'outpost', 'mountain', ...Object.keys(PVE_THEMES)];

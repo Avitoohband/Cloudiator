@@ -51,7 +51,7 @@ const LICENSE = 'Project-original artwork generated from repository source (asse
 
 const files = new Map(); // relative path -> { bytes, generator, inputs }
 const src = name => `assets/source/${name}`;
-const COMMON = [src('build-assets.mjs'), src('tools/canvas.mjs'), src('tools/palette.mjs'), src('tools/atlas.mjs'), src('tools/png.mjs'), src('tools/random.mjs'), src('tools/content-names.mjs')];
+const COMMON = [src('build-assets.mjs'), src('tools/canvas.mjs'), src('tools/palette.mjs'), src('tools/pixel-context.mjs'), src('tools/atlas.mjs'), src('tools/png.mjs'), src('tools/random.mjs'), src('tools/content-names.mjs')];
 const emitJson = (path, data, generator, inputs = []) => files.set(path, { bytes: Buffer.from(`${JSON.stringify(data)}\n`), generator, inputs });
 /** The committed bytes at `path` (under public/assets) when they decode to exactly these pixels, else null. */
 function samePixels(path, sheet) {

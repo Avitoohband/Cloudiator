@@ -27,11 +27,12 @@ import { renderChristmasProps } from './generators/christmas.mjs';
 import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
 import { renderHouseSkins } from './generators/house-skins.mjs';
 import { renderMapTiles, renderTileset } from './generators/tiles.mjs';
-import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
+import { PROP_ANIMATIONS, arenaForecourt, arenaGatePost, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
 import { renderPveMapProps } from './generators/pve30-props.mjs';
 import { renderMeadowStructures } from './generators/meadow-structures.mjs';
 import { renderMeadowFurnishings } from './generators/meadow-furnishings.mjs';
 import { renderMeadowNature } from './generators/meadow-nature.mjs';
+import { meadowForecourt, renderMeadowArena } from './generators/meadow-arena.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
 import { renderRaidArt } from './generators/raid-art.mjs';
@@ -149,17 +150,25 @@ addAtlas('camp', 'camp/tiles.png', renderTileset('camp'), 'tiles', src('generato
 // The redrawn gate is `gate-tower` and `gate-arch-meadow`, beside today's `gate-pillar` and `gate-arch` until the Meadow
 // layout swaps them in. Task 4: the timber fence, field cots and straw dummies replace today's palisade, beds and dummy in
 // place (today's `dummy` stays for the training schedule card); the rails, blankets, trees, bushes and ground decals wait
-// for the Meadow layout.
+// for the Meadow layout. Task 5: the Meadow Arena is cut from the preview's two Arena faces into `arena-meadow/<index>`
+// (today's segment geometry), `arena-meadow-gate-<side>` and the `arena-forecourt` ground decal, unplaced until the
+// Meadow layout (Task 6), which also moves the stations and posts its tall stands hide. Today's `arena-wall/<index>` and
+// gate posts stay placed, unchanged.
 const MEADOW_ART = [src('generators/meadow-structures.mjs'), src('generators/meadow-kit.mjs'),
   src('generators/meadow-furnishings.mjs'), src('generators/meadow-nature.mjs')];
+const ARENA_ART = src('generators/meadow-arena.mjs');
+const arenaFaces = renderMeadowArena();
 const campProps = [
   ...renderCampProps(),
   ...arenaSegmentAnchors().map(({ index, anchorTile }) => ({ name: `arena-wall/${index}`, ...arenaSegment(index, CAMP.arenaCentre, anchorTile) })),
+  ...arenaSegmentAnchors().map(({ index, anchorTile }) => ({ name: `arena-meadow/${index}`, ...arenaSegment(index, CAMP.arenaCentre, anchorTile, arenaFaces) })),
+  ...['left', 'right'].map(side => ({ name: `arena-meadow-gate-${side}`, ...arenaGatePost(side, arenaFaces, CAMP.arenaCentre) })),
+  { name: 'arena-forecourt', ...arenaForecourt(arenaFaces, meadowForecourt()) },
   ...renderMeadowStructures(),
   ...renderMeadowFurnishings(),
   ...renderMeadowNature(),
 ];
-addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, MEADOW_ART);
+addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, [...MEADOW_ART, ARENA_ART]);
 const meta = list => Object.fromEntries(list.map(({ name, canvas, anchorX, anchorY, ...m }) => [name, m]));
 const camp = buildCamp(meta(campProps));
 emitJson('camp/map.json', camp, src('generators/maps.mjs'),

@@ -10,6 +10,20 @@ import { PVE_LAYOUTS } from './pve30-maps.mjs';
 
 export const CAMP = { width: 46, height: 46, arenaCentre: [23, 23] };
 
+/**
+ * The Arena's eight flames (Meadow, Task 5), from Codex's approved Meadow preview, 20 Dec 2026
+ * (`.superpowers/design/camp-meadow/world.js`: `glow(x*s, 736+y)` for (62, -193), (315, -121), (302, -50) and (81, 70),
+ * s = ±1, around the ring centre at screen (0, 736)). The camp scene draws a light's glow 24 px above its point, so each
+ * flame is the tile point 24 px below the preview's: (18.6875, 16.75), (16.75, 18.6875), (24.89, 15.05), (15.05, 24.89),
+ * (26.91, 17.47), (17.47, 26.91), (27.2, 24.67) and (24.67, 27.2). The last two replace the gate posts' own light. Not
+ * placed yet: the Meadow layout (Task 6) lights them with the Meadow Arena frames.
+ */
+export const ARENA_FLAMES = [[62, -193], [315, -121], [302, -50], [81, 70]].flatMap(([fx, fy]) => [1, -1].map(s => {
+  const [cx, cy] = CAMP.arenaCentre;
+  const [sx, sy] = [(cx - cy) * 32 + s * fx, (cx + cy) * 16 + fy + 24];
+  return { x: (sx / 32 + sy / 16) / 2, y: (sy / 16 - sx / 32) / 2, radius: 2, color: 'fire2', kind: 'torch' };
+}));
+
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function segDist(p, a, b) {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];

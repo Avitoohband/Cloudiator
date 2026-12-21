@@ -3,6 +3,7 @@
 // depth offset (pixels below the anchor) the renderer uses for painter ordering.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom, hashSeed } from '../tools/random.mjs';
+import { toPropCanvas } from '../tools/pixel-context.mjs';
 
 const shade = PixelCanvas.shade;
 const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -363,11 +364,84 @@ function well() {
 export const ARENA = { radius: 6.5, segments: 16, wallHeight: 26, gateAngle: 45, gateHalfWidth: 13 };
 
 /**
+ * Meadow (2.0.4, Task 5): the Arena's pixels come from the preview's two faces (meadow-arena.mjs `renderMeadowArena`),
+ * cut here once per faces object. Offsets are screen pixels from the ring centre (vertex `CAMP.arenaCentre`).
+ * - Each face pixel goes by its screen column: column X belongs to the angle of the ring's middle circle (R) at X, on the
+ *   front half for the front face and the back half for the back face; that angle's segment owns it, or the gate post on
+ *   its side when the angle is in the gate. A column past the ring's ends goes to the nearest end segment (front 5 and 14,
+ *   back 6 and 13). (Ruling: where two segments' bands (R ± 0.45) both cover a column, the middle circle decides.)
+ * - A front-face pixel below the ring's outer ground line (R + 0.45) in its column goes to the forecourt decal instead,
+ *   and the back-face pixel under it is dropped, so the decal shows what the preview shows there.
+ */
+const ARENA_CUTS = new WeakMap();
+function arenaCut(faces) {
+  if (ARENA_CUTS.has(faces)) return ARENA_CUTS.get(faces);
+  const { radius: R, segments, gateAngle, gateHalfWidth } = ARENA;
+  const span = 360 / segments;
+  const [ax, ay] = faces.anchor;
+  const middle = 32 * R * Math.SQRT2;
+  const outer = 32 * (R + 0.45) * Math.SQRT2;
+  const eps = 1e-9;
+  const owner = (X, front) => {
+    const a = (Math.acos(Math.max(-1, Math.min(1, (X + 0.5) / middle))) * 180) / Math.PI;
+    const t = front ? Math.min(135 - eps, Math.max(-45 + eps, a - 45)) : Math.min(315 - eps, Math.max(135 + eps, 315 - a));
+    if (front && Math.abs(t - gateAngle) < gateHalfWidth) return X + 0.5 < 0 ? 'left' : 'right';
+    return ((Math.floor(t / span) % segments) + segments) % segments;
+  };
+  const below = (X, Y) => {
+    const u = (X + 0.5) / outer;
+    return Math.abs(u) <= 1 && Y + 0.5 > (outer / 2) * Math.sqrt(1 - u * u);
+  };
+  const pieces = new Map();
+  const add = (key, X, Y, rgba) => { if (!pieces.has(key)) pieces.set(key, []); pieces.get(key).push([X, Y, rgba]); };
+  const front = toPropCanvas(faces.front);
+  const back = toPropCanvas(faces.back);
+  const routed = new Set();
+  for (let y = 0; y < front.height; y += 1) for (let x = 0; x < front.width; x += 1) {
+    if (!front.opaque(x, y)) continue;
+    const [X, Y] = [x - ax, y - ay];
+    const rgba = front.data.slice((y * front.width + x) * 4, (y * front.width + x) * 4 + 4);
+    if (below(X, Y)) { add('forecourt', X, Y, rgba); routed.add(`${X},${Y}`); } else add(owner(X, true), X, Y, rgba);
+  }
+  for (let y = 0; y < back.height; y += 1) for (let x = 0; x < back.width; x += 1) {
+    const [X, Y] = [x - ax, y - ay];
+    if (back.opaque(x, y) && !routed.has(`${X},${Y}`)) add(owner(X, false), X, Y, back.data.slice((y * back.width + x) * 4, (y * back.width + x) * 4 + 4));
+  }
+  ARENA_CUTS.set(faces, pieces);
+  return pieces;
+}
+
+/**
+ * A canvas holding `pixels` ([X, Y, rgba] from the ring centre) for a frame anchored `offset` from the ring centre, drawn
+ * over `base` (a canvas with its `anchor` pixel on the frame's anchor) when given.
+ */
+function arenaPiece(pixels, offset, base = null) {
+  const at = [];
+  if (base) for (let y = 0; y < base.canvas.height; y += 1) for (let x = 0; x < base.canvas.width; x += 1) {
+    if (base.canvas.opaque(x, y)) at.push([x - base.anchor[0], y - base.anchor[1], base.canvas.data.slice((y * base.canvas.width + x) * 4, (y * base.canvas.width + x) * 4 + 4)]);
+  }
+  for (const [X, Y, rgba] of pixels) at.push([X - offset[0], Y - offset[1], rgba]);
+  // Like `cropFrame`: the art's box with a 1 px margin, the anchor at least 1 px inside.
+  let [x0, y0, x1, y1] = [-1, -1, 1, 1];
+  const columns = new Set();
+  for (const [u, v] of at) {
+    x0 = Math.min(x0, u - 1); y0 = Math.min(y0, v - 1); x1 = Math.max(x1, u + 1); y1 = Math.max(y1, v + 1);
+    columns.add(u);
+  }
+  const canvas = new PixelCanvas(x1 - x0 + 1, y1 - y0 + 1);
+  for (const [u, v, rgba] of at) canvas.data.set(rgba, ((v - y0) * canvas.width + u - x0) * 4);
+  return { canvas, anchorX: -x0, anchorY: -y0, columns: [...columns].sort((a, b) => a - b) };
+}
+
+/**
  * One arc segment of the arena wall. Geometry is computed in tile space around the
  * ring centre vertex; the frame anchor is the north vertex of `anchorTile` so the map
- * can place it like any other prop.
+ * can place it like any other prop. Meadow (Task 5): the geometry, sortY and depth slices are today's (computed from
+ * today's wall drawing, kept below for that), the pixels are the segment's share of the preview faces (`arenaCut`). An
+ * end segment's outermost slice widens outward, at its own depth, over the art past the ring's ends. Without `faces` it
+ * is today's stone wall, the `arena-wall/<index>` frames the camp still places (the Meadow ones wait for Task 6).
  */
-export function arenaSegment(index, centre, anchorTile) {
+export function arenaSegment(index, centre, anchorTile, faces) {
   const { radius: R, segments, wallHeight: H, gateAngle, gateHalfWidth } = ARENA;
   const span = 360 / segments;
   const t0 = index * span;
@@ -449,7 +523,29 @@ export function arenaSegment(index, centre, anchorTile) {
     const deepest = Math.max(...(inside.length ? inside : [nearest]).map(u => groundMax.get(u)));
     slices.push({ left: l, width: r - l, depthOffset: Math.round((deepest - 0.5) * 2) / 2 });
   }
-  return { ...cropped, slices };
+  if (!faces) return { ...cropped, slices };
+  const [cx, cy] = toScreen(centre[0], centre[1]);
+  const [tx, ty] = toScreen(anchorTile[0], anchorTile[1]);
+  const piece = arenaPiece(arenaCut(faces).get(index) ?? [], [tx - cx, ty - cy]);
+  const [lo, hi] = piece.columns.length ? [piece.columns[0], piece.columns[piece.columns.length - 1] + 1] : [0, 0];
+  const first = slices[0];
+  const last = slices[slices.length - 1];
+  if ((t0 === 135 || t1 === 135) && lo < first.left) slices[0] = { ...first, left: lo, width: first.left + first.width - lo };
+  if ((t0 === 315 || t1 === 315) && hi > last.left + last.width) slices[slices.length - 1] = { ...last, width: hi - last.left };
+  const stray = piece.columns.find(u => !slices.some(s => u >= s.left && u < s.left + s.width));
+  if (stray !== undefined) throw new Error(`arena-meadow/${index}: face pixel in column ${stray} lies outside the segment's slices`);
+  const { canvas, anchorX, anchorY } = piece;
+  return { ...cropped, canvas, anchorX, anchorY, slices };
+}
+
+/**
+ * The Meadow forecourt decal (Task 5): the preview's forecourt (meadow-arena.mjs `meadowForecourt`) with the front-face
+ * pixels that lie below the ring's outer ground line on top, anchored on the ring centre. A floor-layer frame the Meadow
+ * layout (Task 6) lists in the map's `groundDecals` (never placed as a prop).
+ */
+export function arenaForecourt(faces, ground) {
+  const piece = arenaPiece(arenaCut(faces).get('forecourt') ?? [], [0, 0], { canvas: toPropCanvas(ground.ctx), anchor: ground.anchor });
+  return { canvas: piece.canvas, anchorX: piece.anchorX, anchorY: piece.anchorY, footprint: { w: 1, d: 1 }, sortY: 0, occludes: false, walkable: true, layer: 'floor' };
 }
 
 function cropFrame(frame) {
@@ -466,7 +562,21 @@ function cropFrame(frame) {
   return { ...frame, canvas: c.crop(x0, y0, x1 - x0 + 1, y1 - y0 + 1), anchorX: frame.anchorX - x0, anchorY: frame.anchorY - y0 };
 }
 
-function arenaGatePost(side) {
+/**
+ * An Arena gate post. Without `faces` it is today's stone post with its own flame and light. Meadow (Task 5): with the
+ * preview's faces it is the front-face pixels in the gate's columns on its side of screen x = 0 (`arenaCut`), anchored on
+ * the tile maps.mjs places today's post on (the ring just past the gate's edge: left (26, 28), right (28, 26) in the camp),
+ * with no light: the Arena flames (maps.mjs `ARENA_FLAMES`) replace it once the Meadow layout places the frames (Task 6).
+ */
+export function arenaGatePost(side, faces, centre = [23, 23]) {
+  if (!faces) return todayGatePost(side);
+  const a = ((ARENA.gateAngle + (side === 'left' ? 1 : -1) * (ARENA.gateHalfWidth + 2)) * Math.PI) / 180;
+  const tile = [Math.floor(centre[0] + ARENA.radius * Math.cos(a)), Math.floor(centre[1] + ARENA.radius * Math.sin(a))];
+  const piece = arenaPiece(arenaCut(faces).get(side) ?? [], [(tile[0] - tile[1] - centre[0] + centre[1]) * 32, (tile[0] + tile[1] - centre[0] - centre[1]) * 16]);
+  return { canvas: piece.canvas, anchorX: piece.anchorX, anchorY: piece.anchorY, footprint: { w: 1, d: 1 }, sortY: 32, occludes: true, walkable: false, layer: 'object' };
+}
+
+function todayGatePost(side) {
   const P = proto(1, 1, 64);
   const { c, m, g } = P;
   box(P, P.g(0.2, 0.2), 0.6, 0.6, 38, { left: bricks('stone1', 'stone2', 'stone3', 'stone4'), right: bricks('stone2', 'stone3', 'stone4', 'stone5'), top: 'stone1' });

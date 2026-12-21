@@ -30,8 +30,11 @@ const UNCHANGED_OUTPUTS = {
   // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json). Task 4 redrew the palisade and
   // the beds in place and appended the rails, blankets, dummies, trees, bushes and ground decals; today's 62 other frames
   // kept their pixels and entries (only their places on the page moved). Was 94fa3f78e8… (png) and 50d5bdc7… (json).
-  'camp/props.40d62e929f.png': '40d62e929f23cabe44e0512e9606edf73914a05b74af14db3eddc3ea1f560f7d',
-  'camp/props.json': 'c6d43ee3bf64ba0ed327e19d70468487a9469501eeefa0f6528c045fb65b3931',
+  // Task 5 appended the Meadow Arena (`arena-meadow/<index>`, `arena-meadow-gate-<side>`, `arena-forecourt`), unplaced
+  // until Task 6; all 108 earlier frames kept their pixels and entries (only their places on the page moved). Was
+  // 40d62e929f… (png) and c6d43ee3… (json).
+  'camp/props.ae2c269a33.png': 'ae2c269a3343df78dae6d2f3280d20a118a61942ba01e3b2ce4cbd65d245177d',
+  'camp/props.json': '6412e734ec5670c8ffc59212527a574592fa977bcf019f37059f1270cd3e3201',
   'camp/tiles.ceaf9f6a97.png': 'ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b',
   'camp/tiles.json': '24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259',
   'effects/combat.24a3bf1210.png': '24a3bf121083d7be89c13c68388f097dd9063633b9e7624c0ef2dbce740f7a42',

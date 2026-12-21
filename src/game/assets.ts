@@ -112,6 +112,8 @@ export type MapData = {
   props: MapProp[]; zones: MapZone[]; lights: MapLight[]; spawn: TilePoint;
   paths: { nodes: { id: string; x: number; y: number }[]; edges: [string, string][] };
   arena?: { centre: [number, number]; radius: number };
+  /** Floor images from the props atlas, anchored on a tile's north vertex and drawn under every prop (the Meadow forecourt). */
+  groundDecals?: { frame: string; x: number; y: number }[];
   expedition?: ExpeditionLayout;
   raid?: RaidLayout;
 };

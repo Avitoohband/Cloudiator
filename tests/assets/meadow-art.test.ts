@@ -6,12 +6,16 @@
 // pillar's foot is drawn whole (controller ruling); its origin, and so `anchorAt`, is unchanged.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { loadAssetManifest, type PropMeta } from '@/game/assets';
-import { drawSlices } from '@/game/depth';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { loadAssetManifest, type MapData, type PropMeta } from '@/game/assets';
+import { hiddenTiles, type Occluder } from '@/game/crowd';
+import { drawSlices, type DepthSlice } from '@/game/depth';
 import { tileCentre, worldToScreen } from '@/game/iso';
+import { findPath, gridFromMap } from '@/game/paths';
+import { gateRoadTiles } from '@/game/trip-vignette';
 import { decodePng } from '../../assets/source/tools/png.mjs';
 import { toPropCanvas } from '../../assets/source/tools/pixel-context.mjs';
+import { campOccluders } from '../fixtures/camp-occluders';
 
 const manifest = loadAssetManifest();
 const atlas = manifest.atlases['camp-props'];
@@ -401,5 +405,296 @@ describe('Meadow nature', () => {
       const art = make();
       expectSnappedSprite(name, art, [art.ax, art.ay - 16]);
     }
+  });
+});
+
+// Meadow Task 5: the Arena from the preview's `drawArena` (arena.js): two 740 × 550 faces with the ring centre, vertex (23, 23),
+// on pixel (370, 340), cut into 16 `arena-meadow/<index>` segments (today's segment geometry), the two `arena-meadow-gate-<side>`
+// posts and the `arena-forecourt` ground decal. A segment whose middle faces the viewer takes front-face pixels, the others
+// back-face pixels, by screen column; front-face pixels below the ring's outer ground line go to the forecourt. Each segment
+// keeps today's anchor, sortY and depth slices (snapshot below, map.json at b058dc1d), except that a side segment's outermost
+// slice may widen outward to draw the art beyond the ring's ends. The frames are unplaced until the Meadow layout (Task 6,
+// controller ruling 21 Dec 2026): the camp still places today's `arena-wall/<index>` and gate posts, unchanged. These tests
+// stand each Meadow frame where the map will: on its `arena-wall` or gate-post tile, and the decal on the ring centre.
+const ARENA_ART = '../../assets/source/generators/meadow-arena.mjs';
+/** Today's arena-wall entries: index, anchor tile, sortY and slices as [left, width, depthOffset] (map.json at b058dc1d). */
+const TODAY_ARENA_WALLS: [number, number, number, number, [number, number, number][]][] = [
+  [0, 29, 24, 33, [[-57, 9, 21.5], [-48, 32, 33], [-16, 32, 27.5], [16, 32, 18], [48, 16, 5.5]]],
+  [1, 28, 25, 41, [[-31, 15, 40.5], [-16, 32, 39.5], [16, 10, 34.5]]],
+  [2, 25, 28, 41, [[-26, 10, 34.5], [-16, 32, 39.5], [16, 15, 40.5]]],
+  [3, 24, 29, 33, [[-64, 16, 5], [-48, 32, 17.5], [-16, 32, 27], [16, 32, 33], [48, 9, 22.5]]],
+  [4, 21, 29, 47, [[-37, 21, 14], [-16, 32, 37], [16, 32, 46.5], [48, 16, 39.5]]],
+  [5, 19, 28, 44, [[-29, 13, 23], [-16, 32, 43.5], [16, 21, 40]]],
+  [6, 17, 26, 48, [[-28, 12, 47.5], [-16, 32, 47.5], [16, 21, 34]]],
+  [7, 16, 24, 36, [[-36, 20, 39], [-16, 32, 43], [16, 32, 30], [48, 16, 7]]],
+  [8, 16, 21, 33, [[-64, 16, 38.5], [-48, 32, 46.5], [-16, 32, 39], [16, 32, 27], [48, 9, 18.5]]],
+  [9, 17, 19, 15, [[-58, 10, 23.5], [-48, 32, 33], [-16, 32, 28.5], [16, 32, 25], [48, 18, 23]]],
+  [10, 19, 17, 15, [[-66, 18, 23], [-48, 32, 24.5], [-16, 32, 28.5], [16, 32, 33], [48, 10, 24.5]]],
+  [11, 21, 16, 33, [[-57, 9, 18.5], [-48, 32, 27], [-16, 32, 38.5], [16, 32, 46.5], [48, 16, 39.5]]],
+  [12, 24, 16, 36, [[-64, 16, 6], [-48, 32, 29], [-16, 32, 43], [16, 20, 39]]],
+  [13, 26, 17, 48, [[-37, 21, 30], [-16, 32, 47.5], [16, 12, 47.5]]],
+  [14, 28, 19, 44, [[-37, 21, 39.5], [-16, 32, 43.5], [16, 13, 24.5]]],
+  [15, 29, 21, 47, [[-64, 16, 38.5], [-48, 32, 46.5], [-16, 32, 37.5], [16, 21, 15]]],
+];
+/** The segments at the ring's left and right ends: the only ones whose outermost slice may widen (outward). */
+const SIDE_SEGMENTS: Record<number, 'left' | 'right'> = { 5: 'left', 6: 'left', 13: 'right', 14: 'right' };
+/** Walkable tiles within 3 of the ring or on the gate road that today's wall segments and gate posts hide (b058dc1d). */
+const TODAY_ARENA_HIDDEN = [
+  '15,20', '15,21', '15,22', '15,23', '15,24', '16,18', '16,19', '17,17', '18,16', '19,16', '20,15', '21,15', '22,15',
+  '22,28', '23,15', '23,28', '24,15', '25,27', '27,25', '28,22', '28,23',
+];
+/**
+ * Today's staging stations the Meadow front stands and gate pillars would hide, at (27, 23), (27, 24), (24, 27) and (23, 27).
+ * Task 6 carries them: it places the Meadow Arena and moves them (each nearest free tile no Arena art hides: (26, 23), (25, 24),
+ * (24, 25) and (22, 27) on today's map), and then expects none here.
+ */
+const STAGING_FOR_TASK_6 = ['arena-staging-0', 'arena-staging-1', 'arena-staging-5', 'arena-staging-6'];
+const TODAY_ARENA = /^arena-(wall\/|gate-post-)/;
+type Placed = { id: string; frame: string; x: number; y: number; w: number; d: number; sortY: number; layer: PropMeta['layer']; occludes: boolean; slices?: DepthSlice[] };
+
+describe('Meadow Arena', () => {
+  const [cx, cy] = camp.arena!.centre;
+  const R = camp.arena!.radius;
+  const centre = worldToScreen(cx, cy);
+  /** The ring's outer ground line (R + 0.45) at screen column offset `x` from the centre: its front (+) or back (−) y, or null past its ends. */
+  const groundLine = (x: number, side: 1 | -1) => {
+    const half = 32 * (R + 0.45) * Math.SQRT2;
+    return Math.abs(x) <= half ? side * (half / 2) * Math.sqrt(1 - (x / half) ** 2) : null;
+  };
+  const metaOf = (frame: string) => atlas.frames[frame].meta as PropMeta & { slices?: DepthSlice[] };
+  /** The Meadow Arena as the map will place it: each frame on today's arena-wall or gate-post tile, with its own meta. */
+  const meadowArena = (): Placed[] => camp.props.filter(p => TODAY_ARENA.test(p.frame)).map(p => {
+    const frame = p.frame.startsWith('arena-wall/') ? `arena-meadow/${p.frame.split('/')[1]}` : `arena-meadow-gate-${p.frame.endsWith('left') ? 'left' : 'right'}`;
+    const m = metaOf(frame);
+    return { id: `${frame}@${p.x},${p.y}`, frame, x: p.x, y: p.y, w: 1, d: 1, sortY: m.sortY, layer: m.layer, occludes: m.occludes, slices: m.slices };
+  });
+  /** A placed camp-props frame as the scene draws it (as tests/fixtures/camp-occluders.ts reads the shipped map). */
+  const occluderOf = (p: Placed): Occluder & { id: string } => {
+    const f = atlas.frames[p.frame];
+    const a = worldToScreen(p.x, p.y);
+    const slices = drawSlices(p, f).map(s => ({ x0: a.x + s.left, x1: a.x + s.left + s.width, depth: a.y + s.depthOffset }));
+    return { id: p.id, image: { left: a.x - f.anchorX, top: a.y - f.anchorY, width: f.w, height: f.h, slices }, alphaAt: (x, y) => sheet.rgba[((f.y + y) * sheet.width + f.x + x) * 4 + 3] };
+  };
+  /** The forecourt decal on the ring centre, as the Meadow layout will list it: a floor image under everyone. */
+  const forecourt = (): Placed => ({ id: 'arena-forecourt', frame: 'arena-forecourt', x: cx, y: cy, w: 1, d: 1, sortY: 0, layer: metaOf('arena-forecourt').layer, occludes: false });
+
+  it('keeps today\'s Arena placed as it was, and gives the 16 Meadow segments its anchors, sortY and slices', () => {
+    const walls = camp.props.filter(p => p.frame.startsWith('arena-wall/'));
+    expect(walls).toHaveLength(16);
+    const widened: number[] = [];
+    for (const [index, x, y, sortY, slices] of TODAY_ARENA_WALLS) {
+      const p = walls.find(w => w.frame === `arena-wall/${index}`)!;
+      expect({ id: p.id, x: p.x, y: p.y, w: p.w, d: p.d, sortY: p.sortY, layer: p.layer, occludes: p.occludes, walkable: p.walkable, slices: p.slices!.map(s => [s.left, s.width, s.depthOffset]) })
+        .toEqual({ id: `arena-wall-${index}`, x, y, w: 1, d: 1, sortY, layer: 'object', occludes: true, walkable: false, slices });
+      const m = metaOf(`arena-meadow/${index}`);
+      expect({ ...m, slices: undefined }, `arena-meadow/${index}`).toEqual({ footprint: { w: 1, d: 1 }, sortY, occludes: true, walkable: false, layer: 'object', slices: undefined });
+      const shipped = m.slices!.map(s => [s.left, s.width, s.depthOffset]);
+      expect(shipped.length, `arena-meadow/${index}`).toBe(slices.length);
+      // Only a side segment's outermost slice may change: wider, away from the ring, with the same depth and inner edge.
+      const end = SIDE_SEGMENTS[index] === 'left' ? 0 : SIDE_SEGMENTS[index] === 'right' ? slices.length - 1 : -1;
+      shipped.forEach(([left, width, depth], k) => {
+        const [l, w, d] = slices[k];
+        if (k !== end || (left === l && width === w)) { expect([left, width, depth], `arena-meadow/${index} slice ${k}`).toEqual([l, w, d]); return; }
+        widened.push(index);
+        expect(depth, `arena-meadow/${index} slice ${k} depth`).toBe(d);
+        if (SIDE_SEGMENTS[index] === 'left') expect([left + width, left < l], `arena-meadow/${index} slice ${k} widens left`).toEqual([l + w, true]);
+        else expect([left, left + width > l + w], `arena-meadow/${index} slice ${k} widens right`).toEqual([l, true]);
+        expect(width - w, `arena-meadow/${index} slice ${k} widening`).toBeLessThanOrEqual(40);
+      });
+    }
+    // The art reaches past both ends of the ring, so both sides widen.
+    expect(widened.some(i => SIDE_SEGMENTS[i] === 'left') && widened.some(i => SIDE_SEGMENTS[i] === 'right'), `widened ${widened}`).toBe(true);
+    // Unplaced until Task 6: no Meadow Arena prop, decal or flame in today's map, and today's Arena still hides what it hid.
+    expect(camp.props.filter(p => /^arena-(meadow|forecourt)/.test(p.frame))).toEqual([]);
+    expect(camp.groundDecals).toBeUndefined();
+    const ring: { x: number; y: number }[] = [];
+    for (let y = 0; y < camp.height; y += 1) for (let x = 0; x < camp.width; x += 1) {
+      if (camp.walkable[y][x] === '1' && Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - R) <= 3) ring.push({ x, y });
+    }
+    expect([...hiddenTiles([...ring, ...gateRoadTiles(camp)], campOccluders().filter(o => /^arena-/.test(o.id)))].sort()).toEqual([...TODAY_ARENA_HIDDEN].sort());
+  });
+
+  it('cuts the faces by facing and screen column, and sends what lies below the front ground line to the forecourt', async () => {
+    const { renderMeadowArena } = await import(ARENA_ART);
+    const faces = renderMeadowArena();
+    expect(faces.anchor).toEqual([370, 340]);
+    expect([faces.back.canvas.width, faces.back.canvas.height, faces.front.canvas.width, faces.front.canvas.height]).toEqual([740, 550, 740, 550]);
+    const snapped = { back: toPropCanvas(faces.back), front: toPropCanvas(faces.front) };
+    for (const [name, c] of Object.entries(snapped)) {
+      let edge = 0;
+      for (let y = 0; y < 550; y += 1) for (let x = 0; x < 740; x += 1) if (c.opaque(x, y) && (x === 0 || y === 0 || x === 739 || y === 549)) edge += 1;
+      expect(edge, `${name} face pixels on its canvas edge (clipped)`).toBe(0);
+    }
+    const props = meadowArena();
+    expect(props.map(p => p.frame).sort()).toEqual([...TODAY_ARENA_WALLS.map(([i]) => `arena-meadow/${i}`), 'arena-meadow-gate-left', 'arena-meadow-gate-right'].sort());
+    for (const p of props) {
+      const { f, at, rgb } = frameOf('camp-props', p.frame);
+      const k = p.frame.startsWith('arena-meadow/') ? Number(p.frame.split('/')[1]) : null;
+      const mid = k === null ? 45 : ((k + 0.5) * 22.5 * Math.PI) / 180;
+      const front = k === null || Math.cos(mid) + Math.sin(mid) > 0;
+      const face = front ? snapped.front : snapped.back;
+      const a = worldToScreen(p.x, p.y);
+      let pixels = 0;
+      let wrong = 0;
+      let below = 0;
+      let side = 0;
+      for (let y = 0; y < f.h; y += 1) for (let x = 0; x < f.w; x += 1) {
+        if (!at(x, y)) continue;
+        pixels += 1;
+        // The pixel's offset from the ring centre on screen, and its place on the face.
+        const [X, Y] = [a.x - centre.x + x - f.anchorX, a.y - centre.y + y - f.anchorY];
+        const [fx, fy] = [370 + X, 340 + Y];
+        const facePixel = face.opaque(fx, fy) ? [...face.data.subarray((fy * 740 + fx) * 4, (fy * 740 + fx) * 4 + 3)].join() : null;
+        if (facePixel !== rgb(x, y)) wrong += 1;
+        const line = groundLine(X + 0.5, 1);
+        if (front && line !== null && Y + 0.5 > line) below += 1;
+        if (k === null && (X + 0.5 < 0) !== (p.frame === 'arena-meadow-gate-left')) side += 1;
+      }
+      expect(pixels, `${p.frame} has art`).toBeGreaterThan(0);
+      expect(wrong, `${p.frame} pixels that differ from its ${front ? 'front' : 'back'} face`).toBe(0);
+      expect(below, `${p.frame} front-face pixels below the ground line`).toBe(0);
+      expect(side, `${p.frame} pixels on the other side of the gate`).toBe(0);
+    }
+  });
+
+  it('draws the preview\'s Arena whole through the frames\' slices: forecourt, then the back face, then the front face', async () => {
+    const { renderMeadowArena, meadowForecourt } = await import(ARENA_ART);
+    const faces = renderMeadowArena();
+    const ground = meadowForecourt();
+    // The forecourt sprite: meadowGround's forecourt oval and stone bands, drawn whole, its anchor on the ring centre.
+    const groundCanvas = toPropCanvas(ground.ctx);
+    let edge = 0;
+    for (let y = 0; y < ground.h; y += 1) for (let x = 0; x < ground.w; x += 1) if (groundCanvas.opaque(x, y) && (x === 0 || y === 0 || x === ground.w - 1 || y === ground.h - 1)) edge += 1;
+    expect(edge, 'forecourt pixels on its canvas edge (clipped)').toBe(0);
+    const [W, H, OX, OY] = [800, 640, 400, 400];
+    const blank = () => new Uint8Array(W * H * 4);
+    const put = (buffer: Uint8Array, x: number, y: number, rgba: ArrayLike<number>) => {
+      if (x >= 0 && y >= 0 && x < W && y < H) buffer.set(Array.from(rgba).slice(0, 4), (y * W + x) * 4);
+    };
+    // The preview paints the ground's forecourt, then the back face, then the front face.
+    const expected = blank();
+    for (const [c, [ax, ay]] of [[groundCanvas, ground.anchor], [toPropCanvas(faces.back), faces.anchor], [toPropCanvas(faces.front), faces.anchor]] as const) {
+      for (let y = 0; y < c.height; y += 1) for (let x = 0; x < c.width; x += 1) if (c.opaque(x, y)) put(expected, OX + x - ax, OY + y - ay, c.data.subarray((y * c.width + x) * 4, (y * c.width + x) * 4 + 4));
+    }
+    // The game draws the forecourt decal under everything, then each arena frame's slices in depth order.
+    const actual = blank();
+    const pixel = (f: { x: number; y: number }, x: number, y: number) => sheet.rgba.subarray(((f.y + y) * sheet.width + f.x + x) * 4, ((f.y + y) * sheet.width + f.x + x) * 4 + 4);
+    const decal = atlas.frames['arena-forecourt'];
+    for (let y = 0; y < decal.h; y += 1) for (let x = 0; x < decal.w; x += 1) {
+      if (pixel(decal, x, y)[3]) put(actual, OX + x - decal.anchorX, OY + y - decal.anchorY, pixel(decal, x, y));
+    }
+    const items = meadowArena().flatMap(p => {
+      const f = atlas.frames[p.frame];
+      const a = worldToScreen(p.x, p.y);
+      return drawSlices(p, f).map(s => ({ depth: a.y + s.depthOffset, f, a, s }));
+    }).sort((p, q) => p.depth - q.depth);
+    for (const { f, a, s } of items) {
+      for (let x = Math.max(0, s.left + f.anchorX); x < Math.min(f.w, s.left + s.width + f.anchorX); x += 1) for (let y = 0; y < f.h; y += 1) {
+        if (pixel(f, x, y)[3]) put(actual, OX + a.x - centre.x + x - f.anchorX, OY + a.y - centre.y + y - f.anchorY, pixel(f, x, y));
+      }
+    }
+    let differ = 0;
+    const where: string[] = [];
+    for (let i = 0; i < W * H; i += 1) {
+      if (expected.subarray(i * 4, i * 4 + 4).join() === actual.subarray(i * 4, i * 4 + 4).join()) continue;
+      differ += 1;
+      if (where.length < 8) where.push(`${(i % W) - OX},${Math.floor(i / W) - OY}`);
+    }
+    expect(differ, `pixels that differ from the preview's Arena, e.g. ${where.join(' ')}`).toBe(0);
+  });
+
+  it('ships the forecourt as a walkable floor decal that never hides anyone', () => {
+    expect(atlas.frames['arena-forecourt'].meta).toEqual(FLOOR(1));
+    const tiles: { x: number; y: number }[] = [];
+    for (let y = 0; y < camp.height; y += 1) for (let x = 0; x < camp.width; x += 1) if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= R + 4) tiles.push({ x, y });
+    expect([...hiddenTiles(tiles, [occluderOf(forecourt())])]).toEqual([]);
+  });
+
+  it('sorts walkers at the Arena gate and the stands', () => {
+    const tiles = new Map<string, { x: number; y: number }>();
+    for (let y = 0; y < camp.height; y += 1) for (let x = 0; x < camp.width; x += 1) {
+      if (camp.walkable[y][x] === '1' && Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - R) <= 3) tiles.set(`${x},${y}`, { x, y });
+    }
+    for (const t of gateRoadTiles(camp)) tiles.set(`${t.x},${t.y}`, t);
+    // The occluders the map will use: the Meadow frames on today's tiles, and the forecourt decal on the ring centre.
+    const occluders = [...meadowArena().map(occluderOf), occluderOf(forecourt())];
+    expect(occluders).toHaveLength(19);
+    const hidden = hiddenTiles(tiles.values(), occluders);
+    expect(TODAY_ARENA_HIDDEN.filter(k => !hidden.has(k)), 'tiles hidden today that the new stands show').toEqual([]);
+    // Anything newly hidden stands behind the back stands (its feet above the ring's outer back ground line, which past the
+    // ring's ends, where the end pillars stand, continues level with them) or inside the ring behind the front stands: correct
+    // depth either way (controller ruling, 21 Dec 2026).
+    const behind = (k: string) => {
+      const feet = tileCentre(...(k.split(',').map(Number) as [number, number]));
+      return feet.y - centre.y < (groundLine(feet.x - centre.x, -1) ?? 0);
+    };
+    const behindFront = (k: string) => {
+      const [x, y] = k.split(',').map(Number);
+      return Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < R && tileCentre(x, y).y > centre.y;
+    };
+    expect([...hidden].filter(k => !TODAY_ARENA_HIDDEN.includes(k) && !behind(k) && !behindFront(k)), 'newly hidden tiles behind neither stands').toEqual([]);
+    // No arena-ring station is hidden; of the staging stations, only the four Task 6 moves. No gate-road tile, no tile on the
+    // path from the Arena gate to its centre, and no walkable tile within 2 of the gate (the ring's 45° point) is hidden.
+    const stations = camp.zones.find(z => z.id === 'arena')!.stations;
+    const hiddenStations = (kind: string) => stations.filter(s => s.kind === kind && hiddenTiles([s], occluders).size).map(s => s.id);
+    expect(stations.filter(s => s.kind === 'arena-ring')).toHaveLength(12);
+    expect(stations.filter(s => s.kind === 'arena-staging')).toHaveLength(22);
+    expect(hiddenStations('arena-ring'), 'hidden arena-ring stations').toEqual([]);
+    expect(hiddenStations('arena-staging'), 'hidden arena-staging stations (Task 6 moves them)').toEqual(STAGING_FOR_TASK_6);
+    expect([...hiddenTiles(gateRoadTiles(camp), occluders)], 'hidden gate-road tiles').toEqual([]);
+    const node = (id: string) => camp.paths.nodes.find(n => n.id === id)!;
+    const path = findPath(gridFromMap(camp), node('arena-gate'), node('arena-centre'));
+    expect(path?.length).toBeGreaterThan(1);
+    expect([...hiddenTiles(path!, occluders)], 'hidden tiles on the way from the Arena gate to its centre').toEqual([]);
+    const [gx, gy] = [cx + R * Math.SQRT1_2, cy + R * Math.SQRT1_2];
+    const gate: { x: number; y: number }[] = [];
+    for (let y = 0; y < camp.height; y += 1) for (let x = 0; x < camp.width; x += 1) {
+      if (camp.walkable[y][x] === '1' && Math.hypot(x + 0.5 - gx, y + 0.5 - gy) <= 2) gate.push({ x, y });
+    }
+    expect(gate.length).toBeGreaterThanOrEqual(6);
+    expect([...hiddenTiles(gate, occluders)], 'hidden tiles at the gate').toEqual([]);
+  });
+
+  it('puts the eight Arena flames on the preview\'s flame points; the Meadow gate posts carry no light', async () => {
+    const { ARENA_FLAMES } = await import('../../assets/source/generators/maps.mjs');
+    const listed = [[18.69, 16.75], [16.75, 18.69], [24.89, 15.05], [15.05, 24.89], [26.9, 17.47], [17.47, 26.9], [27.2, 24.67], [24.67, 27.2]];
+    expect(ARENA_FLAMES).toHaveLength(8);
+    ARENA_FLAMES.forEach((l: { x: number; y: number }, i: number) => {
+      expect(l).toEqual({ x: l.x, y: l.y, kind: 'torch', radius: 2, color: 'fire2' });
+      expect([Math.abs(l.x - listed[i][0]) <= 0.01, Math.abs(l.y - listed[i][1]) <= 0.01], `flame ${i} at ${l.x},${l.y}`).toEqual([true, true]);
+      // Not lit until the Meadow layout places the Arena (Task 6).
+      expect(camp.lights, `flame ${i} not yet in the camp's lights`).not.toContainEqual(l);
+    });
+    // The camp scene draws each light's glow 24 px above its point (`buildLights`): every glow sits on a preview flame.
+    const flames = [-1, 1].flatMap(s => [[62, -193], [315, -121], [302, -50], [81, 70]].map(([x, y]) => `${x * s},${736 + y}`));
+    const glows = ARENA_FLAMES.map((l: { x: number; y: number }) => { const p = worldToScreen(l.x, l.y); return `${p.x},${p.y - 24}`; });
+    expect(glows.sort()).toEqual(flames.sort());
+    for (const name of ['arena-meadow-gate-left', 'arena-meadow-gate-right']) expect(atlas.frames[name].meta, name).toEqual(OBJECT(true));
+    // Today's gate posts keep their own light while they stand.
+    for (const name of ['arena-gate-post-left', 'arena-gate-post-right']) expect(atlas.frames[name].meta?.light, name).toEqual({ radius: 4, color: 'fire2' });
+  });
+});
+
+describe('ground decals (Meadow)', () => {
+  it('types a map\'s ground decals: a props-atlas frame on a tile', () => {
+    expectTypeOf<MapData['groundDecals']>().toEqualTypeOf<{ frame: string; x: number; y: number }[] | undefined>();
+    const decals: NonNullable<MapData['groundDecals']> = [{ frame: 'arena-forecourt', x: 23, y: 23 }];
+    expect(decals.every(d => atlas.frames[d.frame]?.meta?.layer === 'floor')).toBe(true);
+  });
+
+  it('draws the decals in order on their tiles\' north vertices, after the ground and before the props (render-map)', async () => {
+    const { drawGroundDecals } = await import('../../assets/source/tools/ground-decals.mjs');
+    const calls: unknown[][] = [];
+    const draw = (...args: unknown[]) => { calls.push(args); };
+    drawGroundDecals({ propsAtlas: 'camp-props', groundDecals: [{ frame: 'arena-forecourt', x: 23, y: 23 }, { frame: 'meadow-dust', x: 10, y: 4 }] }, draw);
+    expect(calls).toEqual([['camp-props', 'arena-forecourt', 0, 736], ['camp-props', 'meadow-dust', 192, 224]]);
+    calls.length = 0;
+    drawGroundDecals(camp, draw);
+    expect(calls).toEqual([]);
+    // render-map.mjs draws them between its ground-tile loop and the props.
+    const source = readFileSync(join(__dirname, '..', '..', 'assets', 'source', 'tools', 'render-map.mjs'), 'utf8');
+    const [ground, decals, props] = ['draw(map.tilesAtlas, map.groundFrames', 'drawGroundDecals(map, draw)', 'addProps(map.propsAtlas, map.props)'].map(s => source.indexOf(s));
+    expect(ground).toBeGreaterThan(0);
+    expect([ground < decals, decals < props]).toEqual([true, true]);
   });
 });

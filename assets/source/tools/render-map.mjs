@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PixelCanvas } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import { drawSlices } from './depth.mjs';
+import { drawGroundDecals } from './ground-decals.mjs';
 import { writeRaidMapReview } from './raid-map-review.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -69,6 +70,8 @@ for (let y = 0; y < map.height; y += 1) for (let x = 0; x < map.width; x += 1) {
   const [sx, sy] = toScreen(x, y);
   draw(map.tilesAtlas, map.groundFrames[map.ground[y * map.width + x]], sx, sy);
 }
+// Ground decals (the Meadow forecourt) lie on the ground, under every prop and actor.
+drawGroundDecals(map, draw);
 const items = [];
 function addProps(key, props) {
   for (const p of props) {

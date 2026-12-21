@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
 import { RosterPanel, type Roster } from '@/features/character/RosterPanel';
-import { countLine, matchLine, playerCounts } from '@/features/character/actor-text';
+import { countLine, isAway, matchLine, placeOf, playerCounts } from '@/features/character/actor-text';
 import { createSceneBridge } from '@/game/bridge';
 import { campActorTag, locationKind } from '@/game/actors';
 import { worldFixture } from '../fixtures/domain';
@@ -26,6 +26,16 @@ describe('Gladiators', () => {
     expect(html).not.toContain('aria-label="Find Corvina"');
     expect(button(html, 'Watch Corvina&#x27;s dungeon')).not.toBe('');
     expect(locationKind('dungeon:wolf-den')).toBe('away');
+  });
+
+  it('reads a gladiator on a raid as away: "On a raid", counted away, never "At camp" (Task 13)', () => {
+    expect(isAway({ location: 'raid' })).toBe(true);
+    expect(isAway({ location: 'deep' })).toBe(true);
+    expect(isAway({ location: 'camp' })).toBe(false);
+    const raider = { ...actor('Rhea', 'camp'), location: 'raid' as PublicActor['location'], activityId: 'raid-1' };
+    expect(placeOf(raider)).toBe('On a raid');
+    expect(placeOf({ ...raider, location: 'deep' })).toBe('The Deep');
+    expect(playerCounts([raider, actor('Pip', 'camp')])).toMatchObject({ away: 1, inCamp: 1 });
   });
 
   it('groups trusted bots separately from the players and never marks a bot as a new arrival', () => {

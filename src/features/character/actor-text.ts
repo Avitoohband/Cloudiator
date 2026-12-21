@@ -16,7 +16,7 @@ const GEAR: Record<EquipmentSilhouette, string> = {
 export const title = (value: string) => (value ? value[0].toUpperCase() + value.slice(1) : value);
 /** Whether the gladiator is away from the camp on an expedition or in a dungeon. */
 export const isAway = (actor: Pick<PublicActor, 'location'>) =>
-  actor.location.startsWith('expedition:') || actor.location.startsWith('dungeon:') || actor.location.startsWith('deep:');
+  actor.location === 'raid' || actor.location === 'deep' || actor.location.startsWith('expedition:') || actor.location.startsWith('dungeon:') || actor.location.startsWith('deep:');
 
 export function dungeonPlace(location: PublicActor['location']): string | null {
   if (!location.startsWith('dungeon:')) return null;
@@ -30,7 +30,7 @@ export function dungeonPlace(location: PublicActor['location']): string | null {
 export const restingText = (name: string) => `Resting at home: back when ${name}'s owner returns.`;
 /** Where the gladiator is now, from its public location (or that it rests at home). */
 export const placeOf = (actor: Pick<PublicActor, 'location' | 'name' | 'resting'>) => (actor.resting ? restingText(actor.name)
-  : actor.location.startsWith('deep:') ? 'The Deep' : dungeonPlace(actor.location) ?? (isAway(actor) ? 'On an expedition' : PLACE[actor.location] ?? 'At camp'));
+  : actor.location === 'raid' ? 'On a raid' : actor.location === 'deep' || actor.location.startsWith('deep:') ? 'The Deep' : dungeonPlace(actor.location) ?? (isAway(actor) ? 'On an expedition' : PLACE[actor.location] ?? 'At camp'));
 /** "Guardian · Level 1 · Bronze league". */
 export const classLine = (actor: Pick<PublicActor, 'classId' | 'level' | 'league' | 'botTeam'>) =>
   `${title(actor.classId)} · Level ${actor.level}${actor.botTeam ? '' : ` · ${title(actor.league)} league`}`;

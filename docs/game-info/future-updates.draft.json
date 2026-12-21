@@ -204,6 +204,12 @@
       "patch": "2.0.6"
     },
     {
+      "id": "phone-menus",
+      "title": "Menus on a phone: full or half screen",
+      "body": "Settings gets a choice for phones: menus open full screen or half screen, and the game remembers it. The menu size you pick (S, M or L) stays after you close a menu. And in My gladiator, an upgraded piece shows its +1, +2 or +3 on its tile, as it does in the Inventory.",
+      "patch": "2.0.6"
+    },
+    {
       "id": "new-maps-first",
       "title": "New maps: the first seven places",
       "body": "Woodland Path, the Ruined Outpost and the Mountain Pass get new maps in the style of the Meadow camp, each with its own trail and landmarks: a brook and a waterfall on the way to the Wolf Den, a walled raiders' courtyard with red towers, and a firelit bridge over a snowy ravine to Troll Hall. The dungeons that use them change too. The four expeditions for levels 15 to 30 come with them: willows and a watermill at Slatewater Ford, a volcano and lava rivers at Cinderstep Pass, crystal cliffs above a storm at Stormglass Ridge and terraced gardens below a golden temple at Sunbreak Summit.",

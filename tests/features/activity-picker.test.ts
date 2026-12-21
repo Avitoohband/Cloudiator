@@ -201,15 +201,25 @@ it('opening_follows_start_and_saved_size', () => {
   expect(initialPicker({ start: { key: null, big: false }, size: 'tiles', offers, context: context(22) })).toMatchObject({ view: 'tiles', shown: null, focusTile: null });
 });
 
-it('missing_frame_backdrop', () => {
-  expect(cardSheet()).toBeNull();
+it('picture_uses_the_sheet', () => {
+  const sheet = cardSheet();
+  expect(sheet?.url).toMatch(/^\/assets\/ui\/schedule-cards\.[0-9a-f]+\.png$/);
   const picture = renderToStaticMarkup(createElement(ActivityPicture, { pictureKey: 'siltgate-cistern', locked: false, size: 'tile' }));
-  expect(picture).toContain('data-card-picture="siltgate-cistern"');
+  expect(picture).toContain(`background-image:url(&quot;${sheet!.url}&quot;)`);
+  expect(picture).not.toContain('data-missing');
+  const foe = renderToStaticMarkup(createElement(FoePortrait, { foe: { key: 'the-sluicekeeper', name: 'The Sluicekeeper', boss: true } }));
+  expect(foe).toContain(sheet!.url);
+});
+
+it('missing_frame_backdrop', () => {
+  // A key the sheet lacks keeps the plain backdrop, as when there is no sheet at all.
+  const picture = renderToStaticMarkup(createElement(ActivityPicture, { pictureKey: 'no-such-card', locked: false, size: 'tile' }));
+  expect(picture).toContain('data-card-picture="no-such-card"');
   expect(picture).toContain('data-missing=""');
   expect(picture).not.toContain('background-image');
   expect(picture).not.toContain('data-locked');
-  const foe = renderToStaticMarkup(createElement(FoePortrait, { foe: { key: 'the-sluicekeeper', name: 'The Sluicekeeper', boss: true } }));
-  expect(foe).toContain('data-foe-portrait="the-sluicekeeper"');
+  const foe = renderToStaticMarkup(createElement(FoePortrait, { foe: { key: 'no-such-foe', name: 'No Such Foe', boss: true } }));
+  expect(foe).toContain('data-foe-portrait="no-such-foe"');
   expect(foe).toContain('data-missing=""');
   expect(foe).not.toContain('background-image');
   const locked = renderToStaticMarkup(createElement(ActivityPicture, { pictureKey: 'deep-25', locked: true, size: 'big' }));

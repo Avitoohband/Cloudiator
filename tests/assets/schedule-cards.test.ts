@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { CATALOG_V2, DEEP_DEPTHS, PVE_DUNGEONS, PVE_EXPEDITIONS } from '@domain/catalog-v2';
 import { raidSite, raidStages } from '@/features/raids/raid-state';
+import { RULES_V4 } from '@domain/rules-v4';
+import type { DeepDepth } from '@contracts/commands';
+import { activityCards, cardFoes, pictureKey } from '@/features/schedule/cards/activity-cards';
+import { CARD_PICTURE, FOE_PORTRAIT } from '@/features/schedule/cards/card-sheet';
 import { ENCOUNTER_CREATURES } from '../../assets/source/generators/creatures.mjs';
 import { renderScheduleCards, scheduleRosters } from '../../assets/source/generators/schedule-cards.mjs';
 import { PixelCanvas } from '../../assets/source/tools/canvas.mjs';
@@ -135,3 +139,31 @@ it('reproduces every shipped frame and lookup on two independent draws', () => {
     }
   }
 }, 15_000);
+
+// Task 8: every key the picker can ask for has a frame of the right size, and the sheet fits a phone's memory.
+it('every_key_has_a_frame', () => {
+  const frames = page(atlas).frames;
+  const size = (name: string) => [frames[name]?.frame.w, frames[name]?.frame.h];
+  const depthsShown = Object.keys(DEEP_DEPTHS).map(Number) as DeepDepth[];
+  expect(depthsShown).toEqual([15, 20, 25, 30]);
+  const wantedFoes = new Set<string>();
+  for (const card of activityCards(RULES_V4)) {
+    for (const depth of card.key === 'deep' ? depthsShown : [depthsShown[0]]) {
+      const key = pictureKey(card, depth);
+      expect(Object.hasOwn(cards, key), key).toBe(true);
+      expect(size(cards[key]), key).toEqual([CARD_PICTURE.width, CARD_PICTURE.height]);
+      for (const foe of cardFoes(card, depth)) wantedFoes.add(foe.key);
+    }
+    for (const foe of card.partyFoes) wantedFoes.add(foe.key);
+  }
+  expect(wantedFoes.size).toBeGreaterThan(40);
+  for (const key of wantedFoes) {
+    expect(Object.hasOwn(foes, key), key).toBe(true);
+    expect(size(foes[key]), key).toEqual([FOE_PORTRAIT, FOE_PORTRAIT]);
+  }
+});
+
+it('sheet_fits_phone_memory', () => {
+  const { width, height } = definition(atlas);
+  expect(width * height * 4).toBeLessThanOrEqual(4_000_000);
+});

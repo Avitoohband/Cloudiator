@@ -195,7 +195,17 @@ export type AssetManifest = {
   campLife: CampLifeArt;
   campSeasonal: Record<string, CampSeasonalArt>;
   homes: HomeArt;
-  raidArt: { atlas: string; dragon: Record<DragonPose, string>; tavin: string };
+  raidArt: {
+    atlas: string; dragon: Record<DragonPose, string>; tavin: string;
+    /** Raid foes (2.0.4 part 3): name, portrait frame and the animation frames of each pose and direction. */
+    foes: Record<string, { name: string; portrait: string; animations?: Record<string, Record<string, string>> }>;
+    /** The Keeper's pose frames. */
+    keeper: Record<string, string>;
+    /** One schedule-card scene per raid: sky frame, layered tiles `[frame, x, y, w, h]`, the boss pose `[frame, x, y, w, h]` and the foe ids. */
+    cards: Record<string, { sky: string; layers: [string, number, number, number, number][]; boss: [string, number, number, number, number]; foes: string[]; partyOnly?: string[] }>;
+  };
+  /** The schedule cards' sheet (2.0.4 part 3): its atlas key, each card key's and each foe key's frame name in that atlas. */
+  scheduleCards: { atlas: string; cards: Record<string, string>; foes: Record<string, string> };
   /** Side-on close-up fight view: backdrops (in art pixels) drawn at an integer scale behind two fighters. */
   closeups: {
     atlas: string; width: number; height: number; scale: number;

@@ -11,7 +11,7 @@ import styles from './ActivityPicker.module.css';
 /** The sprite's sheet and frame, for the style sheet to scale (`--scale`). */
 function sprite(sheet: CardSheet, frame: SheetFrame): CSSProperties {
   return {
-    backgroundImage: `url(${sheet.url})`,
+    backgroundImage: `url("${sheet.url}")`,
     '--sheet-w': `${sheet.width}px`, '--sheet-h': `${sheet.height}px`, '--frame-x': `${frame.x}px`, '--frame-y': `${frame.y}px`,
   } as CSSProperties;
 }

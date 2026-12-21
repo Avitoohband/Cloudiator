@@ -541,4 +541,17 @@ test.describe('Schedule picture cards', () => {
     await menu.getByRole('button', { name: 'Tournaments', exact: true }).click();
     await expect(menuDialog(page, 'Tournaments')).toBeVisible();
   });
+
+  test('tiles_show_pictures', async ({ context, page }) => {
+    await player(context, page);
+    const menu = await editAfternoon(page);
+    await showAllTiles(menu);
+    const target = await pageToTile(menu, 'Siltgate Cistern');
+    await expect(target).toBeVisible();
+    const picture = target.locator('[data-card-picture="siltgate-cistern"] > span');
+    await expect(picture).toBeVisible();
+    await expect(target.locator('[data-card-picture="siltgate-cistern"]')).not.toHaveAttribute('data-missing', '');
+    expect(await picture.evaluate(node => getComputedStyle(node).backgroundImage)).toMatch(/^url\(".*schedule-cards\.[0-9a-f]+\.png"\)$/);
+    expect(await picture.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThan(50);
+  });
 });

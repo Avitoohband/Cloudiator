@@ -60,8 +60,7 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 
 - The potion switches in My gladiator › Potions move as soon as you tap them, and the health potion has its own switch with the health level to drink it at beside it.
 - Watch live on a raid shows your gladiator first, marked You: its hits, potions and falls, the foe it is fighting and Moving to between fights. On the map a dot marks each fighter, and yours is ringed.
-- The practice dummy's points go up or down five at a time, as well as one.
-- Fixes: dyes count their 30 days by the game's clock, not your device's. Show original in Try this look shows your worn look on its buttons. A practice result names the rules it was fought under.
+- Fixes: dyes count their 30 days by the game's clock. Show original in Try this look shows your worn look. A practice result names its rules, and the practice dummy's points go up or down five at a time, as well as one.
 
 ### Built in part 3
 
@@ -69,6 +68,10 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 - Schedule picture cards: tiles or big cards with foes, boss, rewards and level, used in the Regular schedule, Day plans and the Rotation, and to book the Deep and raids.
 - Tick several items in Inventory and sell or salvage them with one confirm. An item card's More holds the resale value, Salvage and Discard. Fix: gladiators on a raid show as away (On a raid), not standing at the market.
 - Plan a build says when every point is placed, and when your free reset can still move them. Try other points shows your stats with other points and lets you fight the practice dummy with them. Nothing is saved.
+
+### Built in the Meadow camp release
+
+- Meadow camp: a timber fence, grass and dirt paths, new Arena stands and halls, and beds with woven blankets. Every spot, shop and control works as before.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 

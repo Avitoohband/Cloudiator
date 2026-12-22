@@ -220,12 +220,13 @@ for (const [id, def] of Object.entries(PROP_ANIMATIONS)) {
 // ----------------------------------------------------------------- raid maps
 const RAID_MAP_SOURCE = src('generators/raid-maps.mjs');
 const RAID_ART_SOURCE = src('generators/raid-art.mjs');
-const RAID_MAP_INPUTS = ['maps', 'tiles', 'props', 'raid-art'].map(name => src(`generators/${name}.mjs`));
 for (const id of RAID_MAP_IDS) {
   const props = renderRaidProps(id);
-  addAtlas(id, `raids/${id}.png`, [...renderRaidTiles(id), ...propFrames(props)], 'environment',
-    RAID_MAP_SOURCE, { padding: 2, maxWidth: 1024 }, RAID_MAP_INPUTS);
-  emitJson(`raids/${id}-map.json`, buildRaidMap(id, meta(props)), RAID_MAP_SOURCE, RAID_MAP_INPUTS);
+  const map = buildRaidMap(id, meta(props));
+  const inputs = [id, 'maps', 'tiles', 'outside-kit', 'meadow-kit', 'raid-art'].map(name => src(`generators/${name}.mjs`));
+  addAtlas(id, `raids/${id}.png`, [...renderRaidTiles(id, map), ...propFrames(props)], 'environment',
+    RAID_MAP_SOURCE, { padding: 2, maxWidth: 1024 }, inputs);
+  emitJson(`raids/${id}-map.json`, map, RAID_MAP_SOURCE, inputs);
 }
 const { frames: raidArtFrames, animations: raidAnimations, ...raidArt } = renderRaidArt();
 addAtlas(raidArt.atlas, 'raids/actors.png', raidArtFrames, 'raid', RAID_ART_SOURCE, { padding: 2 },
@@ -253,6 +254,7 @@ addAtlas('closeups', 'battle/closeups.png', [...renderCloseups(), ...renderFitti
 
 // Compose from this build's source frames, even on a clean checkout with no prior PNGs.
 const cardInputs = new Set([src('tools/schedule-scene.mjs'), src('generators/card-scenery.mjs'), src('generators/pve30-props.mjs'),
+  src('generators/raid-card-scenery.mjs'),
   'supabase/functions/_shared/domain/catalog-v1.ts', 'supabase/functions/_shared/domain/catalog-v2.ts']);
 const { frames: cardFrames, ...scheduleCards } = renderScheduleCards((key, name) => {
   const canvas = artwork.get(key)?.get(name);

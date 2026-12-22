@@ -5,9 +5,10 @@
 // Empty top and bottom margins are part of the cards' framing.
 import { PixelCanvas } from '../tools/canvas.mjs';
 import { pveCardScenery } from './pve30-props.mjs';
+import { raidCardSheets } from './raid-card-scenery.mjs';
 
 export function cardScenery(map, key) {
-  const art = sprites[map + '/' + key];
+  const art = sprites[map + '/' + key] ?? raidCardSheets[map]?.frames[key];
   if (!art) return pveCardScenery(map, key);
   const { w, h, colours, top, rows } = art;
   const canvas = new PixelCanvas(w, h);

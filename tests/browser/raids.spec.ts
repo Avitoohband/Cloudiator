@@ -14,6 +14,8 @@ import { noHorizontalScroll } from './a11y-helpers';
 import { routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
 import { openCard, pageToTile, pickerBar, pickerRoot, showAllTiles } from './schedule-helpers';
+import { RAID_LIVE_DELAY_MS } from '../../src/features/raids/raid-state';
+import { raidReadAt } from '../fixtures/raid-live';
 
 const slotIndex = 373249;
 const nowMs = slotIndex * 4_800_000 - 10_000;
@@ -23,14 +25,23 @@ const runId = '49540a3d-7f32-49a1-aa10-1200d1ed4911';
 const heroId = '49540a3d-7f32-49a1-aa10-1200d1ed4912';
 
 async function player(context: BrowserContext, page: Page, locked = false, questStep: number = 0,
-  scenario?: { run?: RaidRunRead | (() => RaidRunRead); liveNow?: number; scene?: 'live' | 'replay'; abandon?: boolean;
+  scenario?: { run?: RaidRunRead | ((nowMs: number) => RaidRunRead); liveNow?: number; scene?: 'live' | 'replay'; abandon?: boolean;
     nextWeek?: boolean; ownerRaid?: Partial<Pick<RaidOwnerRead, 'activeActivityId' | 'results'>> }) {
   const user = await seedSession(context);
   await quietArrivals(context);
   const serverNow = scenario?.liveNow ?? nowMs;
+  // The page's clock runs on from the first world read, and the server's runs with it: a raid still going is answered by the time it is asked,
+  // cut as the server cuts it. A run given as a function answers for itself.
+  let clockStart: number | undefined;
+  const serverTime = () => serverNow + (clockStart === undefined ? 0 : Date.now() - clockStart);
+  const runNow = () => {
+    const whole = scenario?.run;
+    if (typeof whole === 'function') return whole(serverTime());
+    return whole && (whole.stage === 'active' || scenario?.scene === 'live') ? raidReadAt(whole, serverTime()) : whole;
+  };
   await routeLiveReads(context, { owner: { ...ownerFixture, currentActivity: null, processedSlotIndex: slotIndex - 1,
     progression: { ...ownerFixture.progression, level: 30 } }, ownerAccountId: user.id,
-    world: { ...worldFixture, serverNowMs: serverNow, slotIndex: Math.floor(serverNow / 4_800_000) }, rulesVersion: 'v4', serverNowMs: () => serverNow });
+    world: { ...worldFixture, serverNowMs: serverNow, slotIndex: Math.floor(serverNow / 4_800_000) }, rulesVersion: 'v4', serverNowMs: () => { clockStart ??= Date.now(); return serverNow; } });
   const commands: Record<string, unknown>[] = [];
   let booking: { content: string; mode: string; slotIndex: number; version: number } | null = null;
   let party: { id: string; dungeonId: string; dungeonMode?: string; slotIndex: number; version: number; members: unknown[] } | null = null;
@@ -49,7 +60,7 @@ async function player(context: BrowserContext, page: Page, locked = false, quest
     switch (command.kind) {
       case 'read-raids': return reply(raid());
       case 'read-raid-run': {
-        const current = typeof scenario?.run === 'function' ? scenario.run() : scenario?.run;
+        const current = runNow();
         if (current && current.activityId === command.activityId) return reply(current);
         return route.fallback();
       }
@@ -70,7 +81,7 @@ async function player(context: BrowserContext, page: Page, locked = false, quest
       default: return route.fallback();
     }
   });
-  const first = typeof scenario?.run === 'function' ? scenario.run() : scenario?.run;
+  const first = runNow();
   await page.goto(first && scenario?.scene ? `/game/?view=raid&activity=${first.activityId}${scenario.scene === 'replay' ? '&play=trip' : ''}` : '/game/');
   await expectOwnerShown(page, ownerFixture.name);
   return commands;
@@ -132,13 +143,31 @@ function threeAgainstThree(): typeof fightLog {
   return { ...fightLog, participants: [...fightLog.participants.filter(unit => unit.side === 0).map(unit => unit.seat === 2 ? { ...unit, role: 'bot' as const, gladiatorId: null } : unit), ...foes],
     events: fightLog.events.map(event => event.kind === 'attack' ? { ...event, attackerId: swap(event.attackerId), defenderId: swap(event.defenderId) } : event) };
 }
-/** A fight the server has not finished: no result yet, as a live read holds it. */
-const unfinished = (stage: RaidRunRead['stages'][number]): RaidRunRead['stages'][number] => {
-  const log = { ...stage.log } as Record<string, unknown>;
-  for (const key of ['winnerSide', 'victoryReason', 'tieBreakReason', 'finalHp']) delete log[key];
-  return { ...stage, won: null, log: log as unknown as typeof stage.log };
-};
 const startOf = slotIndex * 4_800_000;
+/** The clock when a live raid shows `elapsedMs` of its own time (final wave: it is shown a constant 4 s late). */
+const whenShown = (elapsedMs: number) => startOf + elapsedMs + RAID_LIVE_DELAY_MS;
+/**
+ * A crowded fight, three against three for 60 s: a hit every 200 ms, each for another amount, two in a row on each
+ * of the six fighters in turn.
+ */
+function crowdedFight(): typeof fightLog {
+  const base = threeAgainstThree(), participants = base.participants.map(unit => ({ ...unit, initialHealth: 90_000, maxHealth: 90_000 }));
+  const hp = new Map(participants.map(unit => [unit.id, unit.initialHealth])), attack = base.events.find(event => event.kind === 'attack')!;
+  const events = Array.from({ length: 300 }, (_, i) => {
+    const [own, other] = [0, 1].map(side => participants.filter(unit => unit.side === side)), [from, to] = i % 2 ? [other, own] : [own, other];
+    const defender = to[Math.floor(i / 4) % 3], damage = 10 + (i * 37) % 190, healthBefore = hp.get(defender.id)!;
+    hp.set(defender.id, healthBefore - damage);
+    return { ...attack, sequence: i, elapsedMs: (i + 1) * 200, attackerId: from[Math.floor(i / 2) % 3].id, defenderId: defender.id, hit: true, critical: i % 7 === 0, defend: false, evade: false,
+      damage, healthBefore, healthAfter: healthBefore - damage };
+  });
+  const end = base.events.at(-1)!, durationMs = 60_400;
+  return { ...base, participants, durationMs, events: [...events, { ...end, sequence: 300, elapsedMs: durationMs }], finalHp: participants.map(unit => hp.get(unit.id)!) } as typeof fightLog;
+}
+/** A whole raid whose first fight is `log`. */
+const withFirstFight = (log: typeof fightLog): RaidRunRead => {
+  const whole = run('ironwake-redoubt', 'victory', 5);
+  return { ...whole, stages: whole.stages.map((stage, index) => index === 0 ? { ...stage, log } : stage) };
+};
 
 /** A picture for the task report, only when TASK_SHOTS names a folder. */
 async function capture(page: Page, file: string) {
@@ -370,7 +399,7 @@ test.describe('Raids and the dragon', () => {
   });
 
   test('opens the second segment on its real map without revealing the final fight', async ({ context, page }) => {
-    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 4), scene: 'live', liveNow: slotIndex * 4_800_000 + 104 * 60_000 });
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 4), scene: 'live', liveNow: whenShown(104 * 60_000) });
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await expect(scene.getByRole('heading', { name: 'Ironwake Redoubt' })).toBeVisible();
     await expect(scene.getByText('Evening continuation')).toBeVisible();
@@ -405,7 +434,7 @@ test.describe('Raids and the dragon', () => {
   });
 
   test('watching a live raid shows your gladiator walking, marked You', async ({ context, page }) => {
-    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 0), scene: 'live', liveNow: startOf + 2000 });
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 0), scene: 'live', liveNow: whenShown(2000) });
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await sceneReady(page);
     await expect(scene.getByText('Moving to Gate watch', { exact: true })).toBeVisible();
@@ -435,7 +464,7 @@ test.describe('Raids and the dragon', () => {
 
   test('between fights it stands in the next room and says when the fight starts', async ({ context, page }) => {
     const live = run('ironwake-redoubt', 'active', 1);
-    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + 39 * 60_000 });
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: whenShown(39 * 60_000) });
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await sceneReady(page);
     await expect(scene.getByText('Looking around. The next fight starts at minute 40.', { exact: true })).toBeVisible();
@@ -449,9 +478,8 @@ test.describe('Raids and the dragon', () => {
   });
 
   test('a live fight shows both sides and their health', async ({ context, page }) => {
-    const base = run('ironwake-redoubt', 'active', 1);
-    const live = { ...base, stages: [unfinished({ ...base.stages[0], log: threeAgainstThree() })] };
-    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + live.stages[0].offsetMs + 10_000 });
+    const live = withFirstFight(threeAgainstThree());
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: whenShown(live.stages[0].offsetMs + 10_000) });
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await sceneReady(page);
     const d = await debug(page);
@@ -467,6 +495,64 @@ test.describe('Raids and the dragon', () => {
     expect(own.hp).toBeLessThan(own.max!);
     for (const foe of d.picture!.units.filter(u => u.foe !== null || u.boss)) expect(foe.alpha).toBe(1);
     await expect(scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem')).toHaveCount(6);
+  });
+
+  // Final wave: the reads come every 2.5 s with the blows up to the read. Shown at the moment of the clock, almost none was drawn.
+  test('a live fight draws nearly every attack and the number of every hit', async ({ context, page }) => {
+    test.setTimeout(120_000);
+    const live = withFirstFight(threeAgainstThree()), { offsetMs, log } = live.stages[0];
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: whenShown(offsetMs) });
+    await sceneReady(page);
+    const seen = await page.evaluate(end => new Promise<{ from: number; poses: string[]; numbers: string[] }>(done => {
+      const poses = new Set<string>(), numbers = new Set<string>(), hook = window.__cloudiatorRaidScene!, from = hook.debug()!.elapsedMs;
+      const tick = () => {
+        const d = hook.debug()!;
+        for (const unit of d.picture!.units) if (unit.action === 'attack') poses.add(`${unit.id}@${Math.round(d.elapsedMs - unit.animationMs)}`);
+        for (const number of d.numbers) numbers.add(number.hit);
+        if (d.elapsedMs < end) requestAnimationFrame(tick); else done({ from, poses: [...poses], numbers: [...numbers] });
+      };
+      tick();
+    }), offsetMs + log.durationMs - 100);
+    // The blows since the scene was ready, nearly the whole fight.
+    const blows = log.events.filter(event => event.kind === 'attack').filter(event => offsetMs + event.elapsedMs > seen.from && event.elapsedMs < log.durationMs - 300);
+    const hits = blows.filter(event => event.hit);
+    expect(blows.length).toBeGreaterThan(20);
+    const posed = blows.filter(event => seen.poses.includes(`${event.attackerId}@${offsetMs + event.elapsedMs}`));
+    const numbered = hits.filter(event => seen.numbers.includes(`1:${event.sequence}`));
+    expect(posed.length / blows.length, 'attacks with their pose drawn').toBeGreaterThan(0.9);
+    expect(numbered.length, 'hits with their number drawn').toBe(hits.length);
+  });
+
+  test('a live raid says nothing the shown time has not reached', async ({ context, page }) => {
+    const holdClock = async (ms: number) => { await page.evaluate(value => window.__cloudiatorCamp!.freezeClock(value), ms); };
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    // The fight with Veyr is won and the page has read it, but the view is still in its last seconds.
+    const aerie = run('cinder-aerie', 'victory', 4), last = aerie.stages[3], over = last.offsetMs + fightLog.durationMs;
+    await player(context, page, false, 0, { run: () => raidReadAt(aerie, startOf + over + 500), scene: 'live', liveNow: startOf + over + 500 });
+    await sceneReady(page);
+    await holdClock(whenShown(over - 1500));
+    await expect(scene.getByText('Fights play automatically.', { exact: true })).toBeVisible();
+    await expect.poll(() => bossPose(page)).not.toBe('veyr/defeat');
+    await expect(scene.getByText('Veyr falls.', { exact: true })).toHaveCount(0);
+    const veyr = scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem').filter({ hasText: 'Alpha of the Den' });
+    await expect(veyr.getByRole('progressbar')).not.toHaveAttribute('value', '0');
+    await holdClock(whenShown(over + 100));
+    await expect(scene.getByText('Veyr falls.', { exact: true })).toBeVisible();
+    await expect.poll(() => bossPose(page)).toBe('veyr/defeat');
+
+    // A lost fight, the own gladiator down and the others still standing: the line about it does not wait for, or give away, the result.
+    const lostLog = { ...fightLog, winnerSide: 1 as const, participants: fightLog.participants.map(unit => unit.id === sturdyId ? { ...unit, initialHealth: 0 } : unit),
+      events: fightLog.events.filter(event => event.kind !== 'attack' || event.defenderId !== sturdyId) };
+    const base = run('ironwake-redoubt', 'defeat', 1), lost = { ...base, stages: [{ ...base.stages[0], log: lostLog }] };
+    const end = lost.stages[0].offsetMs + lostLog.durationMs;
+    await player(context, page, false, 0, { run: () => raidReadAt(lost, startOf + end + 500), scene: 'live', liveNow: startOf + end + 500 });
+    await sceneReady(page);
+    await holdClock(whenShown(end - 1500));
+    await expect(scene.getByText('You have fallen. Your party goes on.', { exact: true })).toBeVisible();
+    await expect(scene.getByText('You returned to the safe point. Your evening is still reserved.', { exact: true })).toHaveCount(0);
+    await holdClock(whenShown(end + 100));
+    await expect(scene.getByText('You returned to the safe point. Your evening is still reserved.', { exact: true })).toBeVisible();
+    await expect(scene.getByText('You have fallen. Your party goes on.', { exact: true })).toHaveCount(0);
   });
 
   test('the replay walks from room to room and the Keeper sweeps on its cue', async ({ context, page }) => {
@@ -664,7 +750,7 @@ test.describe('Raids and the dragon', () => {
   test('in a live raid between fights says where the party is going and keeps your dot labelled (fix E)', async ({ context, page }) => {
     const live = run('ironwake-redoubt', 'active', 2);
     await player(context, page, false, 0, { run: live, scene: 'live',
-      liveNow: slotIndex * 4_800_000 + live.stages[1].offsetMs + fightLog.durationMs + 60_000 });
+      liveNow: whenShown(live.stages[1].offsetMs + fightLog.durationMs + 60_000) });
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await expect(scene.getByText('Watch live', { exact: true })).toBeVisible();
     await expect(scene.getByText('Moving to Floodwall', { exact: true })).toBeVisible();
@@ -717,7 +803,7 @@ test.describe('Raids and the dragon', () => {
   });
 
   test('before the first fight of a live raid shows you at the entrance on the way to the first room (fix E round 1)', async ({ context, page }) => {
-    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 0), scene: 'live', liveNow: slotIndex * 4_800_000 + 5 * 60_000 });
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 0), scene: 'live', liveNow: whenShown(5 * 60_000) });
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await expect(scene.getByText('Watch live', { exact: true })).toBeVisible();
     await expect(scene.getByText('Moving to Gate watch', { exact: true })).toBeVisible();
@@ -825,10 +911,10 @@ test.describe('Raids and the dragon', () => {
   });
 
   test('keeps one canvas from live to replay and back, and when a stage arrives with the next read', async ({ context, page }) => {
-    const base = run('ironwake-redoubt', 'active', 1);
     let reached = 1;
-    const read = () => ({ ...run('ironwake-redoubt', 'active', reached), stages: run('ironwake-redoubt', 'active', reached).stages.map((stage, index) => index === reached - 1 ? unfinished(stage) : stage) });
-    await player(context, page, false, 0, { run: read, scene: 'replay', liveNow: startOf + base.stages[0].offsetMs + 20_000 });
+    // The second fight is on, but the read holds it only once `reached` says so.
+    const read = (nowMs: number) => raidReadAt(run('ironwake-redoubt', 'active', reached), nowMs);
+    await player(context, page, false, 0, { run: read, scene: 'replay', liveNow: whenShown(run('ironwake-redoubt', 'active', 2).stages[1].offsetMs + 2000) });
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await sceneReady(page);
     expect(await page.evaluate(() => window.__cloudiatorRaidScene!.canvases())).toBe(1);
@@ -869,9 +955,8 @@ test.describe('Raids and the dragon', () => {
 
   test('with reduced motion nothing walks, shakes or rises', async ({ context, page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const base = run('ironwake-redoubt', 'active', 1);
-    const live = { ...base, stages: [unfinished({ ...base.stages[0], log: threeAgainstThree() })] };
-    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + live.stages[0].offsetMs + 3000 });
+    const live = withFirstFight(threeAgainstThree());
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: whenShown(live.stages[0].offsetMs + 3000) });
     await sceneReady(page);
     const a = await debug(page);
     await page.waitForTimeout(1500);
@@ -1011,10 +1096,9 @@ test.describe('Raids and the dragon', () => {
   // Fix round 1, finding C: tags, bars and numbers stay apart; on a phone no caption and the buttons at the bottom right.
   const overlap = (a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }) =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  async function threeAgainstThreeReplay(context: BrowserContext, page: Page) {
-    const base = run('ironwake-redoubt', 'victory', 5);
-    const stages = base.stages.map((stage, index) => index === 0 ? { ...stage, log: threeAgainstThree() } : stage);
-    await player(context, page, false, 0, { run: { ...base, stages }, scene: 'replay' });
+  async function threeAgainstThreeReplay(context: BrowserContext, page: Page, log = threeAgainstThree()) {
+    const { stages, ...whole } = withFirstFight(log);
+    await player(context, page, false, 0, { run: { ...whole, stages }, scene: 'replay' });
     await sceneReady(page);
     return { scene: page.getByRole('dialog', { name: 'Raid' }), offset: stages[0].offsetMs, length: stages[0].log.durationMs };
   }
@@ -1032,22 +1116,22 @@ test.describe('Raids and the dragon', () => {
     expect(crowded).toEqual([]);
   });
 
-  test('numbers of one target stand apart and clear of its name', async ({ context, page }) => {
-    const { scene, offset, length } = await threeAgainstThreeReplay(context, page);
+  for (const crowd of [false, true]) test(`numbers of one target stand apart and clear of its name${crowd ? ', in a crowd' : ''}`, async ({ context, page }) => {
+    const { scene, offset, length } = await threeAgainstThreeReplay(context, page, crowd ? crowdedFight() : undefined);
     const slider = scene.getByRole('slider', { name: 'Replay' });
     const problems: string[] = [];
     let together = 0, redrawsEnd = 0;
-    for (let at = 800; at < length; at += 130) {
+    for (let at = 800; at < Math.min(length, crowd ? 16_000 : length); at += 130) {
       await slider.fill(String(offset + at));
       await page.waitForTimeout(70);
       const d = await debug(page);
       redrawsEnd = d.numberRedraws;
       const box = (n: { x: number; y: number; width: number; height: number }) => ({ left: n.x - n.width / 2, right: n.x + n.width / 2, top: n.y - n.height, bottom: n.y });
       for (const [i, a] of d.numbers.entries()) {
-        const name = d.labels.find(label => label.id === a.target && label.visible);
-        if (name && overlap(box(a), name.box)) problems.push(`${at} ms: ${a.text} over the name`);
-        for (const b of d.numbers.slice(i + 1)) if (a.target === b.target) {
-          together++;
+        // Final wave: clear of every name tag (and its bar) on screen, not only the target's own, and of every other number.
+        for (const name of d.labels) if (name.visible && overlap(box(a), name.box)) problems.push(`${at} ms: ${a.text} over the name ${name.text}`);
+        for (const b of d.numbers.slice(i + 1)) {
+          if (a.target === b.target) together++;
           if (overlap(box(a), box(b))) problems.push(`${at} ms: ${a.text} over ${b.text}`);
         }
       }
@@ -1058,16 +1142,27 @@ test.describe('Raids and the dragon', () => {
   });
 
   test('a number is drawn again only when it changes, not on every frame', async ({ context, page }) => {
-    const base = run('ironwake-redoubt', 'active', 1);
-    const live = { ...base, stages: [unfinished({ ...base.stages[0], log: threeAgainstThree() })] };
-    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + live.stages[0].offsetMs + 2000 });
+    const live = withFirstFight(crowdedFight());
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: whenShown(live.stages[0].offsetMs + 2000) });
     await sceneReady(page);
-    const before = await debug(page);
-    await page.waitForTimeout(3000);
-    const after = await debug(page);
-    expect(after.frames - before.frames).toBeGreaterThan(60);
-    // A hit shows for 900 ms with three changes at most (style, text, colour): a redraw on every frame would be hundreds.
-    expect(after.numberRedraws - before.numberRedraws).toBeLessThan(40);
+    await expect.poll(async () => (await debug(page)).numbers.length).toBeGreaterThan(0);
+    const seen = await page.evaluate(() => new Promise<{ frames: number; redraws: number; hits: number; together: number }>(done => {
+      const hook = window.__cloudiatorRaidScene!, first = hook.debug()!, before = new Set(first.numbers.map(number => number.hit)), hits = new Set<string>(), begin = performance.now();
+      let together = 0;
+      const tick = () => {
+        const d = hook.debug()!;
+        for (const number of d.numbers) if (!before.has(number.hit)) hits.add(number.hit);
+        together = Math.max(together, d.numbers.length);
+        if (performance.now() - begin < 3000) requestAnimationFrame(tick); else done({ frames: d.frames - first.frames, redraws: d.numberRedraws - first.numberRedraws, hits: hits.size, together });
+      };
+      tick();
+    }));
+    expect(seen.frames).toBeGreaterThan(60);
+    expect(seen.hits, 'hits that began in the window').toBeGreaterThan(8);
+    expect(seen.together, 'numbers on screen together').toBeGreaterThan(2);
+    // Each hit's number is drawn when it appears, with three changes at most (style, text, colour), and never again: not on every frame, and not
+    // when an older hit ends.
+    expect(seen.redraws).toBeLessThanOrEqual(3 * seen.hits);
   });
 
   test('on a phone the view has no caption and its buttons stand at the bottom right', async ({ context, page }, info) => {
@@ -1108,6 +1203,7 @@ test.describe('Raids and the dragon', () => {
       ['gate-watch', party, party.stages[0].offsetMs + 2600],
       ['command-yard', party, party.stages[3].offsetMs + 3000],
       ['veyr', aerie, aerie.stages[3].offsetMs + 5400],
+      ['numbers', party, party.stages[3].offsetMs + 2620],
     ];
     for (const [name, scenario, at] of scenes) {
       await player(context, page, false, 0, { run: scenario, scene: 'replay' });

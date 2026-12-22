@@ -10,11 +10,13 @@ import type { SceneBridge } from './bridge';
 import type { ViewState } from './camera';
 import { lookAtlasKeys } from './look-art';
 import { mapBackdrop } from './map-backdrops';
+import { keepNumber, NUMBER_RISE, placeNumber, type NumberSpot } from './hit-numbers';
 import { createMapCamera, createMapLayer, NAME_LABEL_DEPTH, type MapCamera, type MapLayer } from './map-layer';
 import { createPartyPainter, partyArt, partyLook, type PaintUnit, type PartyPainter } from './party-painter';
 import { raidJourney, raidPicture, type RaidPicture, type RaidUnit } from './raid-stage';
 import { type LookMap } from './replay-looks';
-import type { RaidSite } from '../features/raids/raid-state';
+import { serverNowMs } from './server-clock';
+import { reachedStages, type RaidSite } from '../features/raids/raid-state';
 
 type Phaser = typeof PhaserNS;
 
@@ -35,7 +37,7 @@ export type RaidSceneInput = {
 export type RaidSceneDebug = {
   ready: boolean; picture: RaidPicture | null; elapsedMs: number; displayNowMs: number; following: boolean; camera: ViewState; frames: number;
   labels: ReturnType<PartyPainter['labels']>;
-  numbers: { target: string; text: string; rise: number; x: number; y: number; width: number; height: number }[];
+  numbers: { hit: string; target: string; text: string; rise: number; x: number; y: number; width: number; height: number }[];
   /** How many times a damage number's text was drawn again (style, text or colour changed), in all. */
   numberRedraws: number;
   /** The units a prop drawn in front still hides (none, once the props that cover a fighter have faded). */
@@ -47,8 +49,8 @@ type SceneDeps = {
   onReady(): void; onError(reason: 'assets' | 'error', message: string): void;
 };
 
-/** How long a hit's number shows, how far it rises, and how much of the end it fades over. */
-const NUMBER_MS = 900, NUMBER_RISE = 22, NUMBER_FADE_MS = 300;
+/** How long a hit's number shows, and how much of the end it fades over. */
+const NUMBER_MS = 900, NUMBER_FADE_MS = 300;
 const MAX_NUMBERS = 12, NUMBER_GAP = 4;
 const PHONE_WIDTH = 520;
 /** The world the opening view shows (px): 560 x 300 on a desktop, 330 x 250 on a phone. */
@@ -64,14 +66,15 @@ export function createRaidScene(P: Phaser, deps: SceneDeps): { scene: PhaserNS.S
   const journey = raidJourney(map), tps = manifest.actors.gladiator.walk.tilesPerSecond;
   let redraws = 0, ready = false, disposed = false, failed = false, snap = true, jump: number | null = null, frames = 0;
   let layer: MapLayer | null = null, camera: MapCamera | null = null, picture: RaidPicture | null = null, lastTime = 0, lastLight = 0, current: RaidSceneInput | null = null;
-  const texts: PhaserNS.GameObjects.Text[] = [];
-  let shown: RaidDebugNumber[] = [];
-  type RaidDebugNumber = RaidSceneDebug['numbers'][number];
+  /** The numbers on screen by their hit, and the text objects no hit uses now. */
+  const numbers = new Map<string, { sprite: PhaserNS.GameObjects.Text; target: string; text: string; spot: NumberSpot }>(), free: PhaserNS.GameObjects.Text[] = [];
   const look = new WeakMap<PhaserNS.GameObjects.Text, { critical: boolean; text: string; color: string }>();
   let combatants: { stages: readonly RaidLiveFight[]; byId: Map<string, PartyCombatant> } | null = null;
 
-  const firstPicture = (input: RaidSceneInput) => raidPicture(journey, { content: deps.content, stages: input.stages, elapsedMs: input.time(), ownId: input.ownId,
-    ownName: input.ownName, replay: input.replay, reduced: input.reduced, tilesPerSecond: tps });
+  /** The picture at `elapsedMs` of the raid clock. Live, a fight the shown time has not reached stays unknown, even when the read holds it. */
+  const pictureAt = (input: RaidSceneInput, elapsedMs: number) => raidPicture(journey, { content: deps.content,
+    stages: input.replay ? input.stages : reachedStages(input.stages, elapsedMs), elapsedMs, ownId: input.ownId, ownName: input.ownName, replay: input.replay,
+    reduced: input.reduced, tilesPerSecond: tps });
 
   /** Who each unit is in the logs the read holds (their gear, bot or hired seat): the picture itself knows ids and names only. */
   function combatantsOf(input: RaidSceneInput) {
@@ -116,7 +119,7 @@ export function createRaidScene(P: Phaser, deps: SceneDeps): { scene: PhaserNS.S
       let art: { atlases: string[]; dyes: boolean };
       try {
         const input = deps.input();
-        art = partyArt(unitsOf(firstPicture(input), input), manifest, Date.now());
+        art = partyArt(unitsOf(pictureAt(input, input.time()), input), manifest, serverNowMs());
       } catch { art = { atlases: lookAtlasKeys(manifest, []), dyes: false }; }
       for (const key of new Set([...art.atlases, manifest.raidArt.atlas, 'effects', map!.tilesAtlas, map!.propsAtlas])) {
         const atlas = manifest.atlases[key];
@@ -135,7 +138,7 @@ export function createRaidScene(P: Phaser, deps: SceneDeps): { scene: PhaserNS.S
         const width = this.scale.width, zoom = Math.round(100 * width / (width < PHONE_WIDTH ? OPENING.narrow : OPENING.wide)) / 100;
         camera = createMapCamera(P, this, { map: map!, zoom: Math.max(0.5, zoom), bridge: deps.bridge, reducedMotion: () => deps.input().reduced,
           live: () => ready && !disposed && !failed });
-        const input = deps.input(), first = firstPicture(input);
+        const input = deps.input(), first = pictureAt(input, input.time());
         camera.start(first.follow);
         ready = true;
         this.tick();
@@ -153,8 +156,7 @@ export function createRaidScene(P: Phaser, deps: SceneDeps): { scene: PhaserNS.S
       current = input;
       const time = input.time();
       lastTime = time;
-      picture = raidPicture(journey, { content: deps.content, stages: input.stages, elapsedMs: time, ownId: input.ownId, ownName: input.ownName,
-        replay: input.replay, reduced: input.reduced, tilesPerSecond: tps });
+      picture = pictureAt(input, time);
       frames++;
       lastLight = input.startMs + time;
       layer?.update(lastLight, input.reduced);
@@ -172,46 +174,48 @@ export function createRaidScene(P: Phaser, deps: SceneDeps): { scene: PhaserNS.S
       this.drawNumbers(next, input.reduced);
     }
 
-    /** The damage numbers: they rise and fade (still, and shown whole, with reduced motion). Numbers on one target stand side by side over its name. */
+    /**
+     * The damage numbers: they rise and fade (still, and shown whole, with reduced motion). A hit has one text object from its first moment to
+     * its last, whatever other hits end meanwhile, and one place, clear of every name tag and of the other numbers.
+     */
     drawNumbers(next: RaidPicture, reduced: boolean) {
-      shown = [];
       const live = next.hits.slice(-MAX_NUMBERS).flatMap(hit => {
         const unit = next.units.find(value => value.id === hit.target);
         return unit ? [{ hit, unit }] : [];
       });
-      const placed: { sprite: PhaserNS.GameObjects.Text; target: string; text: string; rise: number }[] = [];
-      live.forEach(({ hit, unit }, index) => {
-        const rise = reduced ? 0 : NUMBER_RISE * Math.min(1, hit.elapsedMs / NUMBER_MS);
-        const alpha = reduced ? 1 : Math.max(0, Math.min(1, (NUMBER_MS - hit.elapsedMs) / NUMBER_FADE_MS));
+      const ids = new Set(live.map(({ hit }) => hit.id));
+      for (const [id, number] of numbers) if (!ids.has(id)) {
+        number.sprite.setVisible(false);
+        free.push(number.sprite);
+        numbers.delete(id);
+      }
+      const labels = live.length ? painter.labels().filter(label => label.visible) : [], tags = labels.map(label => label.box);
+      const view = camera?.view(), viewTop = view ? view.centerY - view.viewHeight / 2 / view.zoom : undefined;
+      const riseOf = (hit: RaidPicture['hits'][number]) => reduced ? 0 : NUMBER_RISE * Math.min(1, hit.elapsedMs / NUMBER_MS);
+      for (const { hit } of live) {
+        const known = numbers.get(hit.id);
+        if (known) known.spot = { ...known.spot, rise: riseOf(hit) };
+      }
+      for (const { hit, unit } of live) {
         const text = hit.heal ? `+${hit.damage}` : `-${hit.damage}`;
         const mine = unit.foe === null && !unit.boss;
         const color = hit.heal ? '#7dffa8' : hit.critical ? '#ffe48f' : mine ? '#ff9b8a' : '#ffe08a';
-        const sprite = texts[index] ?? (texts[index] = this.add.text(0, 0, '', hitStyle(false)).setOrigin(0.5, 1).setDepth(NAME_LABEL_DEPTH + 3).setResolution(2));
+        const known = numbers.get(hit.id);
+        const sprite = known?.sprite ?? free.pop() ?? this.add.text(0, 0, '', hitStyle(false)).setOrigin(0.5, 1).setDepth(NAME_LABEL_DEPTH + 3).setResolution(2);
         // Style, text and colour are set only when they change: each change draws the text again and uploads its texture.
         const applied = look.get(sprite);
         if (applied?.critical !== hit.critical) { sprite.setStyle(hitStyle(hit.critical)); redraws++; look.set(sprite, { critical: hit.critical, text: '', color: '' }); }
         const now = look.get(sprite)!;
         if (now.text !== text) { sprite.setText(text); now.text = text; redraws++; }
         if (now.color !== color) { sprite.setColor(color); now.color = color; redraws++; }
-        const top = painter.labelTop(unit.id) ?? unit.feet.y - (unit.boss ? BOSS_HEAD : HEAD) - 10;
-        sprite.setData('top', top - 4 - rise).setAlpha(alpha).setVisible(true);
-        placed.push({ sprite, target: hit.target, text, rise });
-      });
-      // Side by side over each target, in the order the hits landed, centred on it.
-      const byTarget = new Map<string, typeof placed>();
-      for (const item of placed) byTarget.set(item.target, [...(byTarget.get(item.target) ?? []), item]);
-      for (const [target, row] of byTarget) {
-        const unit = next.units.find(value => value.id === target)!;
-        const total = row.reduce((sum, item) => sum + item.sprite.width, 0) + NUMBER_GAP * (row.length - 1);
-        let left = Math.round(unit.feet.x) - total / 2;
-        for (const item of row) {
-          const x = Math.round(left + item.sprite.width / 2), y = Math.round(item.sprite.getData('top') as number);
-          item.sprite.setPosition(x, y);
-          shown.push({ target, text: item.text, rise: item.rise, x, y, width: item.sprite.width, height: item.sprite.height });
-          left += item.sprite.width + NUMBER_GAP;
-        }
+        const others = [...numbers].flatMap(([id, other]) => id === hit.id ? [] : [other.spot]);
+        const top = labels.find(label => label.id === unit.id)?.box.top ?? unit.feet.y - (unit.boss ? BOSS_HEAD : HEAD) - 10;
+        const spot = known ? keepNumber(known.spot, tags, others)
+          : placeNumber({ width: sprite.width, height: sprite.height, rise: riseOf(hit) }, { x: Math.round(unit.feet.x), bottom: top - NUMBER_GAP }, tags, others, viewTop);
+        numbers.set(hit.id, { sprite, target: hit.target, text, spot });
+        sprite.setAlpha(reduced ? 1 : Math.max(0, Math.min(1, (NUMBER_MS - hit.elapsedMs) / NUMBER_FADE_MS))).setVisible(true);
       }
-      for (let i = placed.length; i < texts.length; i++) texts[i].setVisible(false);
+      for (const { sprite, spot } of numbers.values()) sprite.setPosition(Math.round(spot.x), Math.round(spot.bottom - spot.rise));
     }
 
     /** Paints the current picture again (new art arrived). */
@@ -236,7 +240,9 @@ export function createRaidScene(P: Phaser, deps: SceneDeps): { scene: PhaserNS.S
   return { scene, handle: {
     dispose, ready: () => ready && !disposed && !failed,
     debug: () => ({ ready: ready && !disposed && !failed, picture, elapsedMs: lastTime, displayNowMs: lastLight, following: camera?.following() ?? true,
-      camera: camera?.view() ?? { centerX: 0, centerY: 0, zoom: 1, viewWidth: 0, viewHeight: 0 }, frames, labels: painter.labels(), numbers: shown, numberRedraws: redraws,
+      camera: camera?.view() ?? { centerX: 0, centerY: 0, zoom: 1, viewWidth: 0, viewHeight: 0 }, frames, labels: painter.labels(),
+      numbers: [...numbers].map(([hit, { sprite, target, text, spot }]) => ({ hit, target, text, rise: spot.rise, x: sprite.x, y: sprite.y, width: sprite.width, height: sprite.height })),
+      numberRedraws: redraws,
       covered: picture && layer ? picture.units.filter(unit => layer!.hiding(unit.feet).some(id => !layer!.faded().includes(id))).map(unit => unit.id) : [] }),
   } };
 }

@@ -18,7 +18,7 @@ import { RaidArt, type DragonPose } from './RaidArt';
 import { RaidMap } from './RaidMap';
 import { RaidViewport } from './RaidViewport';
 import { RaidDots, RaidLog } from './RaidWatch';
-import { cueAt, raidFrame, raidName, raidStages } from './raid-state';
+import { cueAt, raidFrame, raidLiveMs, raidName, raidStages, reachedStages } from './raid-state';
 import { entranceDots, ownIndex, ownTarget, partyBeforeFirstFight, raidDots, raidLogLines, rosterOrder } from './raid-watch';
 import styles from './raids.module.css';
 
@@ -106,9 +106,11 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
     return () => { off(); clearInterval(timer); };
   }, [clock, play]);
   const start = (read?.startSlotIndex ?? 0) * RULES_V4.clock.slotMs;
-  const available = read?.stage === 'active' ? Math.max(0, Math.min(now, read.endAtMs) - start) : Math.max(0, (read?.endAtMs ?? start) - start);
+  // A live raid is shown a constant 4 s behind the clock (the reads keep the real one), and a fight it has not reached stays unknown.
+  const available = read?.stage === 'active' ? raidLiveMs(read, now) : Math.max(0, (read?.endAtMs ?? start) - start);
+  const stages = useMemo(() => !read ? [] : read.stage === 'active' ? reachedStages(read.stages, available) : read.stages, [read, available]);
   const ms = play ? Math.min(position, available) : available;
-  const frame = read ? raidFrame(read.content, ms, read.stages) : null;
+  const frame = read ? raidFrame(read.content, ms, stages) : null;
   const last = frame?.reached.at(-1);
   const lastTime = last ? Math.max(0, Math.min(last.log.durationMs, ms - last.offsetMs)) : 0;
   const inFight = !!last && lastTime < last.log.durationMs;
@@ -117,32 +119,31 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const holding = !!last && ms - last.offsetMs < last.log.durationMs + RAID_OUTRO_MS + CREATURE_FADE_MS;
   const step = holding ? 120 : 18_000;
   const stepping = play && playing && !!read && position < available;
-  const limit = read ? Math.min(available, read.stages.find(st => st.offsetMs > ms)?.offsetMs ?? available, ms + step) : ms;
+  const limit = read ? Math.min(available, stages.find(st => st.offsetMs > ms)?.offsetMs ?? available, ms + step) : ms;
   useEffect(() => {
     if (!play || !playing || !read) return;
     const timer = setInterval(() => {
       setPosition(current => {
         if (current >= available) return current;
-        const next = read.stages.find(st => st.offsetMs > current)?.offsetMs ?? available;
+        const next = stages.find(st => st.offsetMs > current)?.offsetMs ?? available;
         return Math.min(available, current + step, next);
       });
     }, 120);
     return () => clearInterval(timer);
-  }, [play, playing, available, step, read]);
+  }, [play, playing, available, step, read, stages]);
   // Between the bar's steps the shown time moves on from the display clock: smooth for a replay, and each frame live.
   const anchor = useRef({ ms: 0, at: 0, rate: 0, limit: 0 });
   const rate = stepping ? step / 120 : 0;
   useLayoutEffect(() => { anchor.current = { ms, at: performance.now(), rate, limit }; }, [ms, rate, limit]);
-  const startMs = (read?.startSlotIndex ?? 0) * RULES_V4.clock.slotMs;
-  const endAtMs = read?.endAtMs ?? 0, liveStage = read?.stage === 'active';
+  const startSlotIndex = read?.startSlotIndex ?? 0, endAtMs = read?.endAtMs ?? 0, liveStage = read?.stage === 'active';
   const sceneTime = useMemo(() => play || !liveStage ? () => {
     const held = anchor.current;
     return Math.max(0, Math.min(held.limit, held.ms + (performance.now() - held.at) * held.rate));
-  } : () => Math.max(0, Math.min(clock.now(), endAtMs) - startMs), [play, liveStage, clock, endAtMs, startMs]);
+  } : () => raidLiveMs({ startSlotIndex, endAtMs }, clock.now()), [play, liveStage, clock, endAtMs, startSlotIndex]);
   const jumpTo = (value: number, keepPlaying = false) => { setPosition(value); setPlaying(keepPlaying); setJump(count => count + 1); };
   const manifestMap = read ? manifest.maps.find(item => item.id === read.content) : undefined;
-  const picture = useMemo(() => read && manifestMap?.raid ? raidPicture(raidJourney(manifestMap), { content: read.content, stages: read.stages, elapsedMs: ms, ownId: ownGladiatorId, ownName,
-    replay: play, reduced, tilesPerSecond: manifest.actors.gladiator.walk.tilesPerSecond }) : null, [manifest, manifestMap, read, ms, ownGladiatorId, ownName, play, reduced]);
+  const picture = useMemo(() => read && manifestMap?.raid ? raidPicture(raidJourney(manifestMap), { content: read.content, stages, elapsedMs: ms, ownId: ownGladiatorId, ownName,
+    replay: play, reduced, tilesPerSecond: manifest.actors.gladiator.walk.tilesPerSecond }) : null, [manifest, manifestMap, read, stages, ms, ownGladiatorId, ownName, play, reduced]);
   if (!read || !frame) return <section className={styles.run}><h2>Raid</h2>
     <p role="status">{unavailable ?? 'Loading the replay…'}</p>
     {unavailable && <button type="button" onClick={() => setRefresh(value => value + 1)}>Try again</button>}</section>;
@@ -162,13 +163,14 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const log = last?.log;
   const battle = log ? reducePartyReplay(log, lastTime) : null;
   const mine = log ? ownIndex(log, ownGladiatorId) : -1;
-  const fallen = !!battle && !!log && mine >= 0 && battle.hp[mine] === 0 && last?.won !== false
+  // Said while the others stand, also in a fight the page already knows is lost: the safe point's words follow once it is over.
+  const fallen = !!battle && !!log && mine >= 0 && battle.hp[mine] === 0
     && log.participants.some((unit, index) => unit.side === 0 && index !== mine && battle.hp[index] > 0);
   const target = log && inFight ? ownTarget(log, lastTime, ownGladiatorId) : null;
   // Before the first fight: the party at the entrance (fix round 1).
-  const waiting = last ? [] : partyBeforeFirstFight(read.stages[0]?.log, ownGladiatorId, ownName);
+  const waiting = last ? [] : partyBeforeFirstFight(stages[0]?.log, ownGladiatorId, ownName);
   const lines = last ? raidLogLines(last.log, last.cues.map(({ elapsedMs, cue: id }) => ({ elapsedMs, text: cues[id].line })), lastTime, ownGladiatorId) : [];
-  const next = read.stages.find(stage => stage.offsetMs > ms && !safePoint);
+  const next = stages.find(stage => stage.offsetMs > ms && !safePoint);
   const completed = read.stage !== 'active' && ms >= available;
   const stageMinutes = ironwake ? [16, 40, 64, 104, 144] : [16, 32, 48, 64];
   const callout = looking ? names[last?.ordinal ?? 0] : shownCue?.move ?? stageName;
@@ -180,8 +182,8 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
         <RaidMap site={read.content} ordinal={last?.ordinal ?? 0} stopped={safePoint} />
         {boss && !safePoint && <span className={styles.dragon}><RaidArt kind={bossFell ? 'defeat' : shownCue?.pose ?? 'idle'} width={340} /></span>}
         <RaidDots dots={battle && log ? raidDots(log, battle.hp, ownGladiatorId, inFight) : entranceDots(waiting)} />
-      </> : <RaidViewport key={read.content} content={read.content} stages={read.stages} ownId={ownGladiatorId} ownName={ownName} replay={play} world={world}
-        time={sceneTime} startMs={startMs} jump={jump} readLooks={readLooks} onUnavailable={() => setStill(true)} />}
+      </> : <RaidViewport key={read.content} content={read.content} stages={play ? stages : read.stages} ownId={ownGladiatorId} ownName={ownName} replay={play} world={world}
+        time={sceneTime} startMs={start} jump={jump} readLooks={readLooks} onUnavailable={() => setStill(true)} />}
       <p className={still ? styles.mapCaption : `${styles.mapCaption} ${styles.liveCaption}`}>{stageName}</p>
     </div>
     <div className={styles.callout}><strong>{callout}</strong>

@@ -326,9 +326,9 @@ describe.each(SITE_IDS)('raid stage fights and outcomes: %s', site => {
     expect(foes(at(400))[0].alpha).toBe(1);
     expect(foes(at(0, { reduced: true }))[0].alpha).toBe(1);
     // 800 ms: the first party member attacks, its target (the first foe) reacts 400 ms later; at 800 the attack just began.
-    const attacker = party(at(800 + 100)).find(u => u.id === stage.log.events[0].kind && false) ?? party(at(900))[0];
-    expect(['attack', 'idle']).toContain(attacker.action);
     const hit = stage.log.events.find(e => e.kind === 'attack')!;
+    expect(hit.elapsedMs).toBe(800);
+    expect(party(at(800 + 100)).filter(u => u.action === 'attack').map(u => u.id)).toEqual([(hit as PartyAttack).attackerId]);
     const first = at(hit.elapsedMs + 100);
     const struck = first.units.find(u => u.id === (hit as PartyAttack).defenderId)!;
     expect(['hit', 'evade', 'defend', 'defeat']).toContain(struck.action);

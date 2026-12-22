@@ -1,4 +1,5 @@
-import type { RaidCue } from '@contracts/raids';
+import type { RaidCue, RaidRunRead } from '@contracts/raids';
+import { RULES_V4 } from '@domain/rules-v4';
 
 export type RaidSite = 'ironwake-redoubt' | 'cinder-aerie';
 
@@ -36,6 +37,20 @@ export function raidFrame<T extends { ordinal: number; offsetMs: number; won: bo
     stopped = stage.won === false;
   }
   return { minute: Math.floor(ms / RAID_MINUTE), duration, reached, evening: duration === 160 && ms >= 80 * RAID_MINUTE, stopped };
+}
+
+/**
+ * A raid watched live is shown this far behind the clock, for the whole raid. The view reads the run every 2.5 s in a fight and the server
+ * sends only the blows up to the read, so a blow drawn at its own moment would arrive after its pose and number are over.
+ */
+export const RAID_LIVE_DELAY_MS = 4_000;
+/** The raid time (ms from its start) a live view shows at `nowMs`. The page's words and the moving scene both use it. */
+export function raidLiveMs(run: Pick<RaidRunRead, 'startSlotIndex' | 'endAtMs'>, nowMs: number): number {
+  return Math.max(0, Math.min(nowMs - RAID_LIVE_DELAY_MS, run.endAtMs) - run.startSlotIndex * RULES_V4.clock.slotMs);
+}
+/** The fights that have begun at `elapsedMs`: a live read can already hold the next one, which the shown time has not reached. */
+export function reachedStages<T extends { offsetMs: number }>(stages: readonly T[], elapsedMs: number): readonly T[] {
+  return stages.every(stage => stage.offsetMs <= elapsedMs) ? stages : stages.filter(stage => stage.offsetMs <= elapsedMs);
 }
 
 const BREATH_DISPLAY_MS = 600;

@@ -36,7 +36,8 @@ export type RaidUnit = {
 };
 export type RaidPicture = {
   phase: 'way' | 'room' | 'fight' | 'safe' | 'end'; units: RaidUnit[]; follow: { x: number; y: number };
-  hits: { target: string; damage: number; critical: boolean; heal: boolean; elapsedMs: number }[]; impacts: { target: string; effect: string; elapsedMs: number }[];
+  /** `id` names the hit for as long as it shows: its fight and its place in the log. */
+  hits: { id: string; target: string; damage: number; critical: boolean; heal: boolean; elapsedMs: number }[]; impacts: { target: string; effect: string; elapsedMs: number }[];
 };
 
 /** A room: where the fight stands, and the places of up to three fighters a side (screen pixels, the first of each side on its own point). */
@@ -356,8 +357,9 @@ function fightUnits(j: RaidJourney, room: RaidRoom, stage: RaidLiveFight, t: num
       const since = e - groups[g].elapsedMs;
       if (since >= HIT_SHOW_MS) continue;
       for (const ev of groups[g].events) {
-        if (ev.kind === 'attack' && ev.hit) hits.push({ target: ev.defenderId, damage: ev.damage, critical: ev.critical, heal: false, elapsedMs: since });
-        else if (ev.kind === 'potion') hits.push({ target: ev.drinkerId, damage: ev.healthAfter - ev.healthBefore, critical: false, heal: true, elapsedMs: since });
+        const id = `${stage.ordinal}:${ev.sequence}`;
+        if (ev.kind === 'attack' && ev.hit) hits.push({ id, target: ev.defenderId, damage: ev.damage, critical: ev.critical, heal: false, elapsedMs: since });
+        else if (ev.kind === 'potion') hits.push({ id, target: ev.drinkerId, damage: ev.healthAfter - ev.healthBefore, critical: false, heal: true, elapsedMs: since });
       }
     }
     const since = frame.group ? e - frame.group.elapsedMs : Infinity;

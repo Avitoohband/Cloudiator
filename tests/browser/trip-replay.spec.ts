@@ -14,6 +14,8 @@ import { bedFor } from '../../src/game/trip-vignette';
 import { SLEEP_NAME_LIFT } from '../../src/game/sleep-zzz';
 import { worldToScreen } from '../../src/game/iso';
 import type { MapData } from '../../src/game/assets';
+import { mapBackdrop } from '../../src/game/map-backdrops';
+import { expectOutside, lit, panToCorner } from './backdrop-pixels';
 import { SLOT_MS, SUPABASE_URL, emptyWorld, routeLiveReads, seedSession } from './live-routes';
 import { quietArrivals, touchLayout } from './shell-helpers';
 import { focusDrops, focusedElement, noHorizontalScroll, watchFocus } from './a11y-helpers';
@@ -756,6 +758,17 @@ test.describe('the whole-trip replay', () => {
       await expect.poll(async () => (await drawn(page)).map).toBe('woodland');
       counts.add(await canvases(page));
       expect([...counts]).toHaveLength(1);
+    });
+
+    test('draws the trail in the backdrop of its map, after the camp chapter (2.0.6)', async ({ page }) => {
+      await view.open(page, view.page('woodland', '&play=trip'));
+      await view.planned(page);
+      await view.sceneReady(page);
+      await expect.poll(async () => (await drawn(page)).map, { timeout: 30_000 }).toBe('camp');
+      await view.seek(page, woodlandTrip().chapters.find(c => c.id === 'heading-home')!.startMs + 1_000);
+      await expect.poll(async () => (await drawn(page)).map).toBe('woodland');
+      await panToCorner(page, async () => { const { camera } = await view.scene(page); return { x: camera.centerX, y: camera.centerY }; });
+      await expectOutside(page, lit(mapBackdrop('woodland'), (await view.scene(page)).displayNowMs!), 'on the trail');
     });
 
     test('keeps the Follow toggle in the camp chapters, and their camera controls work', async ({ page }) => {

@@ -1,11 +1,16 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
+import ironwakeMap from '../../public/assets/raids/ironwake-redoubt-map.json' with { type: 'json' };
+import aerieMap from '../../public/assets/raids/cinder-aerie-map.json' with { type: 'json' };
+import { screenToWorld, worldToScreen } from '../../src/game/iso';
+import { mapBackdrop } from '../../src/game/map-backdrops';
+import { cssRgb } from './backdrop-pixels';
 import type { RaidCue, RaidOwnerRead, RaidRunRead } from '@contracts/raids';
 import { noHorizontalScroll } from './a11y-helpers';
 import { routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
-import { openCard, pickerBar } from './schedule-helpers';
+import { openCard, pageToTile, pickerBar, pickerRoot, showAllTiles } from './schedule-helpers';
 
 const slotIndex = 373249;
 const nowMs = slotIndex * 4_800_000 - 10_000;
@@ -137,6 +142,32 @@ test.describe('Raids and the dragon', () => {
     await expect(schedule.getByText('Raid cancelled. Your usual schedule applies.')).toBeFocused();
     expect(commands).toEqual([{ kind: 'plan-solo-raid', operationId: expect.any(String), slotIndex },
       { kind: 'cancel-raid', operationId: expect.any(String), slotIndex, expectedVersion: 1 }]);
+  });
+
+  // 2.0.6: the raids' maps were redrawn, and their old atlases are gone. The cards keep the approved scenery, which is baked in the card sheet.
+  test('shows both raid cards with their scenery and asks for no missing art', async ({ context, page }) => {
+    const asked = new Map<string, number | string>();
+    const art = (url: string) => new URL(url).pathname.startsWith('/assets/') ? new URL(url).pathname : null;
+    page.on('response', response => { const path = art(response.url()); if (path) asked.set(path, response.status()); });
+    page.on('requestfailed', request => { const path = art(request.url()); if (path) asked.set(path, request.failure()?.errorText ?? 'failed'); });
+    await player(context, page);
+    const schedule = await openMenu(page, 'Schedule');
+    await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
+    for (const [name, site] of [['The Cinder Aerie', 'cinder-aerie'], ['Ironwake Redoubt', 'ironwake-redoubt']] as const) {
+      const picture = `[data-card-picture="${site}"]`;
+      await showAllTiles(schedule);
+      const small = (await pageToTile(schedule, name)).locator(picture);
+      await expect(small).toBeVisible();
+      await expect(small).not.toHaveAttribute('data-missing', '');
+      await openCard(schedule, name);
+      await expect(pickerRoot(schedule).locator(picture)).toBeVisible();
+    }
+    // On to the raid's own page, with the new map.
+    await pickerBar(schedule).getByRole('button', { name: 'Choose solo', exact: true }).click();
+    await schedule.getByRole('button', { name: 'Back to Raids', exact: true }).click();
+    await expect(schedule.locator('[data-raid-map="ironwake-redoubt"]')).toHaveAttribute('data-ready', 'true');
+    expect([...asked].filter(([, status]) => status !== 200 && status !== 304), 'art that did not load').toEqual([]);
+    expect([...asked.keys()].some(path => /\/schedule-cards\.[0-9a-f]+\.png$/.test(path)), 'the card sheet was asked for').toBe(true);
   });
 
   // 8 Dec 2026 (release gate): the focus check ran on the next animation frame, which can come before React has drawn
@@ -284,6 +315,23 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.locator('[data-raid-map="ironwake-redoubt"]')).toHaveAttribute('data-ready', 'true');
     await expect(scene.getByText('The keeper sweeps with its chain.')).toHaveCount(0);
     expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  // 2.0.6: the raid's own canvas, its corner still outside the map at the entrance, where a replay starts.
+  test('shows each raid its own backdrop around the map', async ({ context, page }) => {
+    for (const map of [ironwakeMap, aerieMap]) {
+      const site = map.id as RaidRunRead['content'];
+      const centre = worldToScreen(map.spawn.x, map.spawn.y);
+      const tile = screenToWorld(centre.x - 280 + 4, centre.y - 129 + 12 + 4);
+      expect(tile.x < 0 || tile.y < 0 || tile.x >= map.width || tile.y >= map.height, `${site}: the corner is outside`).toBe(true);
+      await player(context, page, false, 0, { run: run(site, 'victory', 4), scene: 'replay' });
+      const canvas = page.getByRole('dialog', { name: 'Raid' }).locator(`[data-raid-map="${site}"]`);
+      await expect(canvas).toHaveAttribute('data-ready', 'true');
+      const [red, green, blue, alpha] = await canvas.evaluate((node: HTMLCanvasElement) => [...node.getContext('2d')!.getImageData(4, 4, 1, 1).data]);
+      expect([`rgb(${red}, ${green}, ${blue})`, alpha], site).toEqual([cssRgb(mapBackdrop(site)), 255]);
+      // The frame around the canvas is there first, and is taller than it on a narrow phone.
+      await expect(canvas.locator('..')).toHaveCSS('background-color', cssRgb(mapBackdrop(site)));
+    }
   });
 
   test('reveals each Veyr cue at its replay point and removes it on rewind', async ({ context, page }) => {

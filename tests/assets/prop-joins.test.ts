@@ -47,6 +47,9 @@ function drawnColumns(map: MapData, prop: MapData['props'][number]) {
     .filter(c => c.width > 0).map(c => [left + c.x, left + c.x + c.width]).sort((a, b) => a[0] - b[0]);
 }
 
+/** Two separate things may touch by chance along a few pixels (the hall and a tree in the camp: 1); a picture cut in two meets along more. */
+const CHANCE_PX = 4;
+
 describe('props cut from one picture', () => {
   it('knows the joined sides of the Arena pieces and the rails, and of nothing else', () => {
     const sides = (left: boolean, right: boolean) => ({ left, right });
@@ -60,13 +63,13 @@ describe('props cut from one picture', () => {
     for (const map of manifest.maps) if (map.id !== 'camp') expect(joinedSides(map.props, manifest.atlases[map.propsAtlas].frames).size, map.id).toBe(0);
   });
 
-  it('leaves no long straight join between two props open, in any map', () => {
+  it('leaves no straight join between two props open, in any map', () => {
+    expect(manifest.maps).toHaveLength(14); // The camp and the 13 maps outside it.
     let closed = 0;
     for (const map of manifest.maps) {
       const sides = joinedSides(map.props, manifest.atlases[map.propsAtlas].frames);
       for (const { a, b, x, length } of straightJoins(map)) {
-        // Up to 15 px two separate things (trees, a tent and a wall) touch by chance; a picture cut in two meets along more, or is a rail.
-        if (length <= 20 && !(a.frame.startsWith('rail') && b.frame.startsWith('rail'))) continue;
+        if (length <= CHANCE_PX) continue;
         expect([sides.get(a.frame)?.right, sides.get(b.frame)?.left], `${map.id}: ${a.id} meets ${b.id} at ${x} along ${length} px`).toEqual([true, true]);
         closed += 1;
       }

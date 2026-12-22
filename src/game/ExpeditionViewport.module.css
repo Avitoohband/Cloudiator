@@ -2,7 +2,6 @@
   position: relative;
   height: clamp(320px, 52vh, 560px);
   overflow: hidden;
-  background: #1f3326;
   border: 2px solid #52675e;
   touch-action: none;
 }

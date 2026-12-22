@@ -4,6 +4,7 @@ import { memo, useEffect, useRef } from 'react';
 import { loadAssetManifest, type FrameRect } from '../../game/assets';
 import { drawSlices } from '../../game/depth';
 import { worldToScreen } from '../../game/iso';
+import { mapBackdropCss } from '../../game/map-backdrops';
 import type { RaidSite } from './raid-state';
 import styles from './raids.module.css';
 
@@ -29,7 +30,7 @@ export const RaidMap = memo(function RaidMap({ site, ordinal, stopped = false }:
       const focal = stopped ? raid.safePoint : raid.stages[ordinal - 1] ?? map.spawn;
       const center = worldToScreen(focal.x, focal.y);
       const left = center.x - WIDTH / 2, top = center.y - HEIGHT / 2 + 12;
-      ctx.clearRect(0, 0, WIDTH, HEIGHT); ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = mapBackdropCss(site); ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.imageSmoothingEnabled = false;
       const stamp = (image: HTMLImageElement, f: FrameRect, x: number, y: number, crop = 0, width = f.w) => {
         const px = Math.round(x - f.anchorX - left + crop), py = Math.round(y - f.anchorY - top);
         if (px + width <= 0 || py + f.h <= 0 || px >= WIDTH || py >= HEIGHT) return;

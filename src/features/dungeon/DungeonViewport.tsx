@@ -7,6 +7,7 @@ import type { Dungeon } from '@domain/types';
 import { createSceneBridge } from '../../game/bridge';
 import type { DungeonSceneDebug, DungeonSceneHandle } from '../../game/dungeon-scene';
 import type { DungeonSceneState } from '../../game/dungeon-stage';
+import { mapBackdropCss } from '../../game/map-backdrops';
 import { startGame } from '../../game/phaser-game';
 import type { LookMap } from '../../game/replay-looks';
 import type { TripCampDebug, TripCampHandle } from '../../game/trip-camp-scene';
@@ -87,7 +88,7 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
       });
       sceneHandle = created.handle;
       game = startGame(P, {
-        type: P.WEBGL, parent: host.current, smoothPixelArt: true, backgroundColor: '#1f3326', banner: false,
+        type: P.WEBGL, parent: host.current, smoothPixelArt: true, backgroundColor: mapBackdropCss(dungeon.map), banner: false,
         disableContextMenu: true, input: { keyboard: false }, scale: { mode: P.Scale.RESIZE, width: '100%', height: '100%' },
         scene: [created.scene],
       });
@@ -160,7 +161,7 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
   };
 
   const ready = status.kind === 'ready' && !waitingForLooks;
-  return <div className={styles.viewport}>
+  return <div className={styles.viewport} style={{ background: mapBackdropCss(dungeon.map) }}>
     <div ref={host} className={styles.canvas} role={ready ? 'application' : undefined} tabIndex={ready ? 0 : -1}
       aria-label={ready ? `${dungeon.name} dungeon map` : undefined} aria-describedby={statusId}
       style={waitingForLooks ? { visibility: 'hidden' } : undefined}

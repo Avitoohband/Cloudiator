@@ -3,7 +3,6 @@
   height: clamp(290px, 49vh, 510px);
   min-width: 0;
   overflow: hidden;
-  background: #1f3326;
   border: 1px solid #76664e;
   border-radius: 10px;
 }

@@ -17,6 +17,7 @@ import type { ExpeditionSceneState } from './expedition-stage';
 import type { ExpeditionDebugState, ExpeditionEnvironment, ExpeditionPropDebug, ExpeditionSceneHandle, GladiatorLook } from './expedition-scene';
 import type { TripCampDebug, TripCampHandle } from './trip-camp-scene';
 import type { TripVignette } from './trip-replay';
+import { mapBackdropCss } from './map-backdrops';
 import { supportsWebGL } from './webgl';
 import { startGame } from './phaser-game';
 import styles from './ExpeditionViewport.module.css';
@@ -144,7 +145,7 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
         parent: host.current,
         // Crisp pixels at every zoom step, as in the camp.
         smoothPixelArt: true,
-        backgroundColor: '#1f3326',
+        backgroundColor: mapBackdropCss(environment),
         banner: false,
         disableContextMenu: true,
         input: { keyboard: false },
@@ -222,7 +223,7 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
 
   const unavailable = status.kind === 'unavailable';
   return (
-    <div className={styles.viewport}>
+    <div className={styles.viewport} style={{ background: mapBackdropCss(environment) }}>
       <div
         ref={host}
         className={styles.canvas}

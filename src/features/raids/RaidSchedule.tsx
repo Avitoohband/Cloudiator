@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { DungeonMode, GameCommand, ApiErrorCode } from '@contracts/commands';
 import type { RaidOwnerRead } from '@contracts/raids';
 import { RULES_V4 } from '@domain/rules-v4';
+import { mapBackdropCss } from '../../game/map-backdrops';
 import type { ClockMode } from '../../lib/clock-setting';
 import type { GameGateway } from '../../lib/api/gateway';
 import { keepsAttempt } from '../../lib/api/command-attempt';
@@ -166,7 +167,7 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
         onFinish={opener => start({ kind: 'finish-quest', questId: 'save-prince-tavin' }, opener)}
         onAerie={opener => openParty(opener, 'cinder-aerie')} partyAllowed={!!allow && !!parties} onSchedule={booking ? openSchedule : undefined} /> : <>
         {ironwake ? <>
-          <div className={styles.stage}><RaidMap site={site} ordinal={0} /></div>
+          <div className={styles.stage} style={{ background: mapBackdropCss(site) }}><RaidMap site={site} ordinal={0} /></div>
           <p>Plan a raid from your afternoon schedule.</p><p>Take the causeway in five fights.</p>
           <p className={styles.callout}><strong>{weekNotice(read.raid)}</strong><br />{RAID_RESET}</p>
           <p>Level 27 · 160 minutes · Tier 25 gear is a good start.</p>

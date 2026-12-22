@@ -25,6 +25,7 @@ import { drawsDye, dyesDrawn, heroSprites, heroTextures, loadLookArt, lookArtRea
 import { clearOfLabel, creatureMode, fightCreatureAlpha, type LabelBox } from './expedition-creatures';
 import { ZOOM_STEP } from './camera';
 import { worldToScreen, type Rect } from './iso';
+import { mapBackdrop } from './map-backdrops';
 import { NAME_LABEL_DEPTH, NAME_LABEL_STYLE, createMapCamera, createMapLayer, type MapCamera, type MapLayer, type MapPropDebug } from './map-layer';
 
 type Phaser = typeof PhaserNS;
@@ -103,7 +104,6 @@ export type ExpeditionSceneHandle = {
   props(): ExpeditionPropDebug[];
 };
 
-const BG = 0x1f3326;
 /** The loader key of the dye details (2.0.4). */
 const DYE_DETAILS = 'dye-details';
 /** Opening and reset zoom: one actor fills more of the view than in the busy camp. */
@@ -198,7 +198,7 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
     create() {
       if (failed) return;
       try {
-        this.cameras.main.setBackgroundColor(BG);
+        this.cameras.main.setBackgroundColor(mapBackdrop(map.id));
         layer = createMapLayer(P, this, manifest, map);
         if (!details && this.cache.json.exists(DYE_DETAILS)) {
           details = this.cache.json.get(DYE_DETAILS) as DyeDetails;

@@ -12,6 +12,8 @@ import { frameIndex } from '../../src/game/battle-stage';
 import { worldToScreen } from '../../src/game/iso';
 import { drawSlices, hidesActor } from '../../src/game/depth';
 import type { MapData } from '../../src/game/assets';
+import { mapBackdrop } from '../../src/game/map-backdrops';
+import { cssRgb, expectOutside, lit, panToCorner } from './backdrop-pixels';
 import { emptyWorld, routeLiveReads } from './live-routes';
 import { openMenu } from './shell-helpers';
 import { reviewShot360 } from './review-shots';
@@ -949,6 +951,29 @@ test.describe('followable expedition scenes', () => {
       await expeditionFlow.settle(page);
       await page.screenshot({ path: testInfo.outputPath(`expedition-${key}-encounter-${n}.png`) });
     }
+  });
+
+  // 2.0.6: each map has its own dark color around its diamond (one green served them all before).
+  test('shows each map its own backdrop, from the first frame of loading, and changes it with the map', async ({ page }) => {
+    const outside = async (key: 'woodland' | 'outpost') => {
+      await expeditionFlow.sceneReady(page);
+      expect((await expeditionFlow.scene(page)).environment).toBe(key);
+      await panToCorner(page, async () => { const { camera } = await expeditionFlow.scene(page); return { x: camera.centerX, y: camera.centerY }; });
+      await expectOutside(page, lit(mapBackdrop(key), (await expeditionFlow.scene(page)).displayNowMs!), key);
+      await expect(page.getByRole('application').locator('..')).toHaveCSS('background-color', cssRgb(mapBackdrop(key)));
+    };
+    await expeditionFlow.open(page, 'woodland', 30);
+    await outside('woodland');
+    // The next map in the same page, its art held back: its color is there before the map is, and no light lies on it yet.
+    let release = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/assets/expeditions/outpost.*.png', async route => { await held; await route.continue(); });
+    await page.evaluate(url => window.history.pushState(null, '', url), expeditionFlow.url('outpost', 30));
+    await expect(page.getByRole('heading', { name: 'Ruined Outpost', exact: true })).toBeVisible();
+    await expect(page.getByText('Opening the expedition…')).toBeVisible();
+    await expectOutside(page, mapBackdrop('outpost'), 'outpost, loading');
+    release();
+    await outside('outpost');
   });
 
   test.describe('waiting creatures', () => {

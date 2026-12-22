@@ -29,7 +29,7 @@
 .pixelArt image { image-rendering:pixelated; }
 .run { display:grid; gap:.65rem; width:min(100%,920px); margin:auto; min-width:0; color:#fff0d2; }
 .runHeader { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.3rem; }
-.stage { position:relative; overflow:hidden; border:1px solid #69543e; border-radius:.6rem; background:#15141c; }
+.stage { position:relative; overflow:hidden; border:1px solid #69543e; border-radius:.6rem; }
 .map { display:block; height:auto; width:100%; aspect-ratio:560/258; image-rendering:pixelated; }
 .dragon { position:absolute; top:7%; width:min(51%,340px); left:43%; }
 .mapCaption { position:absolute; bottom:0; inset-inline:0; padding:.45rem .65rem; background:#16121de8; }

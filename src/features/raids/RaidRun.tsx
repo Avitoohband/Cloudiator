@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RaidCueId, RaidRunRead } from '@contracts/raids';
 import { RULES_V4 } from '@domain/rules-v4';
 import type { DisplayClock } from '../../game/display-clock';
+import { mapBackdropCss } from '../../game/map-backdrops';
 import { reducePartyReplay } from '../../game/party-replay';
 import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
 import { ReplayBar } from '../replay/ReplayBar';
@@ -134,7 +135,7 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   return <section className={styles.run}>
     <header className={styles.runHeader}><div><p className="eyebrow">{ironwake ? 'Raid' : 'Party dungeon'}</p><h2>{raidName(read.content)}</h2></div>
       <p>{play ? 'Replay' : read.stage === 'active' ? 'Watch live' : null}</p></header>
-    <div className={styles.stage}>
+    <div className={styles.stage} style={{ background: mapBackdropCss(read.content) }}>
       <RaidMap site={read.content} ordinal={last?.ordinal ?? 0} stopped={safePoint} />
       {boss && !safePoint && <span className={styles.dragon}><RaidArt kind={bossFell ? 'defeat' : shownCue?.pose ?? 'idle'} width={340} /></span>}
       <RaidDots dots={battle && log ? raidDots(log, battle.hp, ownGladiatorId, inFight) : entranceDots(waiting)} />

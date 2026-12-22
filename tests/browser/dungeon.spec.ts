@@ -1,6 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 import { DUNGEON_FIXTURES, type DungeonFixtureKey } from '../fixtures/dungeons';
 import { ownerFixture } from '../fixtures/domain';
+import { mapBackdrop } from '../../src/game/map-backdrops';
+import { cssRgb, expectOutside, lit, panToCorner } from './backdrop-pixels';
 import { dungeonLiveData, routeLiveReads, seedSession } from './live-routes';
 import { expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { openMenu, quietArrivals } from './shell-helpers';
@@ -138,6 +140,20 @@ test.describe('the routed dungeon player flow', () => {
     await fight.getByRole('button', { name: 'Back to run' }).click();
     await expect(opener).toBeFocused();
     expect(transport.requests.filter(row => row.table === 'dungeon_fights').map(row => row.query.get('ordinal'))).not.toContain('eq.4');
+  });
+
+  // 2.0.6: a dungeon shows the backdrop of the map it is played on, whatever its own id: the Wolf Den the woodland's, Troll Hall the mountain's.
+  test('shows the backdrop of its map around the dungeon', async ({ page, context }) => {
+    for (const [key, map] of [['full-victory', 'woodland'], ['room-lost', 'mountain']] as const) {
+      await routeDungeon(context, key, { minute: 33 });
+      await page.goto(dungeonUrl(key));
+      await expect.poll(() => page.evaluate(() => window.__cloudiatorDungeonScene?.debug()?.ready ?? false), { timeout: 45_000 }).toBe(true);
+      const debug = () => page.evaluate(() => window.__cloudiatorDungeonScene!.debug()!);
+      expect(await page.evaluate(() => window.__cloudiatorDungeonScene!.map())).toBe(map);
+      await panToCorner(page, async () => { const { camera } = await debug(); return { x: camera.centerX, y: camera.centerY }; });
+      await expectOutside(page, lit(mapBackdrop(map), (await debug()).displayNowMs!), DUNGEON_FIXTURES[key].dungeonId);
+      await expect(page.getByRole('application').locator('..')).toHaveCSS('background-color', cssRgb(mapBackdrop(map)));
+    }
   });
 
   test('loads only the exact public party fight on a deep link and rejects mixed keys', async ({ page, context }) => {

@@ -20,6 +20,7 @@ import { gladiatorPose, journeyMap, type JourneyMap } from './expedition-path';
 import { clearOfLabel, CREATURE_FADE_MS, type LabelBox } from './expedition-creatures';
 import type { JourneyPoint } from './expedition-stage';
 import { tileCentre, worldToScreen, type Point } from './iso';
+import { mapBackdrop } from './map-backdrops';
 import { createMapCamera, createMapLayer, NAME_LABEL_DEPTH, NAME_LABEL_STYLE, type MapLayer } from './map-layer';
 import { groupPartyReplay, reducePartyReplay } from './party-replay';
 import { REPLAY_OUTRO_MS } from './replay';
@@ -48,7 +49,6 @@ const FIGHTS = ['encounter-1', 'encounter-2', 'encounter-3', 'search-4'] as cons
 const MAJOR_TINT = 0xe69e90;
 const REACTION_MS = 380;
 const IMPACT_MS = 260;
-const BACKGROUND = 0x1f3326;
 /** The loader key of the dye details (2.0.4). */
 const DYE_DETAILS = 'dye-details';
 
@@ -362,7 +362,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
     create() {
       if (failed || disposed) return;
       try {
-        this.cameras.main.setBackgroundColor(BACKGROUND);
+        this.cameras.main.setBackgroundColor(mapBackdrop(journey.map.id));
         layer = createMapLayer(P, this, manifest, journey.map);
         if (!details && this.cache.json.exists(DYE_DETAILS)) {
           details = this.cache.json.get(DYE_DETAILS) as DyeDetails;

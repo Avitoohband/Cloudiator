@@ -85,13 +85,17 @@ export function tripTime({ slotIndex, currentSlot, nowMs, clock }: { slotIndex: 
   return { text: slotTimeText(slotIndex * RULES_V1.clock.slotMs, nowMs, clock), today: day(slotIndex) === day(currentSlot) };
 }
 
-export type LeaveWords = { title: string; booked: string; after: string; keep: 'Keep my booking'; leave: string };
+export type LeaveWords = { title: string; booked: string; after: string; keep: 'Keep my booking' | 'Close'; leave: string;
+  /** A notice, not a question: only Close, nothing is sent (a trip that cannot be left from here yet). */
+  notice?: true };
 
 /**
  * The question before a booked trip is left (`then`: 'change' to plan something else, 'leave' to just leave). The booked line marks the
  * trip's name with ** for the dialog to set in bold.
  */
 export function leaveWords(trip: BookedTrip, time: TripTime, then: 'change' | 'leave'): LeaveWords {
+  if (!trip.command) return { title: `You’re booked for ${trip.name}`, notice: true, keep: 'Close', leave: '', after: '',
+    booked: 'Your party’s details didn’t load, so you can’t leave it from here yet. Try again in a moment.' };
   const day = `${time.today ? 'this' : 'next'} afternoon${trip.bothSlots ? ' and evening' : ''}`;
   const booked = `You’re booked for **${trip.name}** ${day}${time.text ? ` (${time.text})` : ''}.`;
   const back = trip.bothSlots ? 'Your usual afternoon and evening come back.' : 'Your usual afternoon comes back.';
@@ -130,7 +134,9 @@ export function leaveRefusal(code: ApiErrorCode): { text: string; closed: boolea
  * Which plan the booking replaces for `slotIndex`: the Regular schedule, a rotation in use for that slot (a waiting switch takes over from
  * its morning), or a day plan pinned on the slot. Only the Regular schedule locks the Regular tab's card.
  */
-export function usualPlan(read: ScheduleRotationsRead | null, slotIndex: number): 'regular' | 'rotation' | 'day' {
+export function usualPlan(read: ScheduleRotationsRead | null, slotIndex: number, calendarPending = false): 'regular' | 'rotation' | 'day' | 'unknown' {
+  // The calendar read is still on its way: nobody knows yet, and the card never locks on a guess. A failed read or no calendar is not pending.
+  if (!read && calendarPending) return 'unknown';
   if (!read?.available) return 'regular';
   if (read.days.some(day => day.slots.some(slot => slot.slotIndex === slotIndex && slot.dayChoice))) return 'day';
   const pending = read.pending;

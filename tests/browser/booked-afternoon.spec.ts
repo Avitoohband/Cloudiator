@@ -54,6 +54,8 @@ async function player(context: BrowserContext, page: Page, initial: State = {}) 
   /** The next exit command is answered with this refusal (status, code), unapplied. */
   let refuse: { status: number; code: string } | null = null;
   const reads = { deep: 0, parties: 0, raids: 0 };
+  /** A held Deep read waits for `release`; a failing one answers 503. */
+  let deepGate: Promise<void> | null = null, failDeep = false;
   await page.route('**/functions/v1/game-command', async route => {
     if (route.request().method() !== 'POST') return route.fallback();
     const command = route.request().postDataJSON() as Record<string, unknown>;
@@ -72,7 +74,8 @@ async function player(context: BrowserContext, page: Page, initial: State = {}) 
           progress: { tank: { xp: 0, level: 1 }, summoner: { xp: 0, level: 1 }, buffer: { xp: 0, level: 1 }, ranger: { xp: 0, level: 1 } } } });
       case 'read-deep':
         reads.deep++;
-        if (state.deep === 'failing') return reply({ ok: false, code: 'unavailable' }, 503);
+        if (deepGate) await deepGate;
+        if (state.deep === 'failing' || failDeep) return reply({ ok: false, code: 'unavailable' }, 503);
         return reply({ ok: true, value: { slotIndex: SLOT, weekStartMs: WEEK, attemptUsed: false, booking: state.deep.booking } });
       case 'read-raids':
         reads.raids++;
@@ -104,7 +107,11 @@ async function player(context: BrowserContext, page: Page, initial: State = {}) 
   });
   await page.goto('/game/');
   await expectOwnerShown(page, owner.name);
-  return { owner, sent, reads, refuseNext(status: number, code: string) { refuse = { status, code }; } };
+  return { owner, sent, reads, refuseNext(status: number, code: string) { refuse = { status, code }; },
+    /** From now on every Deep read waits; the returned function lets them go. */
+    holdDeep() { let release = () => {}; deepGate = new Promise<void>(resolve => { release = resolve; }); return () => { deepGate = null; release(); }; },
+    failDeepReads(on: boolean) { failDeep = on; },
+    setParty(party: DungeonParty | null) { state.party = party; } };
 }
 
 const afternoonCard = (menu: Locator) => menu.locator('[data-slot="afternoon"]');
@@ -380,6 +387,119 @@ test.describe('The booked afternoon', () => {
     await expect(card.getByText('Booked', { exact: true })).toHaveCount(0);
     await expect(card.getByTestId('usual-afternoon')).toHaveCount(0);
     await expect(edit(menu, 'Afternoon')).toBeVisible();
+  });
+
+  // Fix round 1 (A): a party raid whose party read is missing cannot be left from here; the question opens as a notice, nothing is sent.
+  test('a trip whose party did not load opens a notice, sends nothing and gives the focus back', async ({ page, context }) => {
+    const fixture = await player(context, page, { raid: aerie() });
+    const menu = await openMenu(page, 'Schedule');
+    const card = afternoonCard(menu);
+    await expect(card).toHaveAttribute('data-locked-slot', '');
+    await expect(card.getByRole('button', { name: 'Leave party', exact: true })).toHaveCount(0);
+    const readsBefore = fixture.reads.parties;
+    await change(card).click();
+    const notice = asking(page);
+    await expect(notice.getByRole('heading', { name: 'You’re booked for The Cinder Aerie' })).toBeVisible();
+    await expect(notice).toContainText('Your party’s details didn’t load, so you can’t leave it from here yet. Try again in a moment.');
+    await expect(notice.getByRole('button')).toHaveCount(1);
+    await expect(notice.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    await expect.poll(() => fixture.reads.parties).toBeGreaterThan(readsBefore);
+    await page.keyboard.press('Escape');
+    await expect(notice).toHaveCount(0);
+    await expect(change(card)).toBeFocused();
+    await change(card).click();
+    await expect(asking(page)).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(asking(page)).toHaveCount(0);
+    await expect(change(card)).toBeFocused();
+    await change(card).click();
+    await asking(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(change(card)).toBeFocused();
+    expect(fixture.sent).toEqual([]);
+    // Once the party read is back the same press asks the real question.
+    fixture.setParty(joined());
+    await change(card).click();
+    await asking(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'Leave party', exact: true })).toBeVisible();
+    await change(card).click();
+    await expect(asking(page).getByRole('heading', { name: 'Leave Varro’s party?' })).toBeVisible();
+  });
+
+  // Fix round 1 (B): the line and the picker wait for The Deep's read, and the card is open when they show, also when that read fails.
+  test('the line waits for The Deep’s read and the card is open when it shows', async ({ page, context }) => {
+    const fixture = await player(context, page, { deep: { booking: deepBooking() } });
+    const menu = await openMenu(page, 'Schedule');
+    await afternoonCard(menu).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    const release = fixture.holdDeep();
+    const before = fixture.reads.deep;
+    await asking(page).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    await expect.poll(() => fixture.reads.deep).toBeGreaterThan(before);
+    await page.waitForTimeout(700);
+    await expect(menu.getByTestId('left-note')).toHaveCount(0);
+    await expect(asking(page)).toBeVisible();
+    release();
+    await expect(menu.getByTestId('left-note')).toHaveText('Delve cancelled. Your usual afternoon is back.');
+    await expect(afternoonCard(menu)).not.toHaveAttribute('data-locked-slot', '');
+    await expect(edit(menu, 'Afternoon')).toBeFocused();
+  });
+
+  test('the picker waits for The Deep’s read too', async ({ page, context }) => {
+    const fixture = await player(context, page, { deep: { booking: deepBooking() } });
+    const menu = await openMenu(page, 'Schedule');
+    await change(afternoonCard(menu)).click();
+    const release = fixture.holdDeep();
+    const before = fixture.reads.deep;
+    await asking(page).getByRole('button', { name: 'Cancel and change', exact: true }).click();
+    await expect.poll(() => fixture.reads.deep).toBeGreaterThan(before);
+    await page.waitForTimeout(700);
+    await expect(pickerRoot(menu)).toHaveCount(0);
+    release();
+    await expect(pickerRoot(menu)).toBeVisible();
+    await menu.getByRole('button', { name: /^Back to schedule/i }).first().click();
+    await expect(afternoonCard(menu)).not.toHaveAttribute('data-locked-slot', '');
+  });
+
+  test('a failed Deep read after a left delve does not keep the card locked', async ({ page, context }) => {
+    const fixture = await player(context, page, { deep: { booking: deepBooking() } });
+    const menu = await openMenu(page, 'Schedule');
+    await afternoonCard(menu).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    fixture.failDeepReads(true);
+    const release = fixture.holdDeep();
+    const before = fixture.reads.deep;
+    await asking(page).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    await expect.poll(() => fixture.reads.deep).toBeGreaterThan(before);
+    await page.waitForTimeout(700);
+    await expect(menu.getByTestId('left-note')).toHaveCount(0);
+    release();
+    await expect(menu.getByTestId('left-note')).toHaveText('Delve cancelled. Your usual afternoon is back.');
+    await expect(afternoonCard(menu)).not.toHaveAttribute('data-locked-slot', '');
+    await expect(edit(menu, 'Afternoon')).toBeVisible();
+  });
+
+  // Fix round 1 (C): the card never locks on a guess: with the calendar read still on its way the trip box shows above an open card.
+  test('a held calendar read under a rotation never locks the Regular card', async ({ page, context }) => {
+    await rotationsFixture(context, { level: 30, active: true, partyBooked: true });
+    let release = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let holding = true;
+    // The fixture also routes on the open page, and a page route comes first: hold the read there.
+    await page.route('**/functions/v1/game-command', async route => {
+      const command = route.request().method() === 'POST' ? route.request().postDataJSON() as { kind?: string } : null;
+      if (holding && command?.kind === 'read-rotations') await gate;
+      await route.fallback();
+    });
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Schedule');
+    const card = afternoonCard(menu);
+    await expect(card.getByTestId('afternoon-booked')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(card).not.toHaveAttribute('data-locked-slot', '');
+    await expect(card.getByTestId('usual-afternoon')).toHaveCount(0);
+    await expect(edit(menu, 'Afternoon')).toBeVisible();
+    holding = false; release();
+    await sectionTab(menu, 'Regular schedule').click();
+    await expect(card.getByTestId('afternoon-booked')).toBeVisible();
+    await expect(card).not.toHaveAttribute('data-locked-slot', '');
   });
 
   test('360 px: nothing scrolls sideways and the usual plan is in view without scrolling the card', async ({ page, context }, info) => {

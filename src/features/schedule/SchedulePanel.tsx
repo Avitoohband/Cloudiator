@@ -117,7 +117,9 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   onOpenPotions?(): void;
   onWatchDeep?: (id: string) => void;
   onTournaments?: () => void;
-  rotations?: { read: ScheduleRotationsRead | null; refresh(minimumVersion?: number): Promise<ScheduleRotationsRead | null> };
+  rotations?: { read: ScheduleRotationsRead | null; refresh(minimumVersion?: number): Promise<ScheduleRotationsRead | null>;
+    /** False only while the calendar's first read is still on its way (not when it failed, or when there is no calendar). */
+    settled?: boolean };
   deepRequest?: number;
   raids?: RaidReadState; onWatchRaid?(activityId: string): void; onOpenHome?(): void; raidRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
@@ -386,16 +388,16 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
    */
   const trip = modern && nextAfternoonSlot !== null ? bookedTrip({ slotIndex: nextAfternoonSlot, party: parties?.read.party ?? null, raidBooking,
     deep: bookedDeep.booking, ownId: owner.gladiatorId, level }) : null;
-  const tripLocks = !!trip && usualPlan(rotations?.read ?? null, trip.slotIndex) === 'regular';
+  // Never on a guess: while the calendar's first read is on its way the plan is unknown and the card stays open (the trip box shows above it).
+  const tripLocks = !!trip && usualPlan(rotations?.read ?? null, trip.slotIndex, !!rotations && rotations.settled === false) === 'regular';
   /** Ironwake Redoubt takes the evening as well. */
   const lockedPart = (phase: Phase) => tripLocks && (phase === 'afternoon' || (phase === 'evening' && !!trip?.bothSlots));
   const tripWhen = trip && slot !== null ? tripTime({ slotIndex: trip.slotIndex, currentSlot: slot, nowMs, clock: clockMode }) : null;
   async function reloadBooking() {
-    bookedDeep.reload();
-    // The party window's own refresh (parties, raids and the calendar), and the owner.
-    await Promise.allSettled([refresh(), parties ? parties.refresh() : Promise.all([raids?.refresh(), rotations?.refresh()])]);
+    // The party window's own refresh (parties, raids and the calendar), the owner and The Deep's own read: all in before the caller goes on.
+    await Promise.allSettled([bookedDeep.reload(), refresh(), parties ? parties.refresh() : Promise.all([raids?.refresh(), rotations?.refresh()])]);
   }
-  const leaving = useLeaveBooking({ gateway, reload: reloadBooking });
+  const leaving = useLeaveBooking({ gateway, reload: reloadBooking, refreshParties: parties?.refresh });
   /** Asks before the booked trip is left, from a control (`opener`); `done` runs once it is left. */
   function askFirst(then: 'change' | 'leave', opener: HTMLElement | null, done: () => void, fallbackId?: string) {
     if (!trip || !tripWhen) { done(); return; }
@@ -451,7 +453,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   /** The Deep's own schedule, inside the afternoon card (a booked Deep's View booking, or Plan The Deep). */
   const deepView = showingDeep ? <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
     clock={clockMode} nowMs={nowMs} slot={slot} hardMode={hardMode} initialDepth={deepStart.depth} initialHard={deepStart.hard}
-    refresh={async () => { bookedDeep.reload(); await Promise.all([refresh(), rotations?.refresh()]); }}
+    refresh={async () => { await Promise.all([bookedDeep.reload(), refresh(), rotations?.refresh()]); }}
     onBack={() => {
       (document.getElementById(deepReturn.current) ?? document.getElementById('schedule-afternoon'))?.focus({ preventScroll: true });
       setDeep(false);

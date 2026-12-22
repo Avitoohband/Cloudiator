@@ -21,7 +21,7 @@ export type LeaveAsk = {
 type Failure = { text: string; closed: boolean };
 const UNCONFIRMED = 'This change could not be confirmed. Retry to confirm the same request.';
 
-export function useLeaveBooking({ gateway, reload }: { gateway: GameGateway; reload(): Promise<unknown> }): { ask(request: LeaveAsk): void; dialog: ReactNode } {
+export function useLeaveBooking({ gateway, reload, refreshParties }: { gateway: GameGateway; reload(): Promise<unknown>; refreshParties?(): unknown }): { ask(request: LeaveAsk): void; dialog: ReactNode } {
   const [asked, setAsked] = useState<LeaveAsk | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -42,7 +42,9 @@ export function useLeaveBooking({ gateway, reload }: { gateway: GameGateway; rel
   const ask = useCallback((request: LeaveAsk) => {
     if (sending.current) return;
     attempt.current = null; setFailure(null); setAsked(request);
-  }, []);
+    // A trip that cannot be left from here (its party read is missing) opens as a notice: one fresh party read, so the next press works.
+    if (!request.trip.command) void Promise.resolve(refreshParties?.()).catch(() => undefined);
+  }, [refreshParties]);
 
   async function leave() {
     if (!asked || sending.current || !asked.trip.command) return;
@@ -75,7 +77,7 @@ export function useLeaveBooking({ gateway, reload }: { gateway: GameGateway; rel
     }
   }
 
-  const dialog = asked && asked.trip.command ? createElement(LeaveBookingDialog, { words: leaveWords(asked.trip, asked.time, asked.then), busy, error: failure,
+  const dialog = asked ? createElement(LeaveBookingDialog, { words: leaveWords(asked.trip, asked.time, asked.then), busy, error: failure,
     onKeep: () => { if (!sending.current) close(true); }, onLeave: () => void leave() }) : null;
   return { ask, dialog };
 }

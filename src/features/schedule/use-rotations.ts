@@ -10,6 +10,8 @@ export function useRotations(owner: string | null, read: RotationReader | undefi
   const scope = useMemo(() => ({ issued: 0, confirmed: 0, minimumVersion: 0, value: null as ScheduleRotationsRead | null }), [owner, read]);
   const mounted = useRef<typeof scope | null>(null);
   const [snapshot, setSnapshot] = useState<{ scope: typeof scope; value: ScheduleRotationsRead } | null>(null);
+  /** The scope whose first read has finished (answered or failed). */
+  const [tried, setTried] = useState<typeof scope | null>(null);
 
   useLayoutEffect(() => {
     mounted.current = scope;
@@ -22,6 +24,7 @@ export function useRotations(owner: string | null, read: RotationReader | undefi
     const request = ++scope.issued;
     const value = await read().catch(() => null);
     if (mounted.current !== scope) return null;
+    setTried(scope);
     const prior = scope.value;
     if (value && value.version >= scope.minimumVersion && (!prior ||
       value.version >= prior.version && value.dayIndex >= prior.dayIndex &&
@@ -36,5 +39,7 @@ export function useRotations(owner: string | null, read: RotationReader | undefi
   useEffect(() => { void refresh(rotationVersion); }, [refresh, slot, publishedSlot, scheduleVersion, rotationVersion, level, open]);
 
   const value = snapshot?.scope === scope ? snapshot.value : null;
-  return { read: value, refresh };
+  // No calendar for this player (no owner or reader), or a read that has finished, is settled; only a first read still on its way is not.
+  const settled = !owner || !read || tried === scope;
+  return { read: value, refresh, settled };
 }

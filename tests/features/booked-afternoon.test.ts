@@ -186,8 +186,32 @@ describe('usualPlan: what the booking replaces', () => {
     expect(usualPlan(read({ pending: { effectiveSlot: SLOT + 2, days } }), SLOT)).toBe('regular');
     expect(usualPlan(read({ pending: { effectiveSlot: SLOT - 1, days } }), SLOT)).toBe('rotation');
   });
+  // Fix round 1 (C): the card never locks on a guess. While the calendar read is still on its way the plan is unknown; a failed read or no
+  // calendar at all (not pending) means the Regular schedule is the plan.
+  it('is unknown while the calendar read is pending, and the Regular schedule once it failed or there is none', () => {
+    expect(usualPlan(null, SLOT, true)).toBe('unknown');
+    expect(usualPlan(null, SLOT, false)).toBe('regular');
+    expect(usualPlan(null, SLOT)).toBe('regular');
+    // An answered read decides, whatever the flag says.
+    expect(usualPlan(read({ active: days }), SLOT, true)).toBe('rotation');
+    expect(usualPlan(read(), SLOT, true)).toBe('regular');
+  });
   it('is a day plan when the slot is pinned', () => {
     const slot = { slotIndex: SLOT, phase: 'afternoon', choice: null, baseChoice: null, dayChoice: { kind: 'rest' }, source: 'party', status: 'future' };
     expect(usualPlan(read({ days: [{ dayIndex: 0, rotationDay: null, slots: [slot] }] as unknown as ScheduleRotationsRead['days'] }), SLOT)).toBe('day');
+  });
+});
+
+describe('leaveWords: a trip that cannot be left from here yet', () => {
+  // Fix round 1 (A): a party raid whose party read is missing has no command; the question opens as a notice.
+  const trip = bookedTrip({ slotIndex: SLOT, party: null, raidBooking: { content: 'cinder-aerie', mode: 'standard', slotIndex: SLOT, version: 1 }, deep: null, ownId: ME, level: 30 })!;
+  it('says why, with one Close button', () => {
+    expect(trip.command).toBeNull();
+    const words = leaveWords(trip, { text: WHEN, today: false }, 'change');
+    expect(words.title).toBe('You’re booked for The Cinder Aerie');
+    expect(words.booked).toBe('Your party’s details didn’t load, so you can’t leave it from here yet. Try again in a moment.');
+    expect(words.notice).toBe(true);
+    expect(words.keep).toBe('Close');
+    expect(words.after).toBe('');
   });
 });

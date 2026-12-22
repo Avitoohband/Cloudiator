@@ -1,13 +1,17 @@
 // Painter's-order depth for props. A single sort key cannot be right for both an actor in front of
 // a tent's face and one behind it, so wide props draw as 32px vertical slices, each sorted at the
 // footprint's front edge under it; arena wall segments ship explicit slices from the generator.
-// Actors stand on tile centres, which fall exactly on slice centres. Slices sort half a pixel
-// earlier than the edge, and one-tile props half a pixel before their sortY, so an actor exactly on
-// a sort line draws in front (actors win ties).
+// Actors stand on tile centres, which fall exactly on slice centres. Slices sort about half a pixel
+// earlier than the edge (0.49 at a footprint corner, 0.51 elsewhere), and one-tile props half a pixel
+// before their sortY, so an actor exactly on a sort line draws in front (actors win ties).
 // Mirrors assets/source/tools/depth.mjs (used by the offline renderers); tests check they agree.
 
 export const SLICE_WIDTH = 32;
 export const TIE_BIAS = 0.5;
+/** A slice at or beyond a footprint corner sorts this far (px) before its front edge, so a one-tile prop behind the corner is covered. */
+export const CORNER_BIAS = 0.49;
+/** Every other slice sorts this far before its front edge, so a one-tile prop in front of the footprint stays in front. */
+export const INNER_BIAS = 0.51;
 const FLOOR = -1_000_000;
 const FOREGROUND = 1_000_000;
 
@@ -29,6 +33,16 @@ export function needsSlices(footprint: PropFootprint, layer: string): boolean {
   return layer === 'object' && footprint.w + footprint.d > 2;
 }
 
+/**
+ * Depth offset of the slice centred `centre` px from the anchor. A one-tile prop on the tile behind a corner ties with the
+ * outermost slice and a diagonal one in front of a corner ties with the next slice in; creation order alone would cut a prop
+ * in two at the slice line, so the corner slice sorts after the first and before the second.
+ */
+export function sliceDepthOffset(footprint: PropFootprint, centre: number): number {
+  const atCorner = centre <= -32 * footprint.d || centre >= 32 * footprint.w;
+  return frontEdgeY(footprint, centre) - (atCorner ? CORNER_BIAS : INNER_BIAS);
+}
+
 /** Slices covering an image spanning [imageLeft, imageLeft + imageWidth) relative to the anchor. */
 export function propSlices(footprint: PropFootprint, imageLeft: number, imageWidth: number): DepthSlice[] {
   const slices: DepthSlice[] = [];
@@ -38,7 +52,7 @@ export function propSlices(footprint: PropFootprint, imageLeft: number, imageWid
     const centre = k * SLICE_WIDTH;
     const left = Math.max(imageLeft, centre - SLICE_WIDTH / 2);
     const right = Math.min(imageLeft + imageWidth, centre + SLICE_WIDTH / 2);
-    if (right > left) slices.push({ left, width: right - left, depthOffset: frontEdgeY(footprint, centre) - TIE_BIAS });
+    if (right > left) slices.push({ left, width: right - left, depthOffset: sliceDepthOffset(footprint, centre) });
   }
   return slices;
 }

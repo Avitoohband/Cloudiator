@@ -7,7 +7,7 @@ import { CLICK_TRAVEL_PX, clampView, isClick, stepZoom, zoomAround, ZOOM_LIMITS,
 import { findPath, gridFromMap } from '@/game/paths';
 import { BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance } from '@domain/appearance';
 import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, equippedWeapon, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, skinHeadFor, skinLayerFor, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
-import { drawSlices, frontEdgeY, hidesActor, propSlices } from '@/game/depth';
+import { drawSlices, frontEdgeY, hidesActor, propSlices, TIE_BIAS } from '@/game/depth';
 import { NPC_ROUTINES, NPC_WALK_TILES_PER_SECOND, npcPostTiles, planNpcPosition, routineSlack, type NpcPosition } from '@/game/npcs';
 import { phaseLighting } from '@/game/lighting';
 import { createSceneBridge } from '@/game/bridge';
@@ -579,6 +579,42 @@ describe('wide prop depth slices', () => {
     expect(frontActor.y).toBeGreaterThan(sliceAt(frontActor.x).depthOffset);
     expect(behindActor.y).toBeLessThan(sliceAt(behindActor.x).depthOffset);
     expect(slices.map(s => s.left + s.width / 2).every(c => Number.isFinite(c))).toBe(true);
+  });
+});
+
+describe('slices beside one-tile props', () => {
+  // A 3x2 footprint with its north vertex at the anchor; its left corner is at -64 and its right corner at 96.
+  const footprint = { w: 3, d: 2 };
+  const slices = propSlices(footprint, -160, 320);
+  const centreOf = (s: { left: number; width: number }) => s.left + s.width / 2;
+  /** A one-tile prop on tile (tx, ty): its sort depth and the columns its 64px picture covers, relative to the anchor. */
+  const tileProp = (tx: number, ty: number) => ({ depth: (tx + ty + 2) * 16 - TIE_BIAS, from: (tx - ty) * 32 - 32, to: (tx - ty) * 32 + 32 });
+  const shared = (p: { from: number; to: number }) => slices.filter(s => s.left < p.to && s.left + s.width > p.from);
+
+  it('draws a one-tile prop behind either corner before every slice whose columns it shares', () => {
+    for (const [tx, ty] of [[-1, footprint.d - 1], [footprint.w - 1, -1]]) {
+      const prop = tileProp(tx, ty);
+      expect(shared(prop).length, `${tx},${ty}`).toBeGreaterThan(1);
+      for (const s of shared(prop)) expect(prop.depth, `${tx},${ty} against ${centreOf(s)}`).toBeLessThan(s.depthOffset);
+    }
+  });
+
+  it('draws a one-tile prop diagonally in front of a corner after the slice one further in, and after every slice it overlaps', () => {
+    for (const [tx, ty, inner] of [[-1, footprint.d, -32 * footprint.d + 32], [footprint.w, -1, 32 * footprint.w - 32]]) {
+      const prop = tileProp(tx, ty);
+      const innerSlice = slices.find(s => centreOf(s) === inner)!;
+      expect(prop.depth, `${tx},${ty}`).toBeGreaterThan(innerSlice.depthOffset);
+      for (const s of shared(prop)) expect(prop.depth, `${tx},${ty} against ${centreOf(s)}`).toBeGreaterThan(s.depthOffset);
+    }
+  });
+
+  it('keeps an actor on a tile centre in front of the prop drawn after every slice it overlaps', () => {
+    const { w, d } = footprint;
+    const front = [...Array.from({ length: w }, (_, tx) => [tx, d]), ...Array.from({ length: d }, (_, ty) => [w, ty]), [-1, d], [w, -1]];
+    for (const [tx, ty] of front) {
+      const feet = { x: (tx - ty) * 32, y: (tx + ty + 1) * 16 };
+      for (const s of slices.filter(slice => slice.left <= feet.x && feet.x < slice.left + slice.width)) expect(feet.y, `${tx},${ty}`).toBeGreaterThan(s.depthOffset);
+    }
   });
 });
 

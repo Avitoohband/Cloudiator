@@ -96,30 +96,28 @@ const bag = (...ids: string[]) => ids.map((id, at) => ({ ...itemFixture(CATALOG_
 const card = (inventory: ItemInstance[]) => renderToStaticMarkup(createElement(InventoryPanel, { owner: { ...structuredClone(ownerFixture), inventory }, gateway: {} as GameGateway, refresh: async () => {}, clock }))
   .replaceAll('<!-- -->', '');
 // Avi on the first screenshots (2026-12-07): "the quantity should be both for the sell and salvage, no need to separate the quantity box".
-it('gives a stack one Sell or salvage box: one quantity, "of N" and Max shared by its Sell and Salvage buttons (salvage several)', () => {
+it('gives a stack one quantity: "How many", of N and Max shared by its Sell and Salvage buttons (salvage several)', () => {
   const html = card(bag('light-boots:1:common', 'light-boots:1:common', 'light-boots:1:common'));
-  expect(html).toContain('<h4>Sell or salvage</h4>');
   expect(html).not.toContain('Sell to the NPC');
   expect(html).not.toContain('Salvage for the forge');
   const itemCard = html.slice(html.indexOf('data-testid="item-'), html.indexOf('</article>'));
   expect(itemCard.match(/<input type="number"/g)).toHaveLength(1);
-  expect(html).toContain('<input type="number" min="1" max="3" step="1" aria-label="Quantity of Light boots to sell or salvage" value="1"/>');
+  expect(html).toContain('aria-label="Quantity of Light boots to sell or salvage"');
+  expect(itemCard.match(/>How many</g)).toHaveLength(1);
   expect(itemCard.match(/>of 3</g)).toHaveLength(1);
   expect(itemCard.match(/>Max<\/button>/g)).toHaveLength(1);
-  expect(html).toMatch(/<button type="button" class="[^"]*">Sell Light boots · 5 gold<\/button><button type="button" class="[^"]*">Salvage Light boots · 1 salvage<\/button>/);
-  // The stack's Salvage is the box's; Wear and Discard still take one piece.
-  expect(html).toContain('Wear and Discard use one item at a time.');
-  expect(html).not.toContain('Wear, Salvage and Discard use one item at a time.');
+  // 2.0.6 Task 17: Sell, Salvage and Discard are one row of short words, each with its full name kept.
+  expect(html).toMatch(/aria-label="Sell Light boots · 5 gold"[^>]*><span>Sell<\/span><small>5 gold<\/small><\/button><button[^>]*aria-label="Salvage Light boots · 1 salvage"[^>]*><span>Salvage<\/span><small>\+1 salvage<\/small><\/button><button[^>]*aria-label="Discard"[^>]*><span>Discard<\/span><small>one<\/small>/);
   expect(html).not.toContain('Salvage for 1');
+  expect(html).not.toContain('use one item at a time');
   // Account-bound gear cannot be sold to the NPC (Sell stays off and says why), but a stack of it salvages several just the same.
   const bound = card(bag('sword:1:renown', 'sword:1:renown'));
-  expect(bound).toContain('<h4>Sell or salvage</h4>');
   expect(bound).toContain('aria-label="Quantity of Sword to salvage"');
-  expect(bound).toMatch(/<button type="button" class="[^"]*" disabled="">Sell Sword<\/button><button type="button" class="[^"]*">Salvage Sword · 1 salvage<\/button>/);
+  expect(bound).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Sell Sword"[^>]*><span>Sell<\/span><\/button><button[^>]*aria-label="Salvage Sword · 1 salvage"/);
   expect(bound).toContain('Account-bound: cannot sell to NPCs');
-  // A single piece keeps its one Salvage button in the card's actions and today's Sell box.
+  // A single piece keeps its one Salvage button, with no quantity.
   const single = card(bag('bow:5:renown'));
-  expect(single).toContain('Salvage for 2');
-  expect(single).toContain('<h4>Sell to the NPC</h4>');
-  expect(single).not.toContain('Sell or salvage');
+  expect(single).toContain('aria-label="Salvage for 2"');
+  expect(single).toContain('+2 salvage</small>');
+  expect(single).not.toContain('How many');
 });

@@ -14,7 +14,6 @@ import { campReady, expectOwnerShown, joinButton, openMenu } from './shell-helpe
 import { a11yShot, focusDrops, watchFocus } from './a11y-helpers';
 import { forbidRemote } from './remote';
 import { showChoice } from './show-choice';
-import { openMore } from './items-flow';
 
 // Task 18.3: the 💰 Marketplace menu. Anyone browses the open offers (the public `market_offer_reads` view over the `market_offers` projection, M37); a player
 // buys (after a confirmation), lists an eligible item and cancels a listing through the authenticated command endpoint.
@@ -380,7 +379,6 @@ test('lists an eligible item with the fee and NPC value shown, then cancels it',
   const inventory = await openMenu(page, 'Inventory and shops');
   await inventory.getByTestId(`tile-${flow.listable.id}`).click();
   await expect(inventory.getByTestId(`item-${flow.listable.id}`)).toContainText('Listed for sale');
-  await openMore(inventory.getByTestId(`item-${flow.listable.id}`));
   await expect(inventory.getByTestId(`item-${flow.listable.id}`).getByRole('button', { name: 'Sell' })).toBeDisabled();
   const again = await openMenu(page, 'Marketplace');
   await myListings(again).click();

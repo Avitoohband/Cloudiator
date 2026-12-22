@@ -11,7 +11,7 @@ vi.mock('@/features/paging/useCompactLayout', () => ({ useCompactLayout: () => t
 
 describe('the open phone card follows layout', () => {
   afterEach(() => vi.unstubAllGlobals());
-  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number; scrollingBody?: boolean; zoom?: number } = {}) {
+  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number; scrollingBody?: boolean; zoom?: number; content?: number } = {}) {
     let top = geometry.top ?? 180, bottom = geometry.bottom ?? 680;
     const pending = new Map<number, FrameRequestCallback>();
     let id = 0;
@@ -43,7 +43,11 @@ describe('the open phone card follows layout', () => {
     const host = { parentElement: geometry.scrollingBody === false ? null : body, getBoundingClientRect: () => ({ top }) };
     const wrapper = { parentElement: host };
     const anchor = { parentElement: wrapper, getBoundingClientRect: () => ({ top }) };
-    const sheet = { currentCSSZoom: geometry.zoom ?? 1, parentElement: host, style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    // The card is as tall as its content (`content`, CSS px) up to the cap the hook sets (`--card-max`): the browser's own sizing, modelled.
+    let cap = Infinity;
+    const zoom = geometry.zoom ?? 1;
+    const sheet = { currentCSSZoom: zoom, parentElement: host, getBoundingClientRect: () => ({ height: Math.min(geometry.content ?? 300, cap) * zoom }),
+      style: { setProperty: vi.fn((name: string, value: string) => { if (name === '--card-max') cap = parseFloat(value); }) }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const countdown = { parentElement: sheet };
     const sibling = { parentElement: body };
     card.hostRef.current = host as never;
@@ -84,16 +88,31 @@ describe('the open phone card follows layout', () => {
     expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
   });
 
-  it('writes phone-card top and height in CSS px at 0.8 (menus review I1)', () => {
+  it('writes phone-card top and the cap in CSS px at 0.8 (menus review I1)', () => {
     const card = setup({ zoom: 0.8, viewportTop: 220 });
     expect(card.placement['--card-top']).toBe('50px');
-    expect(card.placement['--card-height']).toBe('575px');
+    expect(card.placement['--card-max']).toBe('575px');
   });
 
-  it('keeps the phone-card 120 CSS px floor at 0.8 (menus review I1)', () => {
-    const card = setup({ zoom: 0.8, top: 650 });
-    expect(card.placement['--card-height']).toBe('120px');
-    expect(card.placement['--card-top']).toBe('-82.5px');
+  // 2.0.6 Task 17: as tall as its content; from the grid's top when it fits under it, else rising just enough, never above the visible body.
+  it('starts at the grid\'s top when the card fits under it', () => {
+    const card = setup({ content: 300 });
+    expect(card.placement['--card-top']).toBe('0px');
+    expect(card.placement['--card-max']).toBe('580px');
+  });
+
+  it('rises only as far as its content needs, never above the visible body', () => {
+    // The grid's top is at 500, the room under it 180: 300 of content rises by 120.
+    expect(setup({ top: 500, content: 300 }).placement['--card-top']).toBe('-120px');
+    // More content than the whole visible body (100 to 680): the card is capped there and scrolls inside, from the body's top.
+    const tall = setup({ content: 900 });
+    expect(tall.placement['--card-max']).toBe('580px');
+    expect(tall.placement['--card-top']).toBe('-80px');
+  });
+
+  it('rises the same in CSS px at 0.8, measuring the content\'s own height', () => {
+    // 300 CSS px of content at 0.8 is 240 on screen: room under the grid's top at 500 is 180, so it rises 60 screen px = 75 CSS px.
+    expect(setup({ zoom: 0.8, top: 500, content: 300 }).placement['--card-top']).toBe('-75px');
   });
 
   it('observes the host, scrolling body and card and resolves the scroller once', () => {
@@ -108,7 +127,7 @@ describe('the open phone card follows layout', () => {
     card.shrink(); card.shrink();
     expect(card.pending.size).toBe(1);
     card.frame();
-    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '320px');
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-max', '400px');
     expect(card.pending.size).toBe(0);
     expect(card.request).toHaveBeenCalledTimes(1);
   });
@@ -142,8 +161,8 @@ describe('the open phone card follows layout', () => {
   });
 
   it('tracks a position-only change on an intermediate anchor ancestor', () => {
-    const card = setup(); card.move(card.wrapper); card.frame();
-    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '430px');
+    const card = setup({ content: 500 }); card.move(card.wrapper); card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-top', '-70px');
   });
 
   it.each(['body scroll', 'viewport resize', 'viewport scroll', 'window resize'])('re-places after %s and then idles', cause => {
@@ -179,24 +198,24 @@ describe('the open phone card follows layout', () => {
   });
 
   it('tracks a position-only change with fixed ancestor sizes', () => {
-    const card = setup(); card.move(); card.frame();
-    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '430px');
+    const card = setup({ content: 500 }); card.move(); card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-top', '-70px');
     expect(card.sheet.focus).toHaveBeenCalledTimes(1);
   });
 
   it('tracks body height changes without a window resize', () => {
     const card = setup(); card.shrink(); card.frame();
-    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '410px');
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-max', '490px');
   });
 
   it.each([
-    { name: '140 px body', geometry: { top: 230, bottom: 240 }, height: 120 },
-    { name: 'exactly 120 px body', geometry: { top: 210, bottom: 220 }, height: 120 },
-    { name: '80 px body', geometry: { top: 170, bottom: 180 }, height: 80 },
-    { name: '80 px visual viewport', geometry: { viewportTop: 200, viewportHeight: 80 }, height: 80 },
-    { name: 'zero-height visual viewport', geometry: { viewportTop: 200, viewportHeight: 0 }, height: 0 },
-  ])('keeps the 120 px floor within the visible area ($name)', ({ geometry, height }) => {
-    expect(setup(geometry).placement['--card-height']).toBe(`${height}px`);
+    { name: '140 px body', geometry: { top: 230, bottom: 240 }, max: 140 },
+    { name: '120 px body', geometry: { top: 210, bottom: 220 }, max: 120 },
+    { name: '80 px body', geometry: { top: 170, bottom: 180 }, max: 80 },
+    { name: '80 px visual viewport', geometry: { viewportTop: 200, viewportHeight: 80 }, max: 80 },
+    { name: 'zero-height visual viewport', geometry: { viewportTop: 200, viewportHeight: 0 }, max: 0 },
+  ])('caps the card at the visible area, with no floor ($name)', ({ geometry, max }) => {
+    expect(setup(geometry).placement['--card-max']).toBe(`${max}px`);
   });
 
   it('cancels layout tracking when the card closes', () => {

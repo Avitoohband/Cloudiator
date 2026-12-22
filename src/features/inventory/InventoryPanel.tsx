@@ -53,14 +53,13 @@ import {
   pickedSellButton, pickedSoldPart, pickedStale, pickedWhy, refusalText, saleRunRefusal, saleRunUnknown, type PickAction,
 } from './refusal-text';
 import { canPick, pickTotals, pickedPieces, pickedRun } from './multi-select';
-import { More } from '../shell/Disclosure';
 import { focusLost } from '../shell/focus-lost';
 import { drankText, drinkRefusal, inFightText, SET_ASIDE_TEXT } from './potion-text';
 import { healthPotionsSetAside, removableUnits } from './set-aside';
 import { StaminaPotionControl } from './StaminaPotionControl';
 import { ForgePanel } from '../forge/ForgePanel';
 import {
-  forgeDone, forgeRefusal, salvageBody, salvageButton, salvageDone, salvagedPart, salvageHeading, salvageLine, salvageProgress, salvageRunRefusal, salvageRunUnknown,
+  forgeDone, forgeRefusal, salvageBody, salvageButton, salvageDone, salvagedPart, salvageHeading, salvageProgress, salvageRunRefusal, salvageRunUnknown,
   salvageSeveralBody, salvageSeveralDone, salvageTileButton,
 } from '../forge/forge-text';
 import { AtlasIcon } from '../shops/ShopArt';
@@ -643,7 +642,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const salvage = salvageYield(discardable);
     // Why Sell, Salvage and Discard are off. A listed piece's availability line already says "Listed for sale" (review fix: no second copy
     // of it), so those buttons are described by that line. 2.0.4 part 3 Task 11 (the approved menus mockup): a worn or queued piece says
-    // "Change gear first to sell, discard or salvage it." outside More, where it is read without opening it.
+    // "Change gear first to sell, discard or salvage it." under the buttons it explains.
     const listedPiece = discardable.reservation?.kind === 'listing';
     const heldReason = reserved && !listedPiece ? 'Change gear first to sell, discard or salvage it.' : null;
     const heldId = `${panelId}-${item.id}-held`;
@@ -664,70 +663,71 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     // for being off; Sell keeps its own (an account-bound stack).
     const salvageStack = count > 1 && salvage !== null;
     const salvageLabel = salvaging ? `Salvaging ${itemName(item)}…` : valid ? salvageTileButton(itemName(item), quantity, salvage ?? 0) : `Salvage ${itemName(item)}`;
-    const boxNote = salvageStack && !askable ? `Enter a quantity from 1 to ${count}` : sellNote;
-    return <article key={item.id} className={styles.card} data-testid={`item-${item.id}`} data-rarity={item.rarity}>
+    const boxNote = material ? (value === null ? 'Cannot sell to NPCs' : '') : salvageStack && !askable ? `Enter a quantity from 1 to ${count}` : sellNote;
+    // 2.0.6 Task 17 (Avi, 22 Dec: the buttons "closer to the item", all at one position, "he sees everything together"): the card's order is
+    // the head, the main button, "How many" for a stack or a material, one row of Sell, Salvage and Discard, their reasons and notes, the
+    // numbers in two columns, and the rest. The visible words are short; each button keeps its full accessible name.
+    const quantityMax = material ? Math.max(1, removable) : count;
+    const showQuantity = material ? item.quantity > 1 || isPotion(item.catalogId) : count > 1 && (sellable || salvageStack);
+    const setQuantity = (amount: number) => setQuantities(values => ({ ...values, [material ? item.id : tile.key]: amount }));
+    const stepQuantity = (by: number) => { if (!locked) setQuantity(Math.min(quantityMax, Math.max(1, (Number.isFinite(quantity) && quantity > 0 ? quantity : 1) + by))); };
+    const quantityName = material ? `Quantity for ${itemName(item)}` : `Quantity of ${itemName(item)} to ${!salvageStack ? 'sell' : sellable ? 'sell or salvage' : 'salvage'}`;
+    const many = quantity > 1 && valid ? ` ${quantity}` : '';
+    const sellDisabled = material ? reserved || value === null || !valid : !here && (!sellable || !valid);
+    const sellGold = value !== null && valid && (material || sellable) ? `${value * quantity} gold` : '';
+    const salvageEach = salvage ?? 0;
+    const startSalvage = () => {
+      if (sending.current || sellLock.current) return;
+      if (preview) { if (salvageStack) setMessage('Actions are unavailable in this preview.'); else { setWhere('trade'); setMessage('Actions are unavailable in this preview.'); } }
+      else if (salvageStack) { if (stackSaleItems(tile, quantity).length) setSalvageConfirmation({ tileKey: tile.key, count: quantity }); }
+      else setSalvageConfirmation({ itemId: discardable.id });
+    };
+    return <article key={item.id} className={`${styles.card} ${styles.itemCard}`} data-testid={`item-${item.id}`} data-rarity={item.rarity}>
       <div className={styles.cardHead}>
         <ItemIcon catalogId={item.catalogId} size={48} />
         <div><h3>{itemName(item)}</h3><p className={presentation.rarity} data-rarity={item.rarity}>{isPotion(item.catalogId) ? 'Potion' : itemDetail(item)} · {itemBinding(item)}</p></div>
         {badge && <span className="gear-badge" data-badge={badge}>{wearBadgeText(badge, effective)}</span>}
       </div>
-      <ItemStats item={item} rules={rules} />
-      <p>{owned} owned · {item.reservation?.kind === 'listing' ? <span id={state === 'listed' ? blockedId : listingId}>Listed for sale</span>
-        : reserved ? `Reserved: ${item.reservation?.kind ?? 'pending-build'}` : 'Available'}</p>
-      {item.catalogId === 'stamina-potion' && <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clockMode} busy={locked} drink={() => void send({ kind: 'drink-stamina-potion' }, undefined, item.id)} />}
-      {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
-        <button type="button" className={styles.linkButton} onClick={openBattlePlan}>Change it in the battle plan ›</button>
-        <p className={styles.hint}>Set in My gladiator › Plan a build, next to your stance.</p></div>}
-      {setAside && <p id={setAsideId} className="gear-note">{SET_ASIDE_TEXT}</p>}
-      {item.catalogId === 'salvage' && <div className={styles.sellBox}><h4>The forge</h4><p>Salvage upgrades weapons at the Forge.</p>
-        <button type="button" className={styles.sellButton} onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}
-      {/* 2.0.4 part 3 Task 11 (the approved menus mockup): the card's one main action, in gold, outside More; its reasons under it. */}
+      {/* The card's one main action, in gold: Wear (Undo, Wearing), Drink for a stamina potion, Open the Forge for salvage. */}
       {state && <div className={`item-actions ${styles.actions}`}>
         {state === 'queued' && slot ? <button type="button" className="primary-button" disabled={preview} {...busyProps} aria-label={`Undo wearing ${wearName}`} aria-describedby={preview ? previewNote : undefined} onClick={() => undoItem(item, slot)}>Undo</button>
           : state === 'wearing' ? <button type="button" className="primary-button" disabled aria-label={`Wearing ${wearName}`}>Wearing</button>
             : <button type="button" className="primary-button" disabled={preview || blocked !== null} {...busyProps} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
               aria-describedby={[blocked ? blockedId : '', preview ? previewNote : ''].filter(Boolean).join(' ') || undefined} onClick={() => wearItem(item, count - 1)}>Wear</button>}
       </div>}
-      {blocked && state !== 'listed' && <p id={blockedId} className="gear-note">{blocked}</p>}
-      {heldReason && <p id={heldId} className="gear-note">{heldReason}</p>}
-      {/* The secondary actions and what an NPC pays, in More: Sell (with its quantity and Max), Salvage and Discard. */}
-      <More><div className={styles.moreBody}>
-        <p>{value === null ? 'Cannot sell to NPCs' : `NPC sell value: ${value} gold each`}</p>
-        {material && (item.quantity > 1 || isPotion(item.catalogId)) && <label>Quantity for {itemName(item)}<input type="number" min="1" max={Math.max(1, removable)} step="1" value={quantity || ''} disabled={heldForFight || undefined} aria-describedby={setAside ? setAsideId : undefined} onChange={event => setQuantities(values => ({ ...values, [item.id]: Number(event.target.value) }))} /></label>}
-        {!material && <div className={styles.sellBox}>
-          <h4>{salvageStack ? 'Sell or salvage' : 'Sell to the NPC'}</h4>
-          {count > 1 && (sellable || salvageStack) && <div className={styles.qtyRow}>
-            <label>Quantity <input type="number" min="1" max={count} step="1" value={quantity || ''} readOnly={locked} aria-label={`Quantity of ${itemName(item)} to ${!salvageStack ? 'sell' : sellable ? 'sell or salvage' : 'salvage'}`}
-              onChange={event => setQuantities(values => ({ ...values, [tile.key]: Number(event.target.value) }))} /></label>
-            <span className={styles.of}>of {count}</span>
-            <button type="button" className={styles.max} {...busyProps} onClick={() => { if (!locked) setQuantities(values => ({ ...values, [tile.key]: count })); }}>Max</button>
-          </div>}
-          <button type="button" className={styles.sellButton} disabled={!here && (!sellable || !valid)} {...busyProps} aria-describedby={listedNote ? (state === 'listed' ? blockedId : listingId) : heldReason ? heldId : undefined} onClick={() => void sellTile(tile, quantity)}>{sellLabel}</button>
-          {/* Salvage cannot be undone: the run starts once the player has confirmed it (`salvageTile`). */}
-          {salvageStack && <button type="button" className={styles.sellButton} disabled={!salvaging && !valid} {...busyProps} onClick={() => {
-            if (sending.current || sellLock.current) return;
-            if (preview) setMessage('Actions are unavailable in this preview.');
-            else if (stackSaleItems(tile, quantity).length) setSalvageConfirmation({ tileKey: tile.key, count: quantity });
-          }}>{salvageLabel}</button>}
-          <p className={styles.sellNote} aria-live={listedNote ? undefined : 'polite'} aria-hidden={listedNote ? true : undefined}>{boxNote}</p>
-        </div>}
-        {salvage !== null && <p className={styles.hint}>{salvageLine(salvage)}</p>}
-        {count > 1 && <p className={styles.hint}>{salvageStack ? 'Wear and Discard use one item at a time.' : 'Wear, Salvage and Discard use one item at a time.'}</p>}
-        <div className={`item-actions ${styles.actions}`}>
-          {material && <button type="button" disabled={reserved || value === null || !valid} {...busyProps} aria-describedby={heldForFight ? setAsideId : undefined} onClick={() => void send({ kind: 'sell-item', itemId: item.id, quantity })}>Sell</button>}
-          {salvage !== null && !salvageStack && <button type="button" disabled={reserved} {...busyProps} aria-describedby={removalDescribedBy} onClick={() => {
-            if (sending.current || sellLock.current) return;
-            if (preview) { setWhere('trade'); setMessage('Actions are unavailable in this preview.'); }
-            else setSalvageConfirmation({ itemId: discardable.id });
-          }}>{salvageButton(salvage)} <AtlasIcon frame="salvage" size={18} /></button>}
-          <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalDescribedBy ?? (heldForFight ? setAsideId : undefined)} onClick={() => {
+      {item.catalogId === 'stamina-potion' && <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clockMode} busy={locked} drink={() => void send({ kind: 'drink-stamina-potion' }, undefined, item.id)} />}
+      {item.catalogId === 'salvage' && <div className={`item-actions ${styles.actions}`}>
+        <button type="button" className="primary-button" onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}
+      {showQuantity && <div className={styles.qtyRow}>
+        <span className={styles.how}>How many</span>
+        <button type="button" className={styles.step} aria-label={`One fewer ${itemName(item)}`} disabled={heldForFight || quantity <= 1} {...busyProps} onClick={() => stepQuantity(-1)}>−</button>
+        <input type="number" min="1" max={quantityMax} step="1" value={quantity || ''} readOnly={locked} disabled={heldForFight || undefined} aria-label={quantityName}
+          aria-describedby={setAside ? setAsideId : undefined} onChange={event => setQuantity(Number(event.target.value))} />
+        <button type="button" className={styles.step} aria-label={`One more ${itemName(item)}`} disabled={heldForFight || quantity >= quantityMax} {...busyProps} onClick={() => stepQuantity(1)}>+</button>
+        <span className={styles.of}>of {quantityMax}</span>
+        <button type="button" className={styles.max} disabled={heldForFight} {...busyProps} onClick={() => { if (!locked) setQuantity(quantityMax); }}>Max</button>
+      </div>}
+      {/* Sell sells at once (Buy back returns it); Salvage and Discard ask first. A button the item never has is left out. */}
+      <div className={styles.sellRow}>
+        <button type="button" className={`${styles.rowButton} ${styles.rowSell}`} disabled={sellDisabled} {...busyProps} aria-label={material ? 'Sell' : sellLabel}
+          aria-describedby={material ? (heldForFight ? setAsideId : undefined) : listedNote ? (state === 'listed' ? blockedId : listingId) : heldReason ? heldId : undefined}
+          onClick={() => { if (material) void send({ kind: 'sell-item', itemId: item.id, quantity }); else void sellTile(tile, quantity); }}>
+          <span>{here ? 'Selling…' : `Sell${many}`}</span>{sellGold && <small>{sellGold}</small>}</button>
+        {salvage !== null && <button type="button" className={styles.rowButton} disabled={salvageStack ? !salvaging && !valid : reserved} {...busyProps}
+          aria-label={salvageStack ? salvageLabel : salvageButton(salvage)} aria-describedby={salvageStack ? undefined : removalDescribedBy} onClick={startSalvage}>
+          <span>{salvaging ? 'Salvaging…' : `Salvage${many}`}</span><small>+{salvageEach * (salvageStack && valid ? quantity : 1)} salvage</small></button>}
+        <button type="button" className={`${styles.rowButton} ${styles.rowDiscard}`} disabled={reserved || (material && !valid)} {...busyProps} aria-label="Discard"
+          aria-describedby={removalDescribedBy ?? (heldForFight ? setAsideId : undefined)} onClick={() => {
             if (sending.current || sellLock.current) return;
             if (preview) setMessage('Actions are unavailable in this preview.');
             else setConfirmation({ itemId: discardable.id, quantity: material ? quantity : 1 });
-          }}>Discard</button>
-        </div>
-      </div></More>
-      {/* A run's progress and the outcomes stay outside More, where the player sees them. */}
+          }}><span>Discard</span><small>{!material && count > 1 ? 'one' : 'no gold'}</small></button>
+      </div>
+      {blocked && state !== 'listed' && <p id={blockedId} className="gear-note">{blocked}</p>}
+      {heldReason && <p id={heldId} className="gear-note">{heldReason}</p>}
+      {setAside && <p id={setAsideId} className="gear-note">{SET_ASIDE_TEXT}</p>}
+      <p className={styles.sellNote} aria-live={listedNote ? undefined : 'polite'} aria-hidden={listedNote ? true : undefined}>{boxNote}</p>
+      {/* A run's progress and the outcomes sit right under the buttons they belong to. */}
       {here && <div className={styles.progress} role="status">
         <span>Selling {here.name}: {here.done} of {here.total} sold</span>
         <div className={styles.track} role="progressbar" aria-label="Sales completed" aria-valuemin={0} aria-valuemax={here.total} aria-valuenow={here.done}><i style={{ width: `${Math.round(100 * here.done / here.total)}%` }} /></div>
@@ -738,6 +738,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       </div>}
       {inCard && place !== 'sale' && tile.items.some(piece => piece.id === place) && outcomes}
       {inCard && held && held.place !== 'sale' && tile.items.some(piece => piece.id === held.place) && heldAt(held.place)}
+      <div className={styles.cardStats}><ItemStats item={item} rules={rules} part="numbers" /></div>
+      <p>{owned} owned · {item.reservation?.kind === 'listing' ? <span id={state === 'listed' ? blockedId : listingId}>Listed for sale</span>
+        : reserved ? `Reserved: ${item.reservation?.kind ?? 'pending-build'}` : 'Available'}</p>
+      <ItemStats item={item} rules={rules} part="extras" />
+      {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
+        <button type="button" className={styles.linkButton} onClick={openBattlePlan}>Change it in the battle plan ›</button>
+        <p className={styles.hint}>Set in My gladiator › Plan a build, next to your stance.</p></div>}
     </article>;
   }
   // The strip sits outside the panel's own box, so the panel's large button style (`.inventory-panel button`) leaves its tabs alone.
@@ -758,6 +765,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
     <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && choosable ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
+        {/* A card that rises above the grid covers the search and the chips: they are inert then, as the grid is. */}
+        <div inert={phoneCard.rose}>
         <ItemSearch query={query} setQuery={setQuery} sorts={INVENTORY_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection} label="Search your items" sortLabel="Sort your items">
           {/* Select mode is for the items, not the looks; a phone's open card closes for it (the tiles pick, they open no card). */}
           {!looksOn && <button type="button" id={selectId} className={`outline-button ${styles.selectToggle}`} aria-pressed={selecting} {...busyProps} onClick={() => {
@@ -773,6 +782,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
           <p>Pick the items to sell or salvage.</p>
           <button type="button" className="outline-button" data-focus-fallback={selectId} {...busyProps} onClick={() => { if (!locked) endSelect(); }}>Done</button>
         </div>}
+        </div>
         <div inert={covered}>
         <div ref={phoneCard.anchorRef} className={`${styles.gridScroll} ${styles.paged}`}>
           {looksOn ? (looks.length === 0 && query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter="Cosmetics" />

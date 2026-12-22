@@ -82,17 +82,18 @@ describe('the gear view', () => {
     const bow = piece('bow:5:renown', 'bow-bound');
     const state = owner(); state.progression.level = 5; state.inventory.unshift(bow);
     const html = render(state);
-    expect(html).toContain('Salvage gives 2 salvage for the forge, account-bound gear too.');
-    expect(html.indexOf('>Wear</button>')).toBeLessThan(html.indexOf('>Salvage for 2'));
-    expect(html.indexOf('>Salvage for 2')).toBeLessThan(html.indexOf('>Discard</button>'));
-    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Salvage for 2/);
+    // 2.0.6 Task 17: Salvage is a button in the row under Wear, with "+2 salvage" under its word and its full name kept.
+    expect(html).toContain('+2 salvage</small>');
+    expect(html.indexOf('>Wear</button>')).toBeLessThan(html.indexOf('aria-label="Salvage for 2"'));
+    expect(html.indexOf('aria-label="Salvage for 2"')).toBeLessThan(html.indexOf('aria-label="Discard"'));
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*aria-label="Salvage for 2"/);
     for (const listed of [false, true]) {
       const blocked = structuredClone(state);
       if (listed) blocked.inventory[0].reservation = { kind: 'listing', referenceId: 'offer' };
       else blocked.currentBuild.equipment.weapon = bow.id;
       const card = render(blocked);
-      expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Salvage for 2/);
-      expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Discard<\/button>/);
+      expect(card).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Salvage for 2"/);
+      expect(card).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Discard"/);
       expect(card).toContain(listed ? 'Listed for sale' : 'Worn');
     }
   });

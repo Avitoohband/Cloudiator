@@ -28,25 +28,29 @@ export function ItemIcon({ catalogId, size = 32 }: { catalogId: string; size?: n
   }} />;
 }
 
-/** An item's numbers; under rules v3 (2.0) a weapon's card adds its own Arena numbers in an "In the Arena" box. */
-export function ItemStats({ item, rules }: { item: PresentedItem & Partial<Pick<ItemInstance, 'rarity' | 'origin'>>; rules?: Rules }) {
+/**
+ * An item's numbers; under rules v3 (2.0) a weapon's card adds its own Arena numbers in an "In the Arena" box. 2.0.6 Task 17: the Inventory's
+ * card shows the numbers high (`part="numbers"`, the drop-only text and the stat list) and the rest under its buttons (`part="extras"`: the
+ * Arena box, the elements, the drop-only requirements); every other card shows all of it at once.
+ */
+export function ItemStats({ item, rules, part = 'all' }: { item: PresentedItem & Partial<Pick<ItemInstance, 'rarity' | 'origin'>>; rules?: Rules; part?: 'all' | 'numbers' | 'extras' }) {
   const arena = arenaWeaponLines(item, rules);
   const origin = item.origin ?? (item.catalogId.endsWith(':renown') ? 'renown' : 'shop');
   const elements = rules && isPveVersion(PVE_VERSION, rules.version) ? gearElementProfile(item.catalogId, origin, item.catalogVersion) : undefined;
   const drop = dropOnlyItem(item);
-  return <>
-    {drop && <div><strong>Drop-only</strong><p>Requires level {drop.tier}</p><p>Drops in {drop.source}.</p>
-      <p>Uses tier 10 stats in Arena and tournaments.</p></div>}
-    <dl className={styles.stats} data-item-stats="">
-      {itemStatLines(item, rules).map(([label, value]) => <div key={label} className={label === 'Weight' ? styles.weight : undefined}>
-        <dt>{label}</dt><dd>{value}</dd>
-      </div>)}
-    </dl>
-    <GearElements profile={elements} />
-    {arena && <section className={styles.arena} aria-label="In the Arena" data-testid="arena-weapon">
-      <h4>In the Arena</h4>
-      <dl className={styles.stats}>{arena.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      {!drop && <p>{ARENA_WEAPON_NOTE}</p>}
-    </section>}
-  </>;
+  const dropBox = drop && <div><strong>Drop-only</strong><p>Requires level {drop.tier}</p><p>Drops in {drop.source}.</p>
+    <p>Uses tier 10 stats in Arena and tournaments.</p></div>;
+  const numbers = <dl className={styles.stats} data-item-stats="">
+    {itemStatLines(item, rules).map(([label, value]) => <div key={label} className={label === 'Weight' ? styles.weight : undefined}>
+      <dt>{label}</dt><dd>{value}</dd>
+    </div>)}
+  </dl>;
+  const arenaBox = arena && <section className={styles.arena} aria-label="In the Arena" data-testid="arena-weapon">
+    <h4>In the Arena</h4>
+    <dl className={styles.stats}>{arena.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    {!drop && <p>{ARENA_WEAPON_NOTE}</p>}
+  </section>;
+  if (part === 'numbers') return numbers;
+  if (part === 'extras') return <>{arenaBox}<GearElements profile={elements} />{dropBox}</>;
+  return <>{dropBox}{numbers}<GearElements profile={elements} />{arenaBox}</>;
 }

@@ -3,7 +3,7 @@
 // Patch 1.9 Task 33 fix round 1 (Avi's approved paged-menus notes: the chosen item's card "stays beside the grid (desktop) or opens over it
 // (phone)"). In the touch layout the Inventory's and the Shops' card is a sheet over the grid: choosing a tile opens it, from the grid's top
 // to the menu's visible bottom (it scrolls inside itself), so the strip, the search, the chips and the page bar stay where they are and the
-// menu does not scroll (unless the grid's top is too near the bottom for the card's floor: then it scrolls once, just enough). The focus goes into the card and back to the tile when it closes (×, Escape); a press outside closes it too and
+// menu does not scroll. 2.0.6 Task 17: the card is as tall as its content and rises only as far as it needs. The focus goes into the card and back to the tile when it closes (×, Escape); a press outside closes it too and
 // leaves the focus where that press puts it. What lies under it is inert meanwhile (the panel's `covered`). A pointer window keeps the card
 // beside the grid, always shown.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
@@ -21,6 +21,8 @@ const CARD_KEYS = new Set(['PageDown', 'PageUp', 'ArrowLeft', 'ArrowRight']);
 export function usePhoneCard(available = true) {
   const phone = useCompactLayout();
   const [shown, setShown] = useState(false);
+  /** The open card reaches above the grid, so it covers the search, the chips or the page bar: those are inert as the grid is. */
+  const [rose, setRose] = useState(false);
   /** The positioned box that holds the grid and the card, the grid's box the card lies over, and the card. */
   const hostRef = useRef<HTMLDivElement>(null), anchorRef = useRef<HTMLDivElement>(null), sheetRef = useRef<HTMLElement>(null);
   /**
@@ -43,33 +45,30 @@ export function usePhoneCard(available = true) {
     if (giveBack && tile?.isConnected) requestAnimationFrame(() => tile.focus({ preventScroll: true }));
   }, []);
 
-  // Over the grid: from its top (or the menu's visible top) to the menu's visible bottom; the focus into the card.
+  // Over the grid: as tall as its content (2.0.6 Task 17), from the grid's top when it fits under it, else rising just enough, never above
+  // the menu's visible body; only a card taller than that body scrolls, inside itself. The focus goes into the card.
   useLayoutEffect(() => {
     const host = hostRef.current, anchor = anchorRef.current, sheet = sheetRef.current;
     if (!open || !host || !anchor || !sheet) return;
     const body = scroller(host), viewport = window.visualViewport;
-    let previousTop: number | undefined, previousHeight: number | undefined;
-    const place = (opening = false) => {
+    let previousTop: number | undefined, previousMax: number | undefined;
+    const place = () => {
       const view = body ? body.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
       const visibleTop = Math.max(view.top, viewport?.offsetTop ?? 0);
       const bottom = Math.max(visibleTop, Math.min(view.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight));
-      // Keep the 120 px floor unless the visible area is smaller, then use that whole area to keep the card inside it.
       const zoom = menuZoom(sheet);
-      const minimumHeight = Math.min(120 * zoom, bottom - visibleTop);
-      // 2.0.4 part 3 (Task 7 fix round 1): when the grid's top leaves less than the floor under it (since the taller section strip, a short
-      // sheet such as Medium's on a phone), the menu scrolls up once as the card opens, as far as it can, so the card still starts at the
-      // grid's top and lies over the grid only: the chips and the search above it stay whole. The floor then places it only when the menu
-      // cannot scroll that far.
-      if (opening && body && anchor.getBoundingClientRect().top > bottom - minimumHeight) {
-        const need = (anchor.getBoundingClientRect().top - (bottom - minimumHeight)) / menuZoom(body);
-        body.scrollTop += Math.min(need, Math.max(0, body.scrollHeight - body.clientHeight - body.scrollTop));
-      }
-      const top = Math.min(Math.max(anchor.getBoundingClientRect().top, visibleTop), bottom - minimumHeight);
-      const offset = (top - host.getBoundingClientRect().top) / zoom, height = (bottom - top) / zoom;
+      // The cap is the whole visible body and does not depend on the top, so the card's own height (its content, or the cap) is a measure
+      // that placing it cannot change: no feedback between the two.
+      const max = (bottom - visibleTop) / zoom;
+      if (max !== previousMax) { sheet.style.setProperty('--card-max', `${max}px`); previousMax = max; }
+      const height = sheet.getBoundingClientRect().height;
+      const anchorTop = anchor.getBoundingClientRect().top;
+      const top = Math.max(visibleTop, Math.min(anchorTop, bottom - height));
+      setRose(top < anchorTop - 1);
+      const offset = (top - host.getBoundingClientRect().top) / zoom;
       if (offset !== previousTop) { sheet.style.setProperty('--card-top', `${offset}px`); previousTop = offset; }
-      if (height !== previousHeight) { sheet.style.setProperty('--card-height', `${height}px`); previousHeight = height; }
     };
-    place(true);
+    place();
     // Coalesce layout notifications into one pending frame. An unchanged open card requests no frames.
     let frame: number | null = null;
     const schedule = () => {
@@ -95,6 +94,7 @@ export function usePhoneCard(available = true) {
     sheet.addEventListener('blur', drop, { once: true });
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
+      setRose(false);
       resize.disconnect(); mutations.disconnect();
       scrollTarget.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
@@ -148,7 +148,7 @@ export function usePhoneCard(available = true) {
     event.preventDefault();
     close();
   };
-  return { phone, open, show, close, hostRef, anchorRef, sheetRef, onKeyDown };
+  return { phone, open, rose, show, close, hostRef, anchorRef, sheetRef, onKeyDown };
 }
 
 /**

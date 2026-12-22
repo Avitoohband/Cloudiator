@@ -133,12 +133,8 @@
 .card[data-rarity="rare"] .cardHead p { color: #b7cef2; }
 .card label { margin-bottom: 8px; }
 .actions { margin-top: 8px; }
-/* 2.0.4 part 3 Task 11: the card's one main action (Wear, Undo or Wearing) is the gold `.primary-button`, a row of its own; the rest are in
-   More (`.moreBody`, a full row of the disclosure's flex body). */
+/* 2.0.4 part 3 Task 11: the card's one main action (Wear, Undo or Wearing) is the gold `.primary-button`, a row of its own. */
 .actions > :global(.primary-button) { flex-basis: 100%; margin: 0; }
-.moreBody { flex: 1 1 100%; min-width: 0; }
-.moreBody > p:first-child { margin-top: 0; }
-.moreBody > .sellBox:first-child, .moreBody > p:first-child + .sellBox { margin-top: 6px; }
 
 .hint { color: var(--muted); font-size: .78rem !important; }
 .potionRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; }
@@ -150,17 +146,33 @@
 
 .sellBox { margin-top: 10px; padding: 9px 10px 10px; border: 1px solid #4a4030; border-radius: 8px; background: #1a1914; }
 .sellBox h4 { margin: 0 0 6px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
-.qtyRow { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: .85rem; }
-.qtyRow label { display: flex; flex: none; align-items: center; gap: 6px; margin: 0; }
-.qtyRow input { width: 56px; min-height: 38px; padding: 5px 8px; text-align: center; }
-.of { color: var(--muted); }
-.max { flex: none; min-height: 34px; padding: 2px 10px; font-size: .8rem; }
-.sellButton { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #ae864a; border-radius: 6px; background: #4b3726; color: var(--gold); font-weight: 700; text-align: center; text-wrap: balance; }
-.sellButton:hover:not(:disabled) { background: #5a4430; }
-.sellButton:disabled { background: #292526; color: #cbbfae; border-color: #655847; }
-/* A stack's box: Salvage under Sell (2026-12-07). */
-.sellButton + .sellButton { margin-top: 8px; }
-.sellNote { min-height: 1.1em; margin: 6px 0 0 !important; font-size: .78rem !important; color: #ffd9a0; }
+/* 2.0.6 Task 17 (the approved item-card pictures): "How many" with - and +, the field, "of N" and Max, then one row of Sell, Salvage and
+   Discard under it. The words are short; the buttons carry their full names for a screen reader. */
+.qtyRow { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-top: 6px; font-size: .8rem; }
+.qtyRow .how { flex: none; }
+.qtyRow input { flex: none; width: 52px; min-height: 38px; padding: 5px 4px; text-align: center; }
+.qtyRow .step, .qtyRow .max { flex: none; min-width: 38px; min-height: 38px; padding: 0; border: 1px solid #655847; border-radius: 6px; background: #23242e; color: #efe6d4; font: inherit; font-size: 1rem; }
+.qtyRow .step:disabled, .qtyRow .max:disabled { opacity: .5; }
+.of { flex: none; color: var(--muted); }
+.qtyRow .max { margin-left: auto; padding: 2px 12px; font-size: .8rem; }
+.sellRow { display: flex; gap: 6px; margin-top: 6px; }
+.sellRow .rowButton { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 44px; margin: 0; padding: 4px;
+  border: 1px solid #655847; border-radius: 6px; background: #23242e; color: #efe6d4; font-family: inherit; font-size: .8rem; font-weight: 600; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.sellRow .rowButton small { color: #e2ad4b; font-size: .72rem; font-weight: 700; }
+.sellRow .rowSell { border-color: #ae864a; background: #4b3726; color: #f3cf87; }
+.sellRow .rowDiscard { color: #e9a9a0; }
+.sellRow .rowDiscard small { color: #a89f93; }
+.sellRow .rowButton:hover:not(:disabled) { filter: brightness(1.12); }
+.sellRow .rowButton:disabled { border-color: #655847; background: #292526; color: #cbbfae; }
+.sellRow .rowButton:disabled small { color: #a89f93; }
+/* The numbers in two columns (an odd last line, "Attribute bonuses", runs across); the lists elsewhere keep their one column. */
+.cardStats { margin-top: 8px; }
+.cardStats [data-item-stats] { grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.cardStats [data-item-stats] > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.itemCard > p { margin: 4px 0 0; }
+.itemCard .actions { margin-top: 4px; }
+.sellNote { min-height: 1.1em; margin: 4px 0 0 !important; font-size: .78rem !important; color: #ffd9a0; }
+.sellNote:empty { min-height: 0; margin: 0 !important; }
 .progress { margin-top: 8px; padding: 8px 10px; border: 1px solid #3d5a8a; border-radius: 8px; background: #101a2c; font-size: .85rem; }
 .track { height: 8px; margin-top: 6px; border-radius: 99px; background: #25324b; overflow: hidden; }
 .track i { display: block; height: 100%; border-radius: 99px; background: var(--gold); transition: width .25s; }
@@ -223,33 +235,39 @@
     left: 0;
     right: 0;
     z-index: 4;
-    height: var(--card-height, auto);
+    /* 2.0.6 Task 17: as tall as its content, up to the menu's visible body (`phone-card.ts` sets the top and that cap). */
+    height: auto;
+    max-height: var(--card-max, none);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0 8px 12px;
+    padding: 6px 6px 8px;
     border: 1px solid #655847;
     border-radius: 10px;
     background: #15171f;
     box-shadow: 0 -6px 22px #000a;
   }
   .columns[data-card='open'] > .details:focus { outline: none; }
-  /* A row of its own that stays at the sheet's top while the card scrolls under it. */
+  /* The × sits in the card head's right corner and takes no room of its own; it stays at the sheet's top while a tall card scrolls under it. */
   .columns[data-card] .closeCard {
     position: sticky;
     top: 0;
-    z-index: 1;
-    margin: 0 -8px 0 auto;
+    z-index: 2;
+    margin: 0 -6px -44px auto;
     display: grid;
     place-items: center;
     width: 44px;
+    height: 44px;
     min-height: 44px;
     padding: 0;
     border: 0;
-    background: #15171f;
+    background: transparent;
     color: var(--ink);
     font-size: 1.5rem;
     line-height: 1;
   }
+  /* Room for the × beside a card's head, and beside a notice that lies above the card. */
+  .columns[data-card='open'] > .details .cardHead { padding-right: 34px; }
+  .columns[data-card='open'] > .details > [role='alert'] { padding-right: 34px; }
 }
 
 /* Patch 1.9 Task 33: one section at a time; the others stay mounted (a draft or a shop's filter is kept) and hidden. */

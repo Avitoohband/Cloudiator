@@ -331,7 +331,11 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       for (let box: HTMLElement | null = host; box && box !== body; box = box.parentElement) box.style.height = `${box.getBoundingClientRect().height}px`;
     });
     await anchor.evaluate(element => { (element as HTMLElement).style.transform = 'translateY(32px)'; });
-    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - Math.max((await anchor.boundingBox())!.y, (await body.boundingBox())!.y))).toBeLessThan(2);
+    // 2.0.6 Task 17: the grid's top when the card fits under it, else rising just enough, never above the body.
+    await expect.poll(async () => {
+      const [sheet, start, view] = await Promise.all([card.boundingBox(), anchor.boundingBox(), body.boundingBox()]);
+      return Math.abs(sheet!.y - Math.max(view!.y, Math.min(start!.y, view!.y + view!.height - sheet!.height)));
+    }).toBeLessThan(2);
     await body.evaluate(element => {
       const box = element as HTMLElement;
       box.style.flex = 'none'; box.style.height = `${box.getBoundingClientRect().height - 80}px`;
@@ -369,7 +373,7 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     });
     expect(idle.ticks).toBeGreaterThan(2);
     expect(idle.reads).toBe(0);
-    // A visible area below 120 px is the deliberate exception to the card's height floor.
+    // A visible area smaller than the card: the card is the whole visible area and scrolls inside.
     await body.evaluate(element => { (element as HTMLElement).style.height = '80px'; });
     await expect.poll(async () => Math.abs((await card.boundingBox())!.height - (await body.boundingBox())!.height)).toBeLessThanOrEqual(1);
     await expect.poll(async () => Math.abs((await card.boundingBox())!.y - (await body.boundingBox())!.y)).toBeLessThanOrEqual(1);
@@ -395,7 +399,10 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       animation.pause(); animation.currentTime = 1000;
       window.dispatchEvent(new Event('scroll'));
     });
-    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - (await anchor.boundingBox())!.y)).toBeLessThan(2);
+    await expect.poll(async () => {
+      const [sheet, start] = await Promise.all([card.boundingBox(), anchor.boundingBox()]);
+      return Math.abs(sheet!.y - Math.max(0, Math.min(start!.y, 780 - sheet!.height)));
+    }).toBeLessThan(2);
   });
 
   test('while a Worn equipment picker is open, ← and → leave the section alone (desktop)', async ({ page }, info) => {

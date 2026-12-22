@@ -12,7 +12,7 @@ import { menuDialog, openMenu, pageTo } from './shell-helpers';
 import { openSection, sectionTab, shownSection } from './section-helpers';
 import { slotTime } from './slot-time';
 import { contrastIssues, focusDrops, focusedElement, watchFocus } from './a11y-helpers';
-import { openMore } from './items-flow';
+import { item as bagItem, itemsFlow, potionOwner, selectItem as selectById } from './items-flow';
 
 /** The pieces of the gear scenario by name: the player wears the sword, the shield and the light armor. */
 const GEAR = ['sword:1:common', 'sword:1:uncommon', 'spear:1:common', 'round-shield:1:common', 'iron-helmet:1:common', 'light-armor:1:common'] as const;
@@ -247,7 +247,7 @@ test('shows a square pixel-art inventory and selected item details', async ({ pa
   await expect(tiles).toHaveCount(1);
   await expect(tile(grid, salvage)).toContainText('×12');
   await openCard(page);
-  await expect(detail).toContainText('NPC sell value: 10 gold each');
+  await expect(detail.getByRole('button', { name: 'Sell', exact: true })).toContainText('10 gold');
   await filter('All').click();
   await expect(tiles).toHaveCount(4);
 });
@@ -380,7 +380,6 @@ test('the arrow keys in the discard confirmation leave the section alone', async
   await page.goto('/game/');
   const menu = await openMenu(page, 'Inventory and shops');
   const axe = await selectItem(page, flow.state.inventory[0]);
-  await openMore(axe);
   await axe.getByRole('button', { name: 'Discard' }).click();
   const confirm = page.getByRole('dialog', { name: 'Confirm discard' });
   await expect(confirm.getByRole('button', { name: 'Keep item' })).toBeFocused();
@@ -416,10 +415,12 @@ test('on a phone the chosen item’s card opens over the grid, closes with ×, E
   await tap(tile(grid, sword));
   await expect(details).toBeVisible();
   await expect(details.getByRole('heading', { name: 'Sword', exact: true })).toBeVisible();
-  // Over the grid: from the grid's top, in view; nothing scrolled, and the strip and the search did not move.
-  const sheet = (await details.boundingBox())!;
-  expect(Math.abs(sheet.y - before.grid)).toBeLessThanOrEqual(12);
-  expect(sheet.y + Math.min(sheet.height, 60)).toBeLessThanOrEqual(740);
+  // Over the grid, in view (2.0.6 Task 17: as tall as its content, from the grid's top, or rising only as far as it needs, never above or
+  // below the menu's visible body); nothing scrolled, and the strip and the search did not move.
+  const sheet = (await details.boundingBox())!, view = (await body.boundingBox())!;
+  expect(sheet.y).toBeLessThanOrEqual(before.grid + 12);
+  expect(sheet.y).toBeGreaterThanOrEqual(view.y - 1);
+  expect(sheet.y + sheet.height).toBeLessThanOrEqual(view.y + view.height + 1);
   expect(await body.evaluate(el => el.scrollTop)).toBe(before.scroll);
   expect([await top(strip), await top(search)]).toEqual([before.strip, before.search]);
   const covered = await grid.evaluate(element => {
@@ -447,7 +448,6 @@ test('on a phone the chosen item’s card opens over the grid, closes with ×, E
   await expect(details).toBeHidden();
   // Sell works from the card (in its More, Task 11), and its line shows there.
   await tap(tile(grid, axe));
-  await openMore(card(menu, axe));
   await card(menu, axe).getByRole('button', { name: /^Sell Axe/ }).click();
   await expect(details.getByRole('status').filter({ hasText: /^Sold for \d+ gold/ })).toBeVisible();
   expect(flow.commands.map(command => command.kind)).toEqual(['sell-item']);
@@ -462,7 +462,8 @@ test('on a phone the chosen item’s card opens over the grid, closes with ×, E
   await tap(offerCell(shops, 'sword:1:common'));
   await expect(offers).toBeVisible();
   const shopGrid = shops.getByRole('group', { name: 'Shop items', exact: true });
-  expect(Math.abs((await offers.boundingBox())!.y - (await shopGrid.boundingBox())!.y)).toBeLessThanOrEqual(12);
+  // Never below the grid's top (it rises when its content needs the room, 2.0.6 Task 17).
+  expect((await offers.boundingBox())!.y).toBeLessThanOrEqual((await shopGrid.boundingBox())!.y + 12);
   await offers.getByRole('button', { name: 'Buy Sword', exact: true }).click();
   await expect(menu.getByRole('status').filter({ hasText: 'Purchase confirmed.' })).toBeVisible();
   expect(flow.commands.map(command => command.kind)).toEqual(['sell-item', 'buy-shop']);
@@ -506,7 +507,8 @@ test('on a phone a purchase line leaves the open card wholly inside the menu', a
 // typed search still takes Escape itself (it clears) and the menu and the card stay.
 test('on a phone with the card open, Escape clears a typed search; on the empty search or on Sort it closes the menu, as before Task 33', async ({ page, context }, info) => {
   const flow = await inventoryFlow(context);
-  await page.setViewportSize({ width: 360, height: 740 });
+  // A tall window, so the card does not reach up over the search (a card that does makes the search inert, 2.0.6 Task 17).
+  await page.setViewportSize({ width: 360, height: 1000 });
   await page.goto('/game/');
   const tap = (locator: Locator) => (info.project.name === 'mobile' ? locator.tap() : locator.click());
   const [axe] = flow.state.inventory;
@@ -649,7 +651,6 @@ test('on a phone a sale’s line shows outside the card when the card is closed 
   const details = menu.getByRole('region', { name: 'Item details' });
   const [axe] = flow.state.inventory;
   await tap(tile(menu, axe));
-  await openMore(card(menu, axe));
   await card(menu, axe).getByRole('button', { name: /^Sell Axe/ }).click();
   await expect.poll(() => sent).toBe(1);
   await details.getByRole('button', { name: 'Close item card', exact: true }).click();
@@ -667,7 +668,6 @@ test('explains a stale discard after an inventory refresh and recovers keyboard 
   await page.goto('/game/');
   const menu = await openMenu(page, 'Inventory and shops');
   const selected = await selectItem(menu, axe);
-  await openMore(selected);
   await selected.getByRole('button', { name: 'Discard', exact: true }).focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Confirm discard' });
@@ -690,7 +690,6 @@ test('keeps the default and filtered inventory selections through an ordered ref
   const menu = await openMenu(page, 'Inventory and shops');
   await expect(tile(menu, axe)).toHaveAttribute('aria-pressed', 'true');
   await openCard(menu);
-  await openMore(card(menu, axe));
   const sell = card(menu, axe).getByRole('button', { name: /^Sell / });
   await sell.focus();
 
@@ -734,7 +733,6 @@ test('can sell the last unit after partially selling a material stack', async ({
   await page.goto('/game/');
   const menu = await openMenu(page, 'Inventory and shops');
   const selected = await selectItem(menu, salvage);
-  await openMore(selected);
   const quantity = selected.getByRole('spinbutton', { name: 'Quantity for Salvage' });
   const sell = selected.getByRole('button', { name: 'Sell', exact: true });
   await quantity.fill('11');
@@ -762,7 +760,6 @@ test('buys through the live gateway, refreshes inventory, and confirms bound dis
   await expect(page.getByText('4 / 60 slots')).toBeVisible();
   const boundItem = flow.state.inventory[1];
   const bound = await selectItem(page, boundItem);
-  await openMore(bound);
   await expect(bound.getByRole('button', { name: 'Sell' })).toBeDisabled();
   await bound.getByRole('button', { name: 'Discard' }).click();
   await expect(page.getByRole('dialog', { name: 'Confirm discard' })).toBeVisible();
@@ -777,6 +774,7 @@ test('buys through the live gateway, refreshes inventory, and confirms bound dis
   // banner shows, before and after it is bought.
   await openSection(menu, 'Shops');
   const shops = shopsRegion(menu);
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Renown').click();
   // Task 33: the banner is on the grid's last page.
   await pageTo(menu, offerCell(shops, 'banner'));
@@ -850,7 +848,6 @@ test('shows level locks and reservation restrictions with both currencies', asyn
   await page.goto('/game/');
   const menu = await openMenu(page, 'Inventory and shops');
   const equipped = await selectItem(page, flow.state.inventory[2]);
-  await openMore(equipped);
   await expect(equipped.getByRole('button', { name: 'Sell' })).toBeDisabled();
   await expect(equipped.getByRole('button', { name: 'Discard' })).toBeDisabled();
   await openSection(menu, 'Shops');
@@ -863,6 +860,7 @@ test('shows level locks and reservation restrictions with both currencies', asyn
   await expect(buy).toBeDisabled();
   await expect(buy).toHaveAccessibleDescription(/Requires level 5/);
   await expect(details).toContainText('120 gold each');
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Renown').click();
   await expect(offerCell(shops, 'sword:5:renown')).toHaveAttribute('aria-pressed', 'true');
   await expect(offerCell(shops, 'sword:5:renown')).toContainText('100');
@@ -877,7 +875,6 @@ test('explains Marketplace outcomes for an item in words, with nothing to retry'
   const flow = await inventoryFlow(context);
   await page.goto('/game/'); await openMenu(page, 'Inventory and shops');
   const axe = await selectItem(page, flow.state.inventory[0]);
-  await openMore(axe);
   const alert = page.locator('.inventory-panel').getByRole('alert');
   for (const [code, words] of [['sold', 'sold on the Marketplace'], ['expired', 'listing has expired']] as const) {
     flow.reject(code);
@@ -899,9 +896,9 @@ for (const [rulesVersion, unit] of [['v1', 10], ['v2', 4]] as const) {
     await page.goto('/game/');
     await openMenu(page, 'Inventory and shops');
     const axe = await selectItem(page, flow.state.inventory[0]);
-    await expect(axe).toContainText(`NPC sell value: ${CATALOG_V1.items['axe:1:common'].npcSellValue} gold each`);
+    await expect(axe.getByRole('button', { name: /^Sell Axe/ })).toContainText(`${CATALOG_V1.items['axe:1:common'].npcSellValue} gold`);
     const stack = await selectItem(page, salvage);
-    await expect(stack).toContainText(`NPC sell value: ${unit} gold each`);
+    await expect(stack.getByRole('button', { name: 'Sell', exact: true })).toContainText(`${unit} gold`);
     if (rulesVersion === 'v2') {
       await stack.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath(`economy-salvage-${info.project.name}.png`) });
@@ -953,7 +950,6 @@ test('fixture inventory and shops remain read-only alongside the camp', async ({
   await page.getByTestId('inventory-grid').getByRole('button', { name: /^Iron helmet/ }).click();
   const helmet = page.getByRole('region', { name: 'Item details' });
   await expect(helmet).toContainText('Listed for sale');
-  await openMore(helmet);
   await expect(helmet.getByRole('button', { name: 'Sell' })).toBeDisabled();
   await expect(helmet.getByRole('button', { name: 'Discard' })).toBeDisabled();
 });
@@ -1027,7 +1023,7 @@ test('shows the shop offers as an icon grid by level, locks pieces above the lev
   await expect(details).toContainText('40 gold each');
   await expect(details).toContainText(`NPC sell value: ${CATALOG_V1.items['sword:1:common'].npcSellValue} gold each`);
   const grid = (await shops.getByRole('group', { name: 'Shop items' }).boundingBox())!, card = (await details.boundingBox())!;
-  if (info.project.name === 'mobile') expect(Math.abs(card.y - grid.y)).toBeLessThanOrEqual(12);
+  if (info.project.name === 'mobile') expect(card.y).toBeLessThanOrEqual(grid.y + 12);
   else expect(card.x).toBeGreaterThanOrEqual(grid.x + grid.width - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await shops.screenshot({ path: info.outputPath(`shop-grid-${info.project.name}.png`) });
@@ -1046,6 +1042,7 @@ test('after a filter or currency change the chosen shop cell is inside the grid,
   };
   // Task 33: the grid no longer scrolls inside its box; a later page stands for a scrolled grid.
   await menu.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('button', { name: 'Next page', exact: true }).click();
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop filters', 'Weapons').click();
   await expect.poll(() => inside('offer-sword:1:common')).toBe(true);
   // A short list adds no empty rows below its last cell. (Task 33: the cells sit in the page's container, one level deeper; fix round 1: the
@@ -1056,6 +1053,7 @@ test('after a filter or currency change the chosen shop cell is inside the grid,
   expect(slots).toBeGreaterThan(0);
   expect(slots % columns).toBe(0);
   expect(slots - cells).toBeLessThan(columns);
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Renown').click();
   await expect.poll(() => inside('offer-sword:1:renown')).toBe(true);
 });
@@ -1120,6 +1118,7 @@ test('keeps the shop card, the keyboard choice and Buy on the same one of two sa
   expect(flow.commands).toMatchObject([{ kind: 'buy-shop', catalogId: 'sword:5:common', quantity: 1 }]);
 
   // Gold to Renown keeps the chosen piece: the renown Sword of level 5.
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Renown').click();
   await expect(offerCell(shops, 'sword:5:renown')).toHaveAttribute('aria-pressed', 'true');
   await openCard(menu);
@@ -1138,10 +1137,12 @@ test('chooses the first visible offer when a filter hides the choice, and sells 
   const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Shops');
   const shops = shopsRegion(menu), details = offerDetails(shops);
   await chooseOffer(shops, 'axe:1:common', mobile);
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop filters', 'Weapons').click();
   // Task 33: the offers over the grid's pages.
   await expectOffers(menu, shops, 12);
   await expect(offerCell(shops, 'axe:1:common')).toHaveAttribute('aria-pressed', 'true');
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop filters', 'Armor').click();
   await expectOffers(menu, shops, 21);
   await expect(offerCell(shops, 'round-shield:1:common')).toHaveAttribute('aria-pressed', 'true');
@@ -1149,6 +1150,7 @@ test('chooses the first visible offer when a filter hides the choice, and sells 
   await expect(details.getByRole('button', { name: 'Buy Round shield', exact: true })).toBeVisible();
   await expect(details).toContainText('Off-hand · sold by the Armorer');
 
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Renown').click();
   await expectOffers(menu, shops, 22);
   const banner = offerCell(shops, 'banner');
@@ -1161,11 +1163,14 @@ test('chooses the first visible offer when a filter hides the choice, and sells 
   await expect(details).toContainText('Cosmetic · Account-bound · Shown on your profile card · No inventory slot or combat bonus');
   await expect(details).toContainText(`${CATALOG_V1.cosmetics.banner.renownPrice} renown`);
   await expect(details.getByRole('spinbutton', { name: 'Purchase quantity' })).toHaveCount(0);
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop filters', 'Weapons').click();
   await expect(banner).toHaveCount(0);
   await expect(offerCell(shops, 'sword:1:renown')).toHaveAttribute('aria-pressed', 'true');
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop filters', 'All').click();
   await expectOffers(menu, shops, 34);
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Gold').click();
   // 2.0: the 33 gear offers and the Healer's two potions.
   await expectOffers(menu, shops, 35);
@@ -1410,7 +1415,6 @@ test('says why a piece cannot be worn: a level not reached, or a Marketplace lis
   await expect(wear(page, listed)).toHaveAccessibleDescription('Listed for sale');
   // Said once to a screen reader (final review fix: the availability line and a note both said it, so it was read twice). The Sell box
   // repeats it for the eye only (the stacks mockup), hidden from assistive technology, and the Sell button is described by the first.
-  await openMore(card(page, listed));
   expect((await card(page, listed).innerText()).match(/Listed for sale/g)).toHaveLength(2);
   await expect(card(page, listed).getByText('Listed for sale', { exact: true })).toHaveCount(2);
   await expect(card(page, listed).locator('p[aria-hidden="true"]')).toHaveText('Listed for sale');
@@ -1455,8 +1459,8 @@ for (const action of ['sell-item', 'discard-item', 'buy-shop', 'buy-banner'] as 
     await page.goto('/game/');
     const panel = await openMenu(page, 'Inventory and shops');
     let button: Locator;
-    if (action === 'sell-item') { const axe = await selectItem(panel, flow.state.inventory[0]); await openMore(axe); button = axe.getByRole('button', { name: /^Sell / }); }
-    else if (action === 'discard-item') { const sword = await selectItem(panel, flow.state.inventory[1]); await openMore(sword); button = sword.getByRole('button', { name: 'Discard', exact: true }); }
+    if (action === 'sell-item') { const axe = await selectItem(panel, flow.state.inventory[0]); button = axe.getByRole('button', { name: /^Sell / }); }
+    else if (action === 'discard-item') { const sword = await selectItem(panel, flow.state.inventory[1]); button = sword.getByRole('button', { name: 'Discard', exact: true }); }
     else {
       await openSection(panel, 'Shops');
       if (action === 'buy-banner') {
@@ -1769,7 +1773,9 @@ test('searches the shop by part of a name, with the filters and the currency, an
   await expect(matchLine(shops, /items? match/)).toHaveCount(0);
   await chooseOffer(shops, 'axe:1:common', mobile);
   // Case does not matter, and the chosen axe no longer matches: the first match takes its place.
+  await closeCard(shops); // the card may lie over the search (2.0.6 Task 17)
   await field.fill('SwOrD');
+  await openCard(shops);
   await expect(shops.locator('[data-testid^="offer-"]')).toHaveCount(3);
   expect(await shopIds(shops)).toEqual(['sword:1:common', 'sword:5:common', 'sword:10:common']);
   await expect(matchLine(shops, '3 items match “SwOrD”')).toBeVisible();
@@ -1778,11 +1784,14 @@ test('searches the shop by part of a name, with the filters and the currency, an
   await expect(details).toContainText('Level 1');
   // The chips and the currency still apply: no armor is a sword, and the box says the filter hides the matches (final review Minor 6),
   // announced once, by the count line.
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop filters', 'Armor').click();
   await expect(shops.locator('[data-testid^="offer-"]')).toHaveCount(0);
   await expect(shops.getByText('No match for “SwOrD” in Armor')).toBeVisible();
   await expect(matchStatus(shops)).toHaveText(['0 items match “SwOrD” in Armor']);
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop filters', 'All').click();
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Renown').click();
   expect(await shopIds(shops)).toEqual(['sword:1:renown', 'sword:5:renown', 'sword:10:renown']);
   await field.fill(' heavy ');
@@ -1858,6 +1867,7 @@ test('sorts the shop: Level, Price and Name ascend, Damage, Armor and Weight des
   expect(await shopIds(shops)).toEqual(baseline);
   await expect(sort).not.toHaveAttribute('data-changed', /.*/);
   // The Arena banner has no stats: it comes after every piece of equipment under a stat sort, and sorts by its renown price under Price.
+  await closeCard(shops); // the card may lie over the filters and the currency (2.0.6 Task 17)
   await shopButton(shops, 'Shop currency', 'Renown').click();
   await sort.selectOption('damage');
   ids = await shopIds(shops);
@@ -1974,7 +1984,9 @@ test('searches and sorts the inventory; a chosen piece that stops matching gives
   const sword = (await Promise.all(all.map(async id => [id, await name(id)] as const))).find(([, n]) => n === 'Sword')![0];
   await inv.getByTestId(`tile-${sword}`).click();
   await expect(inv.getByTestId(`item-${sword}`)).toBeVisible();
+  await closeCard(inv); // the card may lie over the search (2.0.6 Task 17)
   await field.fill('BOOTS');
+  await openCard(inv);
   const boots = await tileIds(inv);
   expect(boots).toHaveLength(2);
   await expect(matchLine(inv, '4 items match “BOOTS”')).toBeVisible();
@@ -1989,6 +2001,7 @@ test('searches and sorts the inventory; a chosen piece that stops matching gives
   await expect(inv.getByTestId(`tile-${boots[0]}`)).toHaveAttribute('aria-pressed', 'true');
   await expect(inv.getByTestId(`item-${boots[0]}`)).toBeVisible();
   // No match: the status and a Clear search button, and the card says so.
+  await closeCard(inv); // the card may lie over the search (2.0.6 Task 17)
   await field.fill('dagger');
   await expect(inv.getByText('No items match “dagger”')).toBeVisible();
   await expect(inv.getByTestId('inventory-grid').locator('[data-testid^="tile-"]')).toHaveCount(0);
@@ -2175,24 +2188,24 @@ test('shows identical pieces as one tile with a layered edge and a count, every 
   await expect(gridTile(inv, /^Sword, level 5 common/).getByText('L5', { exact: true })).toBeVisible();
   // The card of the stack: its count, one-at-a-time Wear and Discard, and the Sell box with its quantity.
   await boots.click();
-  await openMore(details(inv));
   const card = details(inv);
   await expect(card).toContainText('3 owned');
   await expect(card).not.toContainText('Item 1');
-  // Salvage several (Avi, 2026-12-07): the stack's Salvage has its own box and quantity; Wear and Discard still take one piece.
-  await expect(card).toContainText('Wear and Discard use one item at a time.');
-  // Salvage several (2026-12-07): one box sells or salvages, with one quantity for both.
-  await expect(card.getByText('Sell or salvage', { exact: true })).toBeVisible();
+  // Salvage several (2026-12-07): one quantity sells or salvages; Wear and Discard still take one piece (Discard says "one", Wear names
+  // "one of 3"; 2.0.6 Task 17 dropped the line that said so).
+  await expect(card.getByRole('button', { name: 'Discard', exact: true })).toContainText('one');
+  await expect(card.getByRole('button', { name: /^Wear .*\(one of 3\)$/ })).toBeVisible();
+  await expect(card.getByText('How many', { exact: true })).toBeVisible();
   await expect(card.getByText('of 3', { exact: true })).toBeVisible();
   await expect(quantityField(inv)).toHaveValue('1');
-  await expect(sellButton(inv)).toHaveText(`Sell Light boots · ${bootsValue} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell Light boots · ${bootsValue} gold`);
   await quantityField(inv).fill('2');
-  await expect(sellButton(inv)).toHaveText(`Sell 2 × Light boots · ${bootsValue * 2} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell 2 × Light boots · ${bootsValue * 2} gold`);
   const [field, max] = await Promise.all([quantityField(inv).boundingBox(), card.getByRole('button', { name: 'Max', exact: true }).boundingBox()]);
   expect(Math.abs((field!.y + field!.height / 2) - (max!.y + max!.height / 2))).toBeLessThan(8);
   await card.getByRole('button', { name: 'Max', exact: true }).click();
   await expect(quantityField(inv)).toHaveValue('3');
-  await expect(sellButton(inv)).toHaveText(`Sell 3 × Light boots · ${bootsValue * 3} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell 3 × Light boots · ${bootsValue * 3} gold`);
   await quantityField(inv).fill('4');
   await expect(sellButton(inv)).toBeDisabled();
   await expect(card.getByText('Enter a quantity from 1 to 3', { exact: true })).toBeVisible();
@@ -2247,16 +2260,13 @@ test('one tile per worn, queued and listed copy, each with its tag; Sell says wh
   await expect(tile(inv, listed)).toHaveAccessibleName(/Listed for sale/);
   await expect(tile(inv, flow.pieces.sword)).toContainText('Worn');
   await selectItem(inv, listed);
-  await openMore(details(inv));
   await expect(sellButton(inv)).toBeDisabled();
   await expect(details(inv)).toContainText('Listed for sale');
   await selectItem(inv, flow.pieces.sword);
-  await openMore(details(inv));
   await expect(sellButton(inv)).toBeDisabled();
   await expect(details(inv)).toContainText('Worn: change it first to sell it');
   // Wear takes one piece of the stack: it leaves with a Next tile; Undo puts it back.
   await selectItem(inv, free1);
-  await openMore(details(inv));
   const wearBoots = details(inv).getByRole('button', { name: /^Wear Light boots/ });
   await expect(wearBoots).toHaveAccessibleName('Wear Light boots, level 1 common (one of 3)');
   await wearBoots.click();
@@ -2294,14 +2304,13 @@ test('sells several pieces one at a time, shows the progress and the result, and
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await settled(menu);
   await expect(tile(inv, boots[0])).toContainText('×3');
   await quantityField(inv).fill('2');
-  await expect(sellButton(inv)).toHaveText(`Sell 2 × Light boots · ${bootsValue * 2} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell 2 × Light boots · ${bootsValue * 2} gold`);
   await sellButton(inv).click();
   // The first sale is done: the stack and the gold show it while the second is on its way.
-  await expect(sellButton(inv)).toHaveText('Selling Light boots…');
+  await expect(sellButton(inv)).toHaveAccessibleName('Selling Light boots…');
   await expect(sellButton(inv)).toHaveAttribute('aria-disabled', 'true');
   await expect(details(inv).getByText('Selling Light boots: 1 of 2 sold', { exact: true })).toBeVisible();
   await expect(details(inv).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
@@ -2321,7 +2330,7 @@ test('sells several pieces one at a time, shows the progress and the result, and
   await expect(inv.getByText(`Available gold: ${100 + bootsValue * 2}`, { exact: true })).toBeVisible();
   await expect(details(inv).getByRole('progressbar')).toHaveCount(0);
   // A single piece sells with the plain button, and the last one leaves the grid.
-  await expect(sellButton(inv)).toHaveText(`Sell Light boots · ${bootsValue} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell Light boots · ${bootsValue} gold`);
   await expect(quantityField(inv)).toHaveCount(0);
   await sellButton(inv).click();
   await expect(details(inv).getByRole('status').filter({ hasText: `Sold for ${bootsValue} gold. You can buy it back in Shops until the next game day.` })).toBeVisible();
@@ -2338,7 +2347,6 @@ test('stops at the first refused sale, reports the partial result as an alert an
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await settled(menu);
   await quantityField(inv).fill('3');
   await sellButton(inv).click();
@@ -2348,7 +2356,7 @@ test('stops at the first refused sale, reports the partial result as an alert an
   expect(flow.commands).toHaveLength(2);
   await expect(tile(inv, boots[0])).toContainText('×2');
   await expect(quantityField(inv)).toHaveValue('1');
-  await expect(sellButton(inv)).toHaveText(`Sell Light boots · ${bootsValue} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell Light boots · ${bootsValue} gold`);
   await expect(sellButton(inv)).toBeEnabled();
   await settled(menu);
   await inv.screenshot({ path: info.outputPath(`stacks-partial-${info.project.name}.png`) });
@@ -2362,7 +2370,6 @@ test('never sells a piece that became listed while the sale was running', async 
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await quantityField(inv).fill('3');
   // The second piece to sell is listed on the Marketplace while the first sale is on its way.
   await context.route('http://127.0.0.1:54321/functions/v1/game-command', async route => {
@@ -2383,9 +2390,8 @@ test('a single piece keeps the plain Sell button and the existing refusal and re
   const inv = inventoryRegion(menu);
   const axe = flow.state.inventory[0], value = CATALOG_V1.items['axe:1:common'].npcSellValue;
   await selectItem(inv, axe);
-  await openMore(details(inv));
   await expect(quantityField(inv)).toHaveCount(0);
-  await expect(sellButton(inv)).toHaveText(`Sell Axe · ${value} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell Axe · ${value} gold`);
   await sellButton(inv).click();
   await expect(details(inv).getByRole('alert')).toContainText('processing');
   await details(inv).getByRole('button', { name: 'Retry request' }).click();
@@ -2414,7 +2420,6 @@ test('keeps the keyboard on Sell through a multi-sale and gives the focus to its
   const inv = inventoryRegion(menu);
   await settled(menu);
   await openCard(inv);
-  await openMore(details(inv));
   const max = details(inv).getByRole('button', { name: 'Max', exact: true });
   await max.focus();
   await page.keyboard.press('Enter');
@@ -2428,10 +2433,10 @@ test('keeps the keyboard on Sell through a multi-sale and gives the focus to its
   await expect(sellButton(inv)).toBeFocused();
   await expect(sellButton(inv)).toHaveAttribute('aria-disabled', 'true');
   await expect(sellButton(inv)).not.toHaveAttribute('disabled');
-  await expect(sellButton(inv)).toHaveText('Selling Light boots…');
+  await expect(sellButton(inv)).toHaveAccessibleName('Selling Light boots…');
   await expect(details(inv).getByText('Enter a quantity', { exact: false })).toHaveCount(0);
   // The shared quantity (3) no longer fits the stack (2): Salvage names no count while the sale runs.
-  await expect(salvageBoxButton(inv)).toHaveText('Salvage Light boots');
+  await expect(salvageBoxButton(inv)).toHaveAccessibleName('Salvage Light boots');
   await expect(salvageBoxButton(inv)).toHaveAttribute('aria-disabled', 'true');
   release();
   const result = details(inv).getByRole('status').filter({ hasText: `Sold 3 × Light boots for ${bootsValue * 3} gold.` });
@@ -2454,7 +2459,6 @@ test('discards one piece of a stack, and the card and the sold or worn piece are
   const inv = inventoryRegion(menu);
   await settled(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await details(inv).getByRole('button', { name: 'Discard', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Confirm discard' });
   await expect(dialog).toContainText('Discard 1 × Light boots?');
@@ -2463,9 +2467,8 @@ test('discards one piece of a stack, and the card and the sold or worn piece are
   await expect(tile(inv, boots[0])).toContainText('×2');
   // The level 5 sword's card and its Sell act on that sword, not on a level 1 sword of the same name.
   await selectItem(inv, high);
-  await openMore(details(inv));
   await expect(details(inv)).toContainText('Level 5 · common');
-  await expect(sellButton(inv)).toHaveText(`Sell Sword · ${CATALOG_V1.items['sword:5:common'].npcSellValue} gold`);
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell Sword · ${CATALOG_V1.items['sword:5:common'].npcSellValue} gold`);
   await sellButton(inv).click();
   await expect(details(inv).getByRole('status').filter({ hasText: `Sold for ${CATALOG_V1.items['sword:5:common'].npcSellValue} gold.` })).toBeVisible();
   expect(flow.commands.at(-1)).toMatchObject({ kind: 'sell-item', itemId: high.id, quantity: 1 });
@@ -2486,7 +2489,6 @@ test('a transient refusal in the middle of a run stops it, and Sell again replay
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await quantityField(inv).fill('3');
   await sellButton(inv).click();
   await expect(details(inv).getByRole('alert')).toHaveText(`Sold 1 of 3 Light boots for ${bootsValue} gold. Sale 2 was refused: the world is processing previous results. Review the updated items and sell the rest again.`);
@@ -2510,7 +2512,6 @@ test('a sale whose answer is lost is reported as unknown, not refused, and the b
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await quantityField(inv).fill('3');
   await sellButton(inv).click();
   await expect(details(inv).getByRole('alert')).toHaveText('The result of sale 1 is unknown; check your gold. Review the updated items and sell the rest again.');
@@ -2547,18 +2548,17 @@ test('salvages several pieces of a stack after one confirmation, one at a time, 
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await settled(menu);
-  await expect(details(inv)).toContainText('Wear and Discard use one item at a time.');
+  await expect(details(inv).getByRole('button', { name: 'Discard', exact: true })).toContainText('one');
   await expect(details(inv).getByRole('button', { name: 'Salvage for 1', exact: true })).toHaveCount(0);
   await expect(quantityField(inv)).toHaveValue('1');
-  await expect(salvageBoxButton(inv)).toHaveText('Salvage Light boots · 1 salvage');
+  await expect(salvageBoxButton(inv)).toHaveAccessibleName('Salvage Light boots · 1 salvage');
   await details(inv).getByRole('button', { name: 'Max', exact: true }).click();
   await expect(quantityField(inv)).toHaveValue('3');
   // One quantity for both actions (Avi, 2026-12-07): each button names its own total.
-  await expect(salvageBoxButton(inv)).toHaveText('Salvage 3 × Light boots · 3 salvage');
-  await expect(sellButton(inv)).toHaveText(`Sell 3 × Light boots · ${bootsValue * 3} gold`);
-  await expect(details(inv).getByText('Sell or salvage', { exact: true })).toBeVisible();
+  await expect(salvageBoxButton(inv)).toHaveAccessibleName('Salvage 3 × Light boots · 3 salvage');
+  await expect(sellButton(inv)).toHaveAccessibleName(`Sell 3 × Light boots · ${bootsValue * 3} gold`);
+  await expect(details(inv).getByText('How many', { exact: true })).toBeVisible();
   await quantityField(inv).fill('4');
   await expect(salvageBoxButton(inv)).toBeDisabled();
   await expect(sellButton(inv)).toBeDisabled();
@@ -2573,7 +2573,7 @@ test('salvages several pieces of a stack after one confirmation, one at a time, 
   await dialog.getByRole('button', { name: 'Salvage for 2', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   // The first piece is salvaged: the stack shows it while the second is on its way.
-  await expect(salvageBoxButton(inv)).toHaveText('Salvaging Light boots…');
+  await expect(salvageBoxButton(inv)).toHaveAccessibleName('Salvaging Light boots…');
   await expect(salvageBoxButton(inv)).toHaveAttribute('aria-disabled', 'true');
   await expect(details(inv).getByText('Salvaging Light boots: 1 of 2 salvaged', { exact: true })).toBeVisible();
   await expect(details(inv).getByRole('progressbar', { name: 'Pieces salvaged', exact: true })).toHaveAttribute('aria-valuenow', '1');
@@ -2606,7 +2606,6 @@ test('a refused piece stops a salvage run with the partial result as an alert, a
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await quantityField(inv).fill('3');
   await salvageBoxButton(inv).click();
   await page.getByRole('dialog', { name: 'Salvage 3 × Light boots?', exact: true }).getByRole('button', { name: 'Salvage for 3', exact: true }).click();
@@ -2615,7 +2614,7 @@ test('a refused piece stops a salvage run with the partial result as an alert, a
   expect(flow.commands).toHaveLength(2);
   await expect(tile(inv, boots[0])).toContainText('×2');
   await expect(quantityField(inv)).toHaveValue('1');
-  await expect(salvageBoxButton(inv)).toHaveText('Salvage Light boots · 1 salvage');
+  await expect(salvageBoxButton(inv)).toHaveAccessibleName('Salvage Light boots · 1 salvage');
   flow.refuseSale(0, '');
   await expect(salvageBoxButton(inv)).toBeEnabled();
   await salvageBoxButton(inv).click();
@@ -2638,7 +2637,6 @@ test('a salvage whose answer is lost is reported as unknown, not refused, and th
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await quantityField(inv).fill('3');
   await salvageBoxButton(inv).click();
   await page.getByRole('dialog', { name: 'Salvage 3 × Light boots?', exact: true }).getByRole('button', { name: 'Salvage for 3', exact: true }).click();
@@ -2659,7 +2657,6 @@ test('keeps the keyboard on Salvage through a salvage run and gives the focus to
   const inv = inventoryRegion(menu);
   await settled(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await details(inv).getByRole('button', { name: 'Max', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(quantityField(inv)).toHaveValue('3');
@@ -2677,10 +2674,10 @@ test('keeps the keyboard on Salvage through a salvage run and gives the focus to
   await expect(salvageBoxButton(inv)).toBeFocused();
   await expect(salvageBoxButton(inv)).toHaveAttribute('aria-disabled', 'true');
   await expect(salvageBoxButton(inv)).not.toHaveAttribute('disabled');
-  await expect(salvageBoxButton(inv)).toHaveText('Salvaging Light boots…');
+  await expect(salvageBoxButton(inv)).toHaveAccessibleName('Salvaging Light boots…');
   await expect(details(inv).getByText('Enter a quantity', { exact: false })).toHaveCount(0);
   // The shared quantity (3) no longer fits the stack (2): Sell names no count while the salvage runs.
-  await expect(sellButton(inv)).toHaveText('Sell Light boots');
+  await expect(sellButton(inv)).toHaveAccessibleName('Sell Light boots');
   await expect(sellButton(inv)).toHaveAttribute('aria-disabled', 'true');
   release();
   const result = details(inv).getByRole('status').filter({ hasText: 'Salvaged 3 × Light boots: +3 salvage. You have 3 salvage.' });
@@ -2699,7 +2696,6 @@ test('explains a stale salvage confirmation after an inventory refresh and recov
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await quantityField(inv).fill('3');
   await salvageBoxButton(inv).focus();
   await page.keyboard.press('Enter');
@@ -2722,9 +2718,8 @@ test('the preview says actions are unavailable when a stack is salvaged, and sen
   const inv = inventoryRegion(menu);
   const boots = gridTile(inv, /^Light boots, level 1 common/);
   await boots.click();
-  await openMore(details(inv));
   await quantityField(inv).fill('2');
-  await expect(salvageBoxButton(inv)).toHaveText('Salvage 2 × Light boots · 2 salvage');
+  await expect(salvageBoxButton(inv)).toHaveAccessibleName('Salvage 2 × Light boots · 2 salvage');
   await salvageBoxButton(inv).click();
   await expect(menu.getByRole('status').filter({ hasText: 'Actions are unavailable in this preview.' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: /^Salvage/ })).toHaveCount(0);
@@ -2739,7 +2734,6 @@ test('describes Sell by the listing for a listed piece above the player\'s level
   const menu = await openMenu(page, 'Inventory and shops');
   const inv = inventoryRegion(menu);
   await openCard(inv);
-  await openMore(details(inv));
   await expect(sellButton(inv)).toBeDisabled();
   await expect(sellButton(inv)).toHaveAccessibleDescription('Listed for sale');
   await expect(details(inv).getByRole('button', { name: /^Wear / })).toHaveAccessibleDescription('Needs level 5');
@@ -2820,7 +2814,6 @@ test('a definite refusal whose owner refresh fails leaves a working Retry: the s
   const inv = inventoryRegion(menu);
   const axe = flow.state.inventory[0];
   await selectItem(inv, axe);
-  await openMore(details(inv));
   flow.reject('conflict');
   flow.failOwnerReads(true);
   await sellButton(inv).click();
@@ -2850,6 +2843,7 @@ test('clearing a search with no match brings back the chosen piece in the Invent
   await inv.getByTestId(`tile-${chosen}`).click();
   await expect(inv.getByTestId(`tile-${chosen}`)).toHaveAttribute('aria-pressed', 'true');
   for (const clear of ['button', 'escape'] as const) {
+    await closeCard(inv); // the card may lie over the search (2.0.6 Task 17)
     await field.fill('dagger');
     await expect(inv.getByText('No items match “dagger”')).toBeVisible();
     if (clear === 'button') await inv.getByRole('button', { name: 'Clear search', exact: true }).last().click();
@@ -2864,6 +2858,7 @@ test('clearing a search with no match brings back the chosen piece in the Invent
   await openSection(menu, 'Shops');
   const shops = shopsRegion(menu), shopField = searchField(shops);
   await offerCell(shops, 'axe:1:common').click();
+  await closeCard(shops); // the card may lie over the search (2.0.6 Task 17)
   await shopField.fill('dagger');
   await expect(shops.getByText('No items match “dagger”')).toBeVisible();
   await shops.getByRole('button', { name: 'Clear search', exact: true }).last().click();
@@ -3246,7 +3241,7 @@ test('select_focus_above_bar: with three picked, every tile reached by Tab lies 
   }
 });
 
-test('item_card_more: Sell, Salvage and Discard are inside the card’s More; Wear is the one gold button outside; held and level lines stay outside', async ({ page, context }, info) => {
+test('item_card_buttons: Wear is the one gold button, Sell, Salvage and Discard are a row under it; held and level lines stay with them', async ({ page, context }, info) => {
   const flow = await inventoryFlow(context, { gear: true });
   const [high] = freshPieces('sword:5:common');
   flow.state.inventory.push(high);
@@ -3254,40 +3249,21 @@ test('item_card_more: Sell, Salvage and Discard are inside the card’s More; We
   const menu = await openMenu(page, 'Inventory and shops'), inv = inventoryRegion(menu);
   await settled(menu);
   const spare = await selectItem(inv, flow.pieces.sword2);
-  const more = spare.locator('details.more');
-  await expect(more).toHaveCount(1);
-  // The one main action, outside More, in gold.
+  // The one main action, in gold; the secondary actions are in view with no More to open (2.0.6 Task 17).
+  await expect(spare.locator('details')).toHaveCount(0);
   const primary = spare.locator('.primary-button');
   await expect(primary).toHaveCount(1);
   await expect(primary).toHaveAccessibleName('Wear Sword, level 1 uncommon');
-  expect(await primary.evaluate(el => el.closest('details') === null)).toBe(true);
-  // The secondary actions and the NPC resale line are inside More, hidden until it is opened.
-  for (const name of [/^Sell Sword/, /^Salvage for /, /^Discard$/]) await expect(more.locator('button').filter({ hasText: name })).toHaveCount(1);
-  await expect(more.getByText(/^NPC sell value: \d+ gold each$/)).toBeHidden();
-  await expect(spare.getByRole('button', { name: 'Discard', exact: true })).toHaveCount(0);
-  await more.locator('summary').click();
+  for (const name of [/^Sell Sword · \d+ gold$/, /^Salvage for \d+$/, 'Discard']) await expect(spare.getByRole('button', { name })).toBeEnabled();
   await expect(spare.getByRole('button', { name: 'Discard', exact: true })).toBeVisible();
-  await expect(spare.getByRole('button', { name: /^Sell Sword · \d+ gold$/ })).toBeEnabled();
-  await expect(spare.getByRole('button', { name: /^Salvage for \d+$/ })).toBeEnabled();
-  await expect(more.getByText(/^NPC sell value: \d+ gold each$/)).toBeVisible();
-  if (info.project.name === 'desktop') {
-    // More open, scrolled to its end: the resale line, Sell, Salvage and Discard all in view.
-    await more.evaluate(el => el.scrollIntoView({ block: 'end' }));
-    await expect(spare.getByRole('button', { name: 'Discard', exact: true })).toBeInViewport();
-    await expect(spare.getByRole('button', { name: /^Salvage for \d+$/ })).toBeInViewport();
-    await captureTaskShot(menu, 'item-card-more-desktop.png');
-  }
-  // A worn piece: "Change gear first…" outside More, without opening it.
+  if (info.project.name === 'desktop') await captureTaskShot(menu, 'item-card-buttons-desktop.png');
+  // A worn piece: "Change gear first…" under its buttons.
   const worn = await selectItem(inv, flow.pieces.sword);
-  const held = worn.getByText('Change gear first to sell, discard or salvage it.', { exact: true });
-  await expect(held).toBeVisible();
-  expect(await held.evaluate(el => el.closest('details') === null)).toBe(true);
+  await expect(worn.getByText('Change gear first to sell, discard or salvage it.', { exact: true })).toBeVisible();
   await expect(worn.locator('.primary-button')).toHaveAccessibleName('Wearing Sword, level 1 common');
-  // A level 5 sword at level 1: "Needs level 5" outside More, Wear off.
+  // A level 5 sword at level 1: "Needs level 5", Wear off.
   const locked = await selectItem(inv, high);
-  const needs = locked.getByText('Needs level 5', { exact: true });
-  await expect(needs).toBeVisible();
-  expect(await needs.evaluate(el => el.closest('details') === null)).toBe(true);
+  await expect(locked.getByText('Needs level 5', { exact: true })).toBeVisible();
   await expect(locked.getByRole('button', { name: /^Wear / })).toBeDisabled();
   expect(flow.commands).toEqual([]);
 });
@@ -3304,4 +3280,209 @@ test('select_preview: in the preview the bar’s Sell says actions are unavailab
   await expect(inv.getByRole('status').filter({ hasText: 'Actions are unavailable in this preview.' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: /^Sell \d+ items? for/ })).toHaveCount(0);
   await expect(selectToggle(inv)).toHaveAttribute('aria-pressed', 'true');
+});
+
+// ---- 2.0.6 Task 17: the item card's buttons sit by the item (Avi, 22 Dec: "it all at the same position and he sees everything together") ----
+
+/** The card's buttons by their full names (they keep them; only the words on them are short). */
+const cardButtons = (card: Locator) => ({
+  main: card.locator('.primary-button').first(), sell: card.getByRole('button', { name: /^Sell/ }), salvage: card.getByRole('button', { name: /^Salvage/ }),
+  discard: card.getByRole('button', { name: 'Discard', exact: true }),
+});
+/** Every box lies inside `outer` (a pixel of slack for rounding). */
+async function insideBox(outer: Locator, ...inner: Locator[]) {
+  const frame = (await outer.boundingBox())!;
+  for (const piece of inner) {
+    const box = (await piece.boundingBox())!;
+    expect(box.y, 'top inside').toBeGreaterThanOrEqual(frame.y - 1);
+    expect(box.y + box.height, 'bottom inside').toBeLessThanOrEqual(frame.y + frame.height + 1);
+  }
+}
+
+test.describe('the item card at 360 x 640, Medium text and a half-screen menu', () => {
+  test.use({ menuPrefs: { size: 'medium', phoneSheet: 'half' } });
+  test('the item card shows its buttons and numbers without scrolling at 360 x 640', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The phone sheet only.');
+    const flow = await inventoryFlow(context, { gear: true });
+    const listed = { ...itemFixture(CATALOG_V1.items['leather-hood:1:common']), id: randomUUID(), reservation: { kind: 'listing' as const, referenceId: randomUUID() } };
+    const stackPiece = flow.pieces.helmet;
+    const stack = [structuredClone(stackPiece), structuredClone(stackPiece)].map(piece => ({ ...piece, id: randomUUID() }));
+    flow.state.inventory.push(listed, ...stack);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await settled(menu);
+    const body = menu.getByTestId('menu-body');
+    const sheet = details(menu);
+    // A free sword (all numbers), a worn sword, a listed hood and a stack of three helmets: all their buttons, and the free sword's numbers.
+    for (const [name, piece] of [['sword', flow.pieces.sword2], ['worn', flow.pieces.sword], ['listed', listed], ['stack of three', stackPiece]] as const) {
+      await selectItem(menu, piece);
+      await expect(sheet, name).toBeVisible();
+      await page.waitForTimeout(150);
+      const buttons = cardButtons(card(menu, piece));
+      await insideBox(body, buttons.main, buttons.sell, buttons.salvage, buttons.discard);
+      if (name === 'sword') {
+        await insideBox(body, card(menu, piece).locator('[data-item-stats] > div').last(), card(menu, piece).getByText(/ owned · /));
+        expect(await sheet.evaluate(el => el.scrollHeight - el.clientHeight), 'no scrolling in the card').toBeLessThanOrEqual(1);
+        await captureTaskShot(page, 'item-card-phone-sword.png');
+      } else await captureTaskShot(page, `item-card-phone-${name.replace(/ /g, '-')}.png`);
+      // What the card covers is inert; what it leaves bare is not (the search and the chips above the grid).
+      const reach = await Promise.all([sheet.boundingBox(), menu.getByTestId('inventory-grid').boundingBox(), menu.getByRole('searchbox', { name: 'Search your items' }).evaluate(el => !!el.closest('[inert]'))]);
+      expect(reach[2], `${name}: the search is inert exactly when the card rises over it`).toBe(reach[0]!.y < reach[1]!.y - 1);
+      expect(await sheet.evaluate(el => { const box = el.getBoundingClientRect(), view = document.querySelector('[data-testid="menu-body"]')!.getBoundingClientRect(); return box.top >= view.top - 1 && box.bottom <= view.bottom + 1; }), `${name}: the sheet stays in the body`).toBe(true);
+    }
+  });
+});
+
+test('Wear, Sell, Salvage and Discard sit between the name and the numbers, with no More', async ({ page, context }) => {
+  const flow = await inventoryFlow(context, { gear: true });
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  await settled(menu);
+  const piece = flow.pieces.sword2, item = await selectItem(menu, piece);
+  await settled(menu);
+  await expect(item.locator('details')).toHaveCount(0);
+  await expect(item.getByText('More', { exact: true })).toHaveCount(0);
+  const buttons = cardButtons(item);
+  const [name, main, sell, salvage, discard, damage] = await Promise.all([item.getByRole('heading', { name: 'Sword' }), buttons.main, buttons.sell, buttons.salvage, buttons.discard,
+    item.getByText('Damage', { exact: true })].map(locator => locator.boundingBox().then(box => box!)));
+  expect(main.y).toBeGreaterThan(name.y);
+  expect(sell.y).toBeGreaterThan(main.y);
+  expect(Math.abs(sell.y - salvage.y)).toBeLessThan(2);
+  expect(Math.abs(sell.y - discard.y)).toBeLessThan(2);
+  expect(sell.x).toBeLessThan(salvage.x); expect(salvage.x).toBeLessThan(discard.x);
+  expect(damage.y).toBeGreaterThan(sell.y + sell.height - 1);
+  for (const box of [main, sell, salvage, discard]) expect(box.height).toBeGreaterThanOrEqual(43.5);
+  // The numbers are in two columns.
+  const interval = (await item.getByText('Attack interval', { exact: true }).boundingBox())!;
+  expect(Math.abs(interval.y - damage.y)).toBeLessThan(2); expect(interval.x).toBeGreaterThan(damage.x + 40);
+  // The words are short; the names are as they were.
+  await expect(buttons.sell).toHaveAccessibleName(/^Sell Sword · \d+ gold$/);
+  await expect(buttons.sell).toContainText(/^Sell\s*\d+ gold$/);
+  await expect(buttons.salvage).toHaveAccessibleName(/^Salvage for \d+$/);
+  await expect(buttons.salvage).toContainText(/^Salvage\s*\+\d+ salvage$/);
+  await expect(buttons.discard).toContainText(/^Discard\s*no gold$/);
+});
+
+test('a stack\'s number serves Sell and Salvage: -, +, Max and the field stay within 1 and the stack', async ({ page, context }) => {
+  const flow = await inventoryFlow(context, { gear: true });
+  const clones = [1, 2].map(() => ({ ...structuredClone(flow.pieces.sword2), id: randomUUID() }));
+  flow.state.inventory.push(...clones);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  await settled(menu);
+  const item = await selectItem(menu, flow.pieces.sword2), buttons = cardButtons(item);
+  const field = item.getByRole('spinbutton', { name: /^Quantity of Sword to sell or salvage$/ });
+  const fewer = item.getByRole('button', { name: /^One fewer / }), more = item.getByRole('button', { name: /^One more / }), max = item.getByRole('button', { name: 'Max', exact: true });
+  const unit = CATALOG_V1.items['sword:1:uncommon'].npcSellValue!, each = salvageYield(flow.pieces.sword2)!;
+  await expect(item.getByText('How many', { exact: true })).toBeVisible();
+  await expect(item.getByText('of 3', { exact: true })).toBeVisible();
+  await expect(field).toHaveValue('1');
+  await expect(fewer).toBeDisabled();
+  await more.click();
+  await expect(field).toHaveValue('2');
+  await expect(buttons.sell).toHaveAccessibleName(`Sell 2 × Sword · ${unit * 2} gold`);
+  await expect(buttons.sell).toContainText(`${unit * 2} gold`);
+  await expect(buttons.salvage).toHaveAccessibleName(`Salvage 2 × Sword · ${each * 2} salvage`);
+  await expect(buttons.salvage).toContainText(`+${each * 2} salvage`);
+  await max.click();
+  await expect(field).toHaveValue('3');
+  await expect(more).toBeDisabled();
+  await expect(buttons.discard).toContainText('one');
+  await fewer.click();
+  await expect(field).toHaveValue('2');
+  await field.fill('3');
+  await expect(buttons.salvage).toHaveAccessibleName(`Salvage 3 × Sword · ${each * 3} salvage`);
+  await field.fill('4');
+  await expect(buttons.sell).toBeDisabled(); await expect(buttons.salvage).toBeDisabled();
+  await expect(item.getByText('Enter a quantity from 1 to 3', { exact: true })).toBeVisible();
+  // Discard still takes one, after asking; Sell sells at once.
+  await field.fill('2');
+  await buttons.sell.click();
+  await expect.poll(() => flow.commands.map(command => command.kind)).toEqual(['sell-item', 'sell-item']);
+});
+
+test('a potion and a material leave out what they cannot do and share one quantity between Sell and Discard', async ({ page, context }) => {
+  const owner = potionOwner(), flow = await itemsFlow(context, owner);
+  const salvageStack = bagItem('salvage', 5);
+  owner.inventory.push(salvageStack); flow.live.setOwner(owner);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  await settled(menu);
+  const [stamina, , health] = owner.inventory;
+  for (const [piece, quantity, name] of [[stamina, 3, 'Stamina potion'], [health, 2, 'Health potion'], [salvageStack, 5, 'Salvage']] as const) {
+    const card = await selectById(menu, piece.id);
+    await settled(menu);
+    await expect(card.getByRole('button', { name: /^Salvage/ })).toHaveCount(0);
+    const sell = card.getByRole('button', { name: 'Sell', exact: true }), discard = card.getByRole('button', { name: 'Discard', exact: true });
+    const field = card.getByRole('spinbutton', { name: `Quantity for ${name}` });
+    await expect(field).toHaveAttribute('max', String(quantity));
+    const [a, b] = [(await sell.boundingBox())!, (await discard.boundingBox())!];
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    expect(b.x - a.x, 'two buttons share the row').toBeLessThan(260);
+    await card.getByRole('button', { name: 'Max', exact: true }).click();
+    await expect(field).toHaveValue(String(quantity));
+    await expect(card.getByRole('button', { name: /^One more / })).toBeDisabled();
+    await card.getByRole('button', { name: /^One fewer / }).click();
+    await expect(field).toHaveValue(String(quantity - 1));
+    await expect(discard).toContainText('no gold');
+  }
+  // A stamina potion's main button is Drink, the salvage stack's the Forge.
+  await expect((await selectById(menu, stamina.id)).locator('.primary-button')).toHaveAccessibleName('Drink · +30 stamina');
+  await expect((await selectById(menu, salvageStack.id)).locator('.primary-button')).toHaveAccessibleName('Open the Forge ›');
+});
+
+test('same-name pieces: the numbers shown and the piece a button acts on always agree', async ({ page, context }) => {
+  const flow = await inventoryFlow(context, { gear: true });
+  const better = { ...itemFixture(CATALOG_V1.items['sword:5:common']), id: randomUUID() } as ItemInstance;
+  flow.state.inventory.push(better);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  await settled(menu);
+  const damageOf = async (item: Locator) => (await item.locator('[data-item-stats] > div').filter({ hasText: 'Damage' }).locator('dd').innerText()).trim();
+  const first = await selectItem(menu, flow.pieces.sword2), firstDamage = await damageOf(first);
+  const second = await selectItem(menu, better), secondDamage = await damageOf(second);
+  expect(secondDamage).not.toBe(firstDamage);
+  // With the second chosen and the pointer over the first tile, the card keeps the second's numbers and its buttons act on the second.
+  if (test.info().project.name === 'desktop') await tile(menu, flow.pieces.sword2).hover();
+  expect(await damageOf(second)).toBe(secondDamage);
+  await cardButtons(second).sell.click();
+  await expect.poll(() => flow.commands.at(-1)).toMatchObject({ kind: 'sell-item', itemId: better.id });
+  // The first, chosen again: its Wear is its own piece.
+  const again = await selectItem(menu, flow.pieces.sword2);
+  expect(await damageOf(again)).toBe(firstDamage);
+  await again.getByRole('button', { name: /^Wear Sword/ }).click();
+  await expect.poll(() => flow.commands.some(command => command.kind === 'queue-build')).toBe(true);
+  expect(JSON.stringify(flow.commands.at(-1))).toContain(flow.pieces.sword2.id);
+});
+
+test.describe('a tall card on the phone', () => {
+  test.use({ menuPrefs: { size: 'large', phoneSheet: 'half' } });
+  test('a tall card scrolls inside with its × in reach and the head and buttons first', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The phone sheet only.');
+    const flow = await inventoryFlow(context, { gear: true });
+    // A drop-only weapon from the dungeons (the pve30 spec's): its Drop-only text and the Arena box make the card tall.
+    const heavy = { id: randomUUID(), catalogId: 'siltgate-blade:17:uncommon', catalogVersion: 'v2', ownerId: flow.state.gladiatorId, tier: 17, rarity: 'uncommon', quantity: 1,
+      origin: 'expedition', binding: 'bound', reservation: null,
+      stats: { damage: 20.7, intervalMs: 1000, armor: 0, weight: 4, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } } } as ItemInstance;
+    flow.state.inventory.push(heavy);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await settled(menu);
+    const item = await selectItem(menu, heavy);
+    const sheet = details(menu), close = menu.getByRole('button', { name: 'Close item card', exact: true });
+    await page.waitForTimeout(200);
+    expect(await sheet.evaluate(el => el.scrollHeight - el.clientHeight), 'the card is taller than its sheet').toBeGreaterThan(20);
+    const body = menu.getByTestId('menu-body');
+    await insideBox(body, cardButtons(item).main, cardButtons(item).discard, close);
+    // It rises over the search and the chips, so they are inert, as the grid is.
+    expect(await menu.getByRole('searchbox', { name: 'Search your items' }).evaluate(el => !!el.closest('[inert]'))).toBe(true);
+    expect(await menu.getByTestId('inventory-grid').evaluate(el => !!el.closest('[inert]'))).toBe(true);
+    await sheet.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(close).toBeInViewport();
+    await insideBox(sheet, close);
+    await close.click();
+    await expect(sheet).toBeHidden();
+  });
 });

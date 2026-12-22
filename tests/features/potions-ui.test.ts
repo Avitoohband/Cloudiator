@@ -34,7 +34,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('draws the stamina card at 64, after a drink at 94, at the limit and at full stamina (potions)', () => {
   const card = render(state());
-  for (const text of ['Stamina potion', 'Potion · Tradable', 'Restores', '+30 stamina', '2 a game day', '3 owned · Available', 'NPC sell value: 8 gold each', 'Stamina 64 / 104 → 94 / 104', 'Drink · +30 stamina', '0 of 2 drunk this game day', 'Quantity for Stamina potion', '×3']) expect(card).toContain(text);
+  for (const text of ['Stamina potion', 'Potion · Tradable', 'Restores', '+30 stamina', '2 a game day', '3 owned · Available', '8 gold</small>', 'Stamina 64 / 104 → 94 / 104', 'Drink · +30 stamina', '0 of 2 drunk this game day', 'Quantity for Stamina potion', '×3']) expect(card).toContain(text);
   expect(card).toContain('data-art="placeholder"');
   expect(card).not.toContain('Wear Stamina');
   expect(render(state('stamina-potion', 94, 1))).toContain('Another one now gives 10 of its 30: stamina stops at 104.');
@@ -105,18 +105,18 @@ it('draws both placeholder bottles, keeps potion stacks separate and reads the a
 
 it('shows the set-aside line on the health card and caps its Sell and Discard at the spare units (health potion)', () => {
   const owner = state('health-potion');
-  const sell = /<button[^>]*>Sell<\/button>/, discard = /<button[^>]*>Discard<\/button>/;
+  const sell = /<button[^>]*aria-label="Sell"[^>]*>/, discard = /<button[^>]*aria-label="Discard"[^>]*>/;
   const off = (card: string, button: RegExp) => card.match(button)![0].includes('disabled=""');
   // None set aside: no line; any of the 3.
   let card = render(owner);
   expect(card).not.toContain(SET_ASIDE_TEXT);
-  expect(card).toMatch(/Quantity for Health potion<input[^>]*max="3"/);
+  expect(card).toMatch(/<input[^>]*max="3"[^>]*aria-label="Quantity for Health potion"/);
   expect([off(card, sell), off(card, discard)]).toEqual([false, false]);
   // 2 of the 3 set aside for a fight: the approved line, and 1 may go.
   owner.healthPotionsSetAside = 2;
   card = render(owner);
   expect(card).toContain(SET_ASIDE_TEXT);
-  expect(card).toMatch(/Quantity for Health potion<input[^>]*max="1"/);
+  expect(card).toMatch(/<input[^>]*max="1"[^>]*aria-label="Quantity for Health potion"/);
   expect([off(card, sell), off(card, discard)]).toEqual([false, false]);
   // All 3: Sell and Discard are off, the line saying why.
   owner.healthPotionsSetAside = 3;

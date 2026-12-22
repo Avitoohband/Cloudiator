@@ -673,10 +673,8 @@ function buildPveExpedition(id, propMeta) {
   b.place('tent-small', safeX - 2, safeY - 1);
   b.place('campfire/0', safeX + 1, safeY + 1, { animation: 'campfire' });
   const groundDecals = [];
-  const ground = OUTSIDE[id]
-    ? OUTSIDE[id].landscape(b, rand, (x, y) => Math.min(routeGap(x, y), safeGap(x, y)), groundDecals,
-      { route, safe, searches, fightTiles })
-    : dungeonLandscape(b, rand, propMeta, routeGap, safeGap, searches, fightTiles);
+  const ground = OUTSIDE[id].landscape(b, rand, (x, y) => Math.min(routeGap(x, y), safeGap(x, y)), groundDecals,
+    { route, safe, searches, fightTiles });
   const point = ([x, y]) => ({ x, y });
   const points = route.map(point);
   const nodes = points.map((tile, index) => ({ id: `route-${index}`, ...tile }));
@@ -689,47 +687,6 @@ function buildPveExpedition(id, propMeta) {
     spawn: points[0], paths: { nodes, edges }, ...(groundDecals.length ? { groundDecals } : {}),
     expedition: { start: points[0], end: points.at(-1), route: points, encounters, searchSpots: searches.map(point), safePoint: point(safe) },
   }, ground);
-}
-
-function dungeonLandscape(b, rand, propMeta, routeGap, safeGap, searches, fightTiles) {
-  const { id, width, height } = b;
-  const { safe, fights, open, surface, landmarks, scatter } = PVE_LAYOUTS[id];
-  // Party dungeons offset their fighters from the two anchors at every encounter.
-  const roomRadius = fights.length === 4 && id !== 'deep' ? 3.25 : 2.35;
-  const fightGap = (x, y) => Math.min(...fightTiles.map(point => dist([x, y], point)));
-  const searchGap = (x, y) => Math.min(...searches.map(point => dist([x, y], point)));
-  const standing = (x, y, gap) => gap < 1.5 || fightGap(x, y) < roomRadius || searchGap(x, y) < 1.6
-    || safeGap(x, y) < 1.5 || dist([x, y], safe) < 2.5;
-  const reserved = (x, y) => routeGap(x, y) < 1.25 || fightGap(x, y) < roomRadius || searchGap(x, y) < 1.6
-    || safeGap(x, y) < 1.25 || dist([x, y], safe) < 2;
-  const terrain = (x, y) => surface(x, y, routeGap(x - 0.5, y - 0.5));
-  b.paintVertices((x, y) => terrain(x, y)[1]);
-
-  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
-    const gap = routeGap(x, y);
-    if (!standing(x, y, gap) && !open(x, y, gap)) b.block(x, y);
-  }
-
-  const place = (frame, x, y, paintedLandmark = false) => {
-    const { footprint: { w, d }, walkable } = propMeta[frame];
-    if (!walkable) {
-      for (let dy = 0; dy < d; dy += 1) for (let dx = 0; dx < w; dx += 1) {
-        if (reserved(x + dx, y + dy)) return false;
-      }
-    }
-    return b.tryPlace(frame, x, y, { allowBlocked: paintedLandmark || !walkable });
-  };
-  for (const [frame, x, y] of landmarks) {
-    if (!place(frame, x, y, true)) throw new Error(`${id}: ${frame} at ${x},${y} conflicts with the layout`);
-  }
-  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
-    const gap = routeGap(x, y);
-    if (gap < 2.5 || fightGap(x, y) < roomRadius + 1 || searchGap(x, y) < 2 || dist([x, y], safe) < 3.5) continue;
-    const [density, frames] = scatter(x, y, gap);
-    if (rand.chance(density)) place(rand.pick(frames), x, y);
-  }
-
-  return (x, y) => terrain(x + 0.5, y + 0.5)[0];
 }
 
 export const MAP_IDS = ['camp', 'woodland', 'outpost', 'mountain', ...Object.keys(PVE_THEMES)];

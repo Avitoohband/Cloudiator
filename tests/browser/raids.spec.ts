@@ -316,9 +316,13 @@ test.describe('Raids and the dragon', () => {
     await expect(schedule.getByText(/^✓ Booked · Next afternoon · /)).toBeVisible();
     await schedule.getByRole('button', { name: 'Back to Schedule', exact: true }).click();
     const booked = schedule.getByTestId('afternoon-booked');
-    await expect(booked).toContainText('The Cinder Aerie · Booked');
-    await expect(booked).toContainText(/Next afternoon · .+ · replaces Expedition: Woodland Path once$/);
+    // 2.0.6 Task 22: the booked afternoon is a locked card. The green box names the trip and its time, the party and the way to
+    // see it, and the gray row names the usual plan that comes back after the trip.
+    await expect(booked).toContainText('The Cinder Aerie');
+    await expect(booked).toContainText(/^Next afternoon · .+The Cinder Aerie.*Varro invited/);
     await expect(booked.getByRole('button', { name: 'View party' })).toBeVisible();
+    await expect(schedule.locator('[data-slot="afternoon"]')).toHaveAttribute('data-locked-slot', '');
+    await expect(schedule.getByTestId('usual-afternoon')).toContainText('Expedition: Woodland Path');
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 

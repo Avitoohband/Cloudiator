@@ -22,7 +22,9 @@ import styles from './DungeonPartyPanel.module.css';
 
 export type PartyEntry = { kind: 'invite'; invite: DungeonPartyInvite }
   | ({ kind: 'pick' | 'roster'; slotIndex: number } & DatedPartyChoice);
-export type ScheduleParties = { read: DungeonPartiesRead; open(entry: PartyEntry, opener: HTMLElement): void };
+export type ScheduleParties = { read: DungeonPartiesRead; open(entry: PartyEntry, opener: HTMLElement): void;
+  /** The party window's own refresh: the party read, the raids and the calendar (2.0.6 Task 22: the booked card leaves through it too). */
+  refresh(): Promise<DungeonPartiesRead | null> };
 
 type Unsent<T> = T extends DungeonPartyCommand ? Omit<T, 'operationId'> : never;
 type Flight = { command: DungeonPartyCommand; name: string | null };

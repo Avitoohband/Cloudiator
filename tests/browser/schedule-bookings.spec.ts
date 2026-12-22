@@ -187,10 +187,13 @@ test.describe('Schedule bookings and parties', () => {
   test('book_next_afternoon_booked', async ({ context, page }) => {
     await player(context, page, { level: 30, raids: { booking: IRONWAKE_SOLO } });
     const menu = await openMenu(page, 'Schedule');
-    const row = bookRow(menu);
-    await expect(row).toContainText(/^Booked · Ironwake Redoubt · .+View booking$/);
-    await expect(row.getByRole('button', { name: 'The Deep', exact: true })).toHaveCount(0);
-    const view = row.getByRole('button', { name: 'View booking', exact: true });
+    // 2.0.6 Task 22: the booking is the locked afternoon card's green box (it was the row's "Booked · … View booking"); the row keeps
+    // its links, which ask before they change the booking.
+    const box = menu.getByTestId('afternoon-booked');
+    await expect(box).toContainText('Ironwake Redoubt');
+    await expect(box).toContainText('Next afternoon');
+    await expect(bookRow(menu).getByText('Booked', { exact: false })).toHaveCount(0);
+    const view = box.getByRole('button', { name: 'View booking', exact: true });
     await view.click();
     await expect(raidBoard(page).getByText('Raid planned', { exact: true })).toBeVisible();
     await expect(raidBoard(page).getByRole('button', { name: 'Cancel raid', exact: true })).toBeVisible();
@@ -325,9 +328,12 @@ test.describe('Schedule bookings and parties', () => {
   });
 
   test('view_booking', async ({ context, page }) => {
-    await player(context, page, { level: 30, raids: { booking: IRONWAKE_SOLO } });
+    // A booked afternoon is locked (2.0.6 Task 22), so the picker is open already when the booking arrives.
+    const flow = await player(context, page, { level: 30 });
     const menu = await editAfternoon(page);
     await showAllTiles(menu);
+    flow.setRaids({ booking: IRONWAKE_SOLO });
+    await flow.refreshRaids();
     await expect(await pageToTile(menu, 'Ironwake Redoubt')).toContainText('✓ Booked');
     await (await pageToTile(menu, 'Ironwake Redoubt')).click();
     await expect(pickerBar(menu).getByRole('button', { name: 'Choose party', exact: true })).toHaveCount(0);
@@ -466,16 +472,16 @@ test.describe('Schedule bookings and parties', () => {
   // ---- Task 6 fix round 1 --------------------------------------------------------------------------------------------------------
 
   test('book_next_row_refresh_keeps_the_focus', async ({ context, page }) => {
-    // A raids refresh that brings a booking (made in another tab) replaces the links with the Booked row while a link has the focus:
-    // the focus goes to the row's View booking.
+    // A raids refresh that brings a booking (made in another tab) locks the card while a link has the focus: the focus stays on the link.
     const flow = await player(context, page, { level: 30 });
     const menu = await openMenu(page, 'Schedule');
     const deep = bookRow(menu).getByRole('button', { name: 'The Deep', exact: true });
     await deep.focus();
     flow.setRaids({ booking: IRONWAKE_SOLO });
     await flow.refreshRaids();
-    await expect(deep).toHaveCount(0);
-    await expect(bookRow(menu).getByRole('button', { name: 'View booking', exact: true })).toBeFocused();
+    // 2.0.6 Task 22: the booking locks the card and the links stay (they ask first); the focus stays on the link, not lost to the page.
+    await expect(menu.getByTestId('afternoon-booked')).toBeVisible();
+    await expect(deep).toBeFocused();
   });
 
   test('book_next_row_refresh_keeps_the_focus_in_day_plans', async ({ context, page }) => {

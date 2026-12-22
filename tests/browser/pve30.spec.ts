@@ -184,8 +184,10 @@ test.describe('PvE to level 30', () => {
     await expect(schedule.getByText('For this afternoon only. Your Regular schedule stays the same.', { exact: true })).toBeVisible();
     await expect(schedule.getByRole('button', { name: 'Depth 20' })).toBeDisabled();
     await schedule.getByRole('button', { name: 'Plan The Deep' }).click();
-    await expect(schedule.getByRole('button', { name: 'Cancel delve' })).toBeVisible();
-    await schedule.getByRole('button', { name: 'Cancel delve' }).click();
+    // The booked afternoon card (2.0.6 Task 22) offers Cancel delve too: this case cancels from The Deep page itself.
+    const deepPage = schedule.getByRole('region', { name: 'The Deep' });
+    await expect(deepPage.getByRole('button', { name: 'Cancel delve' })).toBeVisible();
+    await deepPage.getByRole('button', { name: 'Cancel delve' }).click();
     await expect(schedule.getByRole('button', { name: 'Plan The Deep' })).toBeVisible();
     expect(flow.sent).toEqual([
       { kind: 'plan-deep', operationId: expect.any(String), depth: 15, slotIndex: slot },

@@ -1,0 +1,60 @@
+/* 2.0.6 Task 22 (approved pictures booked-desktop, booked-phone, dialog-desktop, dialog-phone): the locked card and the question.
+   Selectors carry two classes so they win over the schedule card's global rules (`.schedule-slot p`, `.slot-N`) whatever the order. */
+article.locked { background: #25262b; border-color: #4b4d55; border-top-color: #8a8d96; }
+.locked .badge {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: .2rem .7rem; font-size: .7rem; font-weight: 800;
+  letter-spacing: .06em; text-transform: uppercase; color: #bff0cf; background: #18301f; border: 1px solid #4fb37a; border-radius: 999px;
+}
+.box {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: 'pic text' 'pic buttons'; column-gap: 14px; row-gap: 0;
+  align-items: center; margin: .6rem 0 .7rem; padding: 10px; border: 1.5px solid #4fb37a; border-radius: 8px; background: #18301f; min-width: 0;
+}
+.pic { grid-area: pic; align-self: center; width: 200px; height: 98px; border-radius: 5px; overflow: hidden; display: block; }
+.pic > :global([data-card-picture]) { height: 100%; }
+.text { grid-area: text; min-width: 0; }
+.buttons { grid-area: buttons; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+:global(.schedule-slot) .box p { margin: 0; }
+:global(.schedule-slot) .box p.when { color: #bff0cf; font-size: .8rem; font-weight: 600; }
+:global(.schedule-slot) .box p.what { color: #fff; font-size: 1.15rem; font-weight: 800; margin: .1rem 0 .15rem; overflow-wrap: anywhere; }
+:global(.schedule-slot) .box p.who { color: #d6e8dc; font-size: .82rem; }
+.box .buttons button { width: auto; min-height: 44px; margin: 0; padding: 0 1rem; border-radius: 5px; font-weight: 700; }
+.box .buttons .view { color: #211605; background: linear-gradient(#ffe3a1, #eab056); border: 1px solid #ffd37b; }
+.box .buttons .exit { color: #ffc9bd; background: transparent; border: 1px solid #a3584a; }
+.usual {
+  display: grid; grid-template-columns: 98px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 10px;
+  border: 1px dashed #565962; border-radius: 8px; background: #1d1e22; min-width: 0;
+}
+.usualPic { display: block; height: 48px; border-radius: 4px; overflow: hidden; }
+.usualPic > :global([data-card-picture]) { height: 100%; }
+:global(.schedule-slot) .usual p { margin: 0; color: #9b9da6; font-size: .78rem; min-width: 0; }
+.usual p span { display: block; }
+.usual p strong { display: block; color: #b6b8c0; font-size: .92rem; margin: .1rem 0; overflow-wrap: anywhere; }
+.usual .change {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: 44px; margin: 0; padding: 0 1rem;
+  color: #b6b8c0; background: #2a2b31; border: 1px solid #565962; border-radius: 5px; font-weight: 700;
+}
+@media (max-width: 700px), (hover: none) {
+  .box { grid-template-columns: 98px minmax(0, 1fr); grid-template-areas: 'pic text' 'buttons buttons'; column-gap: 10px; }
+  .pic { width: 98px; height: 76px; }
+  .buttons { margin-top: 10px; }
+  .box .buttons button { flex: 1 1 0; }
+  .usual { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+  .usualPic { display: none; }
+}
+
+/* The question (native modal dialog). */
+.dialog {
+  width: min(430px, calc(100vw - 28px)); max-width: none; margin: auto; padding: 0; color: #f6ecda; background: #282325; border: 1px solid #685d59;
+  border-radius: 16px; box-shadow: 0 14px 42px #000b; font: 14.5px/1.5 system-ui, sans-serif;
+}
+.dialog::backdrop { background: rgba(6, 7, 12, .66); }
+.dialogBody { padding: 18px 20px; }
+.dialog h2 { margin: 0 0 8px; font: bold 21px/1.2 Georgia, serif; color: #fff3d6; }
+.dialog p { margin: 0 0 10px; color: #ddd3cc; }
+.dialog strong { color: #fff; }
+.dialog p.dialogError { color: #ffc9bd; font-weight: 700; }
+.dialogButtons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.dialogButtons button { flex: 1 1 150px; min-height: 44px; margin: 0; border-radius: 7px; font: 700 14px/1.2 system-ui, sans-serif; }
+.dialogButtons .keep { color: #211605; background: linear-gradient(#ffe3a1, #eab056); border: 1px solid #ffd37b; }
+.dialogButtons .go { color: #ffc9bd; background: #3a2523; border: 1px solid #a3584a; }
+.dialogButtons button[aria-disabled='true'] { opacity: .6; cursor: default; }

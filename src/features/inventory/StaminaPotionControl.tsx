@@ -20,14 +20,24 @@ export function StaminaPotionControl({ owner, nowMs, clock, busy, drink, compact
   const count = owner.inventory.filter(item => item.catalogId === 'stamina-potion' && item.reservation === null && !owner.pendingBuild?.reservedItemIds.includes(item.id))
     .reduce((n, item) => n + item.quantity, 0);
   const line = limit ? drinkLimitText(allowance.nextGameDayAtMs, nowMs, clock) : drinkCountText(allowance.drunkToday);
-  return <div className={`${styles.sellBox} ${compact ? styles.potionRow : ''}`} data-stamina-potion="">
-    {compact ? <><PotionArt potion="stamina-potion" size={28} /><div className={styles.potionSummary}><b>Stamina potion ×{count}</b><p className="muted">+{STAMINA_POTION.restore} stamina · {line}</p></div></>
-      : <><h4>Drink</h4><p><AtlasIcon frame="stamina" size={14} /> Stamina {current} / {maximum} → {current + gain} / {maximum}</p></>}
+  if (!compact) return <div className={styles.drinkBox} data-stamina-potion="">
+    {/* 2.0.6 fix round 1: no heading and tight lines, so the Drink button and the Sell row beneath it fit the phone sheet. */}
+    <div className={styles.drinkInfo}>
+      <p><AtlasIcon frame="stamina" size={14} /> Stamina {current} / {maximum} → {current + gain} / {maximum}</p>
+      <p className={styles.hint}>{line}</p>
+    </div>
     {!full && !limit && gain < STAMINA_POTION.restore && <p className={styles.hint}>{partialNote(gain, maximum)}</p>}
-    <button type="button" className={compact ? styles.drinkButton : 'primary-button'} disabled={full || limit || count === 0} aria-disabled={busy || undefined} onClick={() => { if (!busy) drink(); }}>
-      Drink · +{STAMINA_POTION.restore}{compact ? '' : ' stamina'}
+    <button type="button" className="primary-button" disabled={full || limit || count === 0} aria-disabled={busy || undefined} onClick={() => { if (!busy) drink(); }}>
+      Drink · +{STAMINA_POTION.restore} stamina
     </button>
-    {!compact && <p className={styles.hint}>{line}</p>}
+    {full && <p>{STAMINA_FULL}</p>}
+  </div>;
+  return <div className={`${styles.sellBox} ${styles.potionRow}`} data-stamina-potion="">
+    <PotionArt potion="stamina-potion" size={28} /><div className={styles.potionSummary}><b>Stamina potion ×{count}</b><p className="muted">+{STAMINA_POTION.restore} stamina · {line}</p></div>
+    {!full && !limit && gain < STAMINA_POTION.restore && <p className={styles.hint}>{partialNote(gain, maximum)}</p>}
+    <button type="button" className={styles.drinkButton} disabled={full || limit || count === 0} aria-disabled={busy || undefined} onClick={() => { if (!busy) drink(); }}>
+      Drink · +{STAMINA_POTION.restore}
+    </button>
     {full && <p>{STAMINA_FULL}</p>}
   </div>;
 }

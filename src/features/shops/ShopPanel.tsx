@@ -206,8 +206,6 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
     {/* On a phone the chosen cell's card lies over the grid once a cell is chosen; with no cell to choose, the card (empty or no match) shows below. */}
     <div ref={phoneCard.hostRef} className={inventory.columns} data-card={phoneCard.phone && count > 0 ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
-        {/* A card that rises above the grid covers the search and the filters: they are inert then, as the grid is. */}
-        <div inert={phoneCard.rose}>
         <ItemSearch query={query} setQuery={setQuery} sorts={back ? BUY_BACK_SORTS : SHOP_SORTS} sort={back ? backSort : sort}
           setSort={back ? setBackSort : setSort} direction={back ? backDirection : direction} setDirection={back ? setBackDirection : setDirection}
           label="Search the shops" sortLabel="Sort the shops" />
@@ -221,7 +219,6 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
           {!back && view !== 'Potions' && <div className={inventory.filters} role="group" aria-label="Shop currency">
             {CURRENCIES.map(([value, label]) => <button key={value} type="button" aria-pressed={value === currency} onClick={() => switchCurrency(value)}>{label}</button>)}
           </div>}
-        </div>
         </div>
         <div inert={phoneCard.open}>
         {/* The arrow keys move between the cells and never move the section (`data-arrow-keys`). */}

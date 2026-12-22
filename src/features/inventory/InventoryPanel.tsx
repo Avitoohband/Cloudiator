@@ -57,6 +57,7 @@ import { focusLost } from '../shell/focus-lost';
 import { drankText, drinkRefusal, inFightText, SET_ASIDE_TEXT } from './potion-text';
 import { healthPotionsSetAside, removableUnits } from './set-aside';
 import { StaminaPotionControl } from './StaminaPotionControl';
+import { reservationWords } from './reservation-text';
 import { ForgePanel } from '../forge/ForgePanel';
 import {
   forgeDone, forgeRefusal, salvageBody, salvageButton, salvageDone, salvagedPart, salvageHeading, salvageProgress, salvageRunRefusal, salvageRunUnknown,
@@ -651,8 +652,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     /** While a run is going the stack shrinks under the quantity asked for: the run, not the stack, decides then. */
     const askable = valid || running !== null;
     const sellable = !material && loose && value !== null;
-    const sellNote = material ? '' : item.reservation?.kind === 'listing' ? 'Listed for sale' : badge === 'wearing' || badge === 'off-at' ? 'Worn: change it first to sell it'
-      : !loose ? `Reserved: ${item.reservation && item.reservation.kind !== 'equipment' ? item.reservation.kind : 'pending-build'}`
+    // A held piece's one line is `heldReason`, under the buttons it explains; the Sell box says nothing more then.
+    const sellNote = material ? '' : item.reservation?.kind === 'listing' ? 'Listed for sale' : heldReason ? ''
+      : badge === 'wearing' || badge === 'off-at' ? 'Worn: change it first to sell it' : !loose ? reservationWords(item.reservation?.kind ?? 'pending-build')
         : value === null ? 'Account-bound: cannot sell to NPCs' : !askable ? `Enter a quantity from 1 to ${count}` : '';
     /** "Listed for sale" is already said by the availability line (and heard there once): the Sell box repeats it for the eye only. */
     const listedNote = !material && item.reservation?.kind === 'listing';
@@ -700,10 +702,10 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         <button type="button" className="primary-button" onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}
       {showQuantity && <div className={styles.qtyRow}>
         <span className={styles.how}>How many</span>
-        <button type="button" className={styles.step} aria-label={`One fewer ${itemName(item)}`} disabled={heldForFight || quantity <= 1} {...busyProps} onClick={() => stepQuantity(-1)}>−</button>
+        <button type="button" className={styles.step} aria-label={`One fewer ${itemName(item)}`} disabled={heldForFight} aria-disabled={locked || quantity <= 1 || undefined} onClick={() => stepQuantity(-1)}>−</button>
         <input type="number" min="1" max={quantityMax} step="1" value={quantity || ''} readOnly={locked} disabled={heldForFight || undefined} aria-label={quantityName}
           aria-describedby={setAside ? setAsideId : undefined} onChange={event => setQuantity(Number(event.target.value))} />
-        <button type="button" className={styles.step} aria-label={`One more ${itemName(item)}`} disabled={heldForFight || quantity >= quantityMax} {...busyProps} onClick={() => stepQuantity(1)}>+</button>
+        <button type="button" className={styles.step} aria-label={`One more ${itemName(item)}`} disabled={heldForFight} aria-disabled={locked || quantity >= quantityMax || undefined} onClick={() => stepQuantity(1)}>+</button>
         <span className={styles.of}>of {quantityMax}</span>
         <button type="button" className={styles.max} disabled={heldForFight} {...busyProps} onClick={() => { if (!locked) setQuantity(quantityMax); }}>Max</button>
       </div>}
@@ -740,7 +742,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       {inCard && held && held.place !== 'sale' && tile.items.some(piece => piece.id === held.place) && heldAt(held.place)}
       <div className={styles.cardStats}><ItemStats item={item} rules={rules} part="numbers" /></div>
       <p>{owned} owned · {item.reservation?.kind === 'listing' ? <span id={state === 'listed' ? blockedId : listingId}>Listed for sale</span>
-        : reserved ? `Reserved: ${item.reservation?.kind ?? 'pending-build'}` : 'Available'}</p>
+        : reserved ? reservationWords(item.reservation?.kind ?? 'pending-build') : 'Available'}</p>
       <ItemStats item={item} rules={rules} part="extras" />
       {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
         <button type="button" className={styles.linkButton} onClick={openBattlePlan}>Change it in the battle plan ›</button>
@@ -765,8 +767,6 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
     <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && choosable ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
-        {/* A card that rises above the grid covers the search and the chips: they are inert then, as the grid is. */}
-        <div inert={phoneCard.rose}>
         <ItemSearch query={query} setQuery={setQuery} sorts={INVENTORY_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection} label="Search your items" sortLabel="Sort your items">
           {/* Select mode is for the items, not the looks; a phone's open card closes for it (the tiles pick, they open no card). */}
           {!looksOn && <button type="button" id={selectId} className={`outline-button ${styles.selectToggle}`} aria-pressed={selecting} {...busyProps} onClick={() => {
@@ -782,7 +782,6 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
           <p>Pick the items to sell or salvage.</p>
           <button type="button" className="outline-button" data-focus-fallback={selectId} {...busyProps} onClick={() => { if (!locked) endSelect(); }}>Done</button>
         </div>}
-        </div>
         <div inert={covered}>
         <div ref={phoneCard.anchorRef} className={`${styles.gridScroll} ${styles.paged}`}>
           {looksOn ? (looks.length === 0 && query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter="Cosmetics" />

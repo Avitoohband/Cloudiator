@@ -13,6 +13,7 @@ import { menuZoom } from '../shell/menu-zoom';
 
 /** The page keys (`Pager`) and the section keys (`SectionStrip`), kept in an open card. */
 const CARD_KEYS = new Set(['PageDown', 'PageUp', 'ArrowLeft', 'ArrowRight']);
+const FOCUSABLE = 'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="tablist"]';
 
 /**
  * `available`: the grid has a tile to choose. With none (a search or a filter that matches nothing), the card closes and shows below the
@@ -21,8 +22,6 @@ const CARD_KEYS = new Set(['PageDown', 'PageUp', 'ArrowLeft', 'ArrowRight']);
 export function usePhoneCard(available = true) {
   const phone = useCompactLayout();
   const [shown, setShown] = useState(false);
-  /** The open card reaches above the grid, so it covers the search, the chips or the page bar: those are inert as the grid is. */
-  const [rose, setRose] = useState(false);
   /** The positioned box that holds the grid and the card, the grid's box the card lies over, and the card. */
   const hostRef = useRef<HTMLDivElement>(null), anchorRef = useRef<HTMLDivElement>(null), sheetRef = useRef<HTMLElement>(null);
   /**
@@ -64,9 +63,25 @@ export function usePhoneCard(available = true) {
       const height = sheet.getBoundingClientRect().height;
       const anchorTop = anchor.getBoundingClientRect().top;
       const top = Math.max(visibleTop, Math.min(anchorTop, bottom - height));
-      setRose(top < anchorTop - 1);
       const offset = (top - host.getBoundingClientRect().top) / zoom;
       if (offset !== previousTop) { sheet.style.setProperty('--card-top', `${offset}px`); previousTop = offset; }
+      cover();
+    };
+    // What the card lies over is inert (a control whose centre is under it: the section chips, "More bag slots", the search, the filters,
+    // the page bar when it is reached); what it leaves bare stays usable. The grid under it is the panel's own `covered`.
+    const covered = new Set<HTMLElement>();
+    const cover = () => {
+      const root = body ?? host.ownerDocument?.body;
+      if (!root) return;
+      const box = sheet.getBoundingClientRect(), now = new Set<HTMLElement>();
+      for (const control of root.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+        // A modal confirmation the card opened (Discard, Salvage) is the card's own, as for the press-outside rule.
+        if (sheet.contains(control) || anchor.contains(control) || control.closest('dialog')) continue;
+        const at = control.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2;
+        if (at.width > 0 && at.height > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) now.add(control);
+      }
+      for (const control of covered) if (!now.has(control)) { control.removeAttribute('inert'); covered.delete(control); }
+      for (const control of now) if (!covered.has(control) && !control.hasAttribute('inert')) { control.setAttribute('inert', ''); covered.add(control); }
     };
     place();
     // Coalesce layout notifications into one pending frame. An unchanged open card requests no frames.
@@ -81,6 +96,10 @@ export function usePhoneCard(available = true) {
     // Ancestor transforms can move the grid without resizing it. Descendant text and progress updates need no placement unless they resize a box.
     const mutations = new MutationObserver(schedule);
     for (const box of anchors) mutations.observe(box, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    // New controls (a chip that appears, a bar that renders late) are measured on the next frame too.
+    // (Elements only: a text that changes inside the card or the grid moves no control.)
+    const arrivals = new MutationObserver(records => { if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element))) schedule(); });
+    if (body) arrivals.observe(body, { childList: true, subtree: true });
     const scrollTarget = body ?? window;
     scrollTarget.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
@@ -94,8 +113,9 @@ export function usePhoneCard(available = true) {
     sheet.addEventListener('blur', drop, { once: true });
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
-      setRose(false);
-      resize.disconnect(); mutations.disconnect();
+      resize.disconnect(); mutations.disconnect(); arrivals.disconnect();
+      for (const control of covered) control.removeAttribute('inert');
+      covered.clear();
       scrollTarget.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       viewport?.removeEventListener('resize', schedule);
@@ -148,7 +168,7 @@ export function usePhoneCard(available = true) {
     event.preventDefault();
     close();
   };
-  return { phone, open, rose, show, close, hostRef, anchorRef, sheetRef, onKeyDown };
+  return { phone, open, show, close, hostRef, anchorRef, sheetRef, onKeyDown };
 }
 
 /**

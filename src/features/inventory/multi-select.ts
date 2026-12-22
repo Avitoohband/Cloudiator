@@ -10,6 +10,7 @@ import { salvageYield } from '@domain/forge';
 import type { Rules } from '@domain/types';
 import { isWearable, nextEquipment } from './gear';
 import { removableUnits } from './set-aside';
+import { reservationWords } from './reservation-text';
 import { groupStacks, isStackable } from './stacks';
 
 export type PickCheck = { ok: true } | { ok: false; reason: string };
@@ -31,7 +32,7 @@ export function canPick(owner: OwnerState, item: ItemInstance): PickCheck {
   if (item.reservation?.kind === 'listing') return { ok: false, reason: 'Listed for sale' };
   if (isWornNow(owner, item)) return { ok: false, reason: 'Worn: change gear first' };
   if (isQueued(owner, item)) return { ok: false, reason: 'Queued to wear: change gear first' };
-  if (item.reservation !== null) return { ok: false, reason: `Reserved: ${item.reservation.kind}` };
+  if (item.reservation !== null) return { ok: false, reason: reservationWords(item.reservation.kind) };
   return { ok: true };
 }
 

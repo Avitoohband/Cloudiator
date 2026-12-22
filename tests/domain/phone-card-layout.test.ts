@@ -30,15 +30,14 @@ describe('the open phone card follows layout', () => {
       observe = observer.observe;
       disconnect = observer.disconnect;
     });
-    let mutate: MutationCallback;
-    const watched = new Map<object, MutationObserverInit>();
-    const mutations = { observe: vi.fn((target: object, options: MutationObserverInit) => watched.set(target, options)), disconnect: vi.fn(() => watched.clear()) };
+    const watched = new Map<object, { options: MutationObserverInit; callback: MutationCallback }>();
+    const mutations = { observe: vi.fn(), disconnect: vi.fn(() => watched.clear()) };
     vi.stubGlobal('MutationObserver', class {
-      constructor(callback: MutationCallback) { mutate = callback; }
-      observe = mutations.observe;
+      constructor(private callback: MutationCallback) {}
+      observe = (target: object, options: MutationObserverInit) => { mutations.observe(target, options); watched.set(target, { options, callback: this.callback }); };
       disconnect = mutations.disconnect;
     });
-    const body = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ top: 100, bottom }), parentElement: null });
+    const body = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ top: 100, bottom }), parentElement: null, querySelectorAll: () => [] });
     const card = usePhoneCard();
     const host = { parentElement: geometry.scrollingBody === false ? null : body, getBoundingClientRect: () => ({ top }) };
     const wrapper = { parentElement: host };
@@ -58,12 +57,12 @@ describe('the open phone card follows layout', () => {
     sheet.style.setProperty.mockClear();
     // Deliver only mutations the hook actually subscribed to, including subtree/filter semantics.
     const emitMutation = (target: object, type: MutationRecordType = 'attributes', attributeName: string | null = 'style') => {
-      for (const [observed, options] of watched) {
+      for (const [observed, { options, callback }] of watched) {
         let node: object | null | undefined = target;
         while (node && node !== observed && options.subtree) node = (node as { parentElement?: object | null }).parentElement;
         if (node !== observed || !options[type]) continue;
         if (type === 'attributes' && options.attributeFilter && !options.attributeFilter.includes(attributeName!)) continue;
-        mutate([{ target, type, attributeName }] as never, {} as MutationObserver);
+        callback([{ target, type, attributeName, addedNodes: [], removedNodes: [] }] as never, {} as MutationObserver);
         return;
       }
     };
@@ -153,7 +152,9 @@ describe('the open phone card follows layout', () => {
   it('observes only layout ancestors and their attributes, with size observers for reflow', () => {
     const card = setup();
     const ancestors = [card.host, card.anchor, card.wrapper, card.body];
-    expect(card.mutations.observe).toHaveBeenCalledTimes(ancestors.length);
+    expect(card.mutations.observe.mock.calls.filter(([, options]) => options.attributes)).toHaveLength(ancestors.length);
+    // Plus one for controls that arrive or leave (elements only), which the cover rule measures.
+    expect(card.mutations.observe).toHaveBeenCalledWith(card.body, { childList: true, subtree: true });
     for (const box of ancestors) {
       expect(card.mutations.observe).toHaveBeenCalledWith(box, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
       expect(card.observer.observe).toHaveBeenCalledWith(box);
@@ -227,7 +228,7 @@ describe('the open phone card follows layout', () => {
     expect(card.pending.size).toBe(0);
     expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
     expect(card.observer.disconnect).toHaveBeenCalledOnce();
-    expect(card.mutations.disconnect).toHaveBeenCalledOnce();
+    expect(card.mutations.disconnect).toHaveBeenCalledTimes(2);
   });
 });
 

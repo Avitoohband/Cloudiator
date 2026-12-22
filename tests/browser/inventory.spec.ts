@@ -2264,7 +2264,7 @@ test('one tile per worn, queued and listed copy, each with its tag; Sell says wh
   await expect(details(inv)).toContainText('Listed for sale');
   await selectItem(inv, flow.pieces.sword);
   await expect(sellButton(inv)).toBeDisabled();
-  await expect(details(inv)).toContainText('Worn: change it first to sell it');
+  await expect(details(inv)).toContainText('Change gear first to sell, discard or salvage it.');
   // Wear takes one piece of the stack: it leaves with a Next tile; Undo puts it back.
   await selectItem(inv, free1);
   const wearBoots = details(inv).getByRole('button', { name: /^Wear Light boots/ });
@@ -2275,7 +2275,7 @@ test('one tile per worn, queued and listed copy, each with its tag; Sell says wh
   await expect(tile(inv, free1)).not.toContainText('×');
   await expect(tile(inv, free2)).toContainText('×2');
   await expect(tile(inv, free1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(details(inv)).toContainText('Reserved: pending-build');
+  await expect(details(inv)).toContainText('Kept for your next gear change');
   await expect(sellButton(inv)).toBeDisabled();
   expect(flow.commands.at(-1)).toMatchObject({ kind: 'queue-build', equipment: { feet: free1.id } });
   await details(inv).getByRole('button', { name: /^Undo wearing / }).click();
@@ -3327,8 +3327,9 @@ test.describe('the item card at 360 x 640, Medium text and a half-screen menu', 
         await captureTaskShot(page, 'item-card-phone-sword.png');
       } else await captureTaskShot(page, `item-card-phone-${name.replace(/ /g, '-')}.png`);
       // What the card covers is inert; what it leaves bare is not (the search and the chips above the grid).
-      const reach = await Promise.all([sheet.boundingBox(), menu.getByTestId('inventory-grid').boundingBox(), menu.getByRole('searchbox', { name: 'Search your items' }).evaluate(el => !!el.closest('[inert]'))]);
-      expect(reach[2], `${name}: the search is inert exactly when the card rises over it`).toBe(reach[0]!.y < reach[1]!.y - 1);
+      const search = menu.getByRole('searchbox', { name: 'Search your items' }), [sheetBox, searchBox] = await Promise.all([sheet.boundingBox(), search.boundingBox()]);
+      const under = searchBox!.y + searchBox!.height / 2 >= sheetBox!.y && searchBox!.y + searchBox!.height / 2 <= sheetBox!.y + sheetBox!.height;
+      expect(await search.evaluate(el => !!el.closest('[inert]')), `${name}: the search is inert exactly when the card lies over it`).toBe(under);
       expect(await sheet.evaluate(el => { const box = el.getBoundingClientRect(), view = document.querySelector('[data-testid="menu-body"]')!.getBoundingClientRect(); return box.top >= view.top - 1 && box.bottom <= view.bottom + 1; }), `${name}: the sheet stays in the body`).toBe(true);
     }
   });
@@ -3378,7 +3379,7 @@ test('a stack\'s number serves Sell and Salvage: -, +, Max and the field stay wi
   await expect(item.getByText('How many', { exact: true })).toBeVisible();
   await expect(item.getByText('of 3', { exact: true })).toBeVisible();
   await expect(field).toHaveValue('1');
-  await expect(fewer).toBeDisabled();
+  await expect(fewer).toHaveAttribute('aria-disabled', 'true');
   await more.click();
   await expect(field).toHaveValue('2');
   await expect(buttons.sell).toHaveAccessibleName(`Sell 2 × Sword · ${unit * 2} gold`);
@@ -3387,7 +3388,7 @@ test('a stack\'s number serves Sell and Salvage: -, +, Max and the field stay wi
   await expect(buttons.salvage).toContainText(`+${each * 2} salvage`);
   await max.click();
   await expect(field).toHaveValue('3');
-  await expect(more).toBeDisabled();
+  await expect(more).toHaveAttribute('aria-disabled', 'true');
   await expect(buttons.discard).toContainText('one');
   await fewer.click();
   await expect(field).toHaveValue('2');
@@ -3422,7 +3423,7 @@ test('a potion and a material leave out what they cannot do and share one quanti
     expect(b.x - a.x, 'two buttons share the row').toBeLessThan(260);
     await card.getByRole('button', { name: 'Max', exact: true }).click();
     await expect(field).toHaveValue(String(quantity));
-    await expect(card.getByRole('button', { name: /^One more / })).toBeDisabled();
+    await expect(card.getByRole('button', { name: /^One more / })).toHaveAttribute('aria-disabled', 'true');
     await card.getByRole('button', { name: /^One fewer / }).click();
     await expect(field).toHaveValue(String(quantity - 1));
     await expect(discard).toContainText('no gold');
@@ -3476,8 +3477,10 @@ test.describe('a tall card on the phone', () => {
     expect(await sheet.evaluate(el => el.scrollHeight - el.clientHeight), 'the card is taller than its sheet').toBeGreaterThan(20);
     const body = menu.getByTestId('menu-body');
     await insideBox(body, cardButtons(item).main, cardButtons(item).discard, close);
-    // It rises over the search and the chips, so they are inert, as the grid is.
-    expect(await menu.getByRole('searchbox', { name: 'Search your items' }).evaluate(el => !!el.closest('[inert]'))).toBe(true);
+    // What it lies over (the search, when it is on screen under it) is inert, as the grid is.
+    const [sheetBox, searchBox] = await Promise.all([sheet.boundingBox(), menu.getByRole('searchbox', { name: 'Search your items' }).boundingBox()]);
+    const searchMid = searchBox!.y + searchBox!.height / 2;
+    expect(await menu.getByRole('searchbox', { name: 'Search your items' }).evaluate(el => !!el.closest('[inert]'))).toBe(searchMid >= sheetBox!.y && searchMid <= sheetBox!.y + sheetBox!.height);
     expect(await menu.getByTestId('inventory-grid').evaluate(el => !!el.closest('[inert]'))).toBe(true);
     await sheet.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await expect(close).toBeInViewport();
@@ -3485,4 +3488,190 @@ test.describe('a tall card on the phone', () => {
     await close.click();
     await expect(sheet).toBeHidden();
   });
+});
+
+
+// ---- 2.0.6 Task 17, fix round 1 -------------------------------------------------------------------------------------------------
+
+test('the - and + keep the keyboard focus at the ends of the quantity', async ({ page, context }) => {
+  const flow = await inventoryFlow(context, { gear: true });
+  const clones = [1, 2].map(() => ({ ...structuredClone(flow.pieces.sword2), id: randomUUID() }));
+  flow.state.inventory.push(...clones);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  await settled(menu);
+  const item = await selectItem(menu, flow.pieces.sword2);
+  const field = item.getByRole('spinbutton', { name: /^Quantity of Sword to sell or salvage$/ });
+  const more = item.getByRole('button', { name: /^One more / }), fewer = item.getByRole('button', { name: /^One fewer / });
+  await more.focus();
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await expect(field).toHaveValue('3');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveValue('3');
+  await expect(more).toBeFocused();
+  await fewer.focus();
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await expect(field).toHaveValue('1');
+  await expect(fewer).toBeFocused();
+  await expect(fewer).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveValue('1');
+  await expect(fewer).toBeFocused();
+});
+
+test.describe('the potion cards at 360 x 640, Medium text and a half-screen menu', () => {
+  test.use({ menuPrefs: { size: 'medium', phoneSheet: 'half' } });
+  test('a stamina potion card and a health potion card show the head, the main button, How many and the Sell and Discard row without scrolling', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The phone sheet only.');
+    const owner = potionOwner();
+    await itemsFlow(context, owner);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await settled(menu);
+    const body = menu.getByTestId('menu-body');
+    const [stamina, , health] = owner.inventory;
+    for (const [name, piece] of [['stamina', stamina], ['health', health]] as const) {
+      const item = await selectById(menu, piece.id);
+      await page.waitForTimeout(250);
+      const sheet = details(menu);
+      const sell = item.getByRole('button', { name: 'Sell', exact: true }), discard = item.getByRole('button', { name: 'Discard', exact: true });
+      await insideBox(body, item.getByRole('heading', { level: 3 }), item.getByText('How many', { exact: true }), sell, discard);
+      if (name === 'stamina') {
+        const drink = item.getByRole('button', { name: 'Drink · +30 stamina', exact: true });
+        await insideBox(body, drink);
+        await expect(item.getByText(/Stamina 64 \/ 104 → 94 \/ 104/)).toBeVisible();
+        await expect(item.getByText('0 of 2 drunk this game day')).toBeVisible();
+        await expect(item.getByText('Drink', { exact: true })).toHaveCount(0);
+      }
+      // The health potion's card goes on with its fight box below the buttons, which scrolls; the stamina potion's has little below them.
+      if (name === 'stamina') expect(await sheet.evaluate(el => Math.round(el.scrollHeight - el.clientHeight)), 'only the last words may be below').toBeLessThanOrEqual(80);
+      await captureTaskShot(page, `item-card-phone-${name}-potion.png`);
+    }
+  });
+});
+
+/** Every control of the open card's menu body that the card lies over (its centre is under the card) is inert; the others are not. */
+async function coveredReport(page: Page) {
+  return page.evaluate(() => {
+    const host = Array.from(document.querySelectorAll<HTMLElement>('[data-card="open"]')).find(el => el.getClientRects().length > 0);
+    if (!host) return { error: 'no open card' };
+    const sheet = host.querySelector<HTMLElement>(':scope > section')!, anchor = host.querySelector<HTMLElement>('[class*="gridScroll"]')!;
+    const body = document.querySelector<HTMLElement>('[data-testid="menu-body"]')!, box = sheet.getBoundingClientRect(), view = body.getBoundingClientRect();
+    const out: { name: string; covered: boolean; inert: boolean }[] = [];
+    for (const control of body.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="tablist"]')) {
+      if (sheet.contains(control) || anchor.contains(control)) continue;
+      const r = control.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      // A chip scrolled out of a strip's side is not on screen (a strip's chips go with the strip, which is one covered box).
+      if (y < view.top || y > view.bottom || x < box.left || x > box.right) continue;
+      // Whatever an always-inert box of the panel holds (the grid's own wrapper) is not this rule's.
+      const inertAncestor = control.closest('[inert]');
+      if (inertAncestor && inertAncestor.contains(anchor)) continue;
+      out.push({ name: `${(control.getAttribute('aria-label') || control.textContent || control.tagName).trim().slice(0, 30)} @${Math.round(r.top)}-${Math.round(r.bottom)}`, covered: x >= box.left && x <= box.right && y >= box.top && y <= box.bottom, inert: !!inertAncestor });
+    }
+    return { sheet: [Math.round(box.top), Math.round(box.bottom)], controls: out };
+  });
+}
+
+for (const height of [640, 740]) for (const size of ['medium', 'large'] as const) for (const phoneSheet of ['half', 'full'] as const)
+  test.describe(`a risen card at 360 x ${height}, ${size} text, ${phoneSheet} screen`, () => {
+    test.use({ menuPrefs: { size, phoneSheet } });
+    for (const section of ['Inventory', 'Shops', 'Forge'] as const) test(`${section}: what the card lies over is inert, what it leaves bare is not, and Tab never lands under it`, async ({ page, context }, info) => {
+      test.skip(info.project.name !== 'mobile', 'The phone sheet only.');
+      const owner = potionOwner();
+      const sword = bagItem('sword:1:common');
+      owner.inventory.push(sword);
+      await itemsFlow(context, owner);
+      await page.setViewportSize({ width: 360, height });
+      await page.goto('/game/');
+      const menu = await openMenu(page, 'Inventory and shops');
+      await settled(menu);
+      if (section === 'Inventory') await selectById(menu, sword.id);
+      else if (section === 'Shops') { await openSection(menu, 'Shops'); await menu.getByRole('group', { name: 'Shop items' }).getByRole('button').first().click(); }
+      else { await openSection(menu, 'Forge'); await selectById(menu, sword.id, true); }
+      await page.waitForTimeout(300);
+      const report = await coveredReport(page);
+      expect(report.controls, JSON.stringify(report)).toBeTruthy();
+      const wrong = report.controls!.filter(control => control.inert !== control.covered).map(control => `${control.name} (${control.covered ? 'covered but not inert' : 'bare but inert'})`);
+      expect(wrong, `sheet ${JSON.stringify(report.sheet)}`).toEqual([]);
+      // Tab and Shift+Tab from the card never land on a control whose centre is under it.
+      const lands = async () => page.evaluate(() => {
+        const host = Array.from(document.querySelectorAll<HTMLElement>('[data-card="open"]')).find(el => el.getClientRects().length > 0)!;
+        const sheet = host.querySelector(':scope > section')!, box = sheet.getBoundingClientRect(), active = document.activeElement as HTMLElement;
+        if (!active || sheet.contains(active) || !active.closest('[data-testid="menu-body"]')) return '';
+        const r = active.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom ? `${active.tagName} ${(active.getAttribute('aria-label') || active.textContent || '').trim().slice(0, 40)} @${Math.round(r.top)}-${Math.round(r.bottom)}, sheet ${Math.round(box.top)}-${Math.round(box.bottom)}, inert ${!!active.closest('[inert]')}` : '';
+      });
+      await page.evaluate(() => (document.querySelector('[data-card="open"] > section, [data-card="open"] section') as HTMLElement | null)?.focus());
+      for (const key of ['Tab', 'Shift+Tab']) for (let n = 0; n < 25; n++) {
+        await page.keyboard.press(key);
+        // The placement follows a scroll the focus caused on the next frame; the check is of the settled page.
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        expect(await lands(), `${key} ${n}`).toBe('');
+      }
+    });
+  });
+
+test('a worn or queued piece says its reservation in player words, once, under its buttons', async ({ page, context }) => {
+  const flow = await inventoryFlow(context, { gear: true });
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  await settled(menu);
+  const worn = await selectItem(menu, flow.pieces.sword);
+  await expect(worn.getByText('Change gear first to sell, discard or salvage it.', { exact: true })).toHaveCount(1);
+  await expect(worn).not.toContainText('Worn: change it first to sell it');
+  await expect(worn).not.toContainText('Reserved:');
+  await expect(worn).not.toContainText('equipment');
+  const helmet = await selectItem(menu, flow.pieces.helmet);
+  await helmet.getByRole('button', { name: /^Wear / }).click();
+  await expect.poll(() => flow.commands.at(-1)?.kind).toBe('queue-build');
+  const next = card(menu, flow.pieces.helmet);
+  await expect(next.getByText('Change gear first to sell, discard or salvage it.', { exact: true })).toHaveCount(1);
+  await expect(next).toContainText('Kept for your next gear change');
+  await expect(next).not.toContainText('pending-build');
+  await expect(next).not.toContainText('Reserved:');
+  await expect(next).not.toContainText('Worn: change it first to sell it');
+});
+
+test('same-name pieces by keyboard: Enter chooses the tile the focus moved to, and a pointer passing another tile leaves a card button focused', async ({ page, context }, info) => {
+  const flow = await inventoryFlow(context, { gear: true });
+  const better = { ...itemFixture(CATALOG_V1.items['sword:5:common']), id: randomUUID() } as ItemInstance;
+  // The two swords side by side at the front of the grid.
+  flow.state.inventory = [flow.pieces.sword2, better, ...flow.state.inventory.filter(piece => piece.id !== flow.pieces.sword2.id)];
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  await settled(menu);
+  const phone = info.project.name === 'mobile';
+  const damageOf = async (item: Locator) => (await item.locator('[data-item-stats] > div').filter({ hasText: 'Damage' }).locator('dd').innerText()).trim();
+  const first = await selectItem(menu, flow.pieces.sword2), firstDamage = await damageOf(first);
+  await expect(first.getByRole('button', { name: /^Wear Sword, level 1 uncommon/ })).toBeVisible();
+  // The rule in the Inventory: the focus alone chooses nothing; Enter (a press) chooses.
+  if (phone) await page.keyboard.press('Escape');
+  await tile(menu, flow.pieces.sword2).focus();
+  const order = await tileIds(menu), step = order.indexOf(better.id) - order.indexOf(flow.pieces.sword2.id);
+  expect(Math.abs(step), 'the two swords are neighbours in the grid').toBe(1);
+  await page.keyboard.press(step > 0 ? 'Tab' : 'Shift+Tab'); // the Inventory's tiles are each a tab stop (its arrows move no focus)
+  await expect(tile(menu, better)).toBeFocused();
+  if (!phone) { await expect(card(menu, flow.pieces.sword2)).toBeVisible(); await expect(card(menu, better)).toHaveCount(0); expect(await damageOf(first)).toBe(firstDamage); }
+  await page.keyboard.press('Enter');
+  const second = card(menu, better);
+  await expect(second).toBeVisible();
+  const secondDamage = await damageOf(second);
+  expect(secondDamage).not.toBe(firstDamage);
+  await expect(second.getByRole('button', { name: /^Wear Sword, level 5 common/ })).toBeVisible();
+  await expect(card(menu, flow.pieces.sword2)).toHaveCount(0);
+  // A card button with the keyboard focus keeps it, and its piece, when the pointer passes the other tile.
+  const sell = second.getByRole('button', { name: /^Sell Sword/ });
+  await sell.focus();
+  if (!phone) {
+    await tile(menu, flow.pieces.sword2).hover();
+    await expect(sell).toBeFocused();
+    expect(await damageOf(second)).toBe(secondDamage);
+  }
+  await page.keyboard.press('Enter');
+  await expect.poll(() => flow.commands.at(-1)).toMatchObject({ kind: 'sell-item', itemId: better.id });
 });

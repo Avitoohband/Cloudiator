@@ -144,6 +144,10 @@
 .drinkButton:disabled { background: #292526; color: #cbbfae; border-color: #655847; }
 .sellBox .linkButton { min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--gold); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 
+.drinkBox { margin: 4px 0 0; }
+.drinkInfo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.drinkInfo p, .drinkBox > p { margin: 2px 0; }
+.drinkBox .primary-button { margin: 4px 0 0; }
 .sellBox { margin-top: 10px; padding: 9px 10px 10px; border: 1px solid #4a4030; border-radius: 8px; background: #1a1914; }
 .sellBox h4 { margin: 0 0 6px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
 /* 2.0.6 Task 17 (the approved item-card pictures): "How many" with - and +, the field, "of N" and Max, then one row of Sell, Salvage and
@@ -152,7 +156,7 @@
 .qtyRow .how { flex: none; }
 .qtyRow input { flex: none; width: 52px; min-height: 38px; padding: 5px 4px; text-align: center; }
 .qtyRow .step, .qtyRow .max { flex: none; min-width: 38px; min-height: 38px; padding: 0; border: 1px solid #655847; border-radius: 6px; background: #23242e; color: #efe6d4; font: inherit; font-size: 1rem; }
-.qtyRow .step:disabled, .qtyRow .max:disabled { opacity: .5; }
+.qtyRow .step:disabled, .qtyRow .max:disabled, .qtyRow .step[aria-disabled='true'] { opacity: .5; }
 .of { flex: none; color: var(--muted); }
 .qtyRow .max { margin-left: auto; padding: 2px 12px; font-size: .8rem; }
 .sellRow { display: flex; gap: 6px; margin-top: 6px; }

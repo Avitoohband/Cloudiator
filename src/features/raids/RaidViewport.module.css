@@ -8,4 +8,8 @@
 .controls button[aria-pressed='true'] { background: #5b4a1e; border-color: #ffe48f; }
 .controls button:focus-visible { outline: 3px solid #ffe48f; outline-offset: 1px; }
 .status { position: absolute; top: 10px; left: 12px; margin: 0; font-size: 0.85rem; color: #f4e8cb; pointer-events: none; }
-@media (max-width: 520px) { .viewport { aspect-ratio: 330 / 250; } }
+@media (max-width: 520px) {
+  .viewport { aspect-ratio: 330 / 250; }
+  /* The buttons stand at the bottom right, clear of the names over the heads. */
+  .controls { top: auto; bottom: 8px; }
+}

@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
@@ -814,6 +814,7 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.locator('[data-raid-viewport]')).toHaveCount(0);
     expect(await page.evaluate(() => window.__cloudiatorRaidScene === undefined)).toBe(true);
     await expect(scene.getByText('Moving to Gate watch', { exact: true })).toBeVisible();
+    await expect(scene.locator('[class*="mapCaption"]')).toBeVisible();
   });
 
   test('keeps one canvas from live to replay and back, and when a stage arrives with the next read', async ({ context, page }) => {
@@ -929,54 +930,187 @@ test.describe('Raids and the dragon', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  // Pictures and the clip for the task report: only when TASK_SHOTS names a folder (they are not an assertion).
-  test('writes the raid pictures and the replay clip for the report', async ({ context, page }, info) => {
+  // Fix round 1, finding A: after the first fight the replay went on at real time for ever (the "in a fight" test used the clamped time).
+  test('a playing replay goes on by itself from one fight to the next and to the raid’s end', async ({ context, page }) => {
+    const keeper = run('ironwake-redoubt', 'victory', 5);
+    await player(context, page, false, 0, { run: keeper, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const holdEnd = fightLog.durationMs + 2000 + 1500;
+    // Just after the first fight's outro and fade, press Play and do nothing else: 150x to the second fight (about 9 s), not 24 minutes.
+    await slider.fill(String(keeper.stages[0].offsetMs + holdEnd - 1000));
+    await scene.getByRole('button', { name: 'Play' }).click();
+    const second = keeper.stages[1].offsetMs;
+    await expect.poll(async () => Number(await slider.inputValue()), { timeout: 20_000, intervals: [250] }).toBeGreaterThanOrEqual(second);
+    await expect.poll(async () => (await debug(page)).picture!.phase, { timeout: 5000 }).toBe('fight');
+    const roomTwo = (await debug(page)).picture!.units.find(u => u.own)!.feet;
+    // The party stands in the second room: not where the first fight was.
+    await slider.fill(String(keeper.stages[0].offsetMs + 100));
+    const roomOne = (await debug(page)).picture!.units.find(u => u.own)!.feet;
+    expect(Math.hypot(roomTwo.x - roomOne.x, roomTwo.y - roomOne.y)).toBeGreaterThan(40);
+    // After the last fight the bar reaches the raid's end by itself.
+    const last = keeper.stages[4];
+    await slider.fill(String(last.offsetMs + holdEnd - 1000));
+    await scene.getByRole('button', { name: 'Play' }).click();
+    const end = Number(await slider.getAttribute('max'));
+    await expect.poll(async () => Number(await slider.inputValue()), { timeout: 20_000, intervals: [250] }).toBe(end);
+  });
+
+  // Fix round 1, finding B: every fighter is seen in every fight, in every room of both raids (the Command yard's captain stood behind the wall).
+  for (const [site, rooms] of [['ironwake-redoubt', 5], ['cinder-aerie', 4]] as const) {
+    test(`nobody in a fight is hidden behind a prop in any room of ${site}`, async ({ context, page }) => {
+      const base = run(site, 'victory', rooms);
+      const stages = base.stages.map((stage, index) => ({ ...stage, log: index === rooms - 1 ? fightLog : threeAgainstThree() }));
+      await player(context, page, false, 0, { run: { ...base, stages }, scene: 'replay' });
+      const scene = page.getByRole('dialog', { name: 'Raid' });
+      await sceneReady(page);
+      const slider = scene.getByRole('slider', { name: 'Replay' });
+      const hidden: string[] = [];
+      for (const [index, stage] of stages.entries()) for (const at of [8000, 20_000]) {
+        await slider.fill(String(stage.offsetMs + at));
+        await expect.poll(async () => (await debug(page)).picture!.phase).toBe('fight');
+        await page.waitForTimeout(150);
+        const d = await debug(page);
+        expect(d.picture!.units.length, `room ${index + 1}`).toBe(index === rooms - 1 ? 4 : 6);
+        for (const id of d.covered) hidden.push(`room ${index + 1} at ${at}: ${d.picture!.units.find(u => u.id === id)!.name}`);
+      }
+      expect(hidden).toEqual([]);
+    });
+  }
+
+  // Fix round 1, finding E: a re-render of the overlay during the first look read must not send the read again.
+  test('asks for the party’s looks once even when the overlay re-renders during the read', async ({ context, page }) => {
+    const wanted: string[] = [];
+    await page.route('**/world_actor_reads*', async route => {
+      if (decodeURIComponent(route.request().url()).includes('5b0c3f8e-2d4a-4e61-9a7b-6c5d4e3f2a10')) {
+        wanted.push(route.request().url());
+        await new Promise(done => setTimeout(done, 3000));
+      }
+      return route.fallback();
+    });
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'victory', 5), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.getByRole('heading', { name: 'Ironwake Redoubt' })).toBeVisible();
+    // The overlay re-renders while the read is in flight: a change of the world's revision does it.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => wanted.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await sceneReady(page);
+    await page.waitForTimeout(1500);
+    expect(wanted).toHaveLength(1);
+  });
+
+  // Fix round 1, finding C: tags, bars and numbers stay apart; on a phone no caption and the buttons at the bottom right.
+  const overlap = (a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  async function threeAgainstThreeReplay(context: BrowserContext, page: Page) {
+    const base = run('ironwake-redoubt', 'victory', 5);
+    const stages = base.stages.map((stage, index) => index === 0 ? { ...stage, log: threeAgainstThree() } : stage);
+    await player(context, page, false, 0, { run: { ...base, stages }, scene: 'replay' });
+    await sceneReady(page);
+    return { scene: page.getByRole('dialog', { name: 'Raid' }), offset: stages[0].offsetMs, length: stages[0].log.durationMs };
+  }
+
+  test('name tags and their health bars never lie over each other', async ({ context, page }) => {
+    const { scene, offset, length } = await threeAgainstThreeReplay(context, page);
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const crowded: string[] = [];
+    for (let at = 400; at < length; at += 1500) {
+      await slider.fill(String(offset + at));
+      await page.waitForTimeout(120);
+      const shown = (await debug(page)).labels.filter(label => label.visible);
+      for (const [i, a] of shown.entries()) for (const b of shown.slice(i + 1)) if (overlap(a.box, b.box)) crowded.push(`${at} ms: ${a.text} / ${b.text}`);
+    }
+    expect(crowded).toEqual([]);
+  });
+
+  test('numbers of one target stand apart and clear of its name', async ({ context, page }) => {
+    const { scene, offset, length } = await threeAgainstThreeReplay(context, page);
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const problems: string[] = [];
+    let together = 0, redrawsEnd = 0;
+    for (let at = 800; at < length; at += 130) {
+      await slider.fill(String(offset + at));
+      await page.waitForTimeout(70);
+      const d = await debug(page);
+      redrawsEnd = d.numberRedraws;
+      const box = (n: { x: number; y: number; width: number; height: number }) => ({ left: n.x - n.width / 2, right: n.x + n.width / 2, top: n.y - n.height, bottom: n.y });
+      for (const [i, a] of d.numbers.entries()) {
+        const name = d.labels.find(label => label.id === a.target && label.visible);
+        if (name && overlap(box(a), name.box)) problems.push(`${at} ms: ${a.text} over the name`);
+        for (const b of d.numbers.slice(i + 1)) if (a.target === b.target) {
+          together++;
+          if (overlap(box(a), box(b))) problems.push(`${at} ms: ${a.text} over ${b.text}`);
+        }
+      }
+    }
+    expect(together, 'the fight has hits that land together').toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+    expect(redrawsEnd).toBeGreaterThan(0);
+  });
+
+  test('a number is drawn again only when it changes, not on every frame', async ({ context, page }) => {
+    const base = run('ironwake-redoubt', 'active', 1);
+    const live = { ...base, stages: [unfinished({ ...base.stages[0], log: threeAgainstThree() })] };
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + live.stages[0].offsetMs + 2000 });
+    await sceneReady(page);
+    const before = await debug(page);
+    await page.waitForTimeout(3000);
+    const after = await debug(page);
+    expect(after.frames - before.frames).toBeGreaterThan(60);
+    // A hit shows for 900 ms with three changes at most (style, text, colour): a redraw on every frame would be hundreds.
+    expect(after.numberRedraws - before.numberRedraws).toBeLessThan(40);
+  });
+
+  test('on a phone the view has no caption and its buttons stand at the bottom right', async ({ context, page }, info) => {
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'victory', 5), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    const view = (await scene.locator('[data-raid-viewport]').boundingBox())!;
+    const buttons = (await scene.getByRole('group', { name: 'Camera controls' }).boundingBox())!;
+    const caption = scene.locator('[class*="mapCaption"]');
+    if (info.project.name === 'mobile') {
+      await expect(caption).toBeHidden();
+      expect(buttons.y).toBeGreaterThan(view.y + view.height / 2);
+      expect(buttons.y + buttons.height).toBeLessThanOrEqual(view.y + view.height);
+      expect(buttons.x + buttons.width).toBeGreaterThan(view.x + view.width - 20);
+    } else {
+      await expect(caption).toBeVisible();
+      expect(buttons.y).toBeLessThan(view.y + 20);
+    }
+  });
+
+  // Pictures for the task report, from real raids made by planRaidSegment (the coordinator's checks folder): only when TASK_SHOTS names a folder.
+  test('writes the raid pictures for the report', async ({ context, page }, info) => {
     test.skip(!process.env.TASK_SHOTS, 'pictures only on request');
-    test.setTimeout(600_000);
+    test.setTimeout(300_000);
     const phone = info.project.name === 'mobile', tag = phone ? '-360' : '';
     await page.setViewportSize(phone ? { width: 360, height: 640 } : { width: 1280, height: 800 });
-    const shot = async (name: string) => { await page.waitForTimeout(400); await capture(page, `raid-live-${name}${tag}.png`); };
-    const base = run('ironwake-redoubt', 'active', 1);
-    const three = { ...base.stages[0], log: threeAgainstThree() };
-    const keeper = run('ironwake-redoubt', 'victory', 5, [{ elapsedMs: 4000, cue: 'chain-warning' }, { elapsedMs: 6000, cue: 'chain-sweep' }]);
-    const aerie = run('cinder-aerie', 'victory', 4, [{ elapsedMs: 3000, cue: 'breath-warning' }, { elapsedMs: 4000, cue: 'breath' }, { elapsedMs: 4000, cue: 'guard-open' }]);
-    const lost = run('ironwake-redoubt', 'defeat', 2);
-    const scenes: [string, RaidRunRead | (() => RaidRunRead), 'live' | 'replay', number | undefined, number | null][] = [
-      ['on-the-way', run('ironwake-redoubt', 'active', 0), 'live', startOf + 4 * 60_000, null],
-      ['in-a-room', run('ironwake-redoubt', 'active', 1), 'live', startOf + 38 * 60_000, null],
-      ['fight-3v3', { ...base, stages: [unfinished(three)] }, 'live', startOf + three.offsetMs + 14_000, null],
-      ['keeper-sweep', keeper, 'replay', undefined, keeper.stages[4].offsetMs + 6300],
-      ['veyr-breath', aerie, 'replay', undefined, aerie.stages[3].offsetMs + 4300],
-      ['safe-point', lost, 'replay', undefined, lost.stages[1].offsetMs + fightLog.durationMs + 20_000],
+    const real = JSON.parse(readFileSync('C:/Avi/Studies/Projects/Cloudiator/logs/raid-live-20261222/checks/real.json', 'utf8'));
+    const names: Record<string, string> = { guardian: ownerFixture.name, berserker: 'Varro', duelist: 'Cassia' };
+    const realRun = (code: string, content: RaidRunRead['content']): RaidRunRead => {
+      const stages = real[code].stages.map((stage: { log: { participants: { side: number; gladiatorId: string; name: string }[] } }) => ({ ...stage, log: { ...stage.log,
+        participants: stage.log.participants.map(unit => unit.side !== 0 ? unit : { ...unit, name: names[unit.gladiatorId] ?? unit.name,
+          gladiatorId: unit.gladiatorId === 'guardian' ? ownerFixture.gladiatorId : unit.gladiatorId }) } }));
+      return { activityId: runId, runId, content, mode: content === 'ironwake-redoubt' ? 'party' : 'challenge', startSlotIndex: slotIndex,
+        endAtMs: (slotIndex + (content === 'ironwake-redoubt' ? 2 : 1)) * 4_800_000, stage: 'victory', stages } as RaidRunRead;
+    };
+    const party = realRun('ironwake-party-progressed', 'ironwake-redoubt'), aerie = realRun('aerie-challenge-progressed', 'cinder-aerie');
+    const scenes: [string, RaidRunRead, number][] = [
+      ['gate-watch', party, party.stages[0].offsetMs + 2600],
+      ['command-yard', party, party.stages[3].offsetMs + 3000],
+      ['veyr', aerie, aerie.stages[3].offsetMs + 5400],
     ];
-    for (const [name, scenario, mode, liveNow, seek] of scenes) {
-      await player(context, page, false, 0, { run: scenario, scene: mode, ...(liveNow ? { liveNow } : {}) });
+    for (const [name, scenario, at] of scenes) {
+      await player(context, page, false, 0, { run: scenario, scene: 'replay' });
       await sceneReady(page);
-      if (seek !== null) {
-        const dialog = page.getByRole('dialog', { name: 'Raid' });
-        const mark = await dialog.getByRole('slider', { name: 'Replay' }).getAttribute('max');
-        expect(Number(mark)).toBeGreaterThan(seek);
-        await dialog.getByRole('slider', { name: 'Replay' }).fill(String(seek));
-      }
-      await shot(name);
-    }
-    if (phone) return;
-    // The clip: a replay of the first room, walked frame by frame at the replay bar's own pace (150x between fights, real time in a fight).
-    const replay = { ...run('ironwake-redoubt', 'victory', 5), stages: [three, ...run('ironwake-redoubt', 'victory', 5).stages.slice(1)] };
-    await player(context, page, false, 0, { run: replay, scene: 'replay' });
-    await sceneReady(page);
-    const slider = page.getByRole('dialog', { name: 'Raid' }).getByRole('slider', { name: 'Replay' });
-    const first = three.offsetMs, length = three.log.durationMs;
-    const times: number[] = [];
-    for (let t = Math.max(0, first - 700_000); t < first; t += 10_000) times.push(t);
-    for (let t = first; t < first + 6000; t += 1000 / 15) times.push(t);
-    for (let t = first + length - 3000; t < first + length + 3600; t += 1000 / 15) times.push(t);
-    for (let t = first + length + 3600; t < first + length + 3600 + 1_300_000; t += 10_000) times.push(t);
-    let n = 0;
-    for (const t of times) {
-      await slider.fill(String(Math.round(t)));
-      await page.waitForTimeout(60);
-      await capture(page, `clip/${String(n++).padStart(4, '0')}.png`);
+      const dialog = page.getByRole('dialog', { name: 'Raid' });
+      await dialog.getByRole('slider', { name: 'Replay' }).fill(String(at));
+      await page.waitForTimeout(500);
+      await page.evaluate(() => { scrollTo(0, 0); for (const node of document.querySelectorAll('*')) if (node.scrollTop) node.scrollTop = 0; });
+      await page.waitForTimeout(300);
+      await capture(page, `raid-live-${name}${tag}.png`);
     }
   });
 

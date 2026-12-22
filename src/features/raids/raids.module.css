@@ -67,6 +67,8 @@
 @media (max-width:600px) {
   .stage { min-height:140px; }
   .mapCaption { font-size:.8rem; }
+  /* On a phone the moving view shows no caption: the callout right below it says the same. */
+  .liveCaption { display:none; }
   .run { gap:.45rem; }
   .timeline li { flex-basis:5rem; font-size:.76rem; }
   .board { padding:.55rem; }

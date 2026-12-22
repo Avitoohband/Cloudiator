@@ -116,6 +116,8 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
       dungeonFight: (runId, ordinal) => gateway.dungeonFight(runId, ordinal) };
   }, [gateway, player]);
   // The camp's world actors provide normal appearance fallbacks while a replay reads current skins on open.
+  // One reader per gateway: the raid view's look read starts again whenever its reader changes.
+  const raidLooks = useMemo(() => gateway ? (ids: readonly string[]) => gateway.looks(ids) : undefined, [gateway]);
   const known = useMemo(() => appearancesOf(state.world?.actors), [state.world]);
   // The same actors hold the titles they wear now: the headers show those (not the title worn when the bout was fought).
   const titles = useMemo(() => state.world ? titleLookupOf(state.world.actors) : undefined, [state.world]);
@@ -212,7 +214,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
               : gateway && player && !fixture ? <RaidRun key={viewKey} gateway={gateway} activityId={named.activityId} clock={state.clock}
                 play={named.play === 'trip'} onPlay={play => onReplace({ kind: 'raid', activityId: named.activityId, ...(play ? { play: 'trip' } : {}), ...origin })}
                 onResults={onRaidResults} ownGladiatorId={owner?.gladiatorId ?? null} ownName={owner?.name ?? null}
-                world={state.world} readLooks={ids => gateway.looks(ids)} /> : <BattleReplay view={{ kind: 'unavailable', reason: 'not-found' }} headingLevel={2} />
+                world={state.world} readLooks={raidLooks} /> : <BattleReplay view={{ kind: 'unavailable', reason: 'not-found' }} headingLevel={2} />
             : loading ? <p role="status">Loading the expedition…</p>
               : <ExpeditionView key={viewKey} reads={reads} activityId={named.activityId} fixture={fixture} play={named.play ?? null}
                 deep={named.kind === 'deep'} onBackToDeep={onBackToDeep}

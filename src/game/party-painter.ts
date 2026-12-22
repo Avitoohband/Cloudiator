@@ -48,6 +48,8 @@ export type PainterOptions = {
 export const DYE_DETAILS = 'dye-details';
 /** The tint of a major's sweep and of a major itself in the dungeon. */
 export const MAJOR_TINT = 0xe69e90;
+/** The head bar under a name tag (raid view): its width, the gap below the text and what it adds under the tag's bottom edge. */
+const HEAD_BAR_WIDTH = 38, HEAD_BAR_GAP = 3, HEAD_BAR_DROP = HEAD_BAR_GAP + 4;
 
 /** A party member's look: the replay's fixed snapshot when it has one, else the public actor's (2.0.4: its worn extras too; a bot wears none). */
 export function partyLook(actor: PublicActor | undefined, gladiatorId: string | null, snapshot?: LookMap): ReplayLook {
@@ -107,8 +109,12 @@ export type PartyPainter = {
   isDetailsFile(file: PhaserNS.Loader.File): boolean;
   /** Takes the dye details the scene loaded (call from create()). */
   adoptDetails(): void;
+  /** The top edge of a unit's name tag (screen y), or null when it shows none: what a number over its head must clear. */
+  labelTop(id: string): number | null;
   /** The names (or "You") and health bars drawn now, for a scene's test hook. */
-  labels(): { id: string; text: string; own: boolean; ring: boolean; fill: number | null; visible: boolean }[];
+  labels(): { id: string; text: string; own: boolean; ring: boolean; fill: number | null; visible: boolean;
+    /** The tag's box in screen px: the name and, in the raid view, the health bar under it. */
+    box: { left: number; top: number; right: number; bottom: number } }[];
 };
 
 /**
@@ -209,20 +215,27 @@ export function createPartyPainter(P: Phaser, scene: PhaserNS.Scene, deps: {
     const head = (still ? 80 : 58) * unit.scale, fallen = unit.action === 'defeat';
     if (labelVisible) {
       const lift = options.bar === 'head' ? (fallen ? 26 : head + 10) : fallen ? 20 : 45 * unit.scale;
-      const box = { x, y: y - lift, width: view.label.width, height: view.label.height };
+      // A head bar hangs under the name: name and bar are one box, so no other tag or bar lies over either.
+      const below = options.bar === 'head' ? HEAD_BAR_DROP : 0;
+      const box = { x, y: y - lift + below, width: below ? Math.max(view.label.width, HEAD_BAR_WIDTH) : view.label.width, height: view.label.height + below };
       for (const above of labels) box.y = clearOfLabel(box, above);
-      view.label.setPosition(box.x, box.y);
+      view.label.setPosition(box.x, box.y - below);
       labels.push(box);
     }
     view.bar.clear().setAlpha(unit.alpha);
     view.fill = unit.hp !== null && unit.max ? unit.hp / unit.max : null;
     if (unit.hp !== null && unit.max) {
-      const full = options.bar === 'head' ? 38 : 26, inner = full - 2;
-      const barY = options.bar === 'head' ? view.label.y + 3 : y + 4;
+      const full = options.bar === 'head' ? HEAD_BAR_WIDTH : 26, inner = full - 2;
+      const barY = options.bar === 'head' ? view.label.y + HEAD_BAR_GAP : y + 4;
       view.bar.fillStyle(0x1a1423, 1).fillRect(x - full / 2, barY, full, 4);
       view.bar.fillStyle(foeArt || still || unit.hostile ? 0xd78175 : 0x8ad399, 1).fillRect(x - inner / 2, barY + 1, Math.round(inner * unit.hp / unit.max), 2);
     }
   }
+
+  const boxOf = (view: Painted) => {
+    const bar = options.bar === 'head' && view.fill !== null, width = bar ? Math.max(view.label.width, HEAD_BAR_WIDTH) : view.label.width;
+    return { left: view.label.x - width / 2, right: view.label.x + width / 2, top: view.label.y - view.label.height, bottom: view.label.y + (bar ? HEAD_BAR_DROP : 0) };
+  };
 
   return {
     paint(units, impacts, reduced) {
@@ -266,6 +279,7 @@ export function createPartyPainter(P: Phaser, scene: PhaserNS.Scene, deps: {
         keepDyeDetails(deps.assetBase, details);
       }
     },
-    labels: () => [...sprites].map(([id, view]) => ({ id, text: view.label.text, own: !!view.ring, ring: !!view.ring?.visible, fill: view.fill, visible: view.label.visible })),
+    labelTop: id => { const view = sprites.get(id); return view?.label.visible ? view.label.y - view.label.height : null; },
+    labels: () => [...sprites].map(([id, view]) => ({ id, text: view.label.text, own: !!view.ring, ring: !!view.ring?.visible, fill: view.fill, visible: view.label.visible, box: boxOf(view) })),
   };
 }

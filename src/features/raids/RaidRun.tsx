@@ -114,7 +114,7 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const inFight = !!last && lastTime < last.log.durationMs;
   const safePoint = !!frame?.stopped && !inFight;
   // A fight, its outro and the foes' fade play in real time (120 ms steps); only the walk between fights runs at 150x.
-  const holding = !!last && lastTime < last.log.durationMs + RAID_OUTRO_MS + CREATURE_FADE_MS;
+  const holding = !!last && ms - last.offsetMs < last.log.durationMs + RAID_OUTRO_MS + CREATURE_FADE_MS;
   const step = holding ? 120 : 18_000;
   const stepping = play && playing && !!read && position < available;
   const limit = read ? Math.min(available, read.stages.find(st => st.offsetMs > ms)?.offsetMs ?? available, ms + step) : ms;
@@ -182,7 +182,7 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
         <RaidDots dots={battle && log ? raidDots(log, battle.hp, ownGladiatorId, inFight) : entranceDots(waiting)} />
       </> : <RaidViewport key={read.content} content={read.content} stages={read.stages} ownId={ownGladiatorId} ownName={ownName} replay={play} world={world}
         time={sceneTime} startMs={startMs} jump={jump} readLooks={readLooks} onUnavailable={() => setStill(true)} />}
-      <p className={styles.mapCaption}>{stageName}</p>
+      <p className={still ? styles.mapCaption : `${styles.mapCaption} ${styles.liveCaption}`}>{stageName}</p>
     </div>
     <div className={styles.callout}><strong>{callout}</strong>
       <p>{safePoint ? ironwake ? 'You returned to the safe point. Your evening is still reserved.' : 'The party left the aerie.'

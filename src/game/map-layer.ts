@@ -49,7 +49,9 @@ export type MapLayer = {
   /** The light at display time `now` (steady torches with reduced motion) and the props' own loops (still with reduced motion). */
   update(now: number, reducedMotion: boolean): void;
   /** Fades whole props whose opaque pixels hide an actor whose feet are at `feet` (null: nobody to hide); only faded ones are restored. */
-  occlude(feet: Point | null): void;
+  occlude(feet: Point | readonly Point[] | null): void;
+  /** The ids of the occluding props whose opaque pixels hide an actor at `feet`, whether they are faded or not. */
+  hiding(feet: Point): string[];
   /** The ids of the props faded now. */
   faded(): string[];
   props(): MapPropDebug[];
@@ -178,6 +180,16 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
     return mask;
   }
 
+  function hidersOf(feet: Point): PropGroup[] {
+    const found: PropGroup[] = [];
+    for (const g of propGroups) {
+      if (!g.occludes || feet.x < g.left - 8 || feet.x >= g.left + g.width + 8 || feet.y - 40 >= g.top + g.height || feet.y <= g.top) continue;
+      const mask = alphaMask(g.frame);
+      if (hidesActor(g, (x, y) => mask.alpha[y * mask.width + x], feet)) found.push(g);
+    }
+    return found;
+  }
+
   const water = map.id === 'camp' ? createWaterLayer(P, scene, manifest, map) : null;
   buildGround();
   buildProps();
@@ -197,15 +209,10 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
         if (index !== a.index) { a.index = index; a.image.setFrame(a.anim.frames[index]); }
       }
     },
+    hiding: feet => hidersOf(feet).map(g => g.id),
     occlude(feet) {
       const hiding = new Set<PropGroup>();
-      if (feet) {
-        for (const g of propGroups) {
-          if (!g.occludes || feet.x < g.left - 8 || feet.x >= g.left + g.width + 8 || feet.y - 40 >= g.top + g.height || feet.y <= g.top) continue;
-          const mask = alphaMask(g.frame);
-          if (hidesActor(g, (x, y) => mask.alpha[y * mask.width + x], feet)) hiding.add(g);
-        }
-      }
+      for (const at of feet === null ? [] : 'x' in feet ? [feet] : feet) for (const g of hidersOf(at)) hiding.add(g);
       for (const g of faded) if (!hiding.has(g)) { for (const image of g.images) image.setAlpha(1); faded.delete(g); }
       for (const g of hiding) if (!faded.has(g)) { for (const image of g.images) image.setAlpha(FADED_ALPHA); faded.add(g); }
     },

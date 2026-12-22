@@ -53,11 +53,6 @@
       "title": "More pets"
     },
     {
-      "id": "axe-polearm",
-      "body": "A new two-handed weapon: a long polearm topped with an axe head.",
-      "title": "A polearm with an axe head"
-    },
-    {
       "id": "town-and-marriage",
       "body": "Later: a town where you can see every gladiator's home, and gladiators can marry each other. A wedding costs money and brings special titles and looks.",
       "title": "A town of homes, and marriages"
@@ -103,9 +98,15 @@
     },
     {
       "id": "pet-coats-and-winged-cat",
-      "title": "Pet coats, a winged cat and a tabby cat",
-      "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. Two cats join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell for $3.99. Each cat has five coat colors of its own. Like every paid item, they give no combat bonus.",
+      "title": "Pet coats, two cats and an owl",
+      "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. New pets join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell for $3.99. An owl for $3.99 flies behind you and lands when you stop. Each has five coat colors of its own. Like every paid item, they give no combat bonus.",
       "patch": "2.0.7"
+    },
+    {
+      "id": "armor-for-her",
+      "title": "Armor made for her",
+      "patch": "2.0.8",
+      "body": "Every armor gets a second look for female gladiators: an open face, a half helmet with your own hair falling out behind, a fitted chest plate and a skirt of plates or cloth. Same item, same stats, same price."
     },
     {
       "id": "plain-weapons-bigger",
@@ -120,7 +121,7 @@
     },
     {
       "id": "entry-b75d9b53-a773-4bc0-855c-ef19e7e67fee",
-      "body": "More armor and weapons will join the gear you can collect. Each new piece will have its own look on your gladiator.",
+      "body": "More armor and weapons will join the gear you can collect. Each new piece will have its own look on your gladiator. One of them: a long two-handed polearm topped with an axe head.",
       "patch": "2.1",
       "title": "More armor and weapons to collect"
     },
@@ -141,7 +142,7 @@
     },
     {
       "id": "entry-39818f18-e5da-4393-ac74-7e9a9e61e150",
-      "body": "A bar at the bottom of the screen will always say where your gladiator is and take you there with one tap. When the game opens, a gold ring and the word You will show you who is yours.",
+      "body": "A bar at the bottom of the screen will always say where your gladiator is and take you there with one tap. When the game opens, a gold ring and the word You will show you who is yours. And when you watch a raid, live or as a replay, you will see your gladiator walk from room to room and fight the guards, instead of a dot on a map.",
       "title": "Your gladiator, always one tap away",
       "patch": "2.0.6"
     },

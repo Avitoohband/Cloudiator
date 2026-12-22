@@ -27,14 +27,19 @@ function mixColor(a: number, b: number, t: number): number {
   return (Math.round(mix(ch(a, 16), ch(b, 16), t)) << 16) | (Math.round(mix(ch(a, 8), ch(b, 8), t)) << 8) | Math.round(mix(ch(a, 0), ch(b, 0), t));
 }
 
+/** The phase at a server time and how far it has blended into the next one (0 outside the last three minutes of a slot). */
+export function phaseBlend(nowMs: number): { phase: Phase; next: Phase; t: number } {
+  const slot = Math.floor(nowMs / SLOT_MS);
+  const intoSlot = nowMs - slot * SLOT_MS;
+  return { phase: phaseOfSlot(slot), next: phaseOfSlot(slot + 1), t: Math.max(0, (intoSlot - (SLOT_MS - BLEND_MS)) / BLEND_MS) };
+}
+
 /** Lighting at a server time, blending into the next phase during the last three minutes of a slot. */
 export function lightingAt(nowMs: number): Lighting {
-  const slot = Math.floor(nowMs / SLOT_MS);
-  const current = PHASES[phaseOfSlot(slot)];
-  const intoSlot = nowMs - slot * SLOT_MS;
-  const t = Math.max(0, (intoSlot - (SLOT_MS - BLEND_MS)) / BLEND_MS);
+  const { phase, next: nextPhase, t } = phaseBlend(nowMs);
+  const current = PHASES[phase];
   if (t <= 0) return current;
-  const next = PHASES[phaseOfSlot(slot + 1)];
+  const next = PHASES[nextPhase];
   return {
     overlayColor: mixColor(current.overlayColor, next.overlayColor, t),
     overlayAlpha: mix(current.overlayAlpha, next.overlayAlpha, t),

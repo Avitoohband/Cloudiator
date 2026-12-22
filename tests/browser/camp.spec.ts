@@ -593,7 +593,8 @@ test.describe('living isometric camp', () => {
     const expected = [16, 8, 0].map(shift => mix((WATER_BG >> shift) & 255, (lighting.overlayColor >> shift) & 255));
     const corners = [[2, 2], [shot.width - 3, 2], [2, shot.height - 3], [shot.width - 3, shot.height - 3]];
     const pixel = ([x, y]: number[]) => [0, 1, 2].map(c => shot.rgba[(y * shot.width + x) * 4 + c]);
-    const matching = corners.filter(c => pixel(c).every((v, i) => Math.abs(v - expected[i]) <= 3));
+    // The sea's light and dark patches (2.0.6) lift or dim it by a few levels, and the morning's path of light lights one corner.
+    const matching = corners.filter(c => pixel(c).every((v, i) => Math.abs(v - expected[i]) <= 14));
     expect(matching.length, `zoom ${camera.zoom}: corner pixels ${JSON.stringify(corners.map(pixel))} against the water ${JSON.stringify(expected)}`).toBeGreaterThanOrEqual(2);
   });
 
@@ -635,6 +636,44 @@ test.describe('living isometric camp', () => {
     const evening = await patch(at(2));
     expect(colours(evening)).toBeGreaterThan(3);
     expect(mean(evening)).toBeLessThan(mean(first) * 0.95);
+    // One still picture of open water has clearly lighter and darker areas (the page's patches), not one even colour: the
+    // average of each 20 px block varies across a corner of the sea.
+    await page.evaluate(t => window.__cloudiatorCamp!.freezeClock(t), afternoon);
+    await nextFrames(page);
+    const box = (await canvas.boundingBox())!;
+    const sea = decodePng(await page.screenshot({ clip: { x: box.x + 4, y: box.y + 4, width: 300, height: 200 } }));
+    const blocks: number[] = [];
+    for (let by = 0; by < 200; by += 20) for (let bx = 0; bx < 300; bx += 20) {
+      let sum = 0; for (let y = by; y < by + 20; y += 1) for (let x = bx; x < bx + 20; x += 1) { const i = (y * sea.width + x) * 4; sum += sea.rgba[i] + sea.rgba[i + 1] + sea.rgba[i + 2]; }
+      blocks.push(sum / 400 / 3);
+    }
+    expect(Math.max(...blocks) - Math.min(...blocks), `block means ${blocks.map(b => b.toFixed(0)).join(' ')}`).toBeGreaterThan(5);
+
+    // The path of light: none in the afternoon, upper left in the morning, upper right (moonlit) in the evening, each fading in with
+    // the camp's light; the lanterns hang on the boats in the evening only.
+    const waterAt = async (ms: number) => { await page.evaluate(t => window.__cloudiatorCamp!.freezeClock(t), ms); await nextFrames(page); return (await campState(page)).water!; };
+    const noon = await waterAt(afternoon);
+    expect(noon.light).toEqual({ morning: 0, evening: 0 });
+    expect(Object.values(noon.paths).every(p => !p.visible)).toBe(true);
+    expect(noon.lanterns).toMatchObject({ visible: false, alpha: 0 });
+    const dawn = await waterAt(at(0));
+    expect(dawn.paths.morning).toMatchObject({ visible: true, alpha: 1 });
+    expect(dawn.paths.evening?.visible ?? false).toBe(false);
+    expect(dawn.lanterns).toMatchObject({ visible: false, alpha: 0 });
+    const dusk = await waterAt(at(2));
+    expect(dusk.paths.evening).toMatchObject({ visible: true, alpha: 1 });
+    expect(dusk.paths.morning.visible).toBe(false);
+    // (A boat out of the view is not drawn at all, as on a phone, so only the weight is asserted.)
+    expect(dusk.lanterns.alpha).toBe(1);
+    // The morning's path lights the upper-left corner of the sea; at noon it is just water.
+    const corner = async (ms: number) => { await waterAt(ms); return mean(decodePng(await page.screenshot({ clip: { x: box.x + 4, y: box.y + 4, width: 200, height: 150 } }))); };
+    // (On a phone the opening view sits away from that corner, so the picture check is for the wide view; the state above covers both.)
+    if (testInfo.project.name === 'desktop') expect(await corner(at(0))).toBeGreaterThan((await corner(afternoon)) + 20);
+    // Fading in with the camp's light: half way through the blend into the evening, half the evening's weight.
+    const half = await waterAt(at(1) + (SLOT_MS - 1_200_000) - 90_000);
+    expect(half.light.evening).toBeCloseTo(0.5, 2);
+    expect(half.paths.evening.alpha).toBeCloseTo(0.5, 2);
+    expect(half.lanterns.alpha).toBeCloseTo(0.5, 2);
     if (process.env.TASK_SHOTS) {
       mkdirSync(process.env.TASK_SHOTS, { recursive: true });
       const project = testInfo.project.name;
@@ -683,6 +722,13 @@ test.describe('living isometric camp', () => {
     });
     // The evening light still tints the still water.
     expect(await picture(at(2))).not.toEqual(first);
+    // The path of light and the lanterns do not move, so they stay with reduced motion.
+    const dusk = (await campState(page)).water!;
+    expect(dusk.paths.evening).toMatchObject({ visible: true, alpha: 1 });
+    expect(dusk.lanterns.alpha).toBe(1);
+    const lamp = JSON.stringify(dusk.boats);
+    await picture(at(2) + 7_000);
+    expect(JSON.stringify((await campState(page)).water!.boats)).toBe(lamp);
   });
 
   for (const reduced of [false, true]) {

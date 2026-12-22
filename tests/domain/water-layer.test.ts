@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { waterPlan, type WaterScene } from '@/game/water-layer';
+import { lightPath, mottleValue, mottleCells, waterPlan, type WaterScene } from '@/game/water-layer';
+import { SLOT_MS } from '@/game/lighting';
 import { worldToScreen } from '@/game/iso';
 
 const load = (name: string) => JSON.parse(readFileSync(join(__dirname, '../../public/assets/camp', name), 'utf8'));
@@ -140,6 +141,97 @@ describe('waterPlan', () => {
       expect(first.boats[i].x).toBeCloseTo(start.x, 3);
       expect(first.boats[i].y).toBeCloseTo(start.y, 3);
     });
-    for (const ms of [0, 333, 5 * SECOND, 61 * SECOND + 17, 3_600_000]) expect(waterPlan(scene, T0 + ms, true)).toEqual(first);
+    // The light follows the clock (it is the camp's own light), the rest of the picture does not move.
+    const still = (p: ReturnType<typeof waterPlan>) => ({ ...p, light: null });
+    for (const ms of [0, 333, 5 * SECOND, 61 * SECOND + 17, 3_600_000]) expect(still(waterPlan(scene, T0 + ms, true))).toEqual(still(first));
+  });
+});
+
+// Slot k is morning, afternoon, evening for k mod 3 = 0, 1, 2; the last three minutes of a slot blend into the next (src/game/lighting.ts).
+const slotAt = (slot: number, intoMs: number) => slot * SLOT_MS + intoMs;
+const MORNING = 3 * 100_000, AFTERNOON = MORNING + 1, EVENING = MORNING + 2;
+
+describe('waterPlan light', () => {
+  it('shows each phase\'s weight: only the morning, nothing, only the evening', () => {
+    expect(waterPlan(scene, slotAt(MORNING, 1_000_000), false).light).toEqual({ morning: 1, evening: 0 });
+    expect(waterPlan(scene, slotAt(AFTERNOON, 1_000_000), false).light).toEqual({ morning: 0, evening: 0 });
+    expect(waterPlan(scene, slotAt(EVENING, 1_000_000), false).light).toEqual({ morning: 0, evening: 1 });
+  });
+
+  it('fades with the camp\'s light over the last three minutes of a slot, on the same value', () => {
+    const into = (slot: number, secondsBeforeEnd: number) => waterPlan(scene, slotAt(slot + 1, -secondsBeforeEnd * SECOND), false).light;
+    // Afternoon into evening: the evening comes in as the overlay does.
+    expect(into(AFTERNOON, 180)).toEqual({ morning: 0, evening: 0 });
+    expect(into(AFTERNOON, 90).evening).toBeCloseTo(0.5, 6);
+    expect(into(AFTERNOON, 0.001).evening).toBeCloseTo(1, 3);
+    // Evening into morning: the evening goes out, the morning comes in.
+    const mid = into(EVENING, 90);
+    expect(mid.evening).toBeCloseTo(0.5, 6);
+    expect(mid.morning).toBeCloseTo(0.5, 6);
+    // Morning into afternoon: the morning goes out.
+    expect(into(MORNING, 135).morning).toBeCloseTo(0.75, 6);
+    expect(into(MORNING, 0.001).morning).toBeCloseTo(0, 3);
+  });
+
+  it('keeps the light under reduced motion too: it is the clock\'s, not a movement', () => {
+    expect(waterPlan(scene, slotAt(EVENING, 1_000_000), true).light.evening).toBe(1);
+    expect(waterPlan(scene, slotAt(AFTERNOON, 1_000_000), true).light.evening).toBe(0);
+  });
+
+  it('hangs a lantern on each boat, mirrored with the boat, its reflection shimmering (still with reduced motion)', () => {
+    for (let ms = 0; ms < 80 * SECOND; ms += 1700) {
+      const picture = waterPlan(scene, slotAt(EVENING, 1_000_000) + ms, false);
+      picture.boats.forEach((boat, i) => {
+        const sail = scene.boats[i].frame === 'sailboat';
+        const side = (sail ? -11 : 16) * (boat.flip ? -1 : 1);
+        expect(boat.lantern.x).toBeCloseTo(boat.x + side, 6);
+        expect(boat.lantern.y).toBeCloseTo(boat.y - (sail ? 29 : 20), 6);
+        expect(boat.lantern.shimmer).toHaveLength(9);
+        for (const dx of boat.lantern.shimmer) expect(Math.abs(dx)).toBeLessThanOrEqual(6);
+      });
+    }
+    const moving = new Set<string>();
+    for (let ms = 0; ms < 10 * SECOND; ms += 200) moving.add(waterPlan(scene, ms, false).boats[0].lantern.shimmer.join());
+    expect(moving.size).toBeGreaterThan(5);
+    const still = new Set<string>();
+    for (let ms = 0; ms < 10 * SECOND; ms += 200) still.add(waterPlan(scene, ms, true).boats[0].lantern.shimmer.join());
+    expect(still.size).toBe(1);
+  });
+});
+
+describe('patches of light on the sea', () => {
+  it('joins itself at the repeat\'s edges', () => {
+    for (let y = 0; y < 256; y += 16) expect(mottleValue(512, y)).toBeCloseTo(mottleValue(0, y), 9);
+    for (let x = 0; x < 512; x += 16) expect(mottleValue(x, 256)).toBeCloseTo(mottleValue(x, 0), 9);
+  });
+
+  it('makes both lighter and darker patches, in steps, over the whole repeat', () => {
+    const cells = mottleCells();
+    expect(cells.some(c => c.level > 0)).toBe(true);
+    expect(cells.some(c => c.level < 0)).toBe(true);
+    expect(Math.max(...cells.map(c => Math.abs(c.level)))).toBeLessThanOrEqual(5);
+    for (const c of cells) { expect(c.x % 2).toBe(0); expect(c.x).toBeLessThan(512); expect(c.y).toBeLessThan(256); }
+    // Patches, not noise: neighbours mostly share their level.
+    const at = new Map(cells.map(c => [`${c.x},${c.y}`, c.level]));
+    let same = 0; let pairs = 0;
+    for (const c of cells) { const n = at.get(`${c.x + 2},${c.y}`); if (n !== undefined) { pairs += 1; if (n === c.level) same += 1; } }
+    expect(same / pairs).toBeGreaterThan(0.7);
+  });
+});
+
+describe('the path of light', () => {
+  it('has none in the afternoon, a warm one upper left in the morning and a moonlit one upper right in the evening', () => {
+    expect(lightPath('afternoon')).toBeNull();
+    const morning = lightPath('morning')!;
+    const evening = lightPath('evening')!;
+    expect(morning.halo.x).toBeLessThan(0);
+    expect(evening.halo.x).toBeGreaterThan(0);
+    expect(morning.streaks).toHaveLength(evening.streaks.length);
+    expect(morning.streaks.length).toBeGreaterThanOrEqual(740);
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    expect(mean(morning.streaks.map(s => s.x))).toBeLessThan(-500);
+    expect(mean(evening.streaks.map(s => s.x))).toBeGreaterThan(500);
+    expect(lightPath('morning')).toEqual(morning);
+    for (const s of morning.streaks) { expect(s.alpha).toBeGreaterThanOrEqual(0); expect(s.alpha).toBeLessThanOrEqual(0.66); }
   });
 });

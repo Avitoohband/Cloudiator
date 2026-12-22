@@ -131,7 +131,7 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
     preload() {
       // The gladiators' atlas is the expedition scene's already (one texture manager per game); the camp's own load now.
       // 2.0.4: the pets atlas (weapon skins, eyes, dye boots) and the dye details only for a look that draws them.
-      for (const key of new Set([...lookAtlasKeys(manifest, [look]), map.tilesAtlas, map.propsAtlas])) {
+      for (const key of new Set([...lookAtlasKeys(manifest, [look]), map.tilesAtlas, map.propsAtlas, ...(map.id === 'camp' ? [manifest.campWater.atlas] : [])])) {
         if (this.textures.exists(key)) continue;
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);

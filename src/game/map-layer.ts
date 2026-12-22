@@ -15,6 +15,7 @@ import { drawSlices, hidesActor, type PlacedImage } from './depth';
 import { lightingAt } from './lighting';
 import { decalStamps } from './ground-decals';
 import { bleedJoins, joinedSides, sliceColumns } from './prop-joins';
+import { createWaterLayer } from './water-layer';
 
 type Phaser = typeof PhaserNS;
 type Image = PhaserNS.GameObjects.Image;
@@ -177,6 +178,7 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
     return mask;
   }
 
+  const water = map.id === 'camp' ? createWaterLayer(P, scene, manifest, map) : null;
   buildGround();
   buildProps();
   buildLights();
@@ -186,6 +188,7 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
     paint,
     update(now, reducedMotion) {
       const light = lightingAt(now);
+      water?.update(now, reducedMotion);
       if (overlay.fillColor !== light.overlayColor || overlay.fillAlpha !== light.overlayAlpha) overlay.setFillStyle(light.overlayColor, light.overlayAlpha);
       const torch = Math.min(1, 0.25 + 0.55 * light.torchIntensity);
       for (const l of lights) l.image.setAlpha(reducedMotion ? torch : torch * (0.88 + 0.12 * Math.sin(now / 170 + l.seed)));

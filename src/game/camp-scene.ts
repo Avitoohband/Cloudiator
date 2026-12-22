@@ -39,6 +39,7 @@ import { STROLL_PACE, STROLL_TILES_PER_SECOND, strollJoin, strollRoutine } from 
 import { SLOT_MS, lightingAt } from './lighting';
 import { decalStamps } from './ground-decals';
 import { WATER_BG } from './map-layer';
+import { createWaterLayer, type WaterLayer, type WaterLayerDebug } from './water-layer';
 import { bleedJoins, joinedSides, sliceColumns } from './prop-joins';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
 import type { ArenaFightSummary, SceneBridge } from './bridge';
@@ -171,6 +172,8 @@ export type CampDebugState = {
   pets: (PetPose & { ownerId: string; frame: string; visible: boolean })[];
   campLife: CampLifeDebug;
   seasonal: { theme: string | null; visible: string[] };
+  /** The moving water under the island (2.0.6): what it draws now and at which depths. */
+  water: WaterLayerDebug | null;
   selected: string | null;
   following: string | null;
   faded: string[];
@@ -411,6 +414,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let lastLight = { color: -1, alpha: -1, torch: -1 };
   let view: ViewState = { centerX: 0, centerY: tileBounds.height / 2, zoom: 1, viewWidth: 800, viewHeight: 600 };
   let overlay: PhaserNS.GameObjects.Rectangle | null = null;
+  /** The moving water under the island (2.0.6), made in create(). */
+  let water: WaterLayer | null = null;
   let ring: PhaserNS.GameObjects.Ellipse | null = null;
   let ringDepth = NaN;
   /** The "You" mark on the viewer's own gladiator: a gold ring at its feet and a "You" tag over its name plate, for MARK_MS of real time. */
@@ -506,6 +511,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       try {
         // The water around the island (the Meadow, 2.0.4): what shows past the baked ground at every zoom.
         this.cameras.main.setBackgroundColor(WATER_BG);
+        if (map.id === 'camp') water = createWaterLayer(P, this, manifest, map);
         this.buildGround();
         bleedJoins(this, propsAtlas, joins);
         this.buildProps();
@@ -1119,6 +1125,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         for (const l of lights) l.image.setAlpha(reducedMotion ? torch : torch * (0.88 + 0.12 * Math.sin(now / 170 + l.seed)));
       }
       lastLight = { color: light.overlayColor, alpha: light.overlayAlpha, torch };
+      water?.update(now, reducedMotion);
       for (const a of animatedProps) {
         const index = reducedMotion ? 0 : frameIndex(a.anim, now);
         if (index !== a.index) { a.index = index; a.image.setFrame(a.anim.frames[index]); }
@@ -2015,6 +2022,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     for (const off of unsubscribe.splice(0)) off();
     campLife?.setBlocked(true);
     seasonal.dispose();
+    water?.destroy();
     for (const pet of pets.values()) pet.sprite.destroy();
     pets.clear();
     talk = null;
@@ -2113,6 +2121,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         pets: [...pets].map(([ownerId, pet]) => ({ ownerId, ...pet.pose, frame: pet.sprite.frame.name, visible: pet.sprite.visible })),
         campLife: campLife?.debug(performance.now()) ?? { animals: [], crowd: [], ring: null },
         seasonal: { theme: shownTheme, visible: seasonalProps.filter(({ group }) => group.images[0].visible).map(({ group }) => group.id) },
+        water: water?.debug() ?? null,
         selected,
         following,
         faded: [...faded].map(g => g.id),

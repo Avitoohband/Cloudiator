@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
 import { drawSlices, hidesActor } from '../../src/game/depth';
 import { decodePng } from '../../assets/source/tools/png.mjs';
@@ -595,6 +595,94 @@ test.describe('living isometric camp', () => {
     const pixel = ([x, y]: number[]) => [0, 1, 2].map(c => shot.rgba[(y * shot.width + x) * 4 + c]);
     const matching = corners.filter(c => pixel(c).every((v, i) => Math.abs(v - expected[i]) <= 3));
     expect(matching.length, `zoom ${camera.zoom}: corner pixels ${JSON.stringify(corners.map(pixel))} against the water ${JSON.stringify(expected)}`).toBeGreaterThanOrEqual(2);
+  });
+
+  // Patch 2.0.6 (Task 10): the water around the camp moves on the camp's clock, under the island, tinted by the light like the rest.
+  test('the water around the camp moves', async ({ page }, testInfo) => {
+    await openCamp(page);
+    const slot = await page.evaluate(() => window.__cloudiatorCamp!.world()!.slotIndex);
+    const at = (phase: number) => (slot - (slot % 3) + phase) * SLOT_MS + 1_200_000;
+    await page.evaluate(() => window.__cloudiatorCamp!.setWorld({ ...window.__cloudiatorCamp!.world()!, revision: 'water', actors: [] }));
+    for (let i = 0; i < 8; i += 1) await page.evaluate(() => window.__cloudiatorCamp!.emit('camera-zoom', { direction: 'out' }));
+    const canvas = page.locator('canvas').first();
+    // A patch of open water in the top-left corner of the view: the island's diamond never reaches it at this zoom.
+    const patch = async (ms: number) => {
+      await page.evaluate(t => window.__cloudiatorCamp!.freezeClock(t), ms);
+      await nextFrames(page);
+      const box = (await canvas.boundingBox())!;
+      return decodePng(await page.screenshot({ clip: { x: box.x + 4, y: box.y + 4, width: 120, height: 90 } }));
+    };
+    const same = (a: { rgba: Uint8Array }, b: { rgba: Uint8Array }) => a.rgba.length === b.rgba.length && a.rgba.every((v, i) => v === b.rgba[i]);
+    const mean = (a: { rgba: Uint8Array }) => { let sum = 0; for (let i = 0; i < a.rgba.length; i += 4) sum += a.rgba[i] + a.rgba[i + 1] + a.rgba[i + 2]; return sum / (a.rgba.length / 4) / 3; };
+    const colours = (a: { rgba: Uint8Array }) => { const seen = new Set<number>(); for (let i = 0; i < a.rgba.length; i += 4) seen.add((a.rgba[i] << 16) | (a.rgba[i + 1] << 8) | a.rgba[i + 2]); return seen.size; };
+
+    // Moving: a second later the waves have stepped on, and a whole 8-step cycle (10 steps at 2.4 a second is 4 1/6 s) comes round.
+    const afternoon = at(1);
+    const first = await patch(afternoon);
+    const later = await patch(afternoon + 1_000);
+    expect(same(first, later), 'the open water one second later').toBe(false);
+    expect(colours(first), 'the water is waves, not one flat colour').toBeGreaterThan(3);
+    // The water lies under the ground, props and name plates, in the order of the approved page.
+    const water = (await campState(page)).water!;
+    expect(water.textures).toHaveLength(8);
+    expect(Object.values(water.depths).every(d => d < -10_000_000), JSON.stringify(water.depths)).toBe(true);
+    expect(water.depths.water).toBeLessThan(water.depths.shine);
+    expect(water.depths.shine).toBeLessThan(water.depths.foam);
+    expect(water.depths.foam).toBeLessThan(water.depths.boats);
+    expect(water.boats).toHaveLength(2);
+
+    // The light tints it like the rest of the camp: darker at evening than at midday, and still waves.
+    const evening = await patch(at(2));
+    expect(colours(evening)).toBeGreaterThan(3);
+    expect(mean(evening)).toBeLessThan(mean(first) * 0.95);
+    if (process.env.TASK_SHOTS) {
+      mkdirSync(process.env.TASK_SHOTS, { recursive: true });
+      const project = testInfo.project.name;
+      const dock = campMap.props.find(p => p.frame === 'dock-longboat')!;
+      for (const [phase, name] of [[0, 'morning'], [1, 'afternoon'], [2, 'evening']] as const) {
+        await page.evaluate(t => window.__cloudiatorCamp!.freezeClock(t), at(phase) + 4_100);
+        await page.evaluate(() => window.__cloudiatorCamp!.centerOn(23, 23, 0.5));
+        await nextFrames(page);
+        await page.screenshot({ path: `${process.env.TASK_SHOTS}/water-island-${name}-${project}.png` });
+        await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 2), dock);
+        await nextFrames(page);
+        await page.screenshot({ path: `${process.env.TASK_SHOTS}/water-dock-${name}-${project}.png` });
+      }
+    }
+  });
+
+  test('keeps the water still with reduced motion, the evening light still tinting it', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCamp(page);
+    const slot = await page.evaluate(() => window.__cloudiatorCamp!.world()!.slotIndex);
+    const at = (phase: number) => (slot - (slot % 3) + phase) * SLOT_MS + 1_200_000;
+    await page.evaluate(() => window.__cloudiatorCamp!.setWorld({ ...window.__cloudiatorCamp!.world()!, revision: 'water', actors: [] }));
+    for (let i = 0; i < 8; i += 1) await page.evaluate(() => window.__cloudiatorCamp!.emit('camera-zoom', { direction: 'out' }));
+    const canvas = page.locator('canvas').first();
+    // Two patches of open water, in the top-left and bottom-right corners of the view (the island's diamond never reaches them).
+    const picture = async (ms: number) => {
+      await page.evaluate(t => window.__cloudiatorCamp!.freezeClock(t), ms);
+      await nextFrames(page);
+      const box = (await canvas.boundingBox())!;
+      const clip = (x: number, y: number) => page.screenshot({ clip: { x, y, width: 120, height: 90 } }).then(png => png.toString('base64'));
+      return [await clip(box.x + 4, box.y + 4), await clip(box.x + box.width - 124, box.y + box.height - 94)];
+    };
+    const first = await picture(at(1));
+    expect((await campState(page)).reducedMotion).toBe(true);
+    for (const later of [1_000, 3_300, 61_000]) expect(await picture(at(1) + later), `${later} ms later`).toEqual(first);
+    // The foam holds its first frame and the boats stand at the start of their loops; no fish, no sparkle.
+    const water = (await campState(page)).water!;
+    expect(water.foam.every(name => name.endsWith('-0')), 'foam').toBe(true);
+    expect(water.wave).toBe(0);
+    expect(water.fish).toBeNull();
+    expect(water.shines).toBe(0);
+    const scene = readJson('public/assets/camp/water-scene.json') as { boats: { loop: [number, number][] }[] };
+    scene.boats.forEach((boat, i) => {
+      const start = worldToScreen(boat.loop[0][0], boat.loop[0][1]);
+      expect([water.boats[i].x, water.boats[i].y]).toEqual([Math.round(start.x), Math.round(start.y)]);
+    });
+    // The evening light still tints the still water.
+    expect(await picture(at(2))).not.toEqual(first);
   });
 
   for (const reduced of [false, true]) {

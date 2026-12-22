@@ -13,6 +13,7 @@ import campAnimalsAtlas from '../../public/assets/camp/animals.json';
 import campChristmasAtlas from '../../public/assets/camp/christmas.json';
 import campHomesAtlas from '../../public/assets/camp/homes.json';
 import campWaterAtlas from '../../public/assets/camp/water.json';
+import campWaterScene from '../../public/assets/camp/water-scene.json';
 import { actorAtlasKeys, type GearRecord } from './gear-looks';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
 import outpostAtlas from '../../public/assets/expeditions/outpost.json';
@@ -199,6 +200,8 @@ export type AssetManifest = {
   }[];
   campLife: CampLifeArt;
   campSeasonal: Record<string, CampSeasonalArt>;
+  /** The camp's moving water (2.0.6): its atlas key and the data file of the places (foam, boat loops, fish spots) in the map's tile coordinates. */
+  campWater: { atlas: string; scene: string; places: WaterScene };
   homes: HomeArt;
   raidArt: {
     atlas: string; dragon: Record<DragonPose, string>; tavin: string;
@@ -238,7 +241,8 @@ export type AssetManifest = {
 };
 
 type PhaserAtlas = { frames: Record<string, { frame: { x: number; y: number; w: number; h: number }; pivot: { x: number; y: number }; anchorPx: { x: number; y: number }; meta?: PropMeta }>; meta: { size: { w: number; h: number } } };
-type RawManifest = Omit<AssetManifest, 'atlases' | 'maps' | 'mapFiles'> & {
+type RawManifest = Omit<AssetManifest, 'atlases' | 'maps' | 'mapFiles' | 'campWater'> & {
+  campWater: { atlas: string; scene: string };
   atlases: Record<string, Omit<AtlasDef, 'key' | 'frames'>>;
   maps: MapFile[];
 };
@@ -260,6 +264,14 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'ui/schedule-cards.json': scheduleCardsAtlas, 'battle/closeups.json': closeupsAtlas,
   'homes/room.json': homesAtlas,
 };
+/** Where the camp's water draws its foam, boats and fish (tile coordinates, fractions included), keyed by the manifest's `campWater.scene`. */
+export type WaterScene = {
+  foam: { edge: string; x: number; y: number }[];
+  boats: { frame: string; loop: [number, number][]; seconds: number }[];
+  fish: [number, number][];
+};
+const WATER_SCENE_DATA: Record<string, WaterScene> = { 'camp/water-scene.json': campWaterScene as unknown as WaterScene };
+
 const MAP_DATA: Record<string, unknown> = {
   'camp/map.json': campMap, 'expeditions/woodland-map.json': woodlandMap,
   'expeditions/outpost-map.json': outpostMap, 'expeditions/mountain-map.json': mountainMap,
@@ -300,14 +312,16 @@ export function loadAssetManifest(): AssetManifest {
     if (!data) throw new Error(`Map data ${entry.data} is not bundled in src/game/assets.ts`);
     return data;
   });
-  cached = deepFreeze({ ...raw, atlases, maps, mapFiles: raw.maps });
+  const places = WATER_SCENE_DATA[raw.campWater.scene];
+  if (!places) throw new Error(`Water scene ${raw.campWater.scene} is not bundled in src/game/assets.ts`);
+  cached = deepFreeze({ ...raw, atlases, maps, mapFiles: raw.maps, campWater: { ...raw.campWater, places } });
   return cached;
 }
 
 /** Bootstrap textures. A seasonal image is requested separately when its theme is active. */
 export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
   const keys = [...actorAtlasKeys(manifest), 'npcs', 'effects', map.tilesAtlas, map.propsAtlas, ...manifest.pets.map(pet => pet.atlas)];
-  if (map.id === 'camp') keys.push(manifest.campLife.atlas, manifest.homes.entrance.atlas);
+  if (map.id === 'camp') keys.push(manifest.campLife.atlas, manifest.homes.entrance.atlas, manifest.campWater.atlas);
   return [...new Set(keys)];
 }
 

@@ -2,34 +2,29 @@ import type * as PhaserNS from 'phaser';
 import type { PartyBattleLog, PartyCombatant, PartyRole } from '@contracts/events';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { DungeonSiteId } from '@contracts/commands';
-import type { DyeId } from '@domain/dyes';
 import type { Dungeon, HiredRole } from '@domain/types';
 import type { ActionId, AssetManifest, Direction, EffectId } from './assets';
-import { atlasLayer, equippedWeapon, eyeShownLayers, layersFor, lookFor, tintFor } from './actors';
+import { lookFor } from './actors';
 import { activeExtras, dyeWait, NO_EXTRAS, nextDyeEndMs } from './dye-looks';
-import { dyeDetailsNow, keepDyeDetails, type DyeDetails } from './dye-swap';
-import { drawnLayer, dyedTextureKey, releaseTextures } from './dye-textures';
-import { layerAtlas } from './gear-looks';
-import { drawsDye, dyesDrawn, loadLookArt, lookArtReady, lookAtlasKeys, type DrawnLook } from './look-art';
-import { frameIndex, NPC_CLOTH } from './battle-stage';
+import { lookAtlasKeys } from './look-art';
 import type { SceneBridge } from './bridge';
 import { ZOOM_STEP } from './camera';
 import type { DungeonFightOrdinal, DungeonSceneState } from './dungeon-stage';
 import type { GladiatorLook } from './expedition-scene';
 import { gladiatorPose, journeyMap, type JourneyMap } from './expedition-path';
-import { clearOfLabel, CREATURE_FADE_MS, type LabelBox } from './expedition-creatures';
+import { CREATURE_FADE_MS } from './expedition-creatures';
 import type { JourneyPoint } from './expedition-stage';
 import { tileCentre, worldToScreen, type Point } from './iso';
 import { mapBackdrop } from './map-backdrops';
-import { createMapCamera, createMapLayer, NAME_LABEL_DEPTH, NAME_LABEL_STYLE, type MapLayer } from './map-layer';
+import { createMapCamera, createMapLayer, type MapLayer } from './map-layer';
 import { IMPACT_MS, partyAnimation, REACTION_MS } from './party-actions';
+import { createPartyPainter, MAJOR_TINT, partyArt, partyLook, partyUnitLook } from './party-painter';
 import { reducePartyReplay } from './party-replay';
 import { REPLAY_OUTRO_MS } from './replay';
-import { lookIdsFor, replayLookOf, type LookMap, type ReplayLook } from './replay-looks';
+import { lookIdsFor, type LookMap, type ReplayLook } from './replay-looks';
 import { serverNowMs } from './server-clock';
 
 type Phaser = typeof PhaserNS;
-type Sprite = PhaserNS.GameObjects.Sprite;
 type ScenicDungeon = Dungeon<DungeonSiteId>;
 type SeatLook = { id: string; gladiatorId: string | null; name: string; role: PartyRole; seat: number | null;
   silhouettes: readonly string[] } & ReplayLook;
@@ -47,20 +42,10 @@ type DungeonFrame = {
 
 const HIRED = { 'a hired Guard': 'guard', 'a hired Striker': 'striker', 'a hired Skirmisher': 'skirmisher' } as const;
 const FIGHTS = ['encounter-1', 'encounter-2', 'encounter-3', 'search-4'] as const;
-const MAJOR_TINT = 0xe69e90;
-/** The loader key of the dye details (2.0.4). */
-const DYE_DETAILS = 'dye-details';
 
 function actorNamed(world: WorldSnapshot | null, name: string): PublicActor | undefined {
   const matching = world?.actors.filter(actor => actor.name === name);
   return matching?.length === 1 ? matching[0] : undefined;
-}
-
-/** A party member's look: the replay's fixed snapshot when it has one, else the public actor's (2.0.4: its worn extras too; a bot wears none). */
-function partyLook(actor: PublicActor | undefined, gladiatorId: string | null, snapshot?: LookMap): ReplayLook {
-  if (snapshot) return replayLookOf(gladiatorId ? snapshot.get(gladiatorId) : null);
-  const bot = actor?.botTeam === 'ludus-nimbus';
-  return { appearance: actor?.appearance ?? null, skin: bot ? null : actor?.looks?.skin ?? null, ...(!bot && actor?.looks ? { extras: actor.looks } : {}) };
 }
 
 /** The public departure label is the only lineup before a fight log. Exact world matches supply appearance and the team marker. */
@@ -245,34 +230,17 @@ export function dungeonLeaderLook(dungeon: ScenicDungeon, departure: string | nu
     gladiator ? activeExtras(unit.extras, nowMs) : NO_EXTRAS) };
 }
 
-/**
- * How a dungeon unit is drawn at `nowMs`: a hireling in the neutral NPC grey; a gladiator with its skin and (2.0.4) its worn extras
- * (weapon skin, eyes, the dyes still running); a bot in its plain look.
- */
-export function dungeonUnitLook(unit: Pick<SeatLook, 'id' | 'role' | 'gladiatorId' | 'appearance' | 'skin' | 'extras' | 'silhouettes'>, manifest: AssetManifest,
-  nowMs: number): DrawnLook & { dyes: Readonly<Record<string, DyeId>> } {
-  if (unit.role === 'hireling') {
-    const layers = layersFor(unit.silhouettes);
-    return { layers, sleepLayers: layers, tint: { ...tintFor(unit.id), cloth: NPC_CLOTH }, dyes: {} };
-  }
-  const gladiator = unit.role === 'gladiator';
-  const look = lookFor(unit.appearance, unit.gladiatorId ?? unit.id, unit.silhouettes, gladiator ? unit.skin : null, manifest,
-    gladiator ? activeExtras(unit.extras, nowMs) : NO_EXTRAS);
-  return { layers: look.layers, sleepLayers: look.layers, tint: look.tint, dyes: look.dyes };
-}
+/** How a dungeon unit is drawn at `nowMs` (src/game/party-painter.ts). */
+export const dungeonUnitLook = partyUnitLook;
 
 /**
  * The actor atlases the dungeon loads for a picture: the gladiator and gear atlases, and (2.0.4) the pets atlas only when someone
  * drawn wears a weapon skin, equipment eyes or dye boots. Whether the dye details are needed comes with it.
  */
 export function dungeonArt(frame: DungeonFrame, manifest: AssetManifest, nowMs: number): { atlases: string[]; dyes: boolean } {
-  const looks = [...frame.party, ...frame.enemies].filter(unit => !unit.creature).map(unit => dungeonUnitLook(unit, manifest, nowMs));
-  return { atlases: lookAtlasKeys(manifest, looks), dyes: looks.some(drawsDye) };
+  return partyArt([...frame.party, ...frame.enemies], manifest, nowMs);
 }
 
-/** A drawn unit; `eyes` caches, per body frame, the layers an eyes look shows (null without eyes). */
-type Painted = { container: PhaserNS.GameObjects.Container; layers: { id: string; prefix: string; sprite: Sprite }[];
-  label: PhaserNS.GameObjects.Text; bar: PhaserNS.GameObjects.Graphics; key: string; eyes: Map<string, ReadonlySet<string>> | null };
 export type DungeonSceneDebug = DungeonFrame & { ready: boolean; phase: DungeonSceneState['phase'] | null;
   displayNowMs: number | null; following: boolean; camera: ReturnType<ReturnType<typeof createMapCamera>['view']> };
 type SceneInput = { state: DungeonSceneState; departure: string | null; world: WorldSnapshot | null; replay: boolean; paused: boolean; reduced: boolean; snapshot?: LookMap };
@@ -291,18 +259,8 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
   // The party renderer's final approach was named search-4 when its boss used the final search spot.
   if (journey.encounters.length === 4) journey.points['search-4'] = journey.points['encounter-4'];
   const groups = dungeonEnemyGroups(dungeon, journey), gladiator = manifest.actors.gladiator;
-  const sprites = new Map<string, Painted>(), effects: Sprite[] = [];
   let ready = false, disposed = false, failed = false, snap = true;
   let layer: MapLayer | null = null, current: SceneInput | null = null, frame: DungeonFrame | null = null;
-  /** 2.0.4: the dye details once loaded; when the drawn looks next change by a dye's end (at least hourly); art loading at runtime. */
-  let details: DyeDetails | null = dyeDetailsNow(deps.assetBase), relookAt = Infinity, loadingArt = false, artFailed = false;
-  /** Drops a unit's sprites; a dyed texture nobody else draws goes with them. */
-  const destroyView = (view: Painted) => {
-    const textures = view.layers.map(item => item.sprite.texture.key);
-    view.container.destroy(); view.label.destroy(); view.bar.destroy();
-    releaseTextures(scene, textures);
-  };
-
   class DungeonMapScene extends P.Scene {
     constructor() { super({ key: 'dungeon' }); }
 
@@ -321,8 +279,8 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
         const atlas = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${atlas.image}`, deps.atlasData[atlas.data] as object);
       }
-      if (!details && art.dyes) this.load.json(DYE_DETAILS, `${deps.assetBase}${gladiator.dyes.details}`);
-      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => { if (file.key !== DYE_DETAILS) fail('assets', `could not load ${file.key}`); });
+      painter.preloadDetails(this.load, art.dyes);
+      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => { if (!painter.isDetailsFile(file)) fail('assets', `could not load ${file.key}`); });
     }
 
     /** The art the first picture needs (the base atlases alone when the input cannot be read yet). */
@@ -342,10 +300,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
       try {
         this.cameras.main.setBackgroundColor(mapBackdrop(journey.map.id));
         layer = createMapLayer(P, this, manifest, journey.map);
-        if (!details && this.cache.json.exists(DYE_DETAILS)) {
-          details = this.cache.json.get(DYE_DETAILS) as DyeDetails;
-          keepDyeDetails(deps.assetBase, details);
-        }
+        painter.adoptDetails();
         camera.start(tileCentre(journey.points.start.x, journey.points.start.y));
         ready = true;
         this.tick();
@@ -361,7 +316,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
     tick() {
       const next = deps.input();
       // 2.0.4: a dye ended (or the hourly check is due): the same picture is painted again with the looks of now.
-      if (serverNowMs() >= relookAt && frame) { relookAt = Infinity; this.paint(frame, next.state.displayNowMs, next.reduced); }
+      if (painter.relookDue() && frame) this.paint(frame, next.state.displayNowMs, next.reduced);
       if (next !== current || !frame) {
         current = next;
         frame = dungeonFrame(dungeon, journey, next.state, next.departure, next.world, gladiator.walk.tilesPerSecond,
@@ -376,115 +331,18 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
 
     paint(frame: DungeonFrame, now: number, reduced: boolean) {
       const drawn = [...frame.party, ...frame.enemies, ...frame.waiting.map(enemy => idleEnemy(enemy, now))];
-      const ids = new Set(drawn.map(unit => unit.id));
-      for (const [id, view] of sprites) {
-        if (ids.has(id)) continue;
-        destroyView(view); sprites.delete(id);
-      }
-      const labels: LabelBox[] = [];
-      const wallNow = serverNowMs();
-      for (const unit of drawn) this.drawUnit(unit, labels, reduced, wallNow);
-      const dyeEnd = nextDyeEndMs(drawn.filter(unit => unit.role === 'gladiator').map(unit => unit.extras), wallNow);
-      const wait = dyeWait(dyeEnd, wallNow);
-      relookAt = wait === null ? Infinity : wallNow + wait;
-      let index = 0;
-      if (!reduced) for (const impact of frame.impacts) {
-        const target = drawn.find(unit => unit.id === impact.target);
-        if (!target) continue;
-        const animation = manifest.animations[manifest.effects[impact.effect]];
-        const name = animation.frames[frameIndex(animation, impact.elapsedMs)];
-        const sprite = effects[index] ?? (effects[index] = this.add.sprite(0, 0, 'effects', name).setDepth(NAME_LABEL_DEPTH + 2));
-        sprite.setFrame(name).setPosition(target.feet.x, target.feet.y - 22 * target.scale).setVisible(true);
-        if (impact.sweep) sprite.setTint(MAJOR_TINT); else sprite.clearTint();
-        index++;
-      }
-      for (; index < effects.length; index += 1) effects[index].setVisible(false);
-    }
-
-    /**
-     * A look whose art is not here yet is drawn in its plain look until its atlases (the pets atlas) load, and undyed until the dye
-     * details load; then the picture is painted again. Art that failed to load is not asked for again.
-     */
-    lookNow(unit: Unit, nowMs: number): DrawnLook & { dyes: Readonly<Record<string, DyeId>> } {
-      const look = dungeonUnitLook(unit, manifest, nowMs);
-      if (!lookArtReady(this, manifest, look, details) && !loadingArt && !artFailed) {
-        loadingArt = true;
-        void loadLookArt(this, manifest, deps.atlasData, deps.assetBase, look).then(loaded => { details ??= loaded; }, () => { artFailed = true; })
-          .then(() => { loadingArt = false; this.repaint(); });
-      }
-      return lookArtReady(this, manifest, { ...look, dyes: {} }, details) ? look : dungeonUnitLook({ ...unit, extras: undefined }, manifest, nowMs);
+      painter.paint(drawn, frame.impacts, reduced);
     }
 
     /** Paints the current picture again (new art arrived). */
     repaint() {
       if (frame && ready && !disposed && !failed) this.paint(frame, current?.state.displayNowMs ?? 0, current?.reduced ?? false);
     }
-
-    drawUnit(unit: Unit, labels: LabelBox[], reduced: boolean, nowMs: number) {
-      const creature = manifest.actors.creatures.find(value => value.id === unit.creature);
-      const look = creature ? null : this.lookNow(unit, nowMs);
-      const dyes = look ? dyesDrawn(look, details) : {};
-      const layers = look ? look.layers : [''], atlasOf = (id: string) => creature?.atlas ?? layerAtlas(id, manifest);
-      const textureOf = (id: string) => creature ? creature.atlas : Object.hasOwn(dyes, atlasLayer(id)) ? dyedTextureKey(atlasLayer(id), dyes[atlasLayer(id)]) : atlasOf(id);
-      const weapon = equippedWeapon(unit.silhouettes);
-      const variant = unit.action === 'attack' && weapon ? gladiator.attackVariants[weapon] : undefined;
-      const back = unit.facing === 'ne' || unit.facing === 'nw';
-      const creatureAction = creature?.animations[unit.action as keyof typeof creature.animations];
-      const directions = creature ? creatureAction ?? creature.animations.idle! : gladiator.animations[variant || unit.action];
-      const animation = manifest.animations[back && directions.ne ? directions.ne : directions.se];
-      const milliseconds = reduced ? (unit.action === 'defeat' ? Number.MAX_SAFE_INTEGER : 0) : unit.animationMs;
-      const frame = animation.frames[frameIndex(animation, milliseconds)];
-      const lookKey = [...layers.map(textureOf), ...layers, look?.tint.skin, look?.tint.cloth, look?.tint.hair, unit.tint].join('|');
-      let view = sprites.get(unit.id);
-      if (view?.key !== lookKey) {
-        const old = view;
-        const art = layers.map(id => {
-          const prefix = atlasLayer(id);
-          const drawn = creature ? { texture: creature.atlas, tint: null } : drawnLayer(this, manifest, id, dyes, details);
-          const sprite = this.add.sprite(0, 0, drawn.texture, creature ? frame : frame.replace(/^body\//, `${prefix}/`));
-          const tintKey = look ? drawn.tint : null;
-          if (unit.tint !== null) sprite.setTint(unit.tint);
-          else if (tintKey && look) sprite.setTint(look.tint[tintKey]);
-          return { id, prefix, sprite };
-        });
-        if (old) destroyView(old);
-        view = { key: lookKey, layers: art, container: this.add.container(0, 0, art.map(item => item.sprite)),
-          label: this.add.text(0, 0, '', NAME_LABEL_STYLE).setOrigin(0.5, 1).setDepth(NAME_LABEL_DEPTH).setResolution(2),
-          bar: this.add.graphics().setDepth(NAME_LABEL_DEPTH + 1), eyes: layers.some(id => atlasLayer(id) !== id) ? new Map() : null };
-        sprites.set(unit.id, view);
-      }
-      for (const { prefix, sprite } of view.layers) {
-        const name = creature ? frame : frame.replace(/^body\//, `${prefix}/`);
-        if (sprite.frame.name !== name) sprite.setFrame(name);
-      }
-      // An eyes look shows its weapon and shield behind or in front as the pose turns (cached per look and frame).
-      if (view.eyes) {
-        const suffix = frame.replace(/^body\//, '');
-        let shown = view.eyes.get(suffix);
-        if (!shown) view.eyes.set(suffix, shown = eyeShownLayers(layers, suffix));
-        for (const { id, sprite } of view.layers) if (sprite.visible !== shown.has(id)) sprite.setVisible(shown.has(id));
-      }
-      const x = Math.round(unit.feet.x), y = Math.round(unit.feet.y), flipped = unit.facing === 'sw' || unit.facing === 'nw';
-      view.container.setPosition(x, y).setDepth(y).setScale(flipped ? -unit.scale : unit.scale, unit.scale).setAlpha(unit.alpha);
-      view.label.setText(unit.role === 'bot' ? `${unit.name} · BOT` : unit.name).setAlpha(unit.alpha);
-      // Show friendly names and the distinct major. Ordinary enemies in a tight group share the space with fight effects.
-      const labelVisible = !creature || unit.role === 'major';
-      view.label.setVisible(labelVisible);
-      if (labelVisible) {
-        const box = { x, y: y - (unit.action === 'defeat' ? 20 : 45 * unit.scale), width: view.label.width, height: view.label.height };
-        for (const above of labels) box.y = clearOfLabel(box, above);
-        view.label.setPosition(box.x, box.y);
-        labels.push(box);
-      }
-      view.bar.clear().setAlpha(unit.alpha);
-      if (unit.hp !== null && unit.max) {
-        view.bar.fillStyle(0x1a1423, 1).fillRect(x - 13, y + 4, 26, 4);
-        view.bar.fillStyle(creature ? 0xd78175 : 0x8ad399, 1).fillRect(x - 12, y + 5, Math.round(24 * unit.hp / unit.max), 2);
-      }
-    }
   }
 
   const scene = new DungeonMapScene();
+  const painter = createPartyPainter(P, scene, { manifest, atlasData: deps.atlasData, assetBase: deps.assetBase, repaint: () => scene.repaint(),
+    options: { bar: 'feet', creatureNames: false } });
   const camera = createMapCamera(P, scene, { map, zoom: ZOOM_STEP, bridge: deps.bridge, reducedMotion: () => deps.input().reduced,
     live: () => ready && !disposed && !failed });
   function fail(reason: 'assets' | 'error', message: string) {

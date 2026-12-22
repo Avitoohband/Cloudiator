@@ -49,6 +49,7 @@ import { SLEEP_BODY_CENTRE, SLEEP_NAME_LIFT, createZzz, destroyZzz, drawZzz, ens
 import { CampLifeScene, type AnimalControl, type CampLifeDebug } from './camp-life-scene';
 import type { CampAnimalId } from './camp-life';
 import { createOptionalCampLayer } from './optional-camp-layer';
+import { YOU_GOLD, YOU_RING, YOU_TAG_STYLE } from './you-mark';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -526,8 +527,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         overlay = this.add.rectangle(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, bounds.width + 8000, bounds.height + 8000, 0xffffff, 0).setDepth(2_000_000);
         ring = this.add.ellipse(0, 0, 30, 14).setStrokeStyle(2, 0xffe48f).setVisible(false);
         hoverRing = this.add.ellipse(0, 0, 32, 12).setStrokeStyle(2, 0xf2c66b).setAlpha(0.95).setVisible(false);
-        markRing = this.add.ellipse(0, 0, 46, 22).setStrokeStyle(3, 0xffd34d).setVisible(false);
-        markTag = this.add.text(0, 0, 'You', { fontFamily: 'monospace', fontSize: '10px', fontStyle: 'bold', color: '#2a1d05', backgroundColor: '#ffd34d', padding: { x: 4, y: 1 } })
+        markRing = this.add.ellipse(0, 0, YOU_RING.width, YOU_RING.height).setStrokeStyle(YOU_RING.line, YOU_GOLD).setVisible(false);
+        markTag = this.add.text(0, 0, 'You', YOU_TAG_STYLE)
           .setOrigin(0.5, 1).setDepth(2_000_003).setResolution(2).setVisible(false);
         this.buildNpcs();
         campLife = new CampLifeScene(this, manifest, control => deps.onAnimalControl?.(control), frame => deps.onTalk?.(frame));

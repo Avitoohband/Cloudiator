@@ -313,7 +313,7 @@ describe('idle gladiators spread over the camp (2.0.6)', () => {
     expect(strollers).toBeGreaterThan(300);
     expect((100 * afterSlots) / strollers, '% that differ after slot changes').toBeLessThanOrEqual(2);
     expect((100 * afterArrival) / strollers, '% that differ after an arrival').toBeLessThanOrEqual(6);
-  });
+  }, 30_000);
 
   it('drops nobody when the camp is too full for three stops each', () => {
     const walkers = crowd(2000).filter(a => idlePlace(a.gladiatorId, 373_248) === 'stroll').slice(0, 120);

@@ -1241,11 +1241,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         latestPatch={game.latestPatch} onChangeLook={openLook} onOpenMenu={show} onCreate={joining.offer} titles={noticeTitles} rules={game.rules} location={ownLocation}
         hideVisitorJoin={promo.visible} visitorJoinRef={visitorJoin} onOpenGameInfo={game.session.status === 'signed-in' ? undefined : promo.dismiss} />
       {promo.visible && <PromoWelcome onDismiss={dismissWelcome} />}
-      {giftShown && owner && <WelcomeGiftCard name={owner.name} state={gift.view} failed={gift.failed}
+      {giftShown && owner && <WelcomeGiftCard name={owner.name} state={gift.view} failed={gift.failed} stillBusy={gift.stillBusy}
         onClaim={() => void gift.claim().then(outcome => { if (outcome === 'gone') focusCamp(); })}
         onLater={closeGift} onClose={closeGift}
         onOpenBag={() => { if (gift.view === 'claimed') gift.hide(); else gift.reopen(); show('inventory'); }} />}
-      {crewGiftShown && crewGift.gift && <GiftCard gift={crewGift.gift} state={crewGift.view} failed={crewGift.failed}
+      {crewGiftShown && crewGift.gift && <GiftCard gift={crewGift.gift} state={crewGift.view} failed={crewGift.failed} stillBusy={crewGift.stillBusy}
         onClaim={() => void crewGift.claim()}
         onLater={closeCrewGift} onClose={closeCrewGift}
         onOpenBag={() => { if (crewGift.view === 'claimed') crewGift.hide(); else crewGift.reopen(); show('inventory'); }} />}

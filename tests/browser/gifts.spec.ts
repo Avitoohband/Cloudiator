@@ -15,12 +15,15 @@ const APOLOGY: OpenGift = { giftId: 'frozen-day-apology', title: 'Sorry about th
   gold: 200, healthPotions: 3, staminaPotions: 3, refillStamina: true, closesAtMs: Date.UTC(2026, 0, 5) };
 const VALUE: GiftValue = { giftId: APOLOGY.giftId, gold: 200, healthPotions: 3, staminaPotions: 3, staminaRefilled: true };
 const CLAIMED = 'Added: 3 Health potions, 3 Stamina potions, 200 gold and full stamina.';
+const WAITING = 'A new slot is starting. Your gift comes in a minute.';
+const STILL_BUSY = 'The camp is still busy. Try again in a minute.';
 const card = (page: Page) => page.locator('[data-gift]');
 const button = (page: Page, name: string) => card(page).getByRole('button', { name, exact: true });
 type Reply = 'ok' | 'inventory-full' | 'redeemed' | 'expired' | 'unavailable' | 'processing';
 
 /** A signed-in player whose open_gifts says `gifts`; the command route stands in for SQL72's claim. */
-async function player(page: Page, options: { gifts?: OpenGift[]; welcome?: WelcomeGiftStatus; failRead?: boolean; replies?: Reply[] } = {}) {
+async function player(page: Page, options: { gifts?: OpenGift[]; welcome?: WelcomeGiftStatus; failRead?: boolean; replies?: Reply[]; clock?: boolean } = {}) {
+  if (options.clock) await page.clock.install();
   const user = await seedSession(page.context());
   let owner: OwnerState = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(NOW / 4_800_000) };
   owner.inbox = { ...owner.inbox, notificationsSeenMs: NOW };
@@ -163,6 +166,64 @@ test.describe('Gift card with the live transport', () => {
     await expect(card(page).getByRole('status')).toHaveText(CLAIMED);
     expect(commands).toHaveLength(2);
     expect(commands[1]).toEqual(commands[0]);
+    await expect(card(page).getByText(WAITING)).toHaveCount(0);
+  });
+
+  // 2.0.6 Task 14: a claim made while a slot starts waits for the server and claims itself. The page clock is faked, so each 10 s wait is
+  // one fast-forward once the sends so far have been answered (`sent` of them).
+  async function nextTry(page: Page, commands: ClaimGiftCommand[], sent: number) {
+    await expect.poll(() => commands.length).toBe(sent);
+    await page.waitForTimeout(250);
+    await page.clock.fastForward(10_000);
+  }
+
+  test('a claim while a slot starts shows a waiting line, then the gift, all with one operation (gift card)', async ({ page }, testInfo) => {
+    const { commands } = await player(page, { gifts: [APOLOGY], replies: ['processing', 'processing', 'processing'], clock: true });
+    await button(page, 'Claim gift').click();
+    await expect(button(page, 'Claiming…')).toBeDisabled();
+    await expect(card(page).getByRole('status')).toHaveText(WAITING);
+    await expect(button(page, 'Waiting…')).toBeDisabled();
+    await expect(button(page, 'Later')).toBeEnabled();
+    expect(commands).toHaveLength(2);
+    if (process.env.TASK_SHOTS) await page.screenshot({ path: `${process.env.TASK_SHOTS}/gift-waiting-${testInfo.project.name}.png` });
+    await nextTry(page, commands, 2);
+    await expect(card(page).getByRole('status')).toHaveText(WAITING);
+    await nextTry(page, commands, 3);
+    await expect(card(page).getByRole('status')).toHaveText(CLAIMED);
+    expect(new Set(commands.map(c => c.operationId)).size).toBe(1);
+    await expect(button(page, 'Open bag')).toBeFocused();
+  });
+
+  for (const how of ['Later', '×', 'Escape'] as const) {
+    test(`${how} while it waits closes the card and stops the tries (gift card)`, async ({ page }) => {
+      const { commands } = await player(page, { gifts: [APOLOGY], replies: Array(8).fill('processing'), clock: true });
+      await button(page, 'Claim gift').click();
+      await expect(card(page).getByRole('status')).toHaveText(WAITING);
+      await expect(button(page, 'Later')).toBeFocused();
+      if (how === 'Escape') await page.keyboard.press('Escape');
+      else await (how === 'Later' ? button(page, 'Later') : button(page, 'Close')).click();
+      await expect(card(page)).toHaveCount(0);
+      for (let i = 0; i < 3; i += 1) { await page.waitForTimeout(250); await page.clock.fastForward(10_000); }
+      await page.waitForTimeout(250);
+      expect(commands).toHaveLength(2);
+      // A new load offers the gift as usual, and Claim works again.
+      await load(page);
+      await expect(button(page, 'Claim gift')).toBeEnabled();
+    });
+  }
+
+  test('a busy server for the whole wait ends with the busy alert and Claim gift back (gift card)', async ({ page }) => {
+    const { commands } = await player(page, { gifts: [APOLOGY], replies: Array(30).fill('processing'), clock: true });
+    await button(page, 'Claim gift').click();
+    for (let sent = 2; sent <= 14; sent += 1) {
+      if (await card(page).getByRole('alert').count()) break;
+      await nextTry(page, commands, sent);
+    }
+    await expect(card(page).getByRole('alert')).toHaveText(STILL_BUSY);
+    await expect(button(page, 'Claim gift')).toBeEnabled();
+    await expect(card(page).getByText(WAITING)).toHaveCount(0);
+    expect(commands.length).toBeLessThanOrEqual(14);
+    expect(new Set(commands.map(c => c.operationId)).size).toBe(1);
   });
 
   test('an unanswered claim is sent again with the same operation (gift card)', async ({ page }) => {

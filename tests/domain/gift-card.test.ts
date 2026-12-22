@@ -9,7 +9,8 @@ import type { GiftView } from '../../src/features/gifts/useGifts';
 const GIFT: OpenGift = { giftId: 'frozen-day-2026-12', title: 'Sorry for the frozen day', message: 'Thank you for your patience.', gold: 200,
   healthPotions: 3, staminaPotions: 3, refillStamina: true, closesAtMs: Date.UTC(2027, 0, 5) };
 const noop = () => undefined;
-const html = (state: GiftView, gift: OpenGift = GIFT) => renderToStaticMarkup(createElement(GiftCard, { gift, state, failed: false,
+const html = (state: GiftView, gift: OpenGift = GIFT, failure: { failed: boolean; stillBusy: boolean } = { failed: false, stillBusy: false }) =>
+  renderToStaticMarkup(createElement(GiftCard, { gift, state, ...failure,
   onClaim: noop, onLater: noop, onOpenBag: noop, onClose: noop }));
 
 describe('GiftCard', () => {
@@ -36,5 +37,19 @@ describe('GiftCard', () => {
     const markup = html('ready');
     expect(markup).toContain('Claim gift');
     expect(markup).toContain('Claim it by 4 January.');
+  });
+
+  it('while a claim waits for a new slot: the status line says so, Claim reads Waiting…, Later stays on', () => {
+    const markup = html('waiting');
+    expect(markup).toMatch(/<p[^>]*role="status"[^>]*>A new slot is starting\. Your gift comes in a minute\.<\/p>/);
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Waiting…<\/button>/);
+    expect(markup).toMatch(/<button(?![^>]*disabled)[^>]*>Later<\/button>/);
+  });
+
+  it('says the camp is busy only after a busy server, any other failure keeps the old line', () => {
+    expect(html('ready', GIFT, { failed: true, stillBusy: true })).toContain('The camp is still busy. Try again in a minute.');
+    const other = html('ready', GIFT, { failed: true, stillBusy: false });
+    expect(other).toContain('The gift could not be claimed. Try again in a moment.');
+    expect(other).not.toContain('still busy');
   });
 });

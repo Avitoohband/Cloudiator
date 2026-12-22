@@ -10,10 +10,12 @@ export type MenuPlace = 'left' | 'right' | 'bottom';
 export type MenuLists = 'scroll' | 'pages';
 export type MenuSize = 'small' | 'medium' | 'large';
 export type MenuWidth = 'standard' | 'wide';
-export type MenuPrefs = { pinned: boolean; place: MenuPlace; lists: MenuLists; size: MenuSize; width: MenuWidth };
+/** 2.0.6: how tall a phone's menu sheet first opens (the text size is Small, Medium or Large on its own). */
+export type PhoneSheet = 'half' | 'full';
+export type MenuPrefs = { pinned: boolean; place: MenuPlace; lists: MenuLists; size: MenuSize; width: MenuWidth; phoneSheet: PhoneSheet };
 export const MENU_PLACES: readonly MenuPlace[] = ['left', 'right', 'bottom'];
 export const MENU_SIZES: readonly MenuSize[] = ['small', 'medium', 'large'];
-export const DEFAULT_MENU_PREFS: MenuPrefs = { pinned: false, place: 'left', lists: 'scroll', size: 'medium', width: 'standard' };
+export const DEFAULT_MENU_PREFS: MenuPrefs = { pinned: false, place: 'left', lists: 'scroll', size: 'medium', width: 'standard', phoneSheet: 'half' };
 export function nextMenuSize(size: MenuSize): MenuSize {
   return MENU_SIZES[(MENU_SIZES.indexOf(size) + 1) % MENU_SIZES.length];
 }
@@ -36,13 +38,16 @@ function savedObject(raw: string | null): Record<string, unknown> | null {
 export function parseMenuPrefs(raw: string | null): MenuPrefs {
   const value = savedObject(raw);
   if (!value) return DEFAULT_MENU_PREFS;
-  const { pinned, place, lists, size, width } = value;
+  const { pinned, place, lists, size, width, phoneSheet } = value;
+  const savedSize = MENU_SIZES.includes(size as MenuSize) ? size as MenuSize : DEFAULT_MENU_PREFS.size;
   return {
     pinned: pinned === true,
     place: MENU_PLACES.includes(place as MenuPlace) ? (place as MenuPlace) : DEFAULT_MENU_PREFS.place,
     lists: lists === 'scroll' || lists === 'pages' ? lists : DEFAULT_MENU_PREFS.lists,
-    size: MENU_SIZES.includes(size as MenuSize) ? size as MenuSize : DEFAULT_MENU_PREFS.size,
+    size: savedSize,
     width: width === 'wide' ? width : DEFAULT_MENU_PREFS.width,
+    // A device saved on Large before this choice existed (no phoneSheet) keeps its tall menus; a bad value counts as missing.
+    phoneSheet: phoneSheet === 'half' || phoneSheet === 'full' ? phoneSheet : savedSize === 'large' ? 'full' : DEFAULT_MENU_PREFS.phoneSheet,
   };
 }
 

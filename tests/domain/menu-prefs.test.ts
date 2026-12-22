@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('the menu preferences (pin and position)', () => {
   it('start on the left, unpinned, and a missing or bad value means that', () => {
-    expect(DEFAULT_MENU_PREFS).toEqual({ pinned: false, place: 'left', lists: 'scroll', size: 'medium', width: 'standard' });
+    expect(DEFAULT_MENU_PREFS).toEqual({ pinned: false, place: 'left', lists: 'scroll', size: 'medium', width: 'standard', phoneSheet: 'half' });
     for (const raw of [null, '', 'nope', '{', '[]', '"right"', '{"pinned":"yes","place":"top"}', '{"pinned":1}']) {
       expect(parseMenuPrefs(raw), String(raw)).toEqual(DEFAULT_MENU_PREFS);
     }

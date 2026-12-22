@@ -1280,26 +1280,21 @@ html body .shell :where(:focus-visible) {
     touch-action: pan-y;
   }
 
-  /* Patch 1.9 Task 30: a menu of pages opens tall (Avi's choice 2), clear of the chip row above it. */
-  .surface[data-sheet-tall] {
-    --sheet-large-height: max(62dvh, calc(100dvh - 96px));
-  }
-
-  .surface[data-menu-size='large'][data-sheet-tall],
+  /* 2.0.6: "Menus open" decides the height and Small, Medium and Large only the text. Half screen is 62dvh for every menu and size; Full screen
+     (Settings), the handle and a panel's own view open the tall sheet, clear of the chip row above it. */
+  .surface[data-sheet-full],
   .surface[data-sheet-expanded] {
+    --sheet-large-height: max(62dvh, calc(100dvh - 96px));
     height: calc(var(--sheet-large-height) / var(--menu-zoom));
   }
 
-  .surface[data-menu-size='small']:not([data-sheet-expanded]) {
-    height: calc(48dvh / var(--menu-zoom));
-  }
-
-  .surface[data-menu-size='medium']:not([data-sheet-expanded]) {
+  .surface:not([data-sheet-full]):not([data-sheet-expanded]) {
     height: calc(62dvh / var(--menu-zoom));
   }
 
   /* Patch 1.9 Task 30 fix round 3: while an arrival banner shows under the chip, the tall sheet starts below it (see the end of the file). */
-  .shell[data-arrival] .surface[data-sheet-tall] {
+  .shell[data-arrival] .surface[data-sheet-full],
+  .shell[data-arrival] .surface[data-sheet-expanded] {
     --sheet-large-height: max(62dvh, calc(100dvh - var(--menu-clear-top, 148px)));
   }
 }

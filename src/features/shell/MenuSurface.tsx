@@ -4,7 +4,9 @@
 // scrolls internally and closes with its × button or, on touch, a swipe down on its handle. It renders outside the camp
 // view's element, so the camp's key handlers never see keystrokes typed here.
 // Patch 1.9 Task 30: a slot at the panel's own bottom edge, outside the part that scrolls, for a paged list's bar (`PanelFooter`);
-// a paged menu (`paged`) opens as a tall sheet on a phone.
+// a paged menu (`paged`) is marked tall.
+// 2.0.6: on a phone "Menus open" (`phoneSheet`) decides the sheet's height (62dvh, or tall for Full screen) and the size only the text;
+// the handle (`sheetExpanded`) and a panel's own view (`chrome`) make it tall for the visit.
 // 2.0.4 part 3 (Decision 1): the panel of the framed menu window. Its header shows the menu's pixel icon, "Cloudiator · Camp", the menu's
 // name, the owner's figures (`facts`) and ×, and in the chooser layout "☰ Menu" (`onMenu`); the Lists and Size choices sit in the
 // footer beside the panel's own slot, and Size zooms the body and that slot only. A panel inside may take the chrome (`useMenuChrome`):
@@ -35,7 +37,7 @@ export function MenuSurface({ menu, open, covered = false, paged = false, facts 
   onMenu?(): void;
   onClose(): void; children: ReactNode;
 }) {
-  const [{ lists, size, width }, setPrefs] = useMenuPrefs();
+  const [{ lists, size, width, phoneSheet }, setPrefs] = useMenuPrefs();
   const surface = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -64,6 +66,7 @@ export function MenuSurface({ menu, open, covered = false, paged = false, facts 
   return (
     <section ref={holdPanel} id={`menu-${menu.id}`} className={styles.surface} role="dialog" aria-label={menu.label} tabIndex={-1} hidden={!open}
       data-menu-surface={menu.id} data-menu-size={size} data-sheet-expanded={sheetExpanded || chrome ? '' : undefined}
+      data-sheet-full={phoneSheet === 'full' ? '' : undefined}
       data-menu-width={width} data-rail-hidden={chrome ? '' : undefined}
       data-sheet-tall={paged || chrome ? '' : undefined} data-paged={paged && lists === 'pages' ? '' : undefined}
       data-covered={covered ? '' : undefined} inert={covered || undefined} onKeyDown={escape}>

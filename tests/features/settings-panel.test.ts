@@ -125,6 +125,28 @@ it('names the header buttons by the current choice and changes them (menus 2.0)'
   expect(size.props.children).toBe('M');
   size.props.onClick!();
   expect(draw().find(node => node.props['aria-label'] === 'Menu size: Large')!.props.children).toBe('L');
-  expect(JSON.parse(data.get(MENU_PREFS_KEY)!)).toEqual({ pinned: false, place: 'left', lists: 'pages', size: 'large', width: 'standard' });
+  expect(JSON.parse(data.get(MENU_PREFS_KEY)!)).toEqual({ pinned: false, place: 'left', lists: 'pages', size: 'large', width: 'standard', phoneSheet: 'half' });
   expect(readMenuPrefs().size).toBe('large');
+});
+
+// 2.0.6: "Menus open" decides how tall a phone's sheet first opens; Size only the text. A phone-only row.
+it('offers Menus open (Half screen or Full screen) on a phone only (2.0.6)', () => {
+  hooks.reset();
+  let prefs = { ...DEFAULT_MENU_PREFS };
+  const draw = (compact: boolean) => render(() => SettingsPanel({ prefs, onChange: change => { prefs = { ...prefs, ...change }; },
+    labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact, seasonal }));
+  const tree = draw(true);
+  const heading = tree.find(node => node.props.children === 'Menus open');
+  expect(heading).toBeDefined();
+  const group = tree.find(node => node.props.role === 'radiogroup' && node.props['aria-labelledby'] === heading!.props.id)!;
+  expect(group).toBeDefined();
+  const inputs = elements(group).filter(node => node.type === 'input');
+  expect(inputs.map(node => [node.props.value, node.props.checked])).toEqual([['half', true], ['full', false]]);
+  expect(elements(group).filter(node => node.type === 'span').map(node => node.props.children)).toEqual(['Half screen', 'Full screen']);
+  expect(tree.find(node => node.props.id === group.props['aria-describedby'])?.props.children)
+    .toBe('How a menu first opens on this phone. You can still drag it.');
+  inputs[1].props.onChange!();
+  expect(prefs.phoneSheet).toBe('full');
+  hooks.reset();
+  expect(draw(false).some(node => node.props.children === 'Menus open')).toBe(false);
 });

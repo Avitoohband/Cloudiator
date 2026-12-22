@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => { hooks.reset(); vi.unstubAllGlobals(); });
 
-type Props = { children?: ReactNode; 'data-testid'?: string; 'data-menu-size'?: string; 'data-sheet-expanded'?: string;
+type Props = { children?: ReactNode; 'data-testid'?: string; 'data-menu-size'?: string; 'data-sheet-expanded'?: string; 'data-sheet-full'?: string;
   'aria-label'?: string; 'aria-expanded'?: boolean; 'aria-hidden'?: boolean | string; tabIndex?: number;
   onClick?(): void; onPointerDown?(event: ReactPointerEvent<HTMLDivElement>): void; onPointerUp?(event: ReactPointerEvent<HTMLDivElement>): void;
   onPointerCancel?(): void };
@@ -89,5 +89,20 @@ it('keeps the handle decorative, expands by pointer and forgets it on close (men
   host.draw().top.props.onPointerUp!(host.pointer(200));
   expect(host.draw().open).toBe(false);
   host.reopen();
+  expect(host.draw().surface.props['data-sheet-expanded']).toBeUndefined();
+});
+
+it('marks the sheet full by the Menus open choice, apart from the handle (2.0.6)', () => {
+  const host = sheet();
+  expect(host.draw().surface.props['data-sheet-full']).toBeUndefined();
+  writeMenuPrefs({ phoneSheet: 'full' });
+  expect(host.draw().surface.props['data-sheet-full']).toBe('');
+  expect(host.draw().surface.props['data-sheet-expanded']).toBeUndefined();
+  host.draw().handle.props.onClick!();
+  expect(host.draw().surface.props['data-sheet-expanded']).toBe('');
+  writeMenuPrefs({ phoneSheet: 'half' });
+  expect(host.draw().surface.props['data-sheet-full']).toBeUndefined();
+  expect(host.draw().surface.props['data-sheet-expanded']).toBe('');
+  host.close(); host.draw(); host.reopen();
   expect(host.draw().surface.props['data-sheet-expanded']).toBeUndefined();
 });

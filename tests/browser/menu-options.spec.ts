@@ -143,12 +143,13 @@ test.describe('small phone menus', () => {
     expect(await menu.evaluate(element => getComputedStyle(element).zoom)).toBe('0.8');
   });
 
-  test('a phone sheet opens at its size and its handle expands it (menus 2.0)', async ({ page }) => {
+  // 2.0.6 (Task 5): the sheet's height no longer follows Size (48dvh at Small before); "Menus open" decides it, and Size only the text.
+  test('a phone sheet opens at half screen whatever the size and its handle expands it for the visit (menus 2.0, 2.0.6)', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
     let menu = await openMenu(page, 'Gladiators');
     const expectHeight = async (fraction: number) => expect(Math.abs(await height(menu) - 780 * fraction)).toBeLessThan(3);
-    await expectHeight(0.48);
+    await expectHeight(0.62);
     await menu.getByTestId('sheet-handle').click();
     await expect(menu).toHaveAttribute('data-sheet-expanded', '');
     const expanded = await height(menu);
@@ -156,7 +157,7 @@ test.describe('small phone menus', () => {
     expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).size, MENU_PREFS_KEY)).toBe('small');
     await closeMenu(page); menu = await openMenu(page, 'Gladiators');
     await expect(menu).not.toHaveAttribute('data-sheet-expanded', '');
-    await expectHeight(0.48);
+    await expectHeight(0.62);
 
     await menu.getByRole('button', { name: 'Menu size: Small', exact: true }).click();
     await expect(menu).toHaveAttribute('data-menu-size', 'medium');
@@ -170,21 +171,123 @@ test.describe('small phone menus', () => {
     await menu.getByRole('button', { name: 'Menu size: Medium', exact: true }).click();
     await closeMenu(page); menu = await openMenu(page, 'Gladiators');
     await expect(menu).toHaveAttribute('data-menu-size', 'large');
-    expect(Math.abs(await height(menu) - expanded)).toBeLessThan(3);
+    // Large is a text size now: a paged menu no longer opens tall by it.
+    await expectHeight(0.62);
 
-    // A non-paged menu's own Large stays at today's 62%; its handle must expand to that same height.
+    // A short menu's handle expands to the same tall height.
     const settings = await openMenu(page, 'Settings');
-    const largeSettings = await height(settings);
+    await expect(settings).toHaveAttribute('data-menu-size', 'large');
+    expect(Math.abs(await height(settings) - 780 * 0.62)).toBeLessThan(3);
     await settings.getByRole('button', { name: 'Menu size: Large', exact: true }).click();
-    expect(Math.abs(await height(settings) - 780 * 0.48)).toBeLessThan(3);
+    expect(Math.abs(await height(settings) - 780 * 0.62)).toBeLessThan(3);
     const settingsHandle = settings.getByTestId('sheet-handle');
     await expect(settingsHandle).toHaveAttribute('aria-hidden', 'true');
     await settingsHandle.click();
     await expect(settings).toHaveAttribute('data-sheet-expanded', '');
-    expect(Math.abs(await height(settings) - largeSettings)).toBeLessThan(3);
+    expect(Math.abs(await height(settings) - expanded)).toBeLessThan(3);
     // Keyboard users choose the size with the named footer button; the decorative handle has no tab stop.
     const sizeButton = settings.getByRole('button', { name: 'Menu size: Small', exact: true });
     await sizeButton.focus(); await page.keyboard.press('Enter');
     await expect(settings.getByRole('button', { name: 'Menu size: Medium', exact: true })).toBeFocused();
+  });
+});
+
+// 2.0.6 (Task 5): "Menus open: Half screen / Full screen" in Settings decides the height of a phone's sheet; S, M and L only the text.
+test.describe('Menus open: half or full screen on a phone', () => {
+  test.skip(production, 'The fixture camp needs development transport.');
+  test.use({ menuPrefs: { lists: 'scroll', size: 'medium', phoneSheet: 'half' }, viewport: { width: 384, height: 646 } });
+  const HALF = 646 * 0.62;
+  const near = async (menu: Locator, expected: number) => expect(Math.abs(await height(menu) - expected)).toBeLessThan(2);
+  const isTall = async (menu: Locator) => expect(await height(menu)).toBeGreaterThan(HALF + 40);
+  const saved = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), MENU_PREFS_KEY);
+
+  test('Full screen grows the open Settings sheet at once, and every menu opens tall, also after a reload', async ({ page }) => {
+    await openCamp(page);
+    const settings = await openMenu(page, 'Settings');
+    await near(settings, HALF);
+    const row = settings.getByRole('radiogroup', { name: 'Menus open', exact: true });
+    await expect(row.getByRole('radio', { name: 'Half screen', exact: true })).toBeChecked();
+    await expect(settings.getByText('How a menu first opens on this phone. You can still drag it.', { exact: true })).toBeVisible();
+    await row.getByRole('radio', { name: 'Full screen', exact: true }).check();
+    await expect.poll(() => height(settings)).toBeGreaterThan(HALF + 40);
+    expect(await saved(page)).toMatchObject({ phoneSheet: 'full' });
+    await closeMenu(page);
+    let mine = await openMenu(page, 'My gladiator');
+    await isTall(mine);
+    await closeMenu(page);
+    mine = await openMenu(page, 'My gladiator');
+    await isTall(mine);
+    await page.reload(); await campReady(page);
+    mine = await openMenu(page, 'My gladiator');
+    await isTall(mine);
+    await closeMenu(page);
+    await isTall(await openMenu(page, 'Settings'));
+  });
+
+  test('Half screen opens at 62dvh, the handle makes it tall for that visit only', async ({ page }) => {
+    await openCamp(page);
+    let mine = await openMenu(page, 'My gladiator');
+    await near(mine, HALF);
+    await mine.getByTestId('sheet-handle').click();
+    await expect(mine).toHaveAttribute('data-sheet-expanded', '');
+    await isTall(mine);
+    await closeMenu(page);
+    mine = await openMenu(page, 'My gladiator');
+    await near(mine, HALF);
+    expect(await saved(page)).toMatchObject({ phoneSheet: 'half' });
+  });
+
+  test('choosing Half while the sheet is tall by preference shrinks it at once', async ({ page }) => {
+    await openCamp(page);
+    const settings = await openMenu(page, 'Settings');
+    const row = settings.getByRole('radiogroup', { name: 'Menus open', exact: true });
+    await row.getByRole('radio', { name: 'Full screen', exact: true }).check();
+    await expect.poll(() => height(settings)).toBeGreaterThan(HALF + 40);
+    await row.getByRole('radio', { name: 'Half screen', exact: true }).check();
+    await expect.poll(async () => Math.abs(await height(settings) - HALF)).toBeLessThan(2);
+  });
+
+  test('with Half screen, Small, Medium and Large give one sheet height and different text sizes', async ({ page }) => {
+    await openCamp(page);
+    const menu = await openMenu(page, 'Gladiators');
+    const zooms: string[] = [];
+    for (const size of ['large', 'small', 'medium']) {
+      await menu.getByRole('button', { name: /^Menu size: / }).click();
+      await expect(menu).toHaveAttribute('data-menu-size', size);
+      await near(menu, HALF);
+      zooms.push(await menu.evaluate(element => getComputedStyle(element).zoom));
+    }
+    expect(new Set(zooms).size).toBe(3);
+  });
+
+  test('a new device that picks Large stays at half screen', async ({ page }) => {
+    await page.context().addInitScript(() => { try { localStorage.removeItem('cloudiator.menu.v1'); } catch { /* ignore */ } });
+    await openCamp(page);
+    const menu = await openMenu(page, 'Gladiators');
+    await menu.getByRole('button', { name: 'Menu size: Medium', exact: true }).click();
+    await expect(menu).toHaveAttribute('data-menu-size', 'large');
+    await near(menu, HALF);
+    expect(await saved(page)).toMatchObject({ size: 'large', phoneSheet: 'half' });
+  });
+});
+
+test.describe('Menus open with storage blocked', () => {
+  test.skip(production, 'The fixture camp needs development transport.');
+  test.use({ menuPrefs: null, viewport: { width: 384, height: 646 } });
+
+  test('the menus open at half and nothing throws', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+    });
+    await quietArrivals(page.context());
+    await page.goto('/game/?mode=fixture');
+    await campReady(page);
+    const mine = await openMenu(page, 'My gladiator');
+    expect(Math.abs(await height(mine) - 646 * 0.62)).toBeLessThan(2);
+    const settings = await openMenu(page, 'Settings');
+    await expect(settings.getByRole('radiogroup', { name: 'Menus open', exact: true }).getByRole('radio', { name: 'Half screen', exact: true })).toBeChecked();
+    expect(errors).toEqual([]);
   });
 });

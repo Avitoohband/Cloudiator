@@ -121,6 +121,18 @@ export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, seas
             ))}
           </div>
         </div>
+        {compact && <div className={styles.settingsField}>
+          <span className={styles.settingsLabel} id={`${id}-sheet`}>Menus open</span>
+          <div className={styles.settingsSeg} role="radiogroup" aria-labelledby={`${id}-sheet`} aria-describedby={`${id}-sheet-help`}>
+            {(['half', 'full'] as const).map(phoneSheet => (
+              <label key={phoneSheet}>
+                <input type="radio" name={`${id}-sheet`} value={phoneSheet} checked={prefs.phoneSheet === phoneSheet} onChange={() => onChange({ phoneSheet })} />
+                <span>{phoneSheet === 'half' ? 'Half screen' : 'Full screen'}</span>
+              </label>
+            ))}
+          </div>
+          <p className={styles.settingsHelp} id={`${id}-sheet-help`}>How a menu first opens on this phone. You can still drag it.</p>
+        </div>}
         {!compact && <div className={styles.settingsField}>
           <span className={styles.settingsLabel} id={`${id}-width`}>Menu width</span>
           <div className={styles.settingsSeg} role="radiogroup" aria-labelledby={`${id}-width`} aria-describedby={`${id}-width-help`}>

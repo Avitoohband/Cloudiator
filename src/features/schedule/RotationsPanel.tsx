@@ -478,18 +478,18 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const dungeon = choice?.kind === 'dungeon' ? choice : null;
     const raid = choice?.kind === 'raid' ? choice : null;
     const dateId = `${panelId}-date-${Math.floor(entry.slotIndex / PHASES.length)}`;
-    const deepButton = management && !dungeon && !raid && booked(entry) && gateway.deep && level >= 15 && <button id={`${panelId}-date-${entry.slotIndex}-deep`} type="button" onClick={event => {
+    const deepButton = management && !dungeon && !raid && booked(entry) && gateway.deep && level >= 15 && <button id={`${panelId}-date-${entry.slotIndex}-deep`} type="button" className="outline-button" onClick={event => {
       rememberOpener(event.currentTarget); setDeep(true);
     }}>The Deep</button>;
     const party = parties?.read.party;
-    const partyButton = management && dungeon && parties && (entry.source !== 'party' || party?.slotIndex === entry.slotIndex) && <button type="button" data-party-trigger=""
+    const partyButton = management && dungeon && parties && (entry.source !== 'party' || party?.slotIndex === entry.slotIndex) && <button type="button" className="outline-button" data-party-trigger=""
       disabled={busy} onClick={event => parties.open({ kind: booked(entry) ? 'roster' : 'pick', dungeonId: dungeon.dungeonId,
         dungeonMode: dungeon.dungeonMode, difficulty: dungeon.difficulty, slotIndex: entry.slotIndex }, event.currentTarget)}>{booked(entry) ? 'Dungeon party' : 'Choose party'}</button>;
     const activityId = entry.status === 'running' ? raidManagement?.activeActivityId : null;
     const booking = raidManagement?.booking;
-    const raidButton = raid && raidManagement && (activityId ? <button type="button" onClick={() => raidManagement.watch(activityId)}>Watch live</button>
+    const raidButton = raid && raidManagement && (activityId ? <button type="button" className="outline-button" onClick={() => raidManagement.watch(activityId)}>Watch live</button>
       : upcoming && booking?.content === raid.content && booking.slotIndex === entry.slotIndex - raid.segment + 1 &&
-        <button id={`${panelId}-raid-${entry.slotIndex}`} type="button" onClick={event => raidManagement.open(raid.content,
+        <button id={`${panelId}-raid-${entry.slotIndex}`} type="button" className="outline-button" onClick={event => raidManagement.open(raid.content,
           event.currentTarget.id, dateId)}>View schedule</button>);
     // 2.0.6 Task 23: a future booked slot is locked; the part of the Schedule's own trip also has its picture, its name and its exit.
     // Rules v4 only: before it the booked slot is the plain card it was (source chip, "Replaces ...", no picture, no exit).
@@ -497,7 +497,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const tripHere = lockedLook && calendarTrip && partOfTrip(entry, calendarTrip.trip) ? calendarTrip.trip : null;
     const exitButton = tripHere?.exit && entry.slotIndex === tripHere.slotIndex && calendarTrip
       && <ExitButton label={tripHere.exit} disabled={busy} onExit={opener => leaveTrip(calendarTrip, entry.slotIndex, opener)} />;
-    const editButton = upcoming && entry.editable !== false && choice && choice.kind !== 'raid' && !booked(entry) && <button id={`${panelId}-date-${entry.slotIndex}-edit`} type="button" disabled={busy}
+    const editButton = upcoming && entry.editable !== false && choice && choice.kind !== 'raid' && !booked(entry) && <button id={`${panelId}-date-${entry.slotIndex}-edit`} type="button" className="outline-button" disabled={busy}
       aria-label={`${entry.dayChoice ? 'Edit' : 'Change once'} ${PHASE_LABEL[entry.phase]}`}
       onClick={event => edit(choice, entry.phase, event.currentTarget, entry, rotationDay)}>{entry.dayChoice ? 'Edit' : 'Change once'}</button>;
     return <SlotCard key={entry.slotIndex} phase={entry.phase} choice={entry.resolvedKind === 'rest' ? { kind: 'rest' } : entry.choice} tournament={entry.resolvedKind === 'tournament'}
@@ -534,13 +534,13 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
         <p>One-time changes on top of the plan in use. Each slot says where it comes from.</p>
         <p className={styles.plan}>{inUse}</p></div>
       <div className={`${styles.days} ${styles.dates}`}>
-        {read.days.map((entry, index) => <button id={`${panelId}-date-${entry.dayIndex}`} key={entry.dayIndex} type="button" aria-pressed={active.dayIndex === entry.dayIndex} disabled={busy}
+        {read.days.map((entry, index) => <button id={`${panelId}-date-${entry.dayIndex}`} key={entry.dayIndex} type="button" className="outline-button" aria-pressed={active.dayIndex === entry.dayIndex} disabled={busy}
           onClick={() => { resetAttempt(); setDate(entry.dayIndex); }}>{calendarLabel(index)}</button>)}
       </div>
       <p>{dateAt(active.dayIndex * PHASES.length)}{active.rotationDay && <> · <span>{`Rotation day ${active.rotationDay}`}</span></>}</p>
       <div className={styles.cards}>{active.slots.map(entry => dateSlotCard(entry, active.rotationDay))}</div>
       {bookingRow(active)}
-      {onTournaments && <button type="button" onClick={onTournaments}>See tournament times</button>}
+      {onTournaments && <button type="button" className={`outline-button ${styles.link}`} onClick={onTournaments}>See tournament times</button>}
     </>;
   }
 
@@ -567,7 +567,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       <div className={styles.row}>
         <button type="button" className="primary-button" aria-disabled={busy || undefined} onClick={() => void submit({ kind: 'set-rotation-enabled',
           intent: regular ? 'pause' : 'restart', expectedVersion: asked.version, effectiveSlot: asked.effectiveSlot })}>{regular ? 'Use Regular schedule' : 'Use rotation'}</button>
-        <button type="button" disabled={busy} onClick={closeConfirm}>Cancel</button>
+        <button type="button" className="outline-button" disabled={busy} onClick={closeConfirm}>Cancel</button>
       </div>
     </div>;
   }
@@ -581,7 +581,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
           read.unlocked && plan.saved && <p className={styles.small}>Want your rotation instead? Open the Rotation tab.</p>);
       return plan.next ? stateBox('next', <>The Regular schedule starts the next game morning, <b>{nextAt}</b>.</>, <>
         <p className={styles.small}>{plan.today ? `Until then, your rotation runs (Day ${plan.today} today).` : 'Until then, your rotation runs.'}</p>
-        <div className={styles.row}><button type="button" aria-disabled={busy || undefined} onClick={undo}>Keep rotation</button></div>
+        <div className={styles.row}><button type="button" className="outline-button" aria-disabled={busy || undefined} onClick={undo}>Keep rotation</button></div>
       </>) : stateBox('off', 'Your gladiator follows your rotation now.', <>
         <div className={styles.row}><button id={`${panelId}-use-regular`} type="button" className="primary-button" disabled={busy}
           onClick={event => openConfirm('regular', event)}>Use Regular schedule</button></div>
@@ -592,7 +592,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       : stateBox('in', `Your gladiator follows this rotation.${todayIs}`, <p className={styles.small}>Want the same plan every day? Open the Regular schedule tab.</p>);
     if (plan.next) return stateBox('next', <>Your rotation starts the next game morning, <b>{nextAt}</b>, with Day 1.</>, <>
       <p className={styles.small}>Until then, the Regular schedule runs.</p>
-      <div className={styles.row}><button type="button" aria-disabled={busy || undefined} onClick={undo}>Keep Regular schedule</button></div>
+      <div className={styles.row}><button type="button" className="outline-button" aria-disabled={busy || undefined} onClick={undo}>Keep Regular schedule</button></div>
     </>);
     return plan.saved ? stateBox('off', 'Your gladiator follows the Regular schedule now.', <>
       <div className={styles.row}><button id={`${panelId}-use-rotation`} type="button" className="primary-button" disabled={busy}
@@ -733,9 +733,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
               {dayPicker ? <button type="button" className="primary-button" disabled={retryingSlot ? retryingSlot.choice === null : !pickerAllowed || !pickerChoiceAllowed}
                 aria-disabled={busy || undefined} onClick={() => saveSlot(picker.choice)}>Save this change</button>
                 : <button type="button" className="primary-button" disabled={!pickerChoiceAllowed} onClick={() => chooseActivity()}>Use activity</button>}
-              {dayPicker && picker.pinned && <button type="button" disabled={retryingSlot ? retryingSlot.choice !== null : !pickerAllowed} aria-disabled={busy || undefined}
+              {dayPicker && picker.pinned && <button type="button" className="outline-button" disabled={retryingSlot ? retryingSlot.choice !== null : !pickerAllowed} aria-disabled={busy || undefined}
                 onClick={() => saveSlot(null)}>{clearLabel(picker.rotationDay)}</button>}
-              <button type="button" disabled={busy} onClick={closePicker}>Cancel</button>
+              <button type="button" className="outline-button" disabled={busy} onClick={closePicker}>Cancel</button>
             </div></PanelFooter>
           </> : tab === 'days' ? calendar && calendarPanel(calendar)
           : selected ? <>
@@ -745,10 +745,10 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
             {!draft && read.active && read.pending?.days && <p role="status" className={`${styles.notice} ${styles.success}`}>{`Rotation changes start ${nextAt}.`}</p>}
             {modern && calendarTrip && !draft && <TripBox trip={calendarTrip.trip} when={calendarTrip.when} onView={opener => viewTrip(calendarTrip, opener)}
               onExit={calendarTrip.trip.exit ? opener => leaveTrip(calendarTrip, null, opener) : undefined} />}
-            <div role="group" aria-label="Rotation days" className={styles.days}>{[0, 1, 2].map(position => <button id={`${panelId}-day-${position}`} type="button" key={position} aria-pressed={day === position}
+            <div role="group" aria-label="Rotation days" className={styles.days}>{[0, 1, 2].map(position => <button id={`${panelId}-day-${position}`} type="button" className="outline-button" key={position} aria-pressed={day === position}
               disabled={busy} onClick={() => setDay(position)}>Day {position + 1}{plan.today === position + 1 && <>{' '}<span className={styles.today}>Today</span></>}</button>)}</div>
             <div className={styles.cards}>{PHASES.map(phase => <SlotCard key={phase} phase={phase} choice={selected[phase]}
-              action={draft && <button id={`${panelId}-template-${day}-${phase}-edit`} type="button" aria-label={`Edit ${PHASE_LABEL[phase]}`}
+              action={draft && <button id={`${panelId}-template-${day}-${phase}-edit`} type="button" className="outline-button" aria-label={`Edit ${PHASE_LABEL[phase]}`}
                 disabled={busy} onClick={event => edit(selected[phase], phase, event.currentTarget)}>Edit</button>}>
               <small>{choiceHint(selected[phase], clock, rules, room)}</small>
             </SlotCard>)}</div>
@@ -756,8 +756,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
               {draft ? <>
                 <button type="button" className="primary-button" aria-disabled={busy || undefined} onClick={() => void submit({ kind: 'save-rotation', days: draft.days,
                   expectedVersion: draft.version, effectiveSlot: draft.effectiveSlot }, draft.keep)}>Save rotation</button>
-                <button type="button" disabled={busy} onClick={() => { setDraft(null); resetAttempt(); restore.current = restoreDraft.current; restoreOpener(); }}>Cancel</button>
-              </> : <button id={`${panelId}-edit-rotation`} type="button" className={plan.inUse === 'regular' && !plan.next ? undefined : 'primary-button'} disabled={busy}
+                <button type="button" className="outline-button" disabled={busy} onClick={() => { setDraft(null); resetAttempt(); restore.current = restoreDraft.current; restoreOpener(); }}>Cancel</button>
+              </> : <button id={`${panelId}-edit-rotation`} type="button" className={plan.inUse === 'regular' && !plan.next ? 'outline-button' : 'primary-button'} disabled={busy}
                 onClick={event => openDraft(true, event.currentTarget)}>Edit rotation</button>}
             </div></PanelFooter>
           </> : <>

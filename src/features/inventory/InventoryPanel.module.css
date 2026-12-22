@@ -490,6 +490,8 @@
    screen reader. A bar fixed to the section's bottom totals the picks and holds Sell, Salvage and Clear. */
 .searchRow .selectToggle { flex: none; min-height: 36px; padding: 0 12px; font-size: .82rem; }
 .searchRow .selectToggle[aria-pressed='true'] { color: #211605; background: linear-gradient(#ffe3a1, #eab056); border-color: #ffd37b; }
+/* "More bag slots ›" beside the bag's count: clear of the search row or the card under it. */
+.panel .bagLink { flex: none; min-height: 36px; margin-bottom: 8px; padding: 0 12px; font-size: .82rem; }
 .selectRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: -2px 0 8px; font-size: .82rem; color: var(--muted); }
 .selectRow p { margin: 0; flex: 1 1 12rem; min-width: 0; }
 .selectRow button { flex: none; min-height: 36px; padding: 0 14px; }
@@ -533,6 +535,6 @@
 .pickNames { margin: 8px 0; padding-left: 1.2rem; }
 .pickNames li { margin: 2px 0; }
 @media (hover: none), (max-width: 700px) {
-  .searchRow .selectToggle, .selectRow button { min-height: 44px; }
+  .searchRow .selectToggle, .selectRow button, .panel .bagLink { min-height: 44px; }
   .pickBar button { min-height: 44px; }
 }

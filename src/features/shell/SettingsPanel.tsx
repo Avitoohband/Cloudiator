@@ -131,7 +131,7 @@ export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, seas
               </label>
             ))}
           </div>
-          <p className={styles.settingsHelp} id={`${id}-sheet-help`}>How a menu first opens on this phone. You can still drag it.</p>
+          <p className={styles.settingsHelp} id={`${id}-sheet-help`}>{prefs.phoneSheet === 'half' ? 'How a menu first opens on this phone. You can still drag it.' : 'How a menu first opens on this phone.'}</p>
         </div>}
         {!compact && <div className={styles.settingsField}>
           <span className={styles.settingsLabel} id={`${id}-width`}>Menu width</span>

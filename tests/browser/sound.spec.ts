@@ -347,6 +347,29 @@ test.describe('the item card’s sounds', () => {
     expect(await heard(page)).toEqual(['wear-metal', 'take-off', 'wear-plate', 'take-off', 'take-off', 'take-off']);
   });
 
+  test('the first Cancel changes of a visit is heard with no piece of gear chosen', async ({ page, context }) => {
+    const flow = await inventoryFlow(context);
+    const [helmet] = pieces('iron-helmet:1:common');
+    // The first item, whose card shows, is salvage: no card brings the sound of taking gear off.
+    const salvage = { ...helmet, id: randomUUID(), catalogId: CATALOG_V1.salvage.id, rarity: 'common' as const, quantity: 3,
+      stats: structuredClone(CATALOG_V1.salvage.stats) } as ItemInstance;
+    flow.state.inventory = [salvage, helmet];
+    nobodyWears(flow.state);
+    helmet.reservation = { kind: 'equipment', referenceId: flow.state.gladiatorId };
+    flow.state.pendingBuild = { build: { ...structuredClone(flow.state.currentBuild), version: flow.state.buildVersion,
+      equipment: { ...flow.state.currentBuild.equipment, head: helmet.id } }, effectiveSlotIndex: flow.state.processedSlotIndex + 1,
+      reservedMoney: 0, reservedItemIds: [helmet.id], operationId: randomUUID() };
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    const cancel = menu.getByRole('button', { name: 'Cancel changes', exact: true });
+    await expect(cancel).toBeVisible();
+    await expect(menu.locator('[data-section="inventory"] [data-page-row][aria-pressed="true"]')).toHaveAttribute('aria-label', /^Salvage/);
+    await loaded(page, 'take-off');
+    await cancel.click();
+    await expect(menu.getByRole('status').filter({ hasText: 'Gear changes canceled.' }).first()).toBeVisible();
+    expect(await heard(page)).toEqual(['take-off']);
+  });
+
   test('Sell, Salvage and Discard play their sounds once, for one piece, a stack of three and Select mode’s picks; a refusal and Buy back are silent', async ({ page, context }) => {
     const flow = await inventoryFlow(context);
     const [sword, axe, helmet, kept, spear, helmet2, armor, hood1, hood2, hood3] = pieces('sword:1:common', 'axe:1:common', 'iron-helmet:1:common', 'sword:1:uncommon',

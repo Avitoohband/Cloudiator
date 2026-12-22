@@ -55,6 +55,15 @@ describe('nextActivityLabel', () => {
     expect(nextActivityLabel({ schedule: day, nowMs: 3 * SLOT, rotations })).toBe('Rest');
     expect(nextActivityLabel({ schedule: day, nowMs: 4 * SLOT, rotations })).toBe('Raid');
   });
+  it('reads the calendar below level 5 too, where a party can already book the afternoon', () => {
+    // Levels 3 and 4: Day plans and the rotation are locked, the calendar still holds the party's dungeon.
+    const rotations = { available: true, unlocked: false, days: [{ slots: [
+      { slotIndex: 4, status: 'future', source: 'party', choice: { kind: 'dungeon', dungeonId: 'troll-hall' } }] }] } as never;
+    expect(nextActivityLabel({ schedule: day, nowMs: 3 * SLOT + 5, rotations })).toBe('Dungeon: Troll Hall');
+    // A calendar that is off (before rules v4) still leaves the saved day.
+    const off = { available: false, unlocked: false, days: [] } as never;
+    expect(nextActivityLabel({ schedule: day, nowMs: 3 * SLOT + 5, rotations: off })).toBe('Arena');
+  });
   it('is unknown without a schedule or a calendar entry', () => {
     expect(nextActivityLabel({ schedule: null, nowMs: 3 * SLOT, rotations: null })).toBeNull();
     const rotations = { available: true, unlocked: true, days: [{ slots: [] }] } as never;

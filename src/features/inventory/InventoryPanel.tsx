@@ -295,13 +295,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const { outcome, begin, end, target } = useOutcomeFocus(busy || run !== null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // 2.0.6 Task 18: the sounds the card's buttons can make are loaded when the card shows, so the first press of a visit is heard: Sell,
-  // Salvage, Discard and (for gear) Undo and the piece's own Wear.
+  // Salvage, Discard and (for gear) the piece's own Wear.
   const shownPiece = selected?.items[0];
   useEffect(() => {
     if (!shownPiece) return;
     for (const cue of ['sell', 'salvage', 'discard'] as const) preloadSound(cue);
-    if (isWearable(shownPiece)) { preloadSound(wearSound(shownPiece)); preloadSound('take-off'); }
+    if (isWearable(shownPiece)) preloadSound(wearSound(shownPiece));
   }, [shownPiece]);
+  // Taking gear off (Undo, and Cancel changes in Wearing now, which needs no card) is loaded with the panel, as My gladiator's Worn equipment does.
+  useEffect(() => { preloadSound('take-off'); }, []);
   useEffect(() => { if (selecting) { preloadSound('sell'); preloadSound('salvage'); } }, [selecting]);
   useLayoutEffect(() => {
     if (confirmation === 'stale') {
@@ -785,7 +787,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     }}>
     {/* The strip names the section; the heading stays for the outline and screen readers. */}
     <div className="section-title"><h2 className={styles.visuallyHidden}>Inventory</h2><span>{owner.inventory.length} / {owner.inventoryCapacity} slots</span>
-      <button type="button" onClick={() => { setShopRequest(request => ({ tab: 'bag-slots', n: request.n + 1 })); setSection(SUPPORTER); }}>More bag slots ›</button></div>
+      <button type="button" className={`outline-button ${styles.bagLink}`} onClick={() => { setShopRequest(request => ({ tab: 'bag-slots', n: request.n + 1 })); setSection(SUPPORTER); }}>More bag slots ›</button></div>
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
     <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && choosable ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>

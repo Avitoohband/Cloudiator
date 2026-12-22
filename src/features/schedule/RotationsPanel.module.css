@@ -7,7 +7,8 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.days button[aria-pressed='true'], .choices button[aria-pressed='true'] {
+/* `:enabled` keeps this look under the pointer too (the outline's hover would win; after a tap a phone keeps the hover). */
+.days button[aria-pressed='true'], .days button[aria-pressed='true']:enabled, .choices button[aria-pressed='true'] {
   border-color: var(--gold, #dab563);
   background: #453620;
   color: #f6deb2;
@@ -33,16 +34,21 @@
 .card .muted, .muted { color: #d0c6b7; }
 .cardActions { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: start; }
 .cardActions:empty { display: none; }
+.link { justify-self: start; min-height: 44px; padding: .35rem .9rem; }
 .actionRow { grid-column: 1 / -1; display: grid; gap: .35rem; min-width: 0; }
 .actionRow:empty { display: none; }
 .cardActions button small { display: block; color: inherit; opacity: .85; }
 .notice { border-inline-start: 3px solid #83aac4; border-radius: .25rem; background: #243447; padding: .45rem .6rem; color: #e2efff; }
 .error { background: #412d21; color: #ffe0b2; border-color: #d8aa5f; }
 .success { background: #22372f; color: #d8f0e2; border-color: #80b8a2; }
-.actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .55rem .65rem max(.55rem, env(safe-area-inset-bottom)); }
+/* The menu's footer. On a phone Lists and Size sit at its bottom right (shell.module.css `--pager-room`): the buttons keep that room clear, as
+   the paging bar does, and get narrower or wrap. */
+.actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center;
+  padding: .55rem calc(.65rem + var(--pager-room, 0px)) max(.55rem, env(safe-area-inset-bottom)) .65rem; }
+.actions button { align-items: center; width: auto; margin: 0; flex: 1 1 auto; }
 .actions:empty { display: none; }
 .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
-.choices button { text-align: left; }
+.choices button { text-align: left; color: var(--gold); background: transparent; border: 1px solid #ad8148; border-radius: 5px; }
 .choices button:disabled { opacity: .8; color: inherit; }
 .choices small { display: block; }
 .challenge { display: flex; align-items: center; gap: .35rem; min-height: 44px; }

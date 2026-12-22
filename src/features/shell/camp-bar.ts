@@ -33,12 +33,13 @@ export function campBar({ name, target, current, next, restingText, compact }: {
 
 /**
  * The next slot's activity in the Schedule's words ("Arena", "Expedition: Woodland Path", "Raid"): the rotation calendar's entry when the
- * calendar is on, else the saved day's part. Null where it is not known (no schedule, no entry).
+ * calendar is on, else the saved day's part. The calendar counts below level 5 too, where Day plans are still locked: a party can book the
+ * afternoon from level 3, and the server fills every other slot from the saved day. Null where it is not known (no schedule, no entry).
  */
 export function nextActivityLabel({ schedule, nowMs, rotations }: { schedule: Schedule | null; nowMs: number; rotations: ScheduleRotationsRead | null }): string | null {
   if (!Number.isFinite(nowMs) || nowMs < 0) return null;
   const slot = Math.floor(nowMs / SLOT_MS) + 1;
-  if (rotations?.available && rotations.unlocked) {
+  if (rotations?.available) {
     const choice = rotations.days.flatMap(day => day.slots).find(entry => entry.slotIndex === slot && entry.status === 'future')?.choice;
     if (!choice) return null;
     return choice.kind === 'raid' ? 'Raid' : choiceLabel(choice);

@@ -212,6 +212,9 @@ test.describe('Menus open: half or full screen on a phone', () => {
     await expect(settings.getByText('How a menu first opens on this phone. You can still drag it.', { exact: true })).toBeVisible();
     await row.getByRole('radio', { name: 'Full screen', exact: true }).check();
     await expect.poll(() => height(settings)).toBeGreaterThan(HALF + 40);
+    // A full sheet has no height left to drag to.
+    await expect(settings.getByText('How a menu first opens on this phone.', { exact: true })).toBeVisible();
+    await expect(settings.getByText('You can still drag it.', { exact: false })).toHaveCount(0);
     expect(await saved(page)).toMatchObject({ phoneSheet: 'full' });
     await closeMenu(page);
     let mine = await openMenu(page, 'My gladiator');

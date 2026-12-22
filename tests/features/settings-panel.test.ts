@@ -147,6 +147,11 @@ it('offers Menus open (Half screen or Full screen) on a phone only (2.0.6)', () 
     .toBe('How a menu first opens on this phone. You can still drag it.');
   inputs[1].props.onChange!();
   expect(prefs.phoneSheet).toBe('full');
+  // Only a half screen sheet can be dragged taller.
+  hooks.reset();
+  const full = draw(true);
+  const described = full.find(node => node.props.role === 'radiogroup' && node.props['aria-labelledby'] === full.find(item => item.props.children === 'Menus open')!.props.id)!;
+  expect(full.find(node => node.props.id === described.props['aria-describedby'])?.props.children).toBe('How a menu first opens on this phone.');
   hooks.reset();
   expect(draw(false).some(node => node.props.children === 'Menus open')).toBe(false);
 });

@@ -33,7 +33,8 @@ import { terrainTiles } from './generators/outside-kit.mjs';
 import { meadowHomeEntrance, renderMeadowStructures } from './generators/meadow-structures.mjs';
 import { renderMeadowFurnishings } from './generators/meadow-furnishings.mjs';
 import { meadowGreenery, meadowGroundDecals, renderMeadowNature } from './generators/meadow-nature.mjs';
-import { renderMeadowGround } from './generators/meadow-ground.mjs';
+import { renderDockProps, renderMeadowGround } from './generators/meadow-ground.mjs';
+import { WATER_INKS, waterFrames, waterScene } from './generators/meadow-water.mjs';
 import { meadowForecourt, renderMeadowArena } from './generators/meadow-arena.mjs';
 import { CAMP, CAMP_HOME, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps, todayCampArena } from './generators/maps.mjs';
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
@@ -156,6 +157,7 @@ addAtlas('camp', 'camp/tiles.png', renderTileset('camp'), 'tiles', src('generato
 // Today's `arena-wall/<index>` stays in the atlas for the fitting room's camp backdrop, which keeps today's look.
 const MEADOW_ART = [src('generators/meadow-structures.mjs'), src('generators/meadow-kit.mjs'),
   src('generators/meadow-furnishings.mjs'), src('generators/meadow-nature.mjs'), src('generators/meadow-ground.mjs')];
+const BOATS = src('generators/meadow-boats.mjs');
 const ARENA_ART = src('generators/meadow-arena.mjs');
 const arenaFaces = renderMeadowArena();
 const campProps = [
@@ -167,6 +169,7 @@ const campProps = [
   ...renderMeadowStructures(),
   ...renderMeadowFurnishings(),
   ...renderMeadowNature(),
+  ...renderDockProps(),
 ];
 const meta = list => Object.fromEntries(list.map(({ name, canvas, anchorX, anchorY, ...m }) => [name, m]));
 // The camp NPCs' posts (src/game/npcs.ts NPC_ROUTINES, every `{ x, y, at }` step): no tree or bush stands on one or hides it.
@@ -182,9 +185,14 @@ for (let i = campProps.length - 1; i >= 0; i -= 1) {
 }
 // The ground decals this module draws: the island's cliffs, the gate's bridge, and a shadow for each placed tree's kind and size.
 campProps.push(...renderMeadowGround(camp.props.map(p => p.frame).filter(f => /^meadow-(tree|cypress)\//.test(f))));
-addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, [...MEADOW_ART, ARENA_ART]);
+addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, [...MEADOW_ART, BOATS, ARENA_ART]);
 emitJson('camp/map.json', camp, src('generators/maps.mjs'),
-  [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), src('tools/depth.mjs'), ...MEADOW_ART, ARENA_ART, NPC_SOURCE]);
+  [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), src('tools/depth.mjs'), ...MEADOW_ART, BOATS, ARENA_ART, NPC_SOURCE]);
+const WATER = src('generators/meadow-water.mjs');
+const campWater = { atlas: 'camp-water', scene: 'camp/water-scene.json' };
+addAtlas(campWater.atlas, 'camp/water.png', waterFrames(), 'environment', WATER, { maxWidth: 1024, padding: 2 },
+  [src('generators/meadow-kit.mjs'), BOATS]);
+emitJson(campWater.scene, waterScene(camp), WATER, [src('generators/maps.mjs'), src('generators/meadow-ground.mjs')]);
 const christmas = renderChristmasProps();
 addAtlas('camp-christmas', 'camp/christmas.png', propFrames(christmas), 'props', src('generators/christmas.mjs'), { padding: 2, maxWidth: 256 },
   [src('generators/props.mjs'), ...MEADOW_ART]);
@@ -320,7 +328,7 @@ const manifest = {
   artDirection: 'Colorful fantasy pixel art, angled isometric world (approved reference A); hard-edged single palette; nearest-neighbour scaling.',
   pixelScale: { tileWidth: 64, tileHeight: 32, actorWidth: 64, actorHeight: 64 },
   projection: { tileWidth: 64, tileHeight: 32, rule: 'tile (x, y) north vertex at screen ((x - y) * 32, (x + y) * 16); actors stand at tile centres (x + 0.5, y + 0.5)' },
-  palette: PALETTE,
+  palette: { ...PALETTE, ...WATER_INKS },
   actions: REQUIRED_ACTIONS,
   directions: { se: { source: 'se', flipX: false }, sw: { source: 'se', flipX: true }, ne: { source: 'ne', flipX: false }, nw: { source: 'ne', flipX: true } },
   atlases,
@@ -355,6 +363,7 @@ const manifest = {
     animations: actionMap(`pet-${p.id}`, ['idle', 'walk', 'sit'], ['idle', 'walk', 'sit']),
     walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
   })),
+  campWater,
   campSeasonal: {
     christmas: { atlas: 'camp-christmas', props: campChristmasProps(camp, meta(christmas)) },
   },

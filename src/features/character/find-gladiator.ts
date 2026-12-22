@@ -18,11 +18,12 @@ export type FindTarget = { kind: 'find' } | { kind: 'watch'; label: string; view
  */
 export type FindContext = { inCamp: boolean; cameraReason: string | null; raidActivityId: string | null; place: string | null };
 
-/** The first that applies: in the camp; a running trip; a live raid; the camp view's reason; resting at home; on the way back. */
+/** The first that applies: in the camp (and the camp view can show); a running trip; a live raid; the camp view's reason; resting at home; on the way back. */
 export function findTarget({ inCamp, cameraReason, raidActivityId, place, activity, nowMs, resting }: FindContext & {
   activity: OwnerState['currentActivity']; nowMs: number; resting: boolean;
 }): FindTarget {
-  if (inCamp) return { kind: 'find' };
+  // A camp that cannot show (loading, stopped, no WebGL) finds no one, even with a roster kept from before it stopped; a live trip still watches.
+  if (inCamp && !cameraReason) return { kind: 'find' };
   const label = place ? `Watch: ${place}` : 'Watch live';
   const live = liveActivityScene(activity, nowMs);
   if (live) return { kind: 'watch', label, view: live };

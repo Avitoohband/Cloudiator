@@ -44,4 +44,14 @@ describe('findTarget', () => {
     expect(target({ place: 'Wolf Den' }, activity('dungeon', now - 120_000, now - 1_000))).toEqual({ kind: 'none', reason: 'On the way back. Try again in a minute.' });
     expect(target({}, activity('dungeon', now - 120_000, now))).toEqual({ kind: 'none', reason: 'On the way back. Try again in a minute.' });
   });
+
+  it('does not find the gladiator in a camp that cannot show, but still watches a live trip or raid', () => {
+    const reason = 'The camp view is unavailable, so gladiators cannot be shown on the map.';
+    expect(target({ inCamp: true, cameraReason: reason })).toEqual({ kind: 'none', reason });
+    expect(target({ inCamp: true, cameraReason: reason }, null, true)).toEqual({ kind: 'none', reason });
+    expect(target({ inCamp: true, cameraReason: reason, place: 'Woodland Path' }, activity('expedition')))
+      .toEqual({ kind: 'watch', label: 'Watch: Woodland Path', view: { kind: 'expedition', activityId: 'expedition-1' } });
+    expect(target({ inCamp: true, cameraReason: reason, raidActivityId: 'raid-7' }, activity('raid')))
+      .toEqual({ kind: 'watch', label: 'Watch live', view: { kind: 'raid', activityId: 'raid-7' } });
+  });
 });

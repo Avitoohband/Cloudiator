@@ -1026,6 +1026,23 @@ test.describe('the camp bar', () => {
     expect(Math.abs(after.x - lower.x)).toBeLessThanOrEqual(1);
   });
 
+  test('the bar goes while the camp view has stopped and comes back after Reload', async ({ page, context }) => {
+    await live(context, { key: 'woodland', state: 'after', at, withResult: false, over: { currentActivity: training(at) } });
+    await openCamp(page, at);
+    await campReady(page);
+    await expect(camp(page)).toBeVisible();
+    // The scene throws in its next frame (a world it cannot read), so the camp view stops after it was ready, and the shell still holds its last roster.
+    await page.evaluate(() => { (window as unknown as { goodWorld: unknown }).goodWorld = window.__cloudiatorCamp!.world(); });
+    await page.evaluate(() => { try { window.__cloudiatorCamp!.setWorld({ ...window.__cloudiatorCamp!.world()!, actors: {} } as never); } catch { /* the scene keeps the world it was given and fails on its next frame */ } });
+    await expect(page.getByText(/The camp view stopped/)).toBeVisible({ timeout: 15_000 });
+    await expect(camp(page)).toHaveCount(0);
+    // The reload starts a new game over the world the page holds: hand it the good one back first.
+    await page.evaluate(() => window.__cloudiatorCamp!.setWorld((window as unknown as { goodWorld: never }).goodWorld));
+    await page.getByRole('button', { name: 'Reload', exact: true }).click();
+    await campReady(page);
+    await expect(camp(page)).toBeVisible();
+  });
+
   test('resting at home offers Open home', async ({ page, context }) => {
     await seedSession(context);
     await quietArrivals(context);

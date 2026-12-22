@@ -848,19 +848,28 @@ html body .shell :where(:focus-visible) {
 }
 
 /*
+ * 2.0.6 Task 16: `.awayStack` holds the pills and is what is placed (below); a finished trip, a bout or the invitation sits above the camp bar,
+ * 8 px apart, and the stack hides wherever the away button hid. Each pill is at least 44 px tall.
+ *
  * ---- The away button (Patch A item 3, the approved mockup): a glass pill at the bottom centre of the camp, about 540 px wide, while the
  * player's gladiator is away on an expedition and for the slot after it. It is one main button (icon, the gladiator's name and where it
  * is, the line under it, a thin progress bar, a gold action) and, once the trip is over, a × beside it. It sits under the menu panels
  * (z-index 7, theirs 8) and the notices; where an open panel would cover it (a pointer window), it moves to the panel's right, and where
  * there is no room beside the panel (under 830 px) it waits for the panel to close. The touch layout puts it beside ☰ (below).
  */
-.away {
+.awayStack {
   position: absolute;
   left: 50%;
   bottom: 24px;
   z-index: 7;
   width: min(540px, calc(100% - 24px));
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.away {
   display: flex;
   align-items: center;
   border: 1px solid var(--glass-line);
@@ -871,14 +880,14 @@ html body .shell :where(:focus-visible) {
 }
 
 /* The pill keeps the same measured clearance as the arrival banner when a menu is open. */
-.shell[data-sheet='open'] .away {
+.shell[data-sheet='open'] .awayStack {
   left: max(var(--panel-clear-left, 458px), calc(50% - 270px));
   width: min(540px, calc(100% - max(var(--panel-clear-left, 458px), calc(50% - 270px)) - 12px));
   transform: none;
 }
 
 @media (max-width: 829px) {
-  .shell[data-sheet='open'] .away {
+  .shell[data-sheet='open'] .awayStack {
     visibility: hidden;
   }
 }
@@ -889,6 +898,7 @@ html body .shell :where(:focus-visible) {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 44px;
   padding: 8px 8px 8px 14px;
   border: 0;
   border-radius: 14px;
@@ -1668,7 +1678,7 @@ html body .shell :where(:focus-visible) {
  * them (as ☰ is under a sheet). 2.0.4 part 3: wherever ☰ is (the chooser layout, up to 700 px); the chooser replaced the icon row.
  */
 @media (hover: none), (max-width: 700px) {
-  .away {
+  .awayStack {
     left: 70px;
     right: 12px;
     bottom: 14px;
@@ -1704,9 +1714,9 @@ html body .shell :where(:focus-visible) {
   }
 
   /* The profile card is a sheet above ☰ here (bottom 76 px, z-index 11): it would cover the top of the pill, so the pill waits. */
-  .shell[data-sheet='open'] .away,
-  .shell[data-chooser='open'] .away,
-  .shell[data-card='open'] .away {
+  .shell[data-sheet='open'] .awayStack,
+  .shell[data-chooser='open'] .awayStack,
+  .shell[data-card='open'] .awayStack {
     visibility: hidden;
   }
 }
@@ -1827,17 +1837,17 @@ html body .shell :where(:focus-visible) {
   }
 
   /* The away pill steps beside a panel on the right, and above a bar at the bottom (hidden while a panel is open above it). */
-  .shell[data-menu-place='right'][data-sheet='open'] .away {
+  .shell[data-menu-place='right'][data-sheet='open'] .awayStack {
     left: 12px;
     transform: none;
     width: min(540px, calc(100% - var(--panel-clear-right, 470px) - 12px));
   }
 
-  .shell[data-menu-place='bottom'][data-rail='shown'] .away {
+  .shell[data-menu-place='bottom'][data-rail='shown'] .awayStack {
     bottom: 78px;
   }
 
-  .shell[data-menu-place='bottom'][data-sheet='open'] .away {
+  .shell[data-menu-place='bottom'][data-sheet='open'] .awayStack {
     visibility: hidden;
   }
 }
@@ -2315,7 +2325,7 @@ html body .shell :where(:focus-visible) {
   }
 
   /* The away button sits under the window: it waits for the menu to close. */
-  .shell:has(> .window:not([hidden])) .away {
+  .shell:has(> .window:not([hidden])) .awayStack {
     visibility: hidden;
   }
 

@@ -7,6 +7,8 @@ import { buildArenaFixtures } from '../fixtures/arena-build';
 import type { OwnerState, PublicActor, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { EXPEDITION_FIXTURES, EXPEDITION_GLADIATORS, type ExpeditionFixtureKey } from '../fixtures/expedition-ids';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
+import { restingActor } from '../fixtures/resting';
+import { worldToScreen } from '../../src/game/iso';
 import { contrastIssues, expectNamedControls, focusDrops, noHorizontalScroll, watchFocus } from './a11y-helpers';
 import { SLOT_MS, SUPABASE_URL, emptyWorld, routeLiveReads, seedSession, type LiveTransport } from './live-routes';
 import { campReady, closeMenu, cornerChip, expectOwnerShown, openChipMenu, openMenu, quietArrivals, railMenus, revealRail, touchLayout } from './shell-helpers';
@@ -920,5 +922,150 @@ test.describe('the Arena bout button on the camp', () => {
       await capture(page, `arena-camp-${size.width}`, info.project.name);
     }
     if (process.env.TASK_SHOTS) writeFileSync(`${process.env.TASK_SHOTS}/arena-camp-geometry-${info.project.name}.json`, JSON.stringify(measurements, null, 2));
+  });
+});
+
+// 2.0.6 Task 16 (the approved mockup A and its "You" mark): while the player's gladiator is in the camp or resting at home, the same pill
+// stays at the bottom of the camp with ◎ Find (or Open home); a finished trip, a bout or the Save Prince Tavin invitation stack above it.
+const camp = (page: Page) => page.getByTestId('camp-bar');
+const campMain = (page: Page) => camp(page).locator('[data-camp-bar-main]');
+const markOf = (page: Page) => page.evaluate(() => window.__cloudiatorCamp?.state()?.mark ?? null);
+const asterIn = (page: Page) => page.evaluate(() => window.__cloudiatorCamp!.state()!.actors.find(a => a.name === 'Aster') ?? null);
+/** Aster in camp, training, with Arena next in the saved day (the fixture owner's schedule): no trip, so no away button. */
+const training = (at: number): NonNullable<OwnerState['currentActivity']> =>
+  ({ id: randomUUID(), kind: 'training', status: 'active', startsAtMs: at - 10 * MIN, endsAtMs: at - 10 * MIN + SLOT_MS, label: 'Training' });
+
+test.describe('the camp bar', () => {
+  test.skip(production, 'The camp bar checks use the development-only intercepted Supabase transport and the camp harness.');
+  const at = startOf('woodland') + SLOT_MS + 10 * MIN;
+
+  test('the camp bar finds the gladiator from anywhere', async ({ page, context }, info) => {
+    await live(context, { key: 'woodland', state: 'after', at, withResult: false, over: { currentActivity: training(at) } });
+    await openCamp(page, at);
+    await campReady(page);
+    await expect(camp(page)).toBeVisible();
+    await expect(camp(page)).toContainText(info.project.name === 'mobile' ? 'Aster · in camp' : 'Aster is in camp');
+    await expect(camp(page)).toContainText('Training');
+    await page.evaluate(() => window.__cloudiatorCamp!.emit('camera-pan', { dx: 1400, dy: 700 }));
+    const aster = (await asterIn(page))!;
+    const screen = worldToScreen(aster.x, aster.y);
+    const far = (await page.evaluate(() => window.__cloudiatorCamp!.state()!.camera));
+    expect(Math.hypot(far.centerX - screen.x, far.centerY - screen.y), 'panned away from Aster').toBeGreaterThan(300);
+    await campMain(page).click();
+    await expect.poll(async () => {
+      const state = (await page.evaluate(() => window.__cloudiatorCamp!.state()!));
+      const now = state.actors.find(a => a.name === 'Aster')!;
+      const at = worldToScreen(now.x, now.y);
+      return Math.hypot(state.camera.centerX - at.x, state.camera.centerY - at.y) < 40;
+    }, { timeout: 10_000 }).toBe(true);
+    const mark = await markOf(page);
+    expect(mark?.id).toBe(ASTER.id);
+    expect(mark?.text).toBe('You');
+  });
+
+  test('the mark shows once when the game opens and goes after 5 seconds', async ({ page, context }) => {
+    await live(context, { key: 'woodland', state: 'after', at, withResult: false, over: { currentActivity: training(at) } });
+    await openCamp(page, at);
+    await expect.poll(() => markOf(page).then(m => m?.id ?? null), { timeout: 20_000 }).toBe(ASTER.id);
+    await expect.poll(() => markOf(page), { timeout: 9_000 }).toBeNull();
+    // Opening and closing a menu later never shows it again.
+    await openMenu(page, 'My gladiator');
+    await closeMenu(page);
+    await page.waitForTimeout(800);
+    expect(await markOf(page)).toBeNull();
+  });
+
+  test('with a notice over the camp the mark waits until it is closed', async ({ page, context }) => {
+    await live(context, { key: 'woodland', state: 'after', at, withResult: false, over: { currentActivity: training(at) } });
+    await openCamp(page, at, '/game/?signin=failed');
+    await campReady(page);
+    const notice = page.getByRole('status').filter({ hasText: 'Google sign-in could not be completed' });
+    await expect(notice).toBeVisible();
+    await page.waitForTimeout(1_500);
+    expect(await markOf(page), 'nothing marked under a notice').toBeNull();
+    await notice.getByRole('button', { name: 'Dismiss' }).click();
+    await expect.poll(() => markOf(page).then(m => m?.id ?? null), { timeout: 10_000 }).toBe(ASTER.id);
+  });
+
+  test('under reduced motion the mark stays at full strength and goes at once', async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await live(context, { key: 'woodland', state: 'after', at, withResult: false, over: { currentActivity: training(at) } });
+    await openCamp(page, at);
+    await expect.poll(() => markOf(page).then(m => m?.id ?? null), { timeout: 20_000 }).toBe(ASTER.id);
+    const seen = new Set<number>();
+    const stop = Date.now() + 4_000;
+    while (Date.now() < stop) { const m = await markOf(page); if (m) seen.add(m.alpha); await page.waitForTimeout(250); }
+    expect([...seen], 'no fade and no pulse before the end').toEqual([1]);
+    await expect.poll(() => markOf(page), { timeout: 4_000 }).toBeNull();
+  });
+
+  test('the mark is only ever put on the viewer\'s own gladiator', async ({ page, context }) => {
+    const other: PublicActor = { ...asterActor('woodland', 'camp'), gladiatorId: 'a0000000-0000-4000-8000-0000000000c1', name: 'Corvina' };
+    await live(context, { key: 'woodland', state: 'after', at, withResult: false, extra: [other], over: { currentActivity: training(at) } });
+    await openCamp(page, at);
+    await expect.poll(() => markOf(page).then(m => m?.id ?? null), { timeout: 20_000 }).toBe(ASTER.id);
+    await expect.poll(() => markOf(page), { timeout: 9_000 }).toBeNull();
+    await page.evaluate(id => { window.__cloudiatorCamp!.emit('find-character', { gladiatorId: id }); window.__cloudiatorCamp!.emit('mark-character', { gladiatorId: id }); }, other.gladiatorId);
+    await page.waitForTimeout(600);
+    expect(await markOf(page)).toBeNull();
+  });
+
+  test('a replay bar sits above the camp bar and closing it keeps the camp bar', async ({ page, context }) => {
+    await live(context, { key: 'woodland', state: 'after', at, over: { currentActivity: training(at) } });
+    await openCamp(page, at);
+    await expect(awayButton(page)).toBeVisible();
+    await expect(camp(page)).toBeVisible();
+    const upper = await boxOf(awayButton(page)), lower = await boxOf(camp(page));
+    expect(Math.abs(lower.y - (upper.y + upper.height) - 8), 'the 8 px gap between the bars').toBeLessThanOrEqual(1);
+    expect(Math.abs(upper.x - lower.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(upper.width - lower.width)).toBeLessThanOrEqual(1);
+    await dismiss(page).click();
+    await expect(awayButton(page)).toHaveCount(0);
+    const after = await boxOf(camp(page));
+    expect(Math.abs(after.y - lower.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.x - lower.x)).toBeLessThanOrEqual(1);
+  });
+
+  test('resting at home offers Open home', async ({ page, context }) => {
+    await seedSession(context);
+    await quietArrivals(context);
+    const slot = Math.floor(at / SLOT_MS);
+    const resting = restingActor({ ...asterActor('woodland', 'camp'), name: 'Aster' });
+    const owner = { ...ownerOf('woodland', 'after', { currentActivity: null, restingUntilSlot: slot + 1, processedSlotIndex: slot }) };
+    await routeLiveReads(context, { world: { ...emptyWorld(at), revision: 'camp-bar-resting', actors: [resting] }, owner, serverNowMs: () => at, rulesVersion: 'v3' });
+    await page.route('**/functions/v1/game-command', async route => {
+      const body = route.request().method() === 'POST' ? route.request().postDataJSON() as Record<string, unknown> : null;
+      if (body?.kind === 'read-homes' && body.pane === 'owner') {
+        return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { ok: true, value: { tier: 0, gold: 0, revision: 0, invitationsEnabled: false, nextUpgrade: null, earnedTrophyIds: [], placements: [], openInvites: [] } } });
+      }
+      return route.fallback();
+    });
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    await campReady(page);
+    await expect(camp(page)).toContainText('Aster');
+    await expect(camp(page)).toContainText(/resting at home|at home/);
+    await expect(camp(page)).toContainText('Resting at home: back on your schedule at');
+    await expect(campMain(page)).toContainText('Open home');
+    await campMain(page).click();
+    await expect(page.getByRole('dialog', { name: 'Home', exact: true })).toBeVisible();
+  });
+
+  test('no overlap with the menu button or the page edge at 360 px', async ({ page, context }) => {
+    await live(context, { key: 'woodland', state: 'after', at, withResult: false, over: { currentActivity: training(at), name: 'Quintus Maximilianus' } });
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Quintus Maximilianus');
+    await page.waitForFunction(() => window.__cloudiatorShell?.clock.synced() === true, null, { timeout: 45_000 });
+    await hold(page, at);
+    await campReady(page);
+    await expect(camp(page)).toBeVisible();
+    expect(await noHorizontalScroll(page)).toBe(true);
+    const bar = await boxOf(camp(page)), menu = await boxOf(burger(page)), main = await boxOf(campMain(page));
+    expect(clear(bar, menu)).toBe(true);
+    expect(bar.x).toBeGreaterThanOrEqual(menu.x + menu.width + 8 - 0.5);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(348.5);
+    expect(main.height).toBeGreaterThanOrEqual(43.5);
+    expect(await campMain(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 });

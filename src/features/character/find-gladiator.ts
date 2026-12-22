@@ -6,6 +6,10 @@ import type { OwnerState } from '@contracts/reads';
 import type { SceneView } from '../shell/scene-url';
 import { liveActivityScene } from './activity-status';
 
+/** The reasons `findTarget` gives that the camp bar tells apart (2.0.6 Task 16). */
+export const RESTING_AT_HOME = 'Resting at home.';
+export const ON_THE_WAY_BACK = 'On the way back. Try again in a minute.';
+
 export type FindTarget = { kind: 'find' } | { kind: 'watch'; label: string; view: SceneView } | { kind: 'none'; reason: string };
 
 /**
@@ -24,6 +28,6 @@ export function findTarget({ inCamp, cameraReason, raidActivityId, place, activi
   if (live) return { kind: 'watch', label, view: live };
   if (raidActivityId) return { kind: 'watch', label, view: { kind: 'raid', activityId: raidActivityId } };
   if (cameraReason) return { kind: 'none', reason: cameraReason };
-  if (resting) return { kind: 'none', reason: 'Resting at home.' };
-  return { kind: 'none', reason: 'On the way back. Try again in a minute.' };
+  if (resting) return { kind: 'none', reason: RESTING_AT_HOME };
+  return { kind: 'none', reason: ON_THE_WAY_BACK };
 }

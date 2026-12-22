@@ -200,6 +200,8 @@ export type CampDebugState = {
   hoverRing: string | null;
   /** The gold ring under the selected or followed actor while it shows: its centre in world space, else null. */
   ring: { x: number; y: number } | null;
+  /** The "You" mark (2.0.6 Task 16) while it shows: whose, its ring's centre in world space, the tag's text and the alpha both are drawn at. */
+  mark: { id: string; ring: { x: number; y: number }; text: string; alpha: number } | null;
 };
 export type CampDebugFight = {
   battleId: string; ring: number; status: FightStatus; positionMs: number; fighters: [string | null, string | null];
@@ -229,6 +231,9 @@ const LABEL_COLORS: Record<LabelPose['kind'], string> = { damage: '#ffffff', cri
  */
 const PLATE_LIFT = 46;
 const TAG_LIFT = 58;
+/** The "You" mark (2.0.6 Task 16): how long it shows (real time), and how much of that it fades over (nothing fades under reduced motion). */
+const MARK_MS = 5000;
+const MARK_FADE_MS = 700;
 /**
  * An actor's click and hover box, in Phaser's container hit coordinates (its display origin, half the 26 x 46 size, is added):
  * standing, 13 px left and right of the feet and 46 px up; lying asleep along its bed (Task 11b), the whole body, head to feet,
@@ -408,6 +413,11 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let overlay: PhaserNS.GameObjects.Rectangle | null = null;
   let ring: PhaserNS.GameObjects.Ellipse | null = null;
   let ringDepth = NaN;
+  /** The "You" mark on the viewer's own gladiator: a gold ring at its feet and a "You" tag over its name plate, for MARK_MS of real time. */
+  let mark: { id: string; startedAt: number } | null = null;
+  let markRing: PhaserNS.GameObjects.Ellipse | null = null;
+  let markTag: PhaserNS.GameObjects.Text | null = null;
+  let markDepth = NaN;
   // Task 11: the Settings choices for names and titles, the actor under the pointer and the gold ring under a hovered NPC,
   // and the NPC talking now (its line, when it began on the display clock, and how long it holds).
   let labelPrefs: LabelPrefs = deps.labels ?? DEFAULT_LABEL_PREFS;
@@ -510,6 +520,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         overlay = this.add.rectangle(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, bounds.width + 8000, bounds.height + 8000, 0xffffff, 0).setDepth(2_000_000);
         ring = this.add.ellipse(0, 0, 30, 14).setStrokeStyle(2, 0xffe48f).setVisible(false);
         hoverRing = this.add.ellipse(0, 0, 32, 12).setStrokeStyle(2, 0xf2c66b).setAlpha(0.95).setVisible(false);
+        markRing = this.add.ellipse(0, 0, 46, 22).setStrokeStyle(3, 0xffd34d).setVisible(false);
+        markTag = this.add.text(0, 0, 'You', { fontFamily: 'monospace', fontSize: '10px', fontStyle: 'bold', color: '#2a1d05', backgroundColor: '#ffd34d', padding: { x: 4, y: 1 } })
+          .setOrigin(0.5, 1).setDepth(2_000_003).setResolution(2).setVisible(false);
         this.buildNpcs();
         campLife = new CampLifeScene(this, manifest, control => deps.onAnimalControl?.(control), frame => deps.onTalk?.(frame));
         this.setupInput();
@@ -1178,10 +1191,17 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
             title.setPosition(s.x, s.y - lift - v.label.displayHeight);
           }
         }
+        // A tag never covers a title: with one showing, the tag stands on the title's top edge.
+        const tagY = s.y - (showTitle ? lift + v.label.displayHeight + title!.displayHeight : showLabel ? tagLift(v.label, lift) : lift);
         if (v.marker) {
           if (v.marker.visible !== visible) v.marker.setVisible(visible);
-          // A tag never covers a title: with one showing, the tag stands on the title's top edge.
-          if (visible) v.marker.setPosition(s.x, s.y - (showTitle ? lift + v.label.displayHeight + title!.displayHeight : showLabel ? tagLift(v.label, lift) : lift));
+          if (visible) v.marker.setPosition(s.x, tagY);
+        }
+        // The "You" mark takes the NEW tag's place while it shows, so the two never overlap (the other tags wait for it).
+        if (mark?.id === v.id && markTag) {
+          if (v.marker?.visible) v.marker.setVisible(false);
+          if (markTag.visible !== visible) markTag.setVisible(visible);
+          if (visible) markTag.setPosition(s.x, tagY);
         }
         if (visible) {
           if (pose) this.applyPose(v, pose);
@@ -1209,6 +1229,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           if (ringDepth !== s.y - 0.5) { ringDepth = s.y - 0.5; ring.setDepth(ringDepth); }
         }
       }
+      this.updateMark();
       if (following && fv) {
         const s = worldToScreen(fv.x, fv.y);
         const k = reducedMotion ? 1 : 0.12;
@@ -1264,6 +1285,41 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           .setVisible(point.x > view.x - 80 && point.x < view.right + 80 && point.y > view.y - 80 && point.y < view.bottom + 120);
       }
       for (const [id, pet] of pets) if (!wanted.has(id)) { pet.sprite.destroy(); pets.delete(id); }
+    }
+
+    /**
+     * The "You" mark (2.0.6 Task 16): a gold ring at the own gladiator's feet and the "You" tag over its name plate (placed with the tags in `tick`),
+     * following it wherever it walks, for MARK_MS and then gone: fading over the last part, or at once under reduced motion, which also
+     * keeps the ring still (it breathes otherwise). It ends early when the gladiator leaves the camp.
+     */
+    updateMark() {
+      if (!markRing || !markTag) return;
+      const v = mark ? views.get(mark.id) : undefined;
+      const age = mark ? performance.now() - mark.startedAt : 0;
+      if (mark && (!v || age >= MARK_MS)) mark = null;
+      if (!mark || !v) {
+        if (markRing.visible) markRing.setVisible(false);
+        if (markTag.visible) markTag.setVisible(false);
+        return;
+      }
+      const alpha = reducedMotion ? 1 : Math.min(1, (MARK_MS - age) / MARK_FADE_MS);
+      const show = v.container.visible;
+      if (markRing.visible !== show) markRing.setVisible(show);
+      if (!show) return;
+      const s = worldToScreen(v.x, v.y);
+      const side = v.facing === 'sw' || v.facing === 'nw' ? -1 : 1;
+      if (v.sleeping) markRing.setPosition(s.x + side * SLEEP_BODY_CENTRE.x, s.y + SLEEP_BODY_CENTRE.y);
+      else markRing.setPosition(s.x, s.y);
+      const breath = reducedMotion ? 1 : 1 + 0.08 * Math.sin(age / 180);
+      markRing.setScale(breath).setAlpha(alpha);
+      markTag.setAlpha(alpha);
+      if (markDepth !== s.y - 0.6) { markDepth = s.y - 0.6; markRing.setDepth(markDepth); }
+    }
+
+    /** Starts the mark on `id`: only ever the viewer's own gladiator (the shell's focus), and only while it is drawn. */
+    showMark(id: string) {
+      if (id !== deps.focusId?.() || !views.has(id)) return;
+      mark = { id, startedAt: performance.now() };
     }
 
     /**
@@ -1930,6 +1986,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       if (!v) return;
       selected = gladiatorId;
       scene.centerOnActor(v);
+      scene.showMark(gladiatorId);
+    }),
+    deps.bridge.on('mark-character', ({ gladiatorId }) => {
+      if (live()) scene.showMark(gladiatorId);
     }),
     deps.bridge.on('follow-character', ({ gladiatorId }) => {
       const applied = live() && gladiatorId && views.has(gladiatorId) ? gladiatorId : null;
@@ -2070,6 +2130,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         hover: hovered(),
         hoverRing: hoverRing?.visible ? hovered() : null,
         ring: ring?.visible ? { x: ring.x, y: ring.y } : null,
+        mark: mark && markRing?.visible && markTag ? { id: mark.id, ring: { x: markRing.x, y: markRing.y }, text: markTag.text, alpha: markRing.alpha } : null,
       };
     },
     props() {

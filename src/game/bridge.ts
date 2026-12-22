@@ -32,6 +32,11 @@ export type SceneEvents = {
   'camera-zoom': { direction: 'in' | 'out' | 'reset' };
   'camera-pan': { dx: number; dy: number };
   'find-character': { gladiatorId: string };
+  /**
+   * UI to scene (2.0.6 Task 16): show the "You" mark (a gold ring at the feet and "You" over the name plate, 5 seconds) on the viewer's own gladiator.
+   * The scene puts it on no one else; Find on one's own gladiator shows it too. The shell sends it once per page load, when the camp is first in view.
+   */
+  'mark-character': { gladiatorId: string };
   /** Scene to UI: who is away on an expedition and who is visible in camp. */
   roster: { inCamp: string[]; away: { gladiatorId: string; name: string; location: string }[] };
   /** Scene to UI: the camp view could not start (no WebGL or failed assets). */

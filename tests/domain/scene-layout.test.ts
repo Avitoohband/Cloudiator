@@ -732,7 +732,7 @@ describe('scene bridge', () => {
     } as unknown as typeof import('phaser');
     const deps = { manifest, atlasData: {}, assetBase: '/assets/', world: null, bridge, now: () => 0, onReady() {}, onError() {} };
     const first = createCampScene(P, deps);
-    expect(bridge.listenerCount()).toBe(4);
+    expect(bridge.listenerCount()).toBe(5);
     // Commands sent before the scene is ready (or after it is gone) are ignored, not thrown.
     expect(() => bridge.emit('camera-zoom', { direction: 'in' })).not.toThrow();
     first.handle.dispose();
@@ -741,7 +741,7 @@ describe('scene bridge', () => {
     expect(first.handle.debug().disposed).toBe(true);
 
     const second = createCampScene(P, deps);
-    expect(bridge.listenerCount()).toBe(4);
+    expect(bridge.listenerCount()).toBe(5);
     // Game.destroy emits the scene DESTROY event, which disposes as well.
     const scene = second.scene as unknown as { events: { once(event: string, fn: () => void): void }; renderer: object; init(): void };
     scene.events = { once: (event, fn) => { if (event === 'destroy') destroyHandlers.push(fn); } };

@@ -41,6 +41,11 @@
 // `useAwayTrip`, `away-trip.ts`). Like the arrival banner it is not mounted while a scene covers the camp; unlike it, it is the player's own
 // (nothing is read for a visitor). The scene it opens gives the focus back to it when the camp returns.
 //
+// 2.0.6 Task 16: your gladiator is always one tap away. While it is in the camp or resting at home, the same pill stays at the bottom (`CampBar`,
+// `camp-bar.ts`): ◎ Find moves the camera to it and shows the "You" mark (a gold ring and a tag, 5 seconds), Open home opens the Home menu. A finished
+// trip or bout, the raid's live bar and the Save Prince Tavin invitation share its place in one stack (`awayStack`: they sit above it, 8 px apart), which
+// hides exactly where the away button always hid. The mark also shows once per page load, the first time the camp is in view with nothing over it.
+//
 // Patch 1.9 Task 18: practice fights. My gladiator's ⚔ Practice fight opens the dummy dialog, and ⚔ Fight shows the fight over the camp like a
 // scene, with one history entry of its own and the camp paused beneath (`usePractice`: the state, kept here so Change dummy reopens the dialog
 // as it was). Nothing is sent or saved. Like a scene, a practice fight holds back the arrival banner and the away button until the camp is back
@@ -60,12 +65,12 @@ import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
 import type { LooksSample } from '../../lib/api/fixture-gateway';
 import { useGameState } from '../character/useGameState';
 import { CharacterPanel, COSMETICS_SECTION, GLADIATOR_SECTIONS, PLAN_SECTION } from '../character/CharacterPanel';
-import type { FindTarget } from '../character/find-gladiator';
+import { findTarget, type FindTarget } from '../character/find-gladiator';
 import { saveLooks, skinRefundTransition, withOwnerLooks } from '../character/looks';
 import { receiptRows } from '../messages/receipts';
 import { supporterOrder } from '../../lib/api/crossovers';
 import { useCrossovers } from '../events/useCrossovers';
-import { ownRestingText } from '../character/activity-status';
+import { ownRestingText, settledActivity } from '../character/activity-status';
 import { campViewReason } from '../character/actor-text';
 import { CreateCharacter } from '../character/CreateCharacter';
 import { ChangeLookDialog } from '../character/ChangeLookDialog';
@@ -160,6 +165,8 @@ import {
   boutFilterOf, boutsFrom, historyOriginOf, sceneForResult, sceneFromOf, sceneKeyOf, withHistoryOrigin, type HistoryOrigin, type SceneAddress, type SceneFrom, type SceneView,
 } from './scene-url';
 import { AwayButton } from './AwayButton';
+import { CampBar } from './CampBar';
+import { campBar, nextActivityLabel } from './camp-bar';
 import { actorDestination, useAwayTrip } from './useAwayTrip';
 import { useCampClicks } from './useCampClicks';
 import { useFocusRescue } from './useFocusRescue';
@@ -1138,6 +1145,38 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       handBack();
     }
   };
+  // 2.0.6 Task 16: the camp bar's words (the same `findTarget` Overview's Find uses, so the two never disagree), and Open home (the camp's own home click).
+  const barNext = owner && viewer === 'player' ? nextActivityLabel({ schedule: owner.schedule, nowMs, rotations: rotations.read }) : null;
+  const campBarWords = owner && viewer === 'player' ? campBar({
+    name: owner.name, current: settledActivity(owner)?.label ?? null, next: barNext, restingText: ownPlace ?? ownRestingText(null), compact,
+    target: findTarget({ ...findContext(owner.gladiatorId), activity: owner.currentActivity, nowMs, resting: game.ownResting }),
+  }) : null;
+  const openOwnHome = () => { closeCard(false); show('home'); };
+  // Nothing to open when the game has no Home menu for this player: the bar says where the gladiator is and offers nothing.
+  const campBarShown = campBarWords && campBarWords.action === 'home' && !homeGateway ? { ...campBarWords, action: null } : campBarWords;
+  // The "You" mark once per page load (the same mark Find shows): the first time the camp is in view with nothing over it and the own gladiator is drawn.
+  const marked = useRef(false);
+  const campClear = viewer === 'player' && game.sceneStatus === 'ready' && scene === null && open === null && card === null && !chooserShown && !modal && !promo.visible
+    && !giftShown && !crewGiftShown && !gift.visible && !(crewGift.visible && crewGift.gift !== null) && patchNotice === null && bugNotice === null && signInNotice === null
+    && !summaryOpen && !practising && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen && !rolesOpen && !shownHomeRequest && !friends.replay
+    && arrival === null && staminaNotice === null && restingPopup === null;
+  const raidPlace = owner && livingRaid ? findContext(owner.gladiatorId).place : null;
+  const upperBar = livingRaid ? <div className={styles.away}>
+    <button type="button" className={styles.awayMain} data-away-main onClick={() => openFromAway({ kind: 'raid', activityId: livingRaid })}>
+      <span className={styles.awayText}><span className={styles.awayTitle}><b>{owner?.name}</b>{raidPlace ? ` · ${raidPlace}` : ''}</span></span><span className={styles.awayGo}>Watch live</span></button>
+  </div> : away.state ? <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />
+    : raidOwner && questLevel && raids.read !== null && raids.read.questStep !== 4 ? <div className={styles.away}>
+      <button type="button" className={styles.awayMain} onClick={() => { setRaidRequest(request => request + 1); show('schedule'); }}>
+        <span className={styles.awayText}>{QUEST_NAME}</span></button></div> : null;
+  // Away on an expedition or a raid, only that bar shows; otherwise the camp bar sits at the bottom, under a finished trip, a bout or the invitation.
+  const lowerBar = !livingRaid && away.state?.kind !== 'running' && campBarShown
+    ? <CampBar bar={campBarShown} onFind={() => findGladiator({ kind: 'find' })} onHome={openOwnHome} /> : null;
+  const markOwn = campClear && ownerId !== null && !!roster?.inCamp.includes(ownerId) ? ownerId : null;
+  useEffect(() => {
+    if (markOwn === null || marked.current) return;
+    marked.current = true;
+    bridge.emit('mark-character', { gladiatorId: markOwn });
+  }, [markOwn, bridge]);
   const seasonShop = { pass: season.pass, failed: season.failed, focused: seasonShopFocus, refreshPass: season.refresh, onBack: openSeasonGift };
   const ownerMessaging = messaging && crossoverScope && gateway.crossovers ? { ...messaging, crossovers: {
     scope: crossoverScope, load: gateway.crossovers, clock, invalidation: crossoverInvalidation,
@@ -1281,13 +1320,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           </div>}
         </div>
       </div>
-      {scene === null && !practising && !summaryOpen && (livingRaid ? <div className={styles.away}>
-        <button type="button" className={styles.awayMain} data-away-main onClick={() => openFromAway({ kind: 'raid', activityId: livingRaid })}>
-          <span className={styles.awayText}><b>{owner?.name}</b></span><span className={styles.awayGo}>Watch live</span></button>
-      </div> : away.state ? <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />
-        : raidOwner && questLevel && raids.read !== null && raids.read.questStep !== 4 && <div className={styles.away}>
-          <button type="button" className={styles.awayMain} onClick={() => { setRaidRequest(request => request + 1); show('schedule'); }}>
-            <span className={styles.awayText}>{QUEST_NAME}</span></button></div>)}
+      {scene === null && !practising && !summaryOpen && (upperBar || lowerBar) && <div className={styles.awayStack} data-testid="away-stack">{upperBar}{lowerBar}</div>}
       {/* 2.0.4 part 3 (Decision 1): the veil over the camp while a menu window is open; a click on it closes the menu, as a camp click does. */}
       {open !== null && !chooserLayout && <div className={styles.veil} data-menu-veil="" onClick={() => { send('camp-click'); closeCard(false); }} />}
       <div className={styles.window} data-menu-window="" data-place={prefs.place} data-menu-width={prefs.width} hidden={open === null}>

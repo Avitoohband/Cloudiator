@@ -63,6 +63,9 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
   const bookedSlot = MORNING + 4;
   const cancelledRaids: Extract<RaidsCommand, { kind: 'cancel-raid' }>[] = [];
   const createdParties: Extract<DungeonPartyCommand, { kind: 'create-dungeon-party' }>[] = [];
+  /** 2.0.6 Task 23: the exits of a booked party (Leave party, Cancel party); the booking ends and the slot is its usual plan again. */
+  const endedParties: Extract<DungeonPartyCommand, { kind: 'leave-dungeon-party' | 'cancel-dungeon-party' }>[] = [];
+  let partyShown = partyBooked;
   const friend = { gladiatorId: randomUUID(), name: 'Varro', level: 25 };
   let party: DungeonParty | null = partyBooked ? { id: randomUUID(), dungeonId: 'siltgate-cistern', slotIndex: MORNING + 1, dungeonMode: 'standard', version: 1,
     members: [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] } : null;
@@ -89,8 +92,11 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
           const deep = booked && slotIndex === bookedSlot;
           const raidChoice: RaidCalendarChoice | null = raidBooking && (slotIndex === bookedSlot || slotIndex === bookedSlot + 1)
             ? { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment: slotIndex === bookedSlot ? 1 : 2 } : null;
-          return { slotIndex, phase, choice: raidChoice ?? (deep ? { kind: 'deep', depth: 15 } : dayChoice ?? baseChoice),
-            baseChoice, dayChoice, source: raidChoice ? 'raid' : deep ? 'deep' : partyBooked && slotIndex === MORNING + 1 ? 'party' : dayChoice ? 'override'
+          // A booked party's slot holds its dungeon, as the server's calendar does; `baseChoice` is the plan it replaced.
+          const partyChoice: ActivityChoice | null = partyShown && slotIndex === MORNING + 1
+            ? { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'standard' } : null;
+          return { slotIndex, phase, choice: raidChoice ?? (deep ? { kind: 'deep', depth: 15 } : partyChoice ?? dayChoice ?? baseChoice),
+            baseChoice, dayChoice, source: raidChoice ? 'raid' : deep ? 'deep' : partyShown && slotIndex === MORNING + 1 ? 'party' : dayChoice ? 'override'
               : currentPlan && rotationDay ? 'rotation' : 'daily',
             ...(raidChoice ? { editable: false } : {}),
             status: slotIndex < runningSlot ? 'ended' : slotIndex === runningSlot ? 'running' : 'future' };
@@ -130,6 +136,10 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
         dungeonMode: command.dungeonMode, difficulty: command.difficulty, version: 1,
         members: [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] };
       return answer({ ok: true, receiptId: randomUUID(), value: party });
+    }
+    if ((command.kind === 'leave-dungeon-party' || command.kind === 'cancel-dungeon-party') && party?.id === command.partyId) {
+      endedParties.push(command); party = null; partyShown = false;
+      return answer({ ok: true, receiptId: randomUUID(), value: { id: command.partyId, status: 'cancelled' } });
     }
     if (command.kind === 'read-raids') return answer({ ok: true, value: { slotIndex: bookedSlot, weekStartMs: Date.UTC(2026, 9, 5),
       resetAtMs: Date.UTC(2026, 9, 12), raid: { startsUsed: 0, cleared: false }, aerie: { chestTaken: false },
@@ -180,7 +190,7 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
   };
   await context.route(endpoint, intercept);
   await Promise.all(context.pages().map(page => page.route(endpoint, intercept)));
-  return { commands, cancelledRaids, createdParties, friend, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; },
+  return { commands, cancelledRaids, createdParties, endedParties, friend, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; },
     failNext: (intent: Extract<RotationCommand, { kind: 'set-rotation-enabled' }>['intent'], code = 'unavailable') => { failing = { intent, code }; },
     /** The next `set-day-override` is answered 503 with `code` (`'unavailable'`), or 409 for `'conflict'`; nothing is applied. */
     failSlotNext: (code = 'unavailable') => { failingSlot = code; },

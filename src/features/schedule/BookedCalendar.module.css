@@ -1,0 +1,15 @@
+/* 2.0.6 Task 23 (Day plans): a future booked slot is gray with the green badge, like the Schedule's locked card (BookedSlot.module.css).
+   Selectors carry an element or two classes so they win over RotationsPanel's `.card` rules whatever the order. */
+article.locked { background: #25262b; border-color: #4b4d55; border-inline-start-color: #8a8d96; }
+article.locked h3 { color: #b6b8c0; }
+.badge {
+  display: flex; width: fit-content; align-items: center; gap: 6px; margin-top: .3rem; padding: .14rem .55rem; font-size: .72rem; font-weight: 800; line-height: 1.2;
+  color: #bff0cf; background: #18301f; border: 1px solid #4fb37a; border-radius: 999px; max-width: 100%; overflow-wrap: anywhere;
+}
+.badge svg { flex-shrink: 0; }
+.pic { display: block; width: 100%; max-width: 216px; height: 64px; margin-bottom: .35rem; border-radius: 5px; overflow: hidden; }
+.pic > :global([data-card-picture]) { height: 100%; }
+.locked .exit { color: #ffc9bd; background: transparent; border: 1px solid #a3584a; }
+@media (hover: none), (max-width: 480px) {
+  .pic { max-width: none; height: 52px; }
+}

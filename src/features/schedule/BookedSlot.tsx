@@ -13,7 +13,7 @@ const PART = { afternoon: 'Afternoon', evening: 'Evening' } as const;
 /** Where the focus goes back to when the booking's page closes: the card's View button. */
 export const bookedViewId = (phase: Phase) => `schedule-${phase}-view`;
 
-function LockIcon() {
+export function LockIcon() {
   return <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
     <path d="M4.8 7V5a3.2 3.2 0 0 1 6.4 0v2" /><rect x="3" y="7" width="10" height="7" rx="1.6" fill="currentColor" /></svg>;
 }

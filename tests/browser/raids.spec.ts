@@ -195,6 +195,8 @@ test.describe('Raids and the dragon', () => {
     await schedule.getByRole('button', { name: 'View schedule' }).click();
     await expect(schedule.getByText('Raid planned')).toBeVisible();
     await schedule.getByRole('button', { name: 'Cancel raid' }).press('Enter');
+    // 2.0.6 Task 23: Cancel raid asks first; the question's red button sends.
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel raid', exact: true }).press('Enter');
     await expect(schedule.getByRole('button', { name: 'Choose solo' })).toBeEnabled();
     await expect(schedule.getByText('Raid cancelled. Your usual schedule applies.')).toBeFocused();
     expect(commands).toEqual([{ kind: 'plan-solo-raid', operationId: expect.any(String), slotIndex },
@@ -247,6 +249,7 @@ test.describe('Raids and the dragon', () => {
     await expect(schedule.getByText('Raid planned')).toBeVisible();
     await page.evaluate(() => { (window as { __framesAtOnce?: boolean }).__framesAtOnce = true; });
     await schedule.getByRole('button', { name: 'Cancel raid' }).press('Enter');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel raid', exact: true }).press('Enter');
     await expect(schedule.getByRole('button', { name: 'Choose solo' })).toBeEnabled();
     await expect(schedule.getByText('Raid cancelled. Your usual schedule applies.')).toBeFocused();
   });

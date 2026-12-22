@@ -112,6 +112,8 @@ test.describe('Choose your dungeon party', () => {
     expect(flow.sends).toEqual(Array(2).fill({ kind: 'create-dungeon-party', operationId: expect.any(String), dungeonId: 'troll-hall', slotIndex: SLOT, targetGladiatorId: VARRO.gladiatorId }));
     expect(flow.sends[0].operationId).toBe(flow.sends[1].operationId);
     await button(roster, 'Cancel party').click();
+    // 2.0.6 Task 23: the party window asks before it cancels; the red button sends.
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel party', exact: true }).click();
     await expect(visibleCopy(roster, 'This party was cancelled. Your Regular schedule applies.')).toBeVisible();
     await roster.getByRole('button', { name: 'Back to Schedule', exact: true }).last().click();
     await expect(activity).toHaveValue('dungeon:troll-hall');

@@ -155,7 +155,8 @@ test.describe('live Schedule rotations', () => {
     await expect(afternoon).toContainText('Ironwake Redoubt');
     await expect(evening).toContainText('Evening continuation');
     await expect(evening).toContainText('Day plan: Rest');
-    await expect(evening).toContainText('Replaces Arena (Rotation day 2)');
+    // 2.0.6 Task 23: a booked slot is locked; "Replaces …" is "Your usual …: … Back after this trip.".
+    await expect(evening).toContainText('Your usual evening: Arena (Rotation day 2). Back after this trip.');
     await expect(afternoon.getByText('Booked: raid', { exact: true })).toBeVisible();
     await expect(evening.getByText('Booked: raid', { exact: true })).toBeVisible();
     await expect(afternoon.getByRole('button', { name: 'Change once Afternoon' })).toHaveCount(0);
@@ -168,6 +169,8 @@ test.describe('live Schedule rotations', () => {
     await expect(viewBooking).toBeFocused();
     await viewBooking.click();
     await button(page, 'Cancel raid').click();
+    // 2.0.6 Task 23: Cancel raid asks first; the question's red button sends.
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel raid', exact: true }).click();
     await button(page, 'Back to Schedule').click();
     await expect(button(page, 'Next game day')).toHaveAttribute('aria-pressed', 'true');
     await expect(evening.getByText('Changed for this slot', { exact: true })).toBeVisible();

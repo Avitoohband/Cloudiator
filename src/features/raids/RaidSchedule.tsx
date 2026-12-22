@@ -11,6 +11,8 @@ import { keepsAttempt } from '../../lib/api/command-attempt';
 import type { ScheduleParties } from '../dungeon/DungeonPartyPanel';
 import { afternoonText } from '../dungeon/party-text';
 import { slotTimeText } from '../schedule/slot-time';
+import { bookedTrip, tripTime } from '../schedule/booked-afternoon';
+import { useLeaveBooking, type LeaveResult } from '../schedule/use-leave-booking';
 import { focusLost } from '../shell/focus-lost';
 import { RaidArt } from './RaidArt';
 import { RaidMap } from './RaidMap';
@@ -23,6 +25,7 @@ import styles from './raids.module.css';
 export type RaidTab = 'raids' | 'dungeon' | 'quest';
 type RaidCommand = Extract<GameCommand, { kind: 'plan-solo-raid' | 'cancel-raid' | 'accept-quest' | 'finish-quest' }>;
 type CommandDraft<T> = T extends RaidCommand ? Omit<T, 'operationId'> : never;
+const CANCELLED = 'Raid cancelled. Your usual schedule applies.';
 const tabs: readonly [RaidTab, string][] = [['raids', 'Raids'], ['dungeon', 'Dungeon'], ['quest', QUEST_NAME]];
 const siteOf = (tab: RaidTab): RaidSite => tab === 'raids' ? 'ironwake-redoubt' : 'cinder-aerie';
 
@@ -64,6 +67,8 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
   const heading = useRef<HTMLHeadingElement>(null);
   const outcome = useRef<HTMLParagraphElement>(null);
   const focusOwner = useRef<HTMLElement | null>(null);
+  /** 2.0.6 Task 23: Cancel raid asks first (the same question as the Schedule's booked card). */
+  const leaving = useLeaveBooking({ gateway });
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const { read, failed, refresh } = state;
@@ -102,30 +107,51 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
       }
     });
   }, [status]);
-  async function send(command: RaidCommand) {
-    if (flight.current) return;
+  /**
+   * Sends a command and settles the page. `asked` is the question's own send (Cancel raid): a refusal, an unknown outcome and the retry are
+   * the question's to show then, so the page says nothing about them, and it moves the focus to the outcome only once the question has closed.
+   */
+  async function send(command: RaidCommand, asked = false): Promise<LeaveResult> {
+    if (flight.current) return { ok: false, code: 'processing' };
     const opener = focusOwner.current;
     flight.current = true; setBusy(true); setStatus(''); setRetry(null);
     try {
       const result = await gateway.command(command);
       const [next] = await Promise.all([refresh(), (command.kind === 'plan-solo-raid' || command.kind === 'cancel-raid') && refreshCalendar?.()]);
-      if (!mounted.current) return;
+      if (!mounted.current) return result.ok ? { ok: true } : { ok: false, code: result.code };
       if (!result.ok) {
-        if (keepsAttempt(result.code)) setRetry(command);
-        report(refusal(result.code), opener);
+        if (!asked) {
+          if (keepsAttempt(result.code)) setRetry(command);
+          report(refusal(result.code), opener);
+        }
       } else if (command.kind === 'plan-solo-raid') {
         setPanel('schedule'); setStatus('');
         requestAnimationFrame(() => { if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true }); });
       } else if (command.kind === 'cancel-raid') {
-        setPanel('list'); setTab('raids'); report('Raid cancelled. Your usual schedule applies.', opener);
+        setPanel('list'); setTab('raids');
+        if (asked) setStatus(CANCELLED); else report(CANCELLED, opener);
       } else if (command.kind === 'finish-quest') {
         report('Prince Tavin is safe.', opener);
         void refreshOwner();
       }
       if (result.ok && !next) void refresh();
-    } catch {
+      return result.ok ? { ok: true } : { ok: false, code: result.code };
+    } catch (error) {
+      if (asked) throw error;
       if (mounted.current) { setRetry(command); report(refusal(), opener); }
+      return { ok: false, code: 'unavailable' };
     } finally { flight.current = false; if (mounted.current) setBusy(false); }
+  }
+  /** Cancel raid's question (a solo booking only): the red button sends the command the question made. */
+  function askCancel(opener: HTMLElement) {
+    if (!booking || busy) return;
+    const trip = bookedTrip({ slotIndex: booking.slotIndex, party: null, raidBooking: booking, deep: null, ownId: '', level });
+    if (!trip) return;
+    leaving.ask({ trip,
+      time: tripTime({ slotIndex: booking.slotIndex, currentSlot: Math.floor(now / RULES_V4.clock.slotMs), nowMs: now, clock }), then: 'leave', opener,
+      send: command => send(command as RaidCommand, true),
+      // The question is gone and the page behind it is back: "Raid cancelled" takes the focus the cancelled booking's button left.
+      done: () => { if (focusLost()) outcome.current?.focus({ preventScroll: true }); } });
   }
   function start(draft: CommandDraft<RaidCommand>, opener: HTMLElement) {
     focusOwner.current = opener;
@@ -153,8 +179,7 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
         <p>{ironwake ? 'You depart when the afternoon starts.' : 'Your party enters when the afternoon starts.'}</p>
         {booking.content === 'cinder-aerie' && <p>{booking.mode === 'challenge' ? 'Party challenge' : 'Standard'}</p>}
         {ironwake && <p>Takes your afternoon and evening. Uses stamina once.</p>}
-        {booking.mode === 'solo' ? <button type="button" aria-disabled={busy} onClick={event => start({ kind: 'cancel-raid', slotIndex: booking.slotIndex,
-          expectedVersion: booking.version }, event.currentTarget)}>Cancel raid</button>
+        {booking.mode === 'solo' ? <button type="button" aria-disabled={busy} onClick={event => askCancel(event.currentTarget)}>Cancel raid</button>
           : <button type="button" data-party-trigger onClick={event => openParty(event.currentTarget)}>View party</button>}
       </> : panel === 'solo' ? <>
         <p>Solo · You’ll fight alone.</p><p className={styles.callout}>This replaces two slots.</p>
@@ -200,6 +225,7 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
     <div className={styles.row}><button type="button" onClick={panel === 'list' ? onBack : openOverview}>{panel === 'list' ? 'Back to Schedule' : ironwake ? 'Back to Raids' : 'Back to Dungeon'}</button>
       {retry && <button type="button" aria-disabled={busy} onClick={() => void send(retry)}>Try again</button>}</div>
     {status && <p role="status" ref={outcome} tabIndex={-1}>{status}</p>}
+    {leaving.dialog}
   </section>;
 }
 

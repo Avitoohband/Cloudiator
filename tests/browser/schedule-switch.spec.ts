@@ -142,7 +142,8 @@ test.describe('the schedule switch', () => {
 
     await button(page, 'Next game day').click();
     await expect(chip(page, 'afternoon')).toHaveText('Booked: The Deep');
-    await expect(section(page, 'afternoon')).toContainText('Replaces Training (Rotation day 3)');
+    // 2.0.6 Task 23: a booked slot is locked, and names the plan it replaced in the lock's words.
+    await expect(section(page, 'afternoon')).toContainText('Your usual afternoon: Training (Rotation day 3). Back after this trip.');
     await section(page, 'evening').getByRole('button', { name: 'Change once Evening' }).click();
     await openCard(panel, 'Arena');
     await button(page, 'Save this change').click();

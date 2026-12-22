@@ -25,6 +25,9 @@ export function LeaveBookingDialog({ words, busy, error, onKeep, onLeave }: {
     return () => { if (element.open) element.close(); };
   }, []);
   return <dialog ref={dialog} className={styles.dialog} role="alertdialog" aria-labelledby={titleId} aria-describedby={`${bodyId}${error ? ` ${errorId}` : ''}`}
+    // The native cancel event closes the question, so the key's default stays; the pages around it (the party window, the raid page, The Deep, the
+    // plans) each have their own Escape, and React events bubble through the component tree: this one must not reach them.
+    onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}
     onCancel={event => { event.preventDefault(); if (!busy) onKeep(); }}
     onClick={event => { if (event.target === event.currentTarget && !busy) onKeep(); }}>
     <div className={styles.dialogBody}>

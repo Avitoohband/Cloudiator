@@ -188,6 +188,8 @@ test.describe('PvE to level 30', () => {
     const deepPage = schedule.getByRole('region', { name: 'The Deep' });
     await expect(deepPage.getByRole('button', { name: 'Cancel delve' })).toBeVisible();
     await deepPage.getByRole('button', { name: 'Cancel delve' }).click();
+    // 2.0.6 Task 23: Cancel delve asks first; the question's red button sends.
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel delve', exact: true }).click();
     await expect(schedule.getByRole('button', { name: 'Plan The Deep' })).toBeVisible();
     expect(flow.sent).toEqual([
       { kind: 'plan-deep', operationId: expect.any(String), depth: 15, slotIndex: slot },

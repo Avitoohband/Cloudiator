@@ -3,7 +3,7 @@ import type { DungeonParty } from '@contracts/parties';
 import type { RaidBooking } from '@contracts/raids';
 import type { DeepRead } from '@contracts/reads';
 import type { ScheduleRotationsRead } from '@contracts/rotations';
-import { bookedTrip, leaveWords, leaveDoneText, tripTime, usualPlan, type BookedTrip } from '../../src/features/schedule/booked-afternoon';
+import { bookedPartyTrip, bookedTrip, leaveWords, leaveDoneText, tripTime, usualPlan, type BookedTrip } from '../../src/features/schedule/booked-afternoon';
 import { slotTimeText } from '../../src/features/schedule/slot-time';
 
 // 2.0.6 Task 22: the booked afternoon, as the schedule card says it (spec goal 18): which trip holds the slot, who leads it, the words
@@ -32,6 +32,20 @@ const must = (over: Partial<Parameters<typeof bookedTrip>[0]> = {}): BookedTrip 
 };
 const today = { text: WHEN, today: true };
 const later = { text: `tomorrow ${WHEN}`, today: false };
+
+describe('bookedPartyTrip: the trip of the party the party window shows', () => {
+  it('is the same trip the Schedule card has, from the party alone', () => {
+    expect(bookedPartyTrip(memberOf(), ME)).toEqual(must({ party: memberOf() }));
+    expect(bookedPartyTrip(ledBy(member(VARRO, 'Varro', 'accepted')), ME)).toMatchObject({ leads: true, exit: 'Cancel party', others: ['Varro'],
+      command: { kind: 'cancel-dungeon-party', partyId: 'p-1', expectedVersion: 4 } });
+  });
+  it('takes the evening too for an Ironwake Redoubt party, so the question says so without the raid booking', () => {
+    const raid = party([member(ME, 'Aster', 'leader'), member(VARRO, 'Varro', 'accepted')], { dungeonId: 'ironwake-redoubt' });
+    expect(bookedPartyTrip(raid, ME).bothSlots).toBe(true);
+    expect(leaveWords(bookedPartyTrip(raid, ME), today, 'leave').booked).toContain('this afternoon and evening');
+    expect(bookedPartyTrip(memberOf(), ME).bothSlots).toBe(false);
+  });
+});
 
 describe('bookedTrip: which trip holds the afternoon', () => {
   it('is null when nothing is booked, and for another slot', () => {

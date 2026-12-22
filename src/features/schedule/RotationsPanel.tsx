@@ -30,6 +30,9 @@ import type { PickerApply } from './cards/ActivityPicker';
 import type { CardKey } from './cards/activity-cards';
 import { SLOT_CLOSED, SchedulePicker, scrollParent } from './SchedulePicker';
 import { aboutText, backOnBase, clearLabel, keepAfterSave, planOfDay, planState, sourceText, templateOf, undoIntent, type PlanName } from './schedule-switch';
+import { leaveDoneText } from './booked-afternoon';
+import { TripBox } from './BookedSlot';
+import { BookedBadge, BookedPicture, ExitButton, lockedCard, partOfTrip, type BookedCalendar } from './BookedCalendar';
 import styles from './RotationsPanel.module.css';
 
 /** The server's refusal of a rotation command below level 5 (the tabs themselves explain the lock first). */
@@ -92,13 +95,16 @@ function sameAction(previous: RotationCommand, next: Unsent): boolean {
   }
 }
 
-function SlotCard({ phase, choice, tournament, source, children, action }: {
+/** `locked`: a future booked slot (2.0.6 Task 23): gray, with the trip's picture (when the Schedule knows the trip) and name. */
+function SlotCard({ phase, choice, tournament, source, children, action, locked }: {
   phase: Phase; choice: RotationSlotChoice | null; tournament?: boolean; source?: ReactNode; children?: ReactNode; action?: ReactNode;
+  locked?: { pictureKey: string | null; name: string | null };
 }) {
   const id = useId();
-  return <article className={styles.card} aria-labelledby={id}>
+  return <article className={locked ? `${styles.card} ${lockedCard}` : styles.card} aria-labelledby={id} data-locked-slot={locked ? '' : undefined}>
     <h3 id={id}>{PHASE_LABEL[phase]}</h3>
-    <div className={styles.choice}>{tournament ? <strong>Tournament</strong> : choice && <><strong>{displayChoice(choice)}</strong>
+    <div className={styles.choice}>{locked?.pictureKey && <BookedPicture pictureKey={locked.pictureKey} />}
+      {tournament ? <strong>Tournament</strong> : choice && <><strong>{locked?.name ?? displayChoice(choice)}</strong>
       {(choice.kind === 'dungeon' && choice.dungeonMode === 'challenge' || choice.kind === 'raid' && choice.mode === 'challenge') && <small>Party challenge</small>}
       {choice.kind === 'raid' && choice.segment === 2 && <small>Evening continuation</small>}</>}{source}</div>
     {children && <div className={styles.details}>{children}</div>}
@@ -142,7 +148,7 @@ function PickerChoices({ picker, level, rules, hardMode, bonusUsed, busy, change
 
 export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gateway, rules, clock, nowMs, slot, costs, parties,
   deepRequest, onWatchDeep, onTournaments, hardMode, hardModeFailed = false, onOpenBattlePlan, raidView, raidManagement, tab, onTab, navigation, strip,
-  deepRead, partyRoute = !!parties, children }: {
+  deepRead, partyRoute = !!parties, calendarTrip, children }: {
   read: ScheduleRotationsRead; refreshCalendar: RefreshCalendar; refreshOwner(): Promise<void>;
   owner: OwnerState; gateway: GameGateway; rules: Rules; clock: ClockMode; nowMs: number; slot: number | null; costs: ActivityCosts | null;
   parties?: ScheduleParties; deepRequest: number; onWatchDeep?: (id: string) => void; onTournaments?: () => void; children: ReactNode;
@@ -169,6 +175,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   deepRead?: () => Promise<DeepRead>;
   /** Whether a dungeon card's Choose party has a party picker to open. */
   partyRoute?: boolean;
+  /** 2.0.6 Task 23: the trip that holds the next afternoon (the Schedule's own), for Day plans' locked slots and the Rotation tab's box. */
+  calendarTrip?: BookedCalendar;
 }) {
   // The Rotation tab opens on today's rotation day (`SchedulePanel` opens Schedule on the plan in use).
   const [lockNote, setLockNote] = useState<'rotation' | 'days' | null>(null);
@@ -184,6 +192,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   const [busy, setBusy] = useState(false);
   const [busyText, setBusyText] = useState('');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  /** The id of the control that takes the focus once it is on the page (after a booked trip is left and the plan has been read again). */
+  const [focusId, setFocusId] = useState<string | null>(null);
   const panelId = useId();
   const commandAttempt = useRef<RotationCommand | null>(null);
   const sending = useRef(false);
@@ -216,6 +226,11 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       onTab('regular'); setPicker(null); setConfirm(null); setDeep(false); setLockNote(null);
     }
   }, [deepRequest, onTab]);
+  useEffect(() => {
+    if (!focusId) return;
+    const target = document.getElementById(focusId);
+    if (target && !target.closest('[inert]')) { target.focus({ preventScroll: true }); setFocusId(null); }
+  });
   useLayoutEffect(() => {
     if (focusHeading.current) {
       focusHeading.current = false;
@@ -260,7 +275,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     if (sending.current) return false;
     // Below level 5 a locked tab says what it is, and Schedule stays on the Regular schedule.
     if ((next === 'rotation' || next === 'days') && !read.unlocked) { setLockNote(next); return false; }
-    resetAttempt(); setLockNote(null);
+    resetAttempt(); setLockNote(null); setFocusId(null);
     setPicker(null); setConfirm(null); setDeep(false);
     if (next === 'days') setDate(null);
     if (next === 'rotation' && !draft) setDay((plan.today ?? 1) - 1);
@@ -401,7 +416,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   };
   const saveSlot = (choice: ActivityChoice | null) => picker && void submit({ kind: 'set-day-override', choice, slotIndex: picker.target, expectedVersion: picker.version });
 
-  function slotDetails(entry: RotationSlot, warning: PartVerdict, rotationDay: number | null) {
+  function slotDetails(entry: RotationSlot, warning: PartVerdict, rotationDay: number | null, lockedLook: boolean) {
     const choice = entry.choice;
     const mark = choice && entry.status === 'future' && !entry.restReason ? slotMark(warning, choice, rules) : null;
     const unavailable = entry.status === 'future' && !!choice && !calendarChoiceAvailable(entry, level, rules);
@@ -414,7 +429,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       {entry.status === 'processing' && <small>{scheduleRefusal('processing')}</small>}
       {booked(entry) && entry.phase === 'afternoon' && entry.status === 'future' && <small>Booked for this afternoon.</small>}
       {booked(entry) && entry.dayChoice && <small>Day plan: {displayChoice(entry.dayChoice)}</small>}
-      {(booked(entry) || entry.source === 'override') && entry.baseChoice && <small>Replaces {displayChoice(entry.baseChoice)} ({planOfDay(rotationDay)})</small>}
+      {(booked(entry) || entry.source === 'override') && entry.baseChoice && (lockedLook
+        ? <small>Your usual {entry.phase}: {displayChoice(entry.baseChoice)} ({planOfDay(rotationDay)}). Back after this trip.</small>
+        : <small>Replaces {displayChoice(entry.baseChoice)} ({planOfDay(rotationDay)})</small>)}
       {entry.status !== 'future' && entry.resolvedKind === 'rest' && choice && choice.kind !== 'rest' && <>
         <small>Day plan: {displayChoice(choice)}</small>
         {entry.restReason && choice.kind !== 'raid' && <small>{restedResultText(owner.name, { planned: choice.kind, reason: entry.restReason }, rules)}</small>}
@@ -428,6 +445,23 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   /** Whether a calendar slot is the next afternoon by the clock (where the bookings and parties are made). */
   const isNextAfternoon = (entry: RotationSlot) => entry.status === 'future' && slot !== null && entry.slotIndex > slot && entry.phase === 'afternoon'
     && entry.slotIndex * rules.clock.slotMs === nextPhaseStart('afternoon', slot * rules.clock.slotMs);
+
+  /**
+   * Leaving the booked trip from a Day plans slot (`slotIndex`) or from the Rotation tab's box (no slot): the question comes first; once the
+   * trip is left and the plan has been read again, the tab says so and the focus goes to the slot's Change once, or to the selected day.
+   */
+  function leaveTrip(handoff: BookedCalendar, slotIndex: number | null, opener: HTMLElement) {
+    const trip = handoff.trip;
+    handoff.leave(opener, () => {
+      setFeedback({ text: leaveDoneText(trip) });
+      setFocusId(slotIndex === null ? `${panelId}-day-${day}` : `${panelId}-date-${slotIndex}-edit`);
+    }, slotIndex === null ? `${panelId}-day-${day}` : `${panelId}-date-${Math.floor(slotIndex / PHASES.length)}`);
+  }
+  /** The trip box's View: The Deep's page is this tab's own; a party or a raid opens the Schedule's. */
+  function viewTrip(handoff: BookedCalendar, opener: HTMLElement) {
+    if (handoff.trip.kind !== 'deep') { handoff.view(opener); return; }
+    rememberOpener(opener); setDeepStart({ depth: 15, hard: false }); setDeep(true);
+  }
 
   function dateSlotCard(entry: RotationSlot, rotationDay: number | null) {
     const upcoming = entry.status === 'future' && (slot === null || entry.slotIndex > slot);
@@ -449,13 +483,20 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       : upcoming && booking?.content === raid.content && booking.slotIndex === entry.slotIndex - raid.segment + 1 &&
         <button id={`${panelId}-raid-${entry.slotIndex}`} type="button" onClick={event => raidManagement.open(raid.content,
           event.currentTarget.id, dateId)}>View schedule</button>);
+    // 2.0.6 Task 23: a future booked slot is locked; the part of the Schedule's own trip also has its picture, its name and its exit.
+    const lockedLook = upcoming && booked(entry);
+    const tripHere = lockedLook && calendarTrip && partOfTrip(entry, calendarTrip.trip) ? calendarTrip.trip : null;
+    const exitButton = tripHere?.exit && entry.slotIndex === tripHere.slotIndex && calendarTrip
+      && <ExitButton label={tripHere.exit} disabled={busy} onExit={opener => leaveTrip(calendarTrip, entry.slotIndex, opener)} />;
     const editButton = upcoming && entry.editable !== false && choice && choice.kind !== 'raid' && !booked(entry) && <button id={`${panelId}-date-${entry.slotIndex}-edit`} type="button" disabled={busy}
       aria-label={`${entry.dayChoice ? 'Edit' : 'Change once'} ${PHASE_LABEL[entry.phase]}`}
       onClick={event => edit(choice, entry.phase, event.currentTarget, entry, rotationDay)}>{entry.dayChoice ? 'Edit' : 'Change once'}</button>;
     return <SlotCard key={entry.slotIndex} phase={entry.phase} choice={entry.resolvedKind === 'rest' ? { kind: 'rest' } : entry.choice} tournament={entry.resolvedKind === 'tournament'}
-      source={<span className={styles.source} data-source={entry.source}>{sourceText(entry.source, rotationDay)}</span>}
-      action={<div className={styles.cardActions}>{editButton}{partyButton}{deepButton}{raidButton}</div>}>
-      {slotDetails(entry, forecast.get(entry.slotIndex) ?? null, rotationDay)}</SlotCard>;
+      locked={lockedLook ? { pictureKey: tripHere?.pictureKey ?? null, name: tripHere && entry.slotIndex === tripHere.slotIndex ? tripHere.name : null } : undefined}
+      source={lockedLook ? <BookedBadge source={entry.source} text={sourceText(entry.source, rotationDay)} />
+        : <span className={styles.source} data-source={entry.source}>{sourceText(entry.source, rotationDay)}</span>}
+      action={<div className={styles.cardActions}>{editButton}{partyButton}{deepButton}{raidButton}{exitButton}</div>}>
+      {slotDetails(entry, forecast.get(entry.slotIndex) ?? null, rotationDay, lockedLook)}</SlotCard>;
   }
 
   /**
@@ -693,7 +734,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
             <p>Day 1 follows Day 3.</p>
             {/* A waiting edit of the rotation in use: not a switch, the rotation stays in use. */}
             {!draft && read.active && read.pending?.days && <p role="status" className={`${styles.notice} ${styles.success}`}>{`Rotation changes start ${nextAt}.`}</p>}
-            <div role="group" aria-label="Rotation days" className={styles.days}>{[0, 1, 2].map(position => <button type="button" key={position} aria-pressed={day === position}
+            {calendarTrip && !draft && <TripBox trip={calendarTrip.trip} when={calendarTrip.when} onView={opener => viewTrip(calendarTrip, opener)}
+              onExit={calendarTrip.trip.exit ? opener => leaveTrip(calendarTrip, null, opener) : undefined} />}
+            <div role="group" aria-label="Rotation days" className={styles.days}>{[0, 1, 2].map(position => <button id={`${panelId}-day-${position}`} type="button" key={position} aria-pressed={day === position}
               disabled={busy} onClick={() => setDay(position)}>Day {position + 1}{plan.today === position + 1 && <>{' '}<span className={styles.today}>Today</span></>}</button>)}</div>
             <div className={styles.cards}>{PHASES.map(phase => <SlotCard key={phase} phase={phase} choice={selected[phase]}
               action={draft && <button id={`${panelId}-template-${day}-${phase}-edit`} type="button" aria-label={`Edit ${PHASE_LABEL[phase]}`}

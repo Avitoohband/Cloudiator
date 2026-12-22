@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ActivityChoice, DayScheduleValue, DeepDepth, GameCommand, Phase, Schedule } from '@contracts/commands';
 import type { HardModeState } from '@contracts/hard-mode';
 import type { OwnerState } from '@contracts/reads';
@@ -650,16 +650,20 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       onFindFriend={onOpenFriends} onChangeRole={onOpenRoles} onInvite={(invite, opener) => open({ kind: 'invite', invite }, opener)} />;
   };
   const content = shown === 'requirements' ? requirements : shown === 'parties' ? partiesSection() : regularPicker || daily;
-  const body = <>{content}{leaving.dialog}</>;
-  if (!read || !rotations) return raidView ?? (modern ? <>{!picker && strip}{body}</> : daily);
-  return <RotationsPanel read={read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
+  /** 2.0.6 Task 23: the booked trip as Day plans and the Rotation tab show it (the Schedule's own trip, no second read). */
+  const calendarTrip = trip && tripWhen ? { trip, when: afternoonText(trip.slotIndex, nowMs, clockMode), view: viewTrip,
+    leave: (opener: HTMLElement, done: () => void, fallbackId: string) => askFirst('leave', opener, done, fallbackId) } : undefined;
+  // The question is shown here, once, on every tab and page (the Regular tab alone hands `RotationsPanel` its children).
+  const withQuestion = (view: ReactNode) => <>{view}{leaving.dialog}</>;
+  if (!read || !rotations) return withQuestion(raidView ?? (modern ? <>{!picker && strip}{content}</> : daily));
+  return withQuestion(<RotationsPanel read={read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
     rules={rules} clock={clockMode} nowMs={nowMs} slot={slot} costs={costs} parties={parties} deepRequest={deepRequest}
     onWatchDeep={onWatchDeep} onTournaments={onTournaments} hardMode={hardMode} hardModeFailed={hardModeFailed} onOpenBattlePlan={onOpenBattlePlan}
     raidView={raidView} tab={picker || shown === 'requirements' ? null : planTab(shown)} onTab={showPlan} navigation={navigation}
     strip={picker ? null : strip}
-    deepRead={deepRead} partyRoute={!!parties}
+    deepRead={deepRead} partyRoute={!!parties} calendarTrip={calendarTrip}
     raidManagement={raids && onWatchRaid ? { read: raids.read, booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
       open: (content, openerId, dateId, route) => setRaidPage({ tab: route?.tab ?? (content === 'ironwake-redoubt' ? 'raids' : 'dungeon'),
         panel: route?.panel ?? 'schedule', openerId, dateId }),
-      watch: onWatchRaid } : undefined}>{body}</RotationsPanel>;
+      watch: onWatchRaid } : undefined}>{content}</RotationsPanel>);
 }

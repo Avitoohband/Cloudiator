@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { GameCommand } from '@contracts/commands';
 import type { DatedPartyChoice, DatedPartyDestination, DungeonPartiesRead, DungeonPartyCommand, DungeonPartyInvite } from '@contracts/parties';
 import type { PveRoleSummary } from '@contracts/roles';
 import { CATALOG_V2 } from '@domain/catalog-v2';
@@ -13,6 +14,9 @@ import { useMinuteNow } from '../schedule/use-minute-now';
 import { slotTimeText } from '../schedule/slot-time';
 import { RULES_V1 } from '@domain/rules-v1';
 import { HARD_CHALLENGE_HINT, HARD_REST_NOTICE } from '../schedule/HardDifficulty';
+import { bookedPartyTrip, tripTime } from '../schedule/booked-afternoon';
+import { useLeaveBooking, type LeaveResult } from '../schedule/use-leave-booking';
+import { focusLost } from '../shell/focus-lost';
 import type { MenuPlace } from '../shell/menu-prefs';
 import { pveRoleLabel } from '../roles/role-text';
 import { RaidTimes } from '../raids/RaidSchedule';
@@ -66,6 +70,8 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   const previousParty = useRef<DungeonPartiesRead['party']>(null);
   const mounted = useRef(false);
   const inFlight = useRef(false);
+  /** 2.0.6 Task 23: Leave party and Cancel party ask first (the same question as the Schedule's booked card); Cancel invite and Decline stay immediate. */
+  const leaving = useLeaveBooking({ gateway });
   const clockMode = useClockMode();
   const now = useMinuteNow(clock);
   const inviteId = entry.kind === 'invite' ? entry.invite.id : null;
@@ -179,12 +185,45 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       if (mounted.current) setBusy(false);
     }
   };
+  /**
+   * The question's red button sends here (the window's own sender: its refreshes, its closing or its "cancelled" page). The refusal is the
+   * question's to show, so nothing is said twice in the window and no second retry button appears behind it.
+   */
+  const sendLeave = async (command: GameCommand): Promise<LeaveResult> => {
+    if (inFlight.current) return { ok: false, code: 'processing' };
+    inFlight.current = true;
+    setBusy(true);
+    setNotice('');
+    setRetry(null);
+    try {
+      const result = await gateway.command(command);
+      if (!mounted.current) { void refresh(); return result.ok ? { ok: true } : { ok: false, code: result.code }; }
+      if (!result.ok) {
+        if (result.code === 'conflict' || result.code === 'expired' || result.code === 'afternoon-started') await refresh();
+        return { ok: false, code: result.code };
+      }
+      await refresh();
+      if (!mounted.current) return { ok: true };
+      if (command.kind === 'leave-dungeon-party') onClose(); else setCompleted(PARTY_CANCELLED);
+      return { ok: true };
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  /** Asks first, from the exit button `opener`; once the question has closed the focus never stays on the page behind. */
+  const askLeave = (opener: HTMLElement) => {
+    if (!party) return;
+    leaving.ask({ trip: bookedPartyTrip(party, owner.gladiatorId), time: tripTime({ slotIndex: party.slotIndex,
+      currentSlot: Math.floor(now / RULES_V1.clock.slotMs), nowMs: now, clock: clockMode }), then: 'leave', opener, send: sendLeave,
+    done: () => { if (focusLost()) heading.current?.focus({ preventScroll: true }); } });
+  };
   const send = (command: Unsent<DungeonPartyCommand>, name: string | null = null) =>
     void run({ command: { ...command, operationId: crypto.randomUUID() }, name });
   const back = <button type="button" onClick={onClose}>Back to Schedule</button>;
-  const action = (label: string, send: () => void, options?: { primary?: boolean; name?: string }) =>
+  const action = (label: string, send: (opener: HTMLElement) => void, options?: { primary?: boolean; name?: string }) =>
     <button type="button" className={options?.primary ? styles.primary : undefined} aria-label={options?.name} aria-disabled={busy || undefined}
-      onClick={() => { if (!busy) send(); }}>{label}</button>;
+      onClick={event => { if (!busy) send(event.currentTarget); }}>{label}</button>;
   const context = <p className={styles.context}>{dungeon.name} · {time}</p>;
   const difficulty = (isHard: boolean) => isHard && <p className={styles.copy}>Difficulty · <strong>Hard</strong></p>;
   const consent = hard && <>{difficulty(hard)}<p className={styles.copy}>All players must accept this difficulty.</p></>;
@@ -314,8 +353,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       <footer className={styles.foot}>
         {site && <button type="button" className={styles.primary} onClick={onClose}>Done</button>}
         {leader && party.members.length < 3 && action('Invite players', () => changeView('pick'), { primary: !site })}
-        {leader ? action(site ? 'Cancel trip' : 'Cancel party', () => send({ kind: 'cancel-dungeon-party', partyId: party.id, expectedVersion: party.version }))
-          : action('Leave party', () => send({ kind: 'leave-dungeon-party', partyId: party.id, expectedVersion: party.version }))}
+        {leader ? action(site ? 'Cancel trip' : 'Cancel party', askLeave) : action('Leave party', askLeave)}
       </footer></>;
   } else {
     announcement = refreshNeeded ? PARTY_CHANGED : 'Getting your party ready…';
@@ -333,5 +371,6 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       {notice && <p className={styles.note}>{notice}</p>}
       {retry && action('Try again', () => void run(retry))}
     </div>
+    {leaving.dialog}
   </section>;
 }

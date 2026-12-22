@@ -50,6 +50,9 @@ function partyTrip(party: DungeonParty, ownId: string, content: string, bothSlot
     command: { kind: leads ? 'cancel-dungeon-party' : 'leave-dungeon-party', partyId: party.id, expectedVersion: party.version } };
 }
 
+/** The trip of a party the party window shows (a raid party too: Ironwake Redoubt's takes the evening as well). */
+export const bookedPartyTrip = (party: DungeonParty, ownId: string): BookedTrip => partyTrip(party, ownId, party.dungeonId, party.dungeonId === 'ironwake-redoubt');
+
 /**
  * The trip that holds `slotIndex` for this player, or null: a raid claim first, then a party, then The Deep, the server's own order. A
  * raid in a party is left through the party (its version, not the raid booking's); only a solo raid is cancelled as a raid. Null for any

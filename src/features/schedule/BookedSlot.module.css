@@ -13,10 +13,11 @@ article.locked { background: #25262b; border-color: #4b4d55; border-top-color: #
 .pic > :global([data-card-picture]) { height: 100%; }
 .text { grid-area: text; min-width: 0; }
 .buttons { grid-area: buttons; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
-:global(.schedule-slot) .box p { margin: 0; }
-:global(.schedule-slot) .box p.when { color: #bff0cf; font-size: .8rem; font-weight: 600; }
-:global(.schedule-slot) .box p.what { color: #fff; font-size: 1.15rem; font-weight: 800; margin: .1rem 0 .15rem; overflow-wrap: anywhere; }
-:global(.schedule-slot) .box p.who { color: #d6e8dc; font-size: .82rem; }
+/* The Rotation tab shows the same box outside the schedule card (2.0.6 Task 23): the same rules, without the card's prefix. */
+:global(.schedule-slot) .box p, .box p { margin: 0; }
+:global(.schedule-slot) .box p.when, .box p.when { color: #bff0cf; font-size: .8rem; font-weight: 600; }
+:global(.schedule-slot) .box p.what, .box p.what { color: #fff; font-size: 1.15rem; font-weight: 800; margin: .1rem 0 .15rem; overflow-wrap: anywhere; }
+:global(.schedule-slot) .box p.who, .box p.who { color: #d6e8dc; font-size: .82rem; }
 .box .buttons button { width: auto; min-height: 44px; margin: 0; padding: 0 1rem; border-radius: 5px; font-weight: 700; }
 .box .buttons .view { color: #211605; background: linear-gradient(#ffe3a1, #eab056); border: 1px solid #ffd37b; }
 .box .buttons .exit { color: #ffc9bd; background: transparent; border: 1px solid #a3584a; }

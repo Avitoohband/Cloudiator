@@ -1,18 +1,25 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RaidCueId, RaidRunRead } from '@contracts/raids';
+import type { WorldSnapshot } from '@contracts/reads';
 import { RULES_V4 } from '@domain/rules-v4';
 import type { DisplayClock } from '../../game/display-clock';
+import { loadAssetManifest } from '../../game/assets';
 import { mapBackdropCss } from '../../game/map-backdrops';
+import { CREATURE_FADE_MS } from '../../game/expedition-creatures';
 import { reducePartyReplay } from '../../game/party-replay';
+import { RAID_OUTRO_MS, raidJourney, raidPicture } from '../../game/raid-stage';
+import type { LookReader } from '../../game/replay-looks';
 import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
+import { useReducedMotion } from '../character/LookPreview';
 import { ReplayBar } from '../replay/ReplayBar';
 import { RaidArt, type DragonPose } from './RaidArt';
 import { RaidMap } from './RaidMap';
+import { RaidViewport } from './RaidViewport';
 import { RaidDots, RaidLog } from './RaidWatch';
 import { cueAt, raidFrame, raidName, raidStages } from './raid-state';
-import { entranceDots, movingTo, ownIndex, ownTarget, partyBeforeFirstFight, raidDots, raidLogLines, rosterOrder } from './raid-watch';
+import { entranceDots, ownIndex, ownTarget, partyBeforeFirstFight, raidDots, raidLogLines, rosterOrder } from './raid-watch';
 import styles from './raids.module.css';
 
 const cues: Record<RaidCueId, { line: string; move?: string; pose?: DragonPose }> = {
@@ -26,12 +33,16 @@ const cues: Record<RaidCueId, { line: string; move?: string; pose?: DragonPose }
   'guard-close': { line: 'Veyr closes its guard.', pose: 'idle' },
 };
 
-export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, ownGladiatorId = null, ownName = null }: {
+export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, ownGladiatorId = null, ownName = null, world = null, readLooks }: {
   gateway: GameGateway; activityId: string; clock: DisplayClock; play: boolean; onPlay(value: boolean): void; onResults?(): void;
   /** The signed-in player's gladiator (fix E): its entry, lines and dot are marked "You"; null or absent for a visitor. */
   ownGladiatorId?: string | null;
   /** Its name, for the entrance before the first fight when no fight is read yet (fix round 1). */
   ownName?: string | null;
+  /** The camp's world, for the party's looks as the camp holds them (the moving view's first look). */
+  world?: WorldSnapshot | null;
+  /** Reads the party's current looks, as the dungeon view does. */
+  readLooks?: LookReader;
 }) {
   const [read, setRead] = useState<RaidRunRead | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
@@ -39,6 +50,10 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const [now, setNow] = useState(() => clock.now());
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [still, setStill] = useState(false);
+  const [jump, setJump] = useState(0);
+  const reduced = useReducedMotion();
+  const manifest = useMemo(() => loadAssetManifest(), []);
   const request = useRef(0);
   const session = useRef(0);
 
@@ -98,18 +113,36 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const lastTime = last ? Math.max(0, Math.min(last.log.durationMs, ms - last.offsetMs)) : 0;
   const inFight = !!last && lastTime < last.log.durationMs;
   const safePoint = !!frame?.stopped && !inFight;
+  // A fight, its outro and the foes' fade play in real time (120 ms steps); only the walk between fights runs at 150x.
+  const holding = !!last && lastTime < last.log.durationMs + RAID_OUTRO_MS + CREATURE_FADE_MS;
+  const step = holding ? 120 : 18_000;
+  const stepping = play && playing && !!read && position < available;
+  const limit = read ? Math.min(available, read.stages.find(st => st.offsetMs > ms)?.offsetMs ?? available, ms + step) : ms;
   useEffect(() => {
     if (!play || !playing || !read) return;
     const timer = setInterval(() => {
       setPosition(current => {
         if (current >= available) return current;
-        const step = inFight ? 120 : 18_000;
         const next = read.stages.find(st => st.offsetMs > current)?.offsetMs ?? available;
         return Math.min(available, current + step, next);
       });
     }, 120);
     return () => clearInterval(timer);
-  }, [play, playing, available, inFight, read]);
+  }, [play, playing, available, step, read]);
+  // Between the bar's steps the shown time moves on from the display clock: smooth for a replay, and each frame live.
+  const anchor = useRef({ ms: 0, at: 0, rate: 0, limit: 0 });
+  const rate = stepping ? step / 120 : 0;
+  useLayoutEffect(() => { anchor.current = { ms, at: performance.now(), rate, limit }; }, [ms, rate, limit]);
+  const startMs = (read?.startSlotIndex ?? 0) * RULES_V4.clock.slotMs;
+  const endAtMs = read?.endAtMs ?? 0, liveStage = read?.stage === 'active';
+  const sceneTime = useMemo(() => play || !liveStage ? () => {
+    const held = anchor.current;
+    return Math.max(0, Math.min(held.limit, held.ms + (performance.now() - held.at) * held.rate));
+  } : () => Math.max(0, Math.min(clock.now(), endAtMs) - startMs), [play, liveStage, clock, endAtMs, startMs]);
+  const jumpTo = (value: number, keepPlaying = false) => { setPosition(value); setPlaying(keepPlaying); setJump(count => count + 1); };
+  const manifestMap = read ? manifest.maps.find(item => item.id === read.content) : undefined;
+  const picture = useMemo(() => read && manifestMap?.raid ? raidPicture(raidJourney(manifestMap), { content: read.content, stages: read.stages, elapsedMs: ms, ownId: ownGladiatorId, ownName,
+    replay: play, reduced, tilesPerSecond: manifest.actors.gladiator.walk.tilesPerSecond }) : null, [manifest, manifestMap, read, ms, ownGladiatorId, ownName, play, reduced]);
   if (!read || !frame) return <section className={styles.run}><h2>Raid</h2>
     <p role="status">{unavailable ?? 'Loading the replay…'}</p>
     {unavailable && <button type="button" onClick={() => setRefresh(value => value + 1)}>Try again</button>}</section>;
@@ -119,12 +152,18 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const boss = !ironwake && last?.ordinal === 4;
   const bossFell = boss && !inFight && last.won === true;
   // Between fights the party is on its way: say where, and leave the finished fight's last boss cue behind.
-  const moving = movingTo(names, last?.ordinal ?? 0, inFight, frame.stopped);
-  const cue = bossFell || moving ? null : last && cueAt(last.cues, lastTime);
+  const nextRoom = names[last?.ordinal ?? 0];
+  const moving = picture?.phase === 'way' && nextRoom && !frame.stopped ? `Moving to ${nextRoom}` : null;
+  // In the room, before the next fight (a live raid only): where, and when it starts.
+  const looking = !play && !moving && !safePoint && !inFight && picture?.phase === 'room' && nextRoom && read.stage === 'active'
+    ? `Looking around. The next fight starts at minute ${[...(ironwake ? [16, 40, 64, 104, 144] : [16, 32, 48, 64])][last?.ordinal ?? 0]}.` : null;
+  const cue = bossFell || moving || looking ? null : last && cueAt(last.cues, lastTime);
   const shownCue = cue ? cues[cue.cue] : undefined;
   const log = last?.log;
   const battle = log ? reducePartyReplay(log, lastTime) : null;
   const mine = log ? ownIndex(log, ownGladiatorId) : -1;
+  const fallen = !!battle && !!log && mine >= 0 && battle.hp[mine] === 0 && last?.won !== false
+    && log.participants.some((unit, index) => unit.side === 0 && index !== mine && battle.hp[index] > 0);
   const target = log && inFight ? ownTarget(log, lastTime, ownGladiatorId) : null;
   // Before the first fight: the party at the entrance (fix round 1).
   const waiting = last ? [] : partyBeforeFirstFight(read.stages[0]?.log, ownGladiatorId, ownName);
@@ -132,18 +171,23 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
   const next = read.stages.find(stage => stage.offsetMs > ms && !safePoint);
   const completed = read.stage !== 'active' && ms >= available;
   const stageMinutes = ironwake ? [16, 40, 64, 104, 144] : [16, 32, 48, 64];
+  const callout = looking ? names[last?.ordinal ?? 0] : shownCue?.move ?? stageName;
   return <section className={styles.run}>
     <header className={styles.runHeader}><div><p className="eyebrow">{ironwake ? 'Raid' : 'Party dungeon'}</p><h2>{raidName(read.content)}</h2></div>
       <p>{play ? 'Replay' : read.stage === 'active' ? 'Watch live' : null}</p></header>
     <div className={styles.stage} style={{ background: mapBackdropCss(read.content) }}>
-      <RaidMap site={read.content} ordinal={last?.ordinal ?? 0} stopped={safePoint} />
-      {boss && !safePoint && <span className={styles.dragon}><RaidArt kind={bossFell ? 'defeat' : shownCue?.pose ?? 'idle'} width={340} /></span>}
-      <RaidDots dots={battle && log ? raidDots(log, battle.hp, ownGladiatorId, inFight) : entranceDots(waiting)} />
+      {still ? <>
+        <RaidMap site={read.content} ordinal={last?.ordinal ?? 0} stopped={safePoint} />
+        {boss && !safePoint && <span className={styles.dragon}><RaidArt kind={bossFell ? 'defeat' : shownCue?.pose ?? 'idle'} width={340} /></span>}
+        <RaidDots dots={battle && log ? raidDots(log, battle.hp, ownGladiatorId, inFight) : entranceDots(waiting)} />
+      </> : <RaidViewport key={read.content} content={read.content} stages={read.stages} ownId={ownGladiatorId} ownName={ownName} replay={play} world={world}
+        time={sceneTime} startMs={startMs} jump={jump} readLooks={readLooks} onUnavailable={() => setStill(true)} />}
       <p className={styles.mapCaption}>{stageName}</p>
     </div>
-    <div className={styles.callout}><strong>{shownCue?.move ?? stageName}</strong>
+    <div className={styles.callout}><strong>{callout}</strong>
       <p>{safePoint ? ironwake ? 'You returned to the safe point. Your evening is still reserved.' : 'The party left the aerie.'
-        : bossFell ? 'Veyr falls.' : shownCue?.line ?? moving ?? 'Fights play automatically.'}</p>
+        : bossFell ? 'Veyr falls.' : shownCue?.line ?? looking ?? moving ?? 'Fights play automatically.'}</p>
+      {fallen && !safePoint && <p>You have fallen. Your party goes on.</p>}
       {target && <p>Your target: {target}</p>}</div>
     {battle && log ? <ul className={styles.roster} aria-label="Fighters">{rosterOrder(log, ownGladiatorId).map(index => {
       const fighter = log.participants[index];
@@ -163,13 +207,13 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults, o
     {/* A new fight starts its log on the newest line, even if the reader had scrolled back in the last one (fix round 1). */}
     <RaidLog key={last?.ordinal ?? 0} lines={lines} />
     {play ? <ReplayBar label="Replay" time={`Minute ${frame.minute} of ${frame.duration}`}
-      play={{ playing: playing && position < available, onToggle: () => { if (position >= available) { setPosition(0); setPlaying(true); } else setPlaying(value => !value); } }}
-      previous={{ name: 'Watch from the start', disabled: ms === 0, onClick: () => { setPosition(0); setPlaying(false); } }}
-      next={{ name: 'Next fight', disabled: !next, onClick: () => { if (next) { setPosition(next.offsetMs); setPlaying(false); } } }}
+      play={{ playing: playing && position < available, onToggle: () => { if (position >= available) jumpTo(0, true); else setPlaying(value => !value); } }}
+      previous={{ name: 'Watch from the start', disabled: ms === 0, onClick: () => jumpTo(0) }}
+      next={{ name: 'Next fight', disabled: !next, onClick: () => { if (next) jumpTo(next.offsetMs); } }}
       track={<input type="range" aria-label="Replay" value={position} min={0} max={available} step={1}
-        onChange={event => { setPosition(Number(event.currentTarget.value)); setPlaying(false); }} />}
-      tail={read.stage === 'active' ? <button type="button" onClick={() => { setPlaying(false); onPlay(false); }}>Back to live</button> : undefined} />
-      : read.stage !== 'active' && <button type="button" onClick={() => { setPosition(0); setPlaying(true); onPlay(true); }}>Watch from the start</button>}
+        onChange={event => jumpTo(Number(event.currentTarget.value))} />}
+      tail={read.stage === 'active' ? <button type="button" onClick={() => { setPlaying(false); setJump(count => count + 1); onPlay(false); }}>Back to live</button> : undefined} />
+      : read.stage !== 'active' && <button type="button" onClick={() => { setJump(count => count + 1); setPosition(0); setPlaying(true); onPlay(true); }}>Watch from the start</button>}
     {completed && <div className={styles.row}><strong>{ironwake ? read.stage === 'victory' ? 'Raid cleared' : 'Raid ended'
       : read.stage === 'victory' ? 'Boss defeated' : 'Party defeated'}</strong>
       {onResults && <button type="button" onClick={onResults}>Results</button>}</div>}

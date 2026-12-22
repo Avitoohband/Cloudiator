@@ -442,6 +442,24 @@ describe.each(SITE_IDS)('raid stage fights and outcomes: %s', site => {
     expect(look - cheer).toBeLessThanOrEqual(6500);
   });
 
+  // 2.0.6 Task 20: 6 s of raid time last 40 ms at 150 times speed, so a replay's party cheers until the replay ends.
+  it('cheers in a replay from its arrival at the end until the replay is over, and not at replay speed', () => {
+    const won = raid(site, 'party', winAll(site));
+    const stage = won.stages.at(-1)!;
+    const lead = (ms: number) => picture(won, windowEnd(stage) + ms, { replay: true }).units.find(u => u.own)!;
+    expect(lead(2 * MIN).action).toBe('walk');
+    const arrived = lead(5 * MIN + 1000);
+    expect(arrived.action).toBe('victory');
+    for (const ms of [6 * MIN, 12 * MIN, 30 * MIN, 150 * MIN]) {
+      expect(lead(ms).action, `${ms / MIN} min`).toBe('victory');
+      expect(picture(won, windowEnd(stage) + ms, { replay: true }).phase).toBe('end');
+    }
+    // The cheer's frames advance at a person's pace: 2 s of replay time (13 ms of real time at 150x) is not 2 s of animation.
+    const step = lead(10 * MIN + 2000).animationMs - lead(10 * MIN).animationMs;
+    expect(step).toBeGreaterThan(0);
+    expect(step).toBeLessThan(2000 / 100);
+  });
+
   it('uses a stage\'s own offset when the read holds one, and waits in the room until the fight starts', () => {
     const late = 90_000;
     const r = raid(site, 'party', winAll(site), { 1: SITES[site].minutes[1] * MIN + late });

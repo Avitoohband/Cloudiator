@@ -58,6 +58,9 @@ export type RaidJourney = {
 export const RAID_FOE_IN_MS = 400;
 /** A fight stays on screen this long after its last event: the poses end and the foes fade away. */
 export const RAID_OUTRO_MS = REPLAY_OUTRO_MS;
+/** A replay runs this many times faster than the raid did (RaidRun steps it 18 000 ms every 120 ms between fights). */
+export const RAID_REPLAY_SPEED = 150;
+/** After the last win a live party cheers this long, then looks around; a replay's party cheers until the replay ends. */
 const CHEER_MS = 6000;
 /** A replay's walk to the safe point or the end is spread over this much raid time (a few seconds at 150 times speed). */
 const REPLAY_AFTER_WALK_MS = 300_000;
@@ -287,9 +290,12 @@ function walkTrip(j: RaidJourney, trip: Trip, walkers: Walker[], lt: number, gap
   const hold = input.reduced ? null : lead.hold;
   const arrived = q >= trip.qEnd - EPS;
   // What the party does where it stands: look around (between rooms), rest (the safe point), cheer then look around (the end).
+  // A replay's poses keep time at the pace of a person watching, not at the replay's speed.
+  const own = (ms: number) => input.replay ? ms / RAID_REPLAY_SPEED : ms;
   const stand = (restMs: number, endMs: number, tile: TilePoint | null) => {
-    if (trip.kind === 'safe') return { action: (restMs % (REST_PATTERN.sitMs + REST_PATTERN.sleepMs) < REST_PATTERN.sitMs ? 'sit' : 'sleep') as ActionId, facing: 'se' as Direction, animationMs: restMs, step: null };
-    if (trip.kind === 'end' && restMs < CHEER_MS) return { action: 'victory' as ActionId, facing: 'se' as Direction, animationMs: restMs, step: null };
+    const pace = own(restMs);
+    if (trip.kind === 'safe') return { action: (restMs % (REST_PATTERN.sitMs + REST_PATTERN.sleepMs) < REST_PATTERN.sitMs ? 'sit' : 'sleep') as ActionId, facing: 'se' as Direction, animationMs: pace, step: null };
+    if (trip.kind === 'end' && (input.replay || restMs < CHEER_MS)) return { action: 'victory' as ActionId, facing: 'se' as Direction, animationMs: pace, step: null };
     const pose = searchAround(tile ?? trip.arrivalTile, tile ? wanderAt(j, tile) : [], trip.kind === 'end' ? restMs - CHEER_MS : restMs, endMs, tps);
     return { action: pose.action as ActionId, facing: pose.facing, animationMs: pose.animMs ?? restMs, step: tile ? pose : null };
   };
@@ -303,7 +309,7 @@ function walkTrip(j: RaidJourney, trip: Trip, walkers: Walker[], lt: number, gap
       const looking = trip.kind !== 'between' || doing.action === 'search';
       return walker(k, w, { feet, facing: doing.facing, action: looking ? doing.action : 'idle', animationMs: doing.animationMs + k * DESYNC_MS });
     }
-    return walker(k, w, { feet, facing: at.face ?? (arrived ? trip.toFacing : trip.fromFacing), action: 'idle', animationMs: lt + k * DESYNC_MS });
+    return walker(k, w, { feet, facing: at.face ?? (arrived ? trip.toFacing : trip.fromFacing), action: 'idle', animationMs: own(lt) + k * DESYNC_MS });
   });
   const phase: RaidPicture['phase'] = trip.kind === 'safe' ? 'safe' : trip.kind === 'end' ? 'end' : q >= length(trip.main) - EPS ? 'room' : 'way';
   return { units, phase };

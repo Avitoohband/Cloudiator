@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
@@ -5,7 +7,8 @@ import ironwakeMap from '../../public/assets/raids/ironwake-redoubt-map.json' wi
 import aerieMap from '../../public/assets/raids/cinder-aerie-map.json' with { type: 'json' };
 import { screenToWorld, worldToScreen } from '../../src/game/iso';
 import { mapBackdrop } from '../../src/game/map-backdrops';
-import { cssRgb } from './backdrop-pixels';
+import { cssRgb, lit } from './backdrop-pixels';
+import { decodePng } from '../../assets/source/tools/png.mjs';
 import type { RaidCue, RaidOwnerRead, RaidRunRead } from '@contracts/raids';
 import { noHorizontalScroll } from './a11y-helpers';
 import { routeLiveReads, seedSession } from './live-routes';
@@ -20,7 +23,7 @@ const runId = '49540a3d-7f32-49a1-aa10-1200d1ed4911';
 const heroId = '49540a3d-7f32-49a1-aa10-1200d1ed4912';
 
 async function player(context: BrowserContext, page: Page, locked = false, questStep: number = 0,
-  scenario?: { run?: RaidRunRead; liveNow?: number; scene?: 'live' | 'replay'; abandon?: boolean;
+  scenario?: { run?: RaidRunRead | (() => RaidRunRead); liveNow?: number; scene?: 'live' | 'replay'; abandon?: boolean;
     nextWeek?: boolean; ownerRaid?: Partial<Pick<RaidOwnerRead, 'activeActivityId' | 'results'>> }) {
   const user = await seedSession(context);
   await quietArrivals(context);
@@ -45,9 +48,11 @@ async function player(context: BrowserContext, page: Page, locked = false, quest
     } });
     switch (command.kind) {
       case 'read-raids': return reply(raid());
-      case 'read-raid-run':
-        if (scenario?.run && scenario.run.activityId === command.activityId) return reply(scenario.run);
+      case 'read-raid-run': {
+        const current = typeof scenario?.run === 'function' ? scenario.run() : scenario?.run;
+        if (current && current.activityId === command.activityId) return reply(current);
         return route.fallback();
+      }
       case 'read-dungeon-parties': return reply({ slotIndex: targetSlot, party, friends: [friend], invites: [], departure: null });
       case 'plan-solo-raid':
         commands.push(command); booking = { content: 'ironwake-redoubt', mode: 'solo', slotIndex: targetSlot, version: 1 }; return reply(booking);
@@ -65,7 +70,8 @@ async function player(context: BrowserContext, page: Page, locked = false, quest
       default: return route.fallback();
     }
   });
-  await page.goto(scenario?.run && scenario.scene ? `/game/?view=raid&activity=${scenario.run.activityId}${scenario.scene === 'replay' ? '&play=trip' : ''}` : '/game/');
+  const first = typeof scenario?.run === 'function' ? scenario.run() : scenario?.run;
+  await page.goto(first && scenario?.scene ? `/game/?view=raid&activity=${first.activityId}${scenario.scene === 'replay' ? '&play=trip' : ''}` : '/game/');
   await expectOwnerShown(page, ownerFixture.name);
   return commands;
 }
@@ -81,15 +87,66 @@ async function openRaids(page: Page) {
   return schedule;
 }
 
-const fightLog = DUNGEON_FIXTURES['full-victory'].fights[3].log;
-const run = (content: RaidRunRead['content'], stage: RaidRunRead['stage'], reached: number, veyr: RaidCue[] = []): RaidRunRead => {
+const fixtureLog = DUNGEON_FIXTURES['full-victory'].fights[3].log;
+/** The fixture's fight, with the own gladiator sturdy enough to survive it: it walks on after the fight (a fallen one stays behind). */
+const sturdyId = fixtureLog.participants.find(unit => unit.gladiatorId === ownerFixture.gladiatorId)?.id;
+const fightLog = { ...fixtureLog, finalHp: fixtureLog.finalHp.map((value, index) => fixtureLog.participants[index].id === sturdyId ? 4000 : value), participants: fixtureLog.participants.map(unit => unit.id === sturdyId ? { ...unit, initialHealth: 5000, maxHealth: 5000 } : unit),
+  events: fixtureLog.events.map(event => event.kind === 'attack' && event.defenderId === sturdyId ? { ...event, healthAfter: 4000 + event.healthAfter } : event.kind === 'potion' && event.drinkerId === sturdyId ? { ...event, healthAfter: 4000 + event.healthAfter } : event) };
+const run = (content: RaidRunRead['content'], stage: RaidRunRead['stage'], reached: number, cues: RaidCue[] = []): RaidRunRead => {
   const isRaid = content === 'ironwake-redoubt';
   const minutes = isRaid ? [16, 40, 64, 104, 144] : [16, 32, 48, 64];
   return { activityId: runId, runId, content, mode: isRaid ? 'party' : 'challenge', startSlotIndex: slotIndex,
     endAtMs: (slotIndex + (isRaid ? 2 : 1)) * 4_800_000, stage,
     stages: minutes.slice(0, reached).map((minute, index) => ({ ordinal: index + 1, offsetMs: 60_000 * minute,
-      won: stage !== 'defeat' || index + 1 !== reached, log: fightLog, cues: !isRaid && index === 3 ? veyr : [] })) };
+      won: stage !== 'defeat' || index + 1 !== reached, log: fightLog, cues: index === minutes.length - 1 ? cues : [] })) };
 };
+
+// ---- 2.0.6 Task 20: the raid's moving scene. Its test hook (fixture builds only) gives the picture it draws, the names over heads, the camera. ----
+const debug = (page: Page) => page.evaluate(() => window.__cloudiatorRaidScene!.debug()!);
+const sceneReady = (page: Page) => expect.poll(() => page.evaluate(() => window.__cloudiatorRaidScene?.debug()?.ready ?? false), { timeout: 45_000 }).toBe(true);
+const partyOf = (d: { picture: { units: { foe: string | null; boss: boolean }[] } | null }) => d.picture!.units.filter(u => u.foe === null && !u.boss);
+const foesOf = (d: { picture: { units: { foe: string | null; boss: boolean }[] } | null }) => d.picture!.units.filter(u => u.foe !== null || u.boss);
+const bossPose = async (page: Page) => (await debug(page)).picture!.units.find(u => u.boss)?.pose ?? null;
+const inScene = (scene: Locator) => scene.locator('[data-raid-viewport]');
+/** The own gladiator is the one marked: a gold ring and "You" instead of its name, on screen. */
+async function expectYouMark(page: Page) {
+  const d = await debug(page);
+  const own = d.picture!.units.filter(u => u.own);
+  expect(own, JSON.stringify(d.picture!.units.map(u => [u.id, u.gladiatorId, u.name, u.own, u.action, u.hp]))).toHaveLength(1);
+  expect(d.labels.filter(label => label.own)).toEqual([expect.objectContaining({ id: own[0].id, text: 'You', ring: true })]);
+  expect(d.labels.filter(label => label.text === ownerFixture.name)).toHaveLength(0);
+  expect(Math.abs(own[0].feet.x - d.camera.centerX)).toBeLessThan(d.camera.viewWidth / 2 / d.camera.zoom);
+  expect(Math.abs(own[0].feet.y - d.camera.centerY)).toBeLessThan(d.camera.viewHeight / 2 / d.camera.zoom);
+}
+const noWebGL = () => {
+  const original = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+    return /webgl/.test(type) ? null : (original as (...a: unknown[]) => RenderingContext | null).call(this, type, ...args);
+  } as typeof original;
+};
+/** A fight of three against three: the fixture's three fighters (the third a bot) against three Gate sentries. */
+function threeAgainstThree(): typeof fightLog {
+  const wolf = fightLog.participants.find(unit => unit.side === 1)!;
+  const foes = [0, 1, 2].map(i => ({ ...wolf, id: `enemy:0:${i}`, name: 'Gate sentry', role: 'monster' as const, maxHealth: 400, initialHealth: 400 }));
+  const swap = (id: string) => id === wolf.id ? foes[0].id : id;
+  return { ...fightLog, participants: [...fightLog.participants.filter(unit => unit.side === 0).map(unit => unit.seat === 2 ? { ...unit, role: 'bot' as const, gladiatorId: null } : unit), ...foes],
+    events: fightLog.events.map(event => event.kind === 'attack' ? { ...event, attackerId: swap(event.attackerId), defenderId: swap(event.defenderId) } : event) };
+}
+/** A fight the server has not finished: no result yet, as a live read holds it. */
+const unfinished = (stage: RaidRunRead['stages'][number]): RaidRunRead['stages'][number] => {
+  const log = { ...stage.log } as Record<string, unknown>;
+  for (const key of ['winnerSide', 'victoryReason', 'tieBreakReason', 'finalHp']) delete log[key];
+  return { ...stage, won: null, log: log as unknown as typeof stage.log };
+};
+const startOf = slotIndex * 4_800_000;
+
+/** A picture for the task report, only when TASK_SHOTS names a folder. */
+async function capture(page: Page, file: string) {
+  const shots = process.env.TASK_SHOTS;
+  if (!shots) return;
+  mkdirSync(join(shots, file, '..'), { recursive: true });
+  await page.screenshot({ path: join(shots, file), animations: 'disabled' });
+}
 
 test.describe('Raids and the dragon', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Signed-in raids use development-only routed reads.');
@@ -312,26 +369,138 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.getByText('Evening continuation')).toBeVisible();
     await expect(scene.getByRole('heading', { name: 'Minute 104 of 160' })).toBeVisible();
     await expect(scene.locator('[aria-current="step"]')).toContainText('Command yard');
-    await expect(scene.locator('[data-raid-map="ironwake-redoubt"]')).toHaveAttribute('data-ready', 'true');
+    await sceneReady(page);
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene!.map())).toBe('ironwake-redoubt');
+    await expect(inScene(scene)).toHaveAttribute('data-raid-viewport', 'ironwake-redoubt');
     await expect(scene.getByText('The keeper sweeps with its chain.')).toHaveCount(0);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  // 2.0.6: the raid's own canvas, its corner still outside the map at the entrance, where a replay starts.
+  // 2.0.6: the raid's own canvas, its corner still outside the map: the map's backdrop around it, in the frame first and then drawn.
   test('shows each raid its own backdrop around the map', async ({ context, page }) => {
     for (const map of [ironwakeMap, aerieMap]) {
       const site = map.id as RaidRunRead['content'];
-      const centre = worldToScreen(map.spawn.x, map.spawn.y);
-      const tile = screenToWorld(centre.x - 280 + 4, centre.y - 129 + 12 + 4);
-      expect(tile.x < 0 || tile.y < 0 || tile.x >= map.width || tile.y >= map.height, `${site}: the corner is outside`).toBe(true);
       await player(context, page, false, 0, { run: run(site, 'victory', 4), scene: 'replay' });
-      const canvas = page.getByRole('dialog', { name: 'Raid' }).locator(`[data-raid-map="${site}"]`);
-      await expect(canvas).toHaveAttribute('data-ready', 'true');
-      const [red, green, blue, alpha] = await canvas.evaluate((node: HTMLCanvasElement) => [...node.getContext('2d')!.getImageData(4, 4, 1, 1).data]);
-      expect([`rgb(${red}, ${green}, ${blue})`, alpha], site).toEqual([cssRgb(mapBackdrop(site)), 255]);
-      // The frame around the canvas is there first, and is taller than it on a narrow phone.
-      await expect(canvas.locator('..')).toHaveCSS('background-color', cssRgb(mapBackdrop(site)));
+      const scene = page.getByRole('dialog', { name: 'Raid' });
+      await sceneReady(page);
+      // The frame around the canvas is there first.
+      await expect(inScene(scene)).toHaveCSS('background-color', cssRgb(mapBackdrop(site)));
+      await scene.getByRole('application').focus();
+      for (let i = 0; i < 6; i++) for (const key of ['ArrowLeft', 'ArrowUp']) for (let press = 0; press < 12; press++) await page.keyboard.press(key);
+      await expect(async () => {
+        const shot = decodePng(await scene.locator('canvas').screenshot()) as { width: number; rgba: Uint8Array };
+        const ratio = shot.width / (await scene.locator('canvas').boundingBox())!.width;
+        const at = (Math.floor(20 * ratio) * shot.width + Math.floor(12 * ratio)) * 4;
+        const wanted = [16, 8, 0].map(shift => (lit(mapBackdrop(site), startOf) >> shift) & 255);
+        expect(Math.max(...[...shot.rgba.slice(at, at + 3)].map((value, i) => Math.abs(value - wanted[i])))).toBeLessThanOrEqual(2);
+      }, site).toPass({ timeout: 10_000 });
     }
+  });
+
+  test('watching a live raid shows your gladiator walking, marked You', async ({ context, page }) => {
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 0), scene: 'live', liveNow: startOf + 2000 });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    await expect(scene.getByText('Moving to Gate watch', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene!.canvases())).toBe(1);
+    const first = await debug(page);
+    expect(first.picture!.phase).toBe('way');
+    const own = first.picture!.units.find(u => u.own)!;
+    expect(own.action).toBe('walk');
+    await expectYouMark(page);
+    // It moves every frame from the display clock, not in 400 ms steps.
+    const feet = await page.evaluate(() => new Promise<{ x: number; y: number }[]>(done => {
+      const seen: { x: number; y: number }[] = [], begin = performance.now();
+      const tick = () => {
+        const own = window.__cloudiatorRaidScene!.debug()!.picture!.units.find(u => u.own);
+        if (own) seen.push({ ...own.feet });
+        if (performance.now() - begin < 700) requestAnimationFrame(tick); else done(seen);
+      };
+      tick();
+    }));
+    const distinct = new Set(feet.map(f => `${f.x.toFixed(2)},${f.y.toFixed(2)}`));
+    expect(distinct.size).toBeGreaterThanOrEqual(12);
+    expect(Math.hypot(feet.at(-1)!.x - feet[0].x, feet.at(-1)!.y - feet[0].y)).toBeGreaterThan(5);
+    await expectYouMark(page);
+    expect((await debug(page)).following).toBe(true);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('between fights it stands in the next room and says when the fight starts', async ({ context, page }) => {
+    const live = run('ironwake-redoubt', 'active', 1);
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + 39 * 60_000 });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    await expect(scene.getByText('Looking around. The next fight starts at minute 40.', { exact: true })).toBeVisible();
+    await expect(scene.locator('[class*="callout"]').getByText('Winch room', { exact: true })).toBeVisible();
+    await expect(scene.getByText(/^Moving to/)).toHaveCount(0);
+    const d = await debug(page);
+    expect(d.picture!.phase).toBe('room');
+    expect(foesOf(d)).toHaveLength(0);
+    expect(partyOf(d).length).toBeGreaterThanOrEqual(1);
+    await expectYouMark(page);
+  });
+
+  test('a live fight shows both sides and their health', async ({ context, page }) => {
+    const base = run('ironwake-redoubt', 'active', 1);
+    const live = { ...base, stages: [unfinished({ ...base.stages[0], log: threeAgainstThree() })] };
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + live.stages[0].offsetMs + 10_000 });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    const d = await debug(page);
+    expect(d.picture!.phase).toBe('fight');
+    expect(partyOf(d)).toHaveLength(3);
+    expect(foesOf(d)).toHaveLength(3);
+    await expectYouMark(page);
+    // Everyone has a name (or You) and a health bar over the head; a bot reads "· BOT" as elsewhere.
+    expect(d.labels.map(label => label.text).sort()).toEqual(['Cassia · BOT', 'Gate sentry', 'Gate sentry', 'Gate sentry', 'Varro', 'You']);
+    for (const label of d.labels) expect(label.fill, label.text).not.toBeNull();
+    const own = d.picture!.units.find(u => u.own)!;
+    expect(d.labels.find(label => label.own)!.fill).toBeCloseTo(own.hp! / own.max!, 2);
+    expect(own.hp).toBeLessThan(own.max!);
+    for (const foe of d.picture!.units.filter(u => u.foe !== null || u.boss)) expect(foe.alpha).toBe(1);
+    await expect(scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem')).toHaveCount(6);
+  });
+
+  test('the replay walks from room to room and the Keeper sweeps on its cue', async ({ context, page }) => {
+    const keeper = run('ironwake-redoubt', 'victory', 5, [{ elapsedMs: 4000, cue: 'chain-warning' }, { elapsedMs: 6000, cue: 'chain-sweep' }]);
+    await player(context, page, false, 0, { run: keeper, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    expect((await debug(page)).picture!.phase).toBe('way');
+    // Playing: the walk between the bar's own steps moves smoothly (at least 30 pictures a second of raid time on the bar's 120 ms steps).
+    await scene.getByRole('button', { name: 'Play' }).click();
+    const run1 = await page.evaluate(() => new Promise<{ feet: string[]; times: number[]; phases: string[] }>(done => {
+      const feet: string[] = [], times: number[] = [], phases: string[] = [], begin = performance.now();
+      const tick = () => {
+        const d = window.__cloudiatorRaidScene!.debug()!, own = d.picture?.units.find(u => u.own);
+        if (own) { feet.push(`${own.feet.x.toFixed(2)},${own.feet.y.toFixed(2)}`); times.push(d.elapsedMs); phases.push(d.picture!.phase); }
+        if (performance.now() - begin < 1000) requestAnimationFrame(tick); else done({ feet, times, phases });
+      };
+      tick();
+    }));
+    expect(new Set(run1.times).size).toBeGreaterThanOrEqual(30);
+    expect(new Set(run1.feet).size).toBeGreaterThanOrEqual(25);
+    expect(new Set(run1.phases)).toEqual(new Set(['way']));
+    await scene.getByRole('button', { name: 'Pause' }).click();
+    // Next fight shows the fight picture at once, and the pose follows the Keeper's cues.
+    for (let i = 0; i < 5; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const offset = keeper.stages[4].offsetMs;
+    await slider.fill(String(offset + 100));
+    expect((await debug(page)).picture!.phase).toBe('fight');
+    expect(await bossPose(page)).toBe('keeper/idle');
+    await slider.fill(String(offset + 4100));
+    await expect.poll(() => bossPose(page)).toBe('keeper/chain-warning');
+    await slider.fill(String(offset + 6100));
+    await expect.poll(() => bossPose(page)).toBe('keeper/chain-sweep');
+    await expect(scene.getByText('The keeper sweeps with its chain.', { exact: true }).first()).toBeVisible();
+    await slider.fill(String(offset + 3000));
+    await expect.poll(() => bossPose(page)).toBe('keeper/idle');
+    // Walking on after the fight: from the room to the next one, in the replay too.
+    await slider.fill(String(keeper.stages[0].offsetMs + fightLog.durationMs + 20_000));
+    await expect.poll(async () => (await debug(page)).picture!.phase).toBe('way');
+    await expect(scene.getByText('Moving to Winch room', { exact: true })).toBeVisible();
   });
 
   test('reveals each Veyr cue at its replay point and removes it on rewind', async ({ context, page }) => {
@@ -343,15 +512,14 @@ test.describe('Raids and the dragon', () => {
     const scene = page.getByRole('dialog', { name: 'Raid' });
     for (let i = 0; i < 4; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
     const range = scene.getByRole('slider', { name: 'Replay' });
-    const dragon = scene.locator('[data-dragon-pose]');
     const texts = ['Veyr draws a breath.', 'Veyr breathes across the party.', 'Veyr’s chest is exposed.',
       'Veyr closes its guard.', 'Veyr spreads its wings.', 'Veyr sweeps the ledge.'];
-    const poses = ['inhale', 'breath', 'open', 'idle', 'wing', 'wing'];
+    const poses = ['veyr/inhale', 'veyr/breath', 'veyr/open', 'veyr/idle', 'veyr/wing', 'veyr/wing'];
     await expect(scene.getByText(texts[0], { exact: true })).toHaveCount(0);
     for (const [index, text] of texts.entries()) {
       await range.press('ArrowRight');
       await expect(scene.getByText(text, { exact: true }).first()).toBeVisible();
-      await expect(dragon).toHaveAttribute('data-dragon-pose', poses[index]);
+      await expect.poll(() => bossPose(page)).toBe(poses[index]);
     }
     await scene.getByRole('button', { name: 'Watch from the start' }).click();
     await expect(scene.getByText('Veyr draws a breath.', { exact: true })).toHaveCount(0);
@@ -367,20 +535,19 @@ test.describe('Raids and the dragon', () => {
     for (let i = 0; i < 4; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
     const slider = scene.getByRole('slider', { name: 'Replay' });
     const seek = (ms: number) => slider.fill(String(64 * 60_000 + ms));
-    const dragon = scene.locator('[data-dragon-pose]');
     const breath = scene.getByText('Veyr breathes across the party.', { exact: true });
     const guard = scene.getByText('Veyr’s chest is exposed.', { exact: true });
     await seek(breathAt - 1);
     await expect(breath).toHaveCount(0);
     await seek(breathAt + 120);
-    await expect(dragon).toHaveAttribute('data-dragon-pose', 'breath');
+    await expect.poll(() => bossPose(page)).toBe('veyr/breath');
     await expect(breath).toHaveCount(2);
     await expect(guard).toHaveCount(1);
     await seek(breathAt + 1000);
-    await expect(dragon).toHaveAttribute('data-dragon-pose', 'open');
+    await expect.poll(() => bossPose(page)).toBe('veyr/open');
     await expect(guard).toHaveCount(2);
     await seek(breathAt - 1);
-    await expect(dragon).toHaveAttribute('data-dragon-pose', 'idle');
+    await expect.poll(() => bossPose(page)).toBe('veyr/idle');
     await expect(guard).toHaveCount(0);
   });
 
@@ -394,7 +561,7 @@ test.describe('Raids and the dragon', () => {
     await slider.press('ArrowRight');
     await expect(warning).toHaveCount(2);
     await slider.fill(String(aerie.stages[3].offsetMs + fightLog.durationMs));
-    await expect(scene.locator('[data-dragon-pose]')).toHaveAttribute('data-dragon-pose', 'defeat');
+    await expect.poll(() => bossPose(page)).toBe('veyr/defeat');
     await expect(warning).toHaveCount(1);
     await expect(scene.getByText('Veyr falls.', { exact: true })).toBeVisible();
     await expect(slider).toBeFocused();
@@ -465,17 +632,19 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.locator('li[data-own]').filter({ hasText: firstHit })).toHaveCount(1);
     await expect(scene.getByText('Your target: Alpha of the Den', { exact: true })).toBeVisible();
     await expect(scene.getByText('Fights play automatically.', { exact: true })).toBeVisible();
-    await expectYouDot(scene);
-    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
-    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(1);
+    await sceneReady(page);
+    await expectYouMark(page);
+    expect(partyOf(await debug(page))).toHaveLength(3);
+    expect(foesOf(await debug(page))).toHaveLength(1);
 
-    // The fight is over: the party moves on to the next room, and the foe's dot is gone.
-    await slider.fill(String(offset + fightLog.durationMs));
+    // The fight is over: the party moves on to the next room, and the foe is gone.
+    await slider.fill(String(offset + fightLog.durationMs + 5000));
     await expect(scene.getByText('Moving to Winch room', { exact: true })).toBeVisible();
     await expect(scene.getByText('Fights play automatically.', { exact: true })).toHaveCount(0);
-    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(0);
     await expect(scene.getByText(/^Your target:/)).toHaveCount(0);
-    await expectYouDot(scene);
+    await slider.fill(String(offset + fightLog.durationMs + 5000));
+    await expect.poll(async () => foesOf(await debug(page)).length).toBe(0);
+    await expectYouMark(page);
     // The phone layout's controls are 44 px touch targets (desktop keeps the shared bar's smaller icons).
     if (info.project.name === 'mobile') for (const name of ['Watch from the start', 'Next fight']) {
       const box = (await scene.getByRole('button', { name }).boundingBox())!;
@@ -493,7 +662,8 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.getByText('Watch live', { exact: true })).toBeVisible();
     await expect(scene.getByText('Moving to Floodwall', { exact: true })).toBeVisible();
     await expect(scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem').first()).toContainText('You');
-    await expectYouDot(scene);
+    await sceneReady(page);
+    await expectYouMark(page);
     await expect(scene.locator('li[data-own]').first()).toBeVisible();
     expect(await noHorizontalScroll(page)).toBe(true);
   });
@@ -510,10 +680,15 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.getByText(firstHit, { exact: true })).toHaveCount(1);
     await expect(scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem')).toHaveCount(4);
     await expect(scene.getByText('You', { exact: true })).toHaveCount(0);
-    await expect(scene.locator('[data-raid-you]')).toHaveCount(0);
     await expect(scene.locator('li[data-own]')).toHaveCount(0);
     await expect(scene.getByText(/^Your target:/)).toHaveCount(0);
-    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
+    await sceneReady(page);
+    const seen = await debug(page);
+    expect(partyOf(seen)).toHaveLength(3);
+    expect(seen.picture!.units.some(u => u.own)).toBe(false);
+    expect(seen.labels.some(label => label.own || label.text === 'You' || label.ring)).toBe(false);
+    expect(seen.labels.map(label => label.text)).toContain('Aster');
+    await expect(inScene(scene).getByText('You', { exact: true })).toHaveCount(0);
   });
 
   // Fix round 1 (controller, 19 Dec): opened early, the view still shows where your gladiator is.
@@ -527,9 +702,10 @@ test.describe('Raids and the dragon', () => {
     await expect(fighters.first()).toContainText('Aster');
     await expect(fighters.first().getByText('You', { exact: true })).toBeVisible();
     await expect(scene.getByRole('list', { name: 'Fighters' }).getByText('Alpha of the Den')).toHaveCount(0);
-    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
-    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(0);
-    await expectYouDot(scene);
+    await sceneReady(page);
+    expect(partyOf(await debug(page))).toHaveLength(3);
+    expect(foesOf(await debug(page))).toHaveLength(0);
+    await expectYouMark(page);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
@@ -542,8 +718,9 @@ test.describe('Raids and the dragon', () => {
     await expect(fighters).toHaveCount(1);
     await expect(fighters.first()).toContainText('Aster');
     await expect(fighters.first().getByText('You', { exact: true })).toBeVisible();
-    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(1);
-    await expectYouDot(scene);
+    await sceneReady(page);
+    expect(partyOf(await debug(page))).toHaveLength(1);
+    await expectYouMark(page);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
@@ -561,6 +738,246 @@ test.describe('Raids and the dragon', () => {
     await slider.fill(String(ironwake.stages[1].offsetMs + 20_000));
     await expect(box.locator('li').first()).toBeVisible();
     await expect.poll(() => box.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThan(8);
+  });
+
+  // ---- 2.0.6 Task 20: the rest of the moving scene --------------------------------------------------------------------------------
+  test('Veyr’s breath, wing sweep and open guard show at their time', async ({ context, page }) => {
+    const veyr: RaidCue[] = [{ elapsedMs: 3000, cue: 'breath-warning' }, { elapsedMs: 4000, cue: 'breath' }, { elapsedMs: 4000, cue: 'guard-open' },
+      { elapsedMs: 7000, cue: 'guard-close' }, { elapsedMs: 9000, cue: 'wing-warning' }, { elapsedMs: 10_000, cue: 'wing-sweep' }];
+    const aerie = run('cinder-aerie', 'victory', 4, veyr);
+    await player(context, page, false, 0, { run: aerie, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    for (let i = 0; i < 4; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
+    const slider = scene.getByRole('slider', { name: 'Replay' }), offset = aerie.stages[3].offsetMs;
+    for (const [at, pose] of [[2900, 'veyr/idle'], [3100, 'veyr/inhale'], [4200, 'veyr/breath'], [5200, 'veyr/open'], [7200, 'veyr/idle'],
+      [9200, 'veyr/wing'], [10_200, 'veyr/wing'], [2900, 'veyr/idle']] as const) {
+      await slider.fill(String(offset + at));
+      await expect.poll(() => bossPose(page), `${at} ms`).toBe(pose);
+    }
+    // The boss is drawn with its picture's own size: one of the raid art atlas's pose frames, never a creature or a gladiator.
+    const boss = (await debug(page)).picture!.units.find(u => u.boss)!;
+    expect(boss.pose).toMatch(/^veyr\//);
+    expect(boss.foe).toBeNull();
+  });
+
+  test('says when your gladiator has fallen and the party goes on', async ({ context, page }) => {
+    const base = run('ironwake-redoubt', 'victory', 5);
+    const log = { ...fightLog, participants: fightLog.participants.map(unit => unit.gladiatorId === ownerFixture.gladiatorId ? { ...unit, initialHealth: 0 } : unit) };
+    const fallen = { ...base, stages: base.stages.map(stage => ({ ...stage, log })) };
+    await player(context, page, false, 0, { run: fallen, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await scene.getByRole('button', { name: 'Next fight' }).click();
+    await expect(scene.getByText('You have fallen. Your party goes on.', { exact: true })).toBeVisible();
+    await sceneReady(page);
+    expect((await debug(page)).picture!.units.find(u => u.own)!.hp).toBe(0);
+  });
+
+  test('without WebGL the still map and its dots are there', async ({ context, page }) => {
+    await page.addInitScript(noWebGL);
+    const veyr: RaidCue[] = [{ elapsedMs: 1, cue: 'breath-warning' }, { elapsedMs: 2, cue: 'breath' }, { elapsedMs: 3, cue: 'guard-open' }];
+    await player(context, page, false, 0, { run: run('cinder-aerie', 'victory', 4, veyr), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.locator('[data-raid-map="cinder-aerie"]')).toHaveAttribute('data-ready', 'true');
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene === undefined)).toBe(true);
+    await expect(scene.locator('canvas')).toHaveCount(1);
+    // The map keeps the raid's own backdrop, drawn into the canvas, and the frame around it.
+    const [red, green, blue, alpha] = await scene.locator('[data-raid-map]').evaluate((node: HTMLCanvasElement) => [...node.getContext('2d')!.getImageData(4, 4, 1, 1).data]);
+    expect([`rgb(${red}, ${green}, ${blue})`, alpha]).toEqual([cssRgb(mapBackdrop('cinder-aerie')), 255]);
+    await expect(scene.locator('[data-raid-map]').locator('..')).toHaveCSS('background-color', cssRgb(mapBackdrop('cinder-aerie')));
+    // The dots: the party at the entrance with you first, the foes only in a fight; the old dragon overlay only here.
+    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
+    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(0);
+    await expectYouDot(scene);
+    for (let i = 0; i < 4; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const offset = 64 * 60_000;
+    await slider.fill(String(offset + 1));
+    await expect(scene.locator('[data-dragon-pose]')).toHaveAttribute('data-dragon-pose', 'inhale');
+    await slider.fill(String(offset + 2));
+    await expect(scene.locator('[data-dragon-pose]')).toHaveAttribute('data-dragon-pose', 'breath');
+    await slider.fill(String(offset + 1000));
+    await expect(scene.locator('[data-dragon-pose]')).toHaveAttribute('data-dragon-pose', 'open');
+    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(1);
+    await expectYouDot(scene);
+    await expect(scene.getByRole('list', { name: 'Fighters' })).toBeVisible();
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('the still map and its dots are there when the raid art cannot load', async ({ context, page }) => {
+    await page.route('**/assets/raids/actors.*.png', route => route.abort());
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'victory', 5), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.locator('[data-raid-map="ironwake-redoubt"]')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
+    await expectYouDot(scene);
+    await expect(scene.locator('[data-raid-viewport]')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene === undefined)).toBe(true);
+    await expect(scene.getByText('Moving to Gate watch', { exact: true })).toBeVisible();
+  });
+
+  test('keeps one canvas from live to replay and back, and when a stage arrives with the next read', async ({ context, page }) => {
+    const base = run('ironwake-redoubt', 'active', 1);
+    let reached = 1;
+    const read = () => ({ ...run('ironwake-redoubt', 'active', reached), stages: run('ironwake-redoubt', 'active', reached).stages.map((stage, index) => index === reached - 1 ? unfinished(stage) : stage) });
+    await player(context, page, false, 0, { run: read, scene: 'replay', liveNow: startOf + base.stages[0].offsetMs + 20_000 });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene!.canvases())).toBe(1);
+    expect(await scene.locator('canvas').count()).toBe(1);
+    await scene.getByRole('button', { name: 'Back to live' }).click();
+    await expect(scene.getByText('Watch live', { exact: true })).toBeVisible();
+    await sceneReady(page);
+    expect(await scene.locator('canvas').count()).toBe(1);
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene!.canvases())).toBe(1);
+    const before = (await debug(page)).elapsedMs;
+    reached = 2;
+    await expect.poll(async () => (await debug(page)).picture?.units.length ?? 0, { timeout: 15_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(3000);
+    expect(await scene.locator('canvas').count()).toBe(1);
+    const after = await debug(page);
+    expect(after.ready).toBe(true);
+    expect(after.elapsedMs).toBeGreaterThan(before);
+    // Closing the raid takes its canvas and its hook away.
+    await scene.locator('[data-scene-back]').click();
+    await expect(page.getByRole('dialog', { name: 'Raid' })).toHaveCount(0);
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene === undefined)).toBe(true);
+  });
+
+  test('leaving a raid while it is still opening leaves no canvas and no error', async ({ context, page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'victory', 5), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.getByRole('heading', { name: 'Ironwake Redoubt' })).toBeVisible();
+    await scene.locator('[data-scene-back]').click();
+    await expect(page.getByRole('dialog', { name: 'Raid' })).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.__cloudiatorRaidScene === undefined)).toBe(true);
+    expect(await page.locator('[data-raid-viewport]').count()).toBe(0);
+    expect(errors.filter(message => !/WebSocket|ERR_|favicon|net::|Failed to load resource/.test(message))).toEqual([]);
+  });
+
+  test('with reduced motion nothing walks, shakes or rises', async ({ context, page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const base = run('ironwake-redoubt', 'active', 1);
+    const live = { ...base, stages: [unfinished({ ...base.stages[0], log: threeAgainstThree() })] };
+    await player(context, page, false, 0, { run: live, scene: 'live', liveNow: startOf + live.stages[0].offsetMs + 3000 });
+    await sceneReady(page);
+    const a = await debug(page);
+    await page.waitForTimeout(1500);
+    const b = await debug(page);
+    expect(b.elapsedMs).toBeGreaterThan(a.elapsedMs);
+    for (const unit of b.picture!.units) {
+      const before = a.picture!.units.find(u => u.id === unit.id)!;
+      expect(unit.action).not.toBe('walk');
+      expect(unit.action).not.toBe('search');
+      if (before.action === 'idle' && unit.action === 'idle') expect(unit.feet).toEqual(before.feet);
+    }
+    for (const number of b.numbers) expect(number.rise, `${number.text}`).toBe(0);
+  });
+
+  test('works with the camera controls, the keys, the wheel and a drag as the dungeon view does', async ({ context, page }, info) => {
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'victory', 5), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await sceneReady(page);
+    const view = async () => (await debug(page)).camera;
+    const start = await view();
+    const own = (await debug(page)).picture!.units.find(u => u.own)!;
+    // It opens on the own gladiator and follows it.
+    expect(Math.abs(own.feet.x - start.centerX)).toBeLessThan(start.viewWidth / 2 / start.zoom);
+    expect((await debug(page)).following).toBe(true);
+    const controls = scene.getByRole('group', { name: 'Camera controls' });
+    for (const name of ['Zoom in', 'Zoom out', 'Reset zoom', 'Follow the party']) {
+      const box = (await controls.getByRole('button', { name }).boundingBox())!;
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+      expect(box.width, name).toBeGreaterThanOrEqual(44);
+    }
+    await controls.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(async () => (await view()).zoom).toBeGreaterThan(start.zoom);
+    await controls.getByRole('button', { name: 'Reset zoom' }).click();
+    await expect.poll(async () => (await view()).zoom).toBe(start.zoom);
+    await controls.getByRole('button', { name: 'Zoom out' }).click();
+    await expect.poll(async () => (await view()).zoom).toBeLessThan(start.zoom);
+    await controls.getByRole('button', { name: 'Reset zoom' }).click();
+    // A key pans and frees the camera; Follow puts it back on the party.
+    await scene.getByRole('application').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(async () => (await debug(page)).following).toBe(false);
+    await expect(controls.getByRole('button', { name: 'Follow the party' })).toHaveAttribute('aria-pressed', 'false');
+    await controls.getByRole('button', { name: 'Follow the party' }).click();
+    await expect.poll(async () => (await debug(page)).following).toBe(true);
+    // The wheel zooms; a drag pans and frees the camera.
+    const box = (await scene.locator('[data-raid-viewport]').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(async () => (await view()).zoom).toBeGreaterThan(start.zoom);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 30, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await debug(page)).following).toBe(false);
+    // The view's proportion: 560 x 300 on a desktop, at least 250 px high at a phone's width.
+    const shown = (await scene.locator('[data-raid-viewport]').boundingBox())!;
+    if (info.project.name === 'mobile') {
+      expect(shown.width).toBeLessThanOrEqual(360);
+      expect(shown.height).toBeGreaterThanOrEqual(250);
+    } else {
+      expect(shown.width / shown.height).toBeCloseTo(560 / 300, 1);
+    }
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  // Pictures and the clip for the task report: only when TASK_SHOTS names a folder (they are not an assertion).
+  test('writes the raid pictures and the replay clip for the report', async ({ context, page }, info) => {
+    test.skip(!process.env.TASK_SHOTS, 'pictures only on request');
+    test.setTimeout(600_000);
+    const phone = info.project.name === 'mobile', tag = phone ? '-360' : '';
+    await page.setViewportSize(phone ? { width: 360, height: 640 } : { width: 1280, height: 800 });
+    const shot = async (name: string) => { await page.waitForTimeout(400); await capture(page, `raid-live-${name}${tag}.png`); };
+    const base = run('ironwake-redoubt', 'active', 1);
+    const three = { ...base.stages[0], log: threeAgainstThree() };
+    const keeper = run('ironwake-redoubt', 'victory', 5, [{ elapsedMs: 4000, cue: 'chain-warning' }, { elapsedMs: 6000, cue: 'chain-sweep' }]);
+    const aerie = run('cinder-aerie', 'victory', 4, [{ elapsedMs: 3000, cue: 'breath-warning' }, { elapsedMs: 4000, cue: 'breath' }, { elapsedMs: 4000, cue: 'guard-open' }]);
+    const lost = run('ironwake-redoubt', 'defeat', 2);
+    const scenes: [string, RaidRunRead | (() => RaidRunRead), 'live' | 'replay', number | undefined, number | null][] = [
+      ['on-the-way', run('ironwake-redoubt', 'active', 0), 'live', startOf + 4 * 60_000, null],
+      ['in-a-room', run('ironwake-redoubt', 'active', 1), 'live', startOf + 38 * 60_000, null],
+      ['fight-3v3', { ...base, stages: [unfinished(three)] }, 'live', startOf + three.offsetMs + 14_000, null],
+      ['keeper-sweep', keeper, 'replay', undefined, keeper.stages[4].offsetMs + 6300],
+      ['veyr-breath', aerie, 'replay', undefined, aerie.stages[3].offsetMs + 4300],
+      ['safe-point', lost, 'replay', undefined, lost.stages[1].offsetMs + fightLog.durationMs + 20_000],
+    ];
+    for (const [name, scenario, mode, liveNow, seek] of scenes) {
+      await player(context, page, false, 0, { run: scenario, scene: mode, ...(liveNow ? { liveNow } : {}) });
+      await sceneReady(page);
+      if (seek !== null) {
+        const dialog = page.getByRole('dialog', { name: 'Raid' });
+        const mark = await dialog.getByRole('slider', { name: 'Replay' }).getAttribute('max');
+        expect(Number(mark)).toBeGreaterThan(seek);
+        await dialog.getByRole('slider', { name: 'Replay' }).fill(String(seek));
+      }
+      await shot(name);
+    }
+    if (phone) return;
+    // The clip: a replay of the first room, walked frame by frame at the replay bar's own pace (150x between fights, real time in a fight).
+    const replay = { ...run('ironwake-redoubt', 'victory', 5), stages: [three, ...run('ironwake-redoubt', 'victory', 5).stages.slice(1)] };
+    await player(context, page, false, 0, { run: replay, scene: 'replay' });
+    await sceneReady(page);
+    const slider = page.getByRole('dialog', { name: 'Raid' }).getByRole('slider', { name: 'Replay' });
+    const first = three.offsetMs, length = three.log.durationMs;
+    const times: number[] = [];
+    for (let t = Math.max(0, first - 700_000); t < first; t += 10_000) times.push(t);
+    for (let t = first; t < first + 6000; t += 1000 / 15) times.push(t);
+    for (let t = first + length - 3000; t < first + length + 3600; t += 1000 / 15) times.push(t);
+    for (let t = first + length + 3600; t < first + length + 3600 + 1_300_000; t += 10_000) times.push(t);
+    let n = 0;
+    for (const t of times) {
+      await slider.fill(String(Math.round(t)));
+      await page.waitForTimeout(60);
+      await capture(page, `clip/${String(n++).padStart(4, '0')}.png`);
+    }
   });
 
   // ---- 2.0.3 Quicker buttons (Avi, 2026-12-04, idea 154; approved mockup 2026-12-11): Read the story again, part by part -------------

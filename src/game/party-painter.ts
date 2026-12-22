@@ -33,6 +33,8 @@ export type PaintUnit = PaintLook & {
   name: string; feet: Point; facing: Direction; scale: number; tint: number | null; creature: string | null;
   action: ActionId; animationMs: number; alpha: number; hp: number | null; max: number | null;
   foe?: string | null; pose?: string | null; own?: boolean;
+  /** A foe drawn in a plain look (its art is missing): its bar is the foes' red. */
+  hostile?: boolean;
 };
 export type PaintImpact = { target: string; effect: EffectId; elapsedMs: number; sweep: boolean };
 export type PainterOptions = {
@@ -90,7 +92,7 @@ function foeArtOf(manifest: AssetManifest, unit: Pick<PaintUnit, 'creature' | 'f
 /** A drawn unit; `eyes` caches, per body frame, the layers an eyes look shows (null without eyes). */
 type Painted = { container: PhaserNS.GameObjects.Container; layers: { id: string; prefix: string; sprite: Sprite }[];
   label: PhaserNS.GameObjects.Text; bar: PhaserNS.GameObjects.Graphics; key: string; eyes: Map<string, ReadonlySet<string>> | null;
-  ring: PhaserNS.GameObjects.Ellipse | null };
+  ring: PhaserNS.GameObjects.Ellipse | null; fill: number | null };
 
 export type PartyPainter = {
   /** Draws the units (and drops the ones no longer in the picture), then the hit effects on them. */
@@ -105,8 +107,8 @@ export type PartyPainter = {
   isDetailsFile(file: PhaserNS.Loader.File): boolean;
   /** Takes the dye details the scene loaded (call from create()). */
   adoptDetails(): void;
-  /** The ids drawn now. */
-  drawn(): string[];
+  /** The names (or "You") and health bars drawn now, for a scene's test hook. */
+  labels(): { id: string; text: string; own: boolean; ring: boolean; fill: number | null; visible: boolean }[];
 };
 
 /**
@@ -180,7 +182,7 @@ export function createPartyPainter(P: Phaser, scene: PhaserNS.Scene, deps: {
       view = { key: lookKey, layers: art, container: scene.add.container(0, 0, art.map(item => item.sprite)),
         label: scene.add.text(0, 0, '', unit.own ? YOU_TAG_STYLE : NAME_LABEL_STYLE).setOrigin(0.5, 1).setDepth(NAME_LABEL_DEPTH).setResolution(2),
         bar: scene.add.graphics().setDepth(NAME_LABEL_DEPTH + 1), eyes: layers.some(id => atlasLayer(id) !== id) ? new Map() : null,
-        ring: unit.own ? scene.add.ellipse(0, 0, YOU_RING.width, YOU_RING.height).setStrokeStyle(YOU_RING.line, YOU_GOLD) : null };
+        ring: unit.own ? scene.add.ellipse(0, 0, YOU_RING.width, YOU_RING.height).setStrokeStyle(YOU_RING.line, YOU_GOLD) : null, fill: null };
       sprites.set(unit.id, view);
     }
     for (const { prefix, sprite } of view.layers) {
@@ -213,11 +215,12 @@ export function createPartyPainter(P: Phaser, scene: PhaserNS.Scene, deps: {
       labels.push(box);
     }
     view.bar.clear().setAlpha(unit.alpha);
+    view.fill = unit.hp !== null && unit.max ? unit.hp / unit.max : null;
     if (unit.hp !== null && unit.max) {
       const full = options.bar === 'head' ? 38 : 26, inner = full - 2;
       const barY = options.bar === 'head' ? view.label.y + 3 : y + 4;
       view.bar.fillStyle(0x1a1423, 1).fillRect(x - full / 2, barY, full, 4);
-      view.bar.fillStyle(foeArt || still || unit.role === 'monster' || major ? 0xd78175 : 0x8ad399, 1).fillRect(x - inner / 2, barY + 1, Math.round(inner * unit.hp / unit.max), 2);
+      view.bar.fillStyle(foeArt || still || unit.hostile ? 0xd78175 : 0x8ad399, 1).fillRect(x - inner / 2, barY + 1, Math.round(inner * unit.hp / unit.max), 2);
     }
   }
 
@@ -263,6 +266,6 @@ export function createPartyPainter(P: Phaser, scene: PhaserNS.Scene, deps: {
         keepDyeDetails(deps.assetBase, details);
       }
     },
-    drawn: () => [...sprites.keys()],
+    labels: () => [...sprites].map(([id, view]) => ({ id, text: view.label.text, own: !!view.ring, ring: !!view.ring?.visible, fill: view.fill, visible: view.label.visible })),
   };
 }

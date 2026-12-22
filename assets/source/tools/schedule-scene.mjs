@@ -1,5 +1,6 @@
 // Shared by the Schedule atlas and the raid staging review.
 import { PixelCanvas } from './canvas.mjs';
+import { cardScenery } from '../generators/card-scenery.mjs';
 
 export function fit(src, width, height) {
   if (src.width === width && src.height === height) return src;
@@ -15,6 +16,6 @@ export function fit(src, width, height) {
 
 export function scheduleBackdrop(frame, site, recipe) {
   const card = new PixelCanvas(216, 106).blit(frame('raid-art', recipe.sky), 0, 0);
-  for (const [key, x, y, w, h] of recipe.layers) card.blit(fit(frame(site, key), w, h), x, y);
+  for (const [key, x, y, w, h] of recipe.layers) card.blit(fit(cardScenery(site, key), w, h), x, y);
   return card;
 }

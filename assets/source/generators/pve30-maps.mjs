@@ -1,21 +1,5 @@
-// The higher-level maps are authored in tile space. Each entry describes the
-// route, encounter clearings, standing terrain and scenery for one location.
-const oval = (x, y, cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
-const room = (x, y, left, top, right, bottom) => x >= left && x <= right && y >= top && y <= bottom;
-const pad = (x, y, a, b) => Math.hypot(x - a, y - b);
-
-const cisternFloor = (x, y) => room(x, y, 2, 4, 9, 21) || room(x, y, 6, 16, 19, 24)
-  || room(x, y, 15, 9, 31, 13) || room(x, y, 22, 11, 31, 25);
-const foundryFloor = (x, y) => room(x, y, 2, 13, 33, 24) || room(x, y, 27, 5, 34, 21)
-  || room(x, y, 6, 3, 31, 10) || room(x, y, 17, 8, 21, 13);
-const skyDeck = (x, y) => oval(x, y, 7, 9, 5, 6) || oval(x, y, 15, 18, 5.8, 6.5)
-  || room(x, y, 24, 18, 34, 26) || room(x, y, 26, 10, 34, 17)
-  || oval(x, y, 34, 6, 3.5, 4.5);
-const deepRoom = (x, y) => oval(x, y, 10, 17, 6.5, 7) || room(x, y, 15, 4, 22, 11)
-  || oval(x, y, 27, 21, 5.1, 5.8) || room(x, y, 35, 11, 44, 21);
-
-// Expeditions have individual landscape painters in OUTSIDE. The four
-// dungeons below use the surface and scatter functions in their entries.
+// Routes in tile space. Each OUTSIDE painter builds its own walkable
+// ground and scenery around the journey markers and party formations.
 export const PVE_LAYOUTS = {
   'slatewater-ford': {
     size: [42, 30], safe: [5, 4],
@@ -38,75 +22,23 @@ export const PVE_LAYOUTS = {
     fights: [2, 5, 8],
   },
   'siltgate-cistern': {
-    size: [34, 28], safe: [5, 3],
-    route: [[5, 6], [5, 11], [5, 16], [9, 19], [14, 19], [18, 19], [19, 15], [22, 11], [26, 11], [27, 16], [27, 21], [29, 24]],
+    size: [36, 29], safe: [6, 4],
+    route: [[6, 7], [6, 11], [6, 16], [9, 19], [15, 19], [18, 16], [18, 12], [18, 9], [24, 9], [28, 13], [28, 20], [30, 23]],
     fights: [2, 4, 7, 10],
-    open: cisternFloor,
-    surface: (x, y, gap) => ['siltgate-cistern', cisternFloor(x, y) || gap < 1.8],
-    landmarks: [
-      ['cistern-quay-y', 8, 4], ['cistern-quay-y', 8, 6], ['cistern-quay-y', 8, 8], ['cistern-quay-y', 8, 10],
-      ['cistern-quay', 9, 15], ['cistern-quay', 11, 15], ['cistern-quay', 13, 15], ['cistern-quay', 15, 15],
-      ['cistern-sluice', 16, 13], ['cistern-sluice', 25, 7], ['cistern-sluice', 30, 18], ['cistern-sluice', 24, 25],
-      ['cistern-column', 2, 13], ['cistern-column', 12, 22], ['cistern-column', 17, 21], ['cistern-column', 20, 8],
-      ['cistern-column', 23, 16], ['cistern-column', 31, 21], ['cistern-column', 31, 23],
-      ['cistern-grate', 5, 10], ['cistern-grate', 13, 19], ['cistern-grate', 23, 12], ['cistern-grate', 27, 21],
-    ],
-    scatter: (x, y) => cisternFloor(x, y) ? [0.045, ['cistern-grate', 'cistern-column']] : [0, []],
   },
   'ashvault-foundry': {
-    size: [37, 27], safe: [5, 23],
-    route: [[4, 20], [8, 18], [13, 18], [18, 18], [23, 18], [30, 18], [32, 14], [31, 9], [25, 7], [19, 7], [14, 7], [9, 7]],
+    size: [38, 28], safe: [5, 23],
+    route: [[5, 20], [8, 19], [12, 19], [17, 19], [22, 19], [30, 19], [32, 15], [31, 9], [25, 8], [20, 8], [13, 8], [9, 8]],
     fights: [2, 4, 7, 10],
-    open: foundryFloor,
-    surface: (x, y, gap) => ['ashvault-foundry', foundryFloor(x, y) || gap < 1.8],
-    landmarks: [
-      ['foundry-wall', 9, 14], ['foundry-wall', 11, 14], ['foundry-wall', 13, 14], ['foundry-wall', 15, 14],
-      ['foundry-wall-y', 27, 10], ['foundry-wall-y', 27, 12], ['foundry-wall-y', 27, 14],
-      ['foundry-oven', 12, 4], ['foundry-oven', 16, 4], ['foundry-oven', 22, 4], ['foundry-oven', 27, 4],
-      ['foundry-oven', 10, 16], ['foundry-oven', 21, 14], ['foundry-oven', 25, 15], ['foundry-oven', 35, 7],
-      ['foundry-conduit', 12, 19], ['foundry-conduit', 14, 19], ['foundry-conduit', 16, 19], ['foundry-conduit', 18, 19],
-      ['foundry-conduit', 20, 19], ['foundry-conduit', 22, 19], ['foundry-conduit', 24, 19],
-      ['foundry-anvil', 12, 22], ['foundry-anvil', 25, 22], ['foundry-anvil', 18, 5], ['foundry-anvil', 19, 9],
-    ],
-    scatter: (x, y) => foundryFloor(x, y) ? [0.04, ['foundry-anvil', 'foundry-oven']] : [0, []],
   },
   'skychain-bastion': {
-    size: [39, 33], safe: [6, 4],
-    route: [[5, 7], [8, 9], [11, 13], [14, 17], [18, 20], [22, 22], [28, 23], [32, 22], [33, 17], [31, 14], [28, 13], [32, 8], [35, 6]],
-    fights: [2, 4, 7, 10],
-    open: skyDeck,
-    surface: (x, y, gap) => ['skychain-bastion', skyDeck(x, y) || gap < 1.85
-      || oval(x, y, 18.6, 20.4, 4.2, 3.8) || room(x, y, 31, 19, 36, 25)],
-    landmarks: [
-      ['sky-tower', 4, 8], ['sky-tower', 12, 18], ['sky-tower', 24, 26], ['sky-tower', 36, 25], ['sky-tower', 27, 9], ['sky-tower', 37, 8],
-      ['sky-parapet', 10, 19], ['sky-parapet', 12, 20], ['sky-parapet', 26, 25], ['sky-parapet', 28, 25],
-      ['sky-parapet-y', 37, 20], ['sky-parapet-y', 37, 22], ['sky-parapet-y', 34, 11], ['sky-parapet-y', 35, 13],
-      ['sky-chain', 18, 24], ['sky-chain', 20, 25], ['sky-chain', 22, 26], ['sky-chain', 29, 7],
-      ['sky-banner', 7, 12], ['sky-banner', 14, 20], ['sky-banner', 29, 26], ['sky-banner', 24, 14],
-    ],
-    scatter: (x, y) => skyDeck(x, y) ? [0.045, ['sky-banner', 'sky-parapet']] : [0, []],
+    size: [39, 35], safe: [6, 5],
+    route: [[6, 8], [13, 7], [13, 11], [11, 13], [11, 19], [11, 25], [17, 25], [21, 25], [25, 25], [30, 20], [30, 14], [30, 9], [32, 7]],
+    fights: [3, 5, 8, 11],
   },
   deep: {
-    size: [47, 31], safe: [5, 23],
-    route: [[4, 19], [8, 19], [11, 16], [12, 12], [16, 8], [20, 8], [24, 11], [26, 16], [26, 21], [31, 24], [35, 22], [39, 17], [42, 17]],
+    size: [48, 32], safe: [5, 23],
+    route: [[5, 19], [8, 19], [11, 17], [12, 12], [16, 8], [20, 8], [25, 11], [27, 16], [27, 22], [32, 25], [37, 22], [40, 17], [43, 17]],
     fights: [2, 5, 8, 11],
-    open: (x, y, gap) => deepRoom(x, y) || gap < 2.35,
-    surface: (x, y, gap) => {
-      if (x < 15) return ['deep-flood', gap < 1.7 || oval(x, y, 9, 18, 5.5, 3.2)];
-      if (x < 24) return ['deep-ember', gap < 1.7 || room(x, y, 16, 6, 22, 10)];
-      if (x < 34) return ['deep-echo', gap < 1.75 || oval(x, y, 27, 21, 3, 4)];
-      return ['deep-vault', gap < 1.7 || room(x, y, 35, 13, 44, 21)];
-    },
-    landmarks: [
-      ['deep-grate', 12, 16], ['deep-ward', 20, 9], ['deep-bridge', 27, 21], ['deep-lantern', 39, 18],
-      ['deep-flood-column', 7, 15], ['deep-flood-column', 13, 18], ['deep-flood-column', 10, 21],
-      ['deep-ember-vent', 16, 5], ['deep-ember-vent', 19, 5], ['deep-ember-vent', 22, 6], ['deep-ember-vent', 21, 12],
-      ['deep-echo-crystal', 23, 19], ['deep-echo-crystal', 28, 18], ['deep-echo-crystal', 25, 25], ['deep-echo-crystal', 31, 22],
-      ['deep-vault-arch', 36, 15], ['deep-vault-arch', 40, 13], ['deep-vault-arch', 42, 20],
-      ['deep-lantern', 35, 20], ['deep-lantern', 42, 16], ['deep-lantern', 38, 14],
-    ],
-    scatter: (x, y, gap) => gap < 8 ? [0.08, [[
-      'deep-flood-column', 'deep-ember-vent', 'deep-echo-crystal', 'deep-pillar',
-    ][x < 15 ? 0 : x < 24 ? 1 : x < 34 ? 2 : 3]]] : [0.035, ['deep-pillar']],
   },
 };

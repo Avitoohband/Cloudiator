@@ -6,6 +6,7 @@ import { PixelCanvas } from '../../assets/source/tools/canvas.mjs';
 import { decodePng } from '../../assets/source/tools/png.mjs';
 import { scheduleBackdrop } from '../../assets/source/tools/schedart-review.mjs';
 import { renderRaidArt } from '../../assets/source/generators/raid-art.mjs';
+import { raidCardSheets } from '../../assets/source/generators/raid-card-scenery.mjs';
 import { loadAssetManifest } from '@/game/assets';
 import manifest from '../../public/assets/manifest.json';
 import table from '../../public/assets/raids/actors.json';
@@ -112,7 +113,7 @@ it('composes two opaque cards from the right site and pins the solo and party po
   }
 });
 
-it('keeps the file-safe Schedule preview in sync with the manifest and atlas rectangles', () => {
+it('keeps the Schedule preview pinned to its original scenery and the live raid actor atlas', () => {
   const dir = join(root, 'docs/superpowers/specs/references/2026-12-18-2-0-4-ui');
   const script = readFileSync(join(dir, 'schedule-raids.js'), 'utf8');
   const data: {
@@ -129,9 +130,14 @@ it('keeps the file-safe Schedule preview in sync with the manifest and atlas rec
     for (const key of [card.sky, card.boss[0]]) expect(data.sheets[art.atlas][1][key]).toBeDefined();
   }
   for (const [id, [image, frames]] of Object.entries(data.sheets)) {
-    expect(image).toBe(atlases[id].image);
+    // Only the scenery moved. The approved cards still use these original
+    // rectangles, independently of the new route and landmark frames.
+    const source = Object.hasOwn(raidCardSheets, id)
+      ? raidCardSheets[id as keyof typeof raidCardSheets] : atlases[id];
+    expect(image).toBe(source.image);
     for (const [name, rect] of Object.entries(frames)) {
-      const { x, y, w, h } = atlases[id].frames[name];
+      const table: Record<string, { x: number; y: number; w: number; h: number }> = source.frames;
+      const { x, y, w, h } = table[name];
       expect(rect, name).toEqual([x, y, w, h]);
     }
   }

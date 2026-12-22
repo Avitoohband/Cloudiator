@@ -29,7 +29,22 @@ export function terrainTiles(map, surfaces) {
     const mask = Number(bits);
     const noise = valueNoise(hashSeed(name));
     const g = createPixelContext(64, 32);
-    const { int, rect, pick } = ink(g, hashSeed('marks/' + name));
+    const brush = ink(g, hashSeed('marks/' + name));
+    // Cut stone and metal floors meet on straight seams. Paint them
+    // around the tile centre, then clip to the exact diamond scanlines.
+    if (typeof bands === 'function') {
+      g.translate(32, 16);
+      bands(brush);
+      const canvas = toPropCanvas(g);
+      for (let y = 0; y < 32; y++) {
+        const [a, b] = diamondRow(y);
+        const start = y * 64;
+        canvas.data.fill(0, start * 4, (start + a) * 4);
+        canvas.data.fill(0, (start + b + 1) * 4, (start + 64) * 4);
+      }
+      return { name, canvas, anchorX: 32, anchorY: 0 };
+    }
+    const { int, rect, pick } = brush;
     const material = [];
     for (let y = 0; y < 32; y++) {
       const [a, b] = diamondRow(y);

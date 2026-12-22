@@ -1,6 +1,6 @@
 // Original isometric scenery for the level-30 routes. Each prop is anchored at its first tile's north vertex.
 import { PixelCanvas } from '../tools/canvas.mjs';
-import { propCanvas, finishProp } from './props.mjs';
+import { propCanvas, finishProp, deepCardProp } from './props.mjs';
 
 const shade = PixelCanvas.shade;
 const floor = { walkable: true, layer: 'floor', sortY: 0 };
@@ -272,32 +272,6 @@ function cisternColumn() {
   return finishProp(P, tall);
 }
 
-function grate() {
-  const P = propCanvas(1, 1, 3);
-  polygon(P, top(P, 0.09, 0.09, 0.82, 0.81, 1), 'steel4', 'outline');
-  polygon(P, top(P, 0.18, 0.18, 0.64, 0.63, 1), 'teal4', 'steel3');
-  for (let u = 0.25; u <= 0.77; u += 0.115) {
-    line(P, p(P, u, 0.18, 1), p(P, u, 0.82, 1), 'steel3', 2);
-  }
-  for (const v of [0.34, 0.68]) line(P, p(P, 0.17, v, 1), p(P, 0.81, v, 1), 'steel2');
-  return finishProp(P, floor);
-}
-
-function foundryWall(vertical = false) {
-  const P = propCanvas(vertical ? 1 : 2, vertical ? 2 : 1, 33);
-  const w = vertical ? 0.57 : 2;
-  const d = vertical ? 2 : 0.57;
-  const joint = (t, h) => p(P, vertical ? w : t, vertical ? t : d, h);
-  wall(P, 0, 0, w, d, 27, ['stone3', 'stone4', 'stone5', 'crimson4'], 8);
-  block(P, 0, 0, w + 0.02, d + 0.02, 27, 30, iron);
-  for (const t of [0.16, 0.98, 1.82]) {
-    line(P, joint(t, 1), joint(t, 28), 'outline', 5);
-    line(P, joint(t, 3), joint(t, 28), 'steel4', 2);
-    for (const h of [5, 14, 23]) ellipse(P, joint(t, h), 1.6, 1.3, 'sand3');
-  }
-  return finishProp(P, tall);
-}
-
 function oven() {
   const P = propCanvas(1, 1, 72, 2);
   const stonework = ['stone2', 'stone4', 'stone5', 'crimson4'];
@@ -336,19 +310,6 @@ function anvil() {
   polygon(P, [at(-24, -9), at(-14, -11), at(-5, -10), at(5, -10), at(5, -13), at(21, -13),
     at(22, -6), at(12, -3), at(4, 0), at(0, 6), at(-6, 5), at(-9, 0), at(-18, -2)], shade('steel2', 'steel4', 'stone5'));
   polygon(P, [at(-24, -9), at(-10, -11), at(3, -10), at(5, -13), at(21, -13), at(14, -9), at(-5, -6)], 'steel3', 'steel4');
-  return finishProp(P);
-}
-
-function parapet(vertical = false) {
-  const P = propCanvas(vertical ? 1 : 2, vertical ? 2 : 1, 36);
-  const w = vertical ? 0.49 : 2;
-  const d = vertical ? 2 : 0.49;
-  wall(P, 0, 0, w, d, 18, slate, 6);
-  block(P, 0, 0, w + 0.03, d + 0.03, 18, 22, ['snow1', 'steel2', 'steel3', 'steel4']);
-  for (const t of [0.04, 0.55, 1.06, 1.57]) {
-    const [u, v, wu, dv] = vertical ? [0.02, t, 0.46, 0.33] : [t, 0.02, 0.33, 0.46];
-    block(P, u, v, wu, dv, 22, 32, slate);
-  }
   return finishProp(P);
 }
 
@@ -395,57 +356,20 @@ function skyBanner() {
   return finishProp(P);
 }
 
-function floodColumn() {
-  const P = propCanvas(1, 1, 51);
-  ellipse(P, p(P, 0.52, 0.49), 23, 8, 'teal4');
-  block(P, 0.19, 0.23, 0.63, 0.58, 0, 7, wet);
-  wall(P, 0.32, 0.36, 0.39, 0.37, 36, ['steel3', 'teal3', 'teal4', 'shadow'], 6);
-  block(P, 0.24, 0.24, 0.55, 0.59, 33, 43, slate);
-  for (const u of [0.37, 0.53, 0.66]) {
-    const a = p(P, u, 0.84, 33);
-    line(P, a, offset(a, 0, 13 + Math.round(u * 9)), 'water2');
-  }
-  ellipse(P, p(P, 0.49, 0.54, 43), 6, 3.2, 'water1', 'teal4');
-  return finishProp(P, tall);
-}
-
-function emberVent() {
-  const P = propCanvas(1, 1, 57);
-  const foot = p(P, 0.44, 0.5);
-  facet(P, foot, 40, 33, 0.03, ['crimson2', 'crimson4', 'stone5', 'shadow']);
-  for (const [u, v, height] of [[0.42, 0.57, 32], [0.58, 0.52, 39], [0.61, 0.72, 25]]) {
-    const at = (x, y) => offset(p(P, u, v), x, y);
-    polygon(P, [at(-7, -9), at(-3, -17), at(1, -height), at(5, -18), at(8, -9)],
-      shade('fire2', 'fire3', 'fire4'), 'crimson3');
-    line(P, at(0, -13), at(1, -height + 5), 'fire1', 2);
-  }
-  return finishProp(P, { ...tall, light: { radius: 4, color: 'fire3' } });
-}
-
 // Preserve the small silhouettes used by Schedule independently of the playable scenes.
 const cardProps = {
   'slatewater-ford': { 'ford-reeds': reeds, 'ford-willow': willow, 'ford-stones': steppingStones, 'ford-post': fordPost },
   'cinderstep-pass': { 'cinder-crag': crag, 'cinder-vent': vent, 'cinder-cairn': cairn },
   'stormglass-ridge': { 'ridge-shards': () => finishProp(shards(), tall), 'ridge-scarp': scarp, 'ridge-marker': ridgeMarker },
   'sunbreak-summit': { 'summit-arch': () => arch(gilt, 33, 27, 'gold1'), 'summit-spire': spire, 'summit-terrace': terrace },
-};
-
-export function pveCardScenery(map, key) {
-  return cardProps[map]?.[key]?.().canvas;
-}
-
-const props = {
-  'siltgate-cistern': { 'cistern-quay': quay, 'cistern-quay-y': () => quay(true), 'cistern-sluice': sluice,
-    'cistern-column': cisternColumn, 'cistern-grate': grate },
-  'ashvault-foundry': { 'foundry-wall': foundryWall, 'foundry-wall-y': () => foundryWall(true), 'foundry-oven': oven,
-    'foundry-conduit': conduit, 'foundry-anvil': anvil },
-  'skychain-bastion': { 'sky-parapet': parapet, 'sky-parapet-y': () => parapet(true), 'sky-tower': skyTower,
-    'sky-chain': skyChain, 'sky-banner': skyBanner },
-  deep: { 'deep-flood-column': floodColumn, 'deep-ember-vent': emberVent,
+  'siltgate-cistern': { 'cistern-quay': quay, 'cistern-sluice': sluice, 'cistern-column': cisternColumn },
+  'ashvault-foundry': { 'foundry-oven': oven, 'foundry-conduit': conduit, 'foundry-anvil': anvil },
+  'skychain-bastion': { 'sky-tower': skyTower, 'sky-chain': skyChain, 'sky-banner': skyBanner },
+  deep: { 'deep-pillar': () => deepCardProp('pillar'), 'deep-lantern': () => deepCardProp('lantern'),
     'deep-echo-crystal': () => finishProp(shards(['steel1', 'violet1', 'violet2', 'shadow'], 0.93), tall),
     'deep-vault-arch': () => arch(['violet1', 'violet2', 'shadow', 'outline'], 28, 34, 'gold2') },
 };
 
-export function renderPveMapProps(id) {
-  return Object.entries(props[id] ?? {}).map(([name, render]) => ({ name, ...render() }));
+export function pveCardScenery(map, key) {
+  return cardProps[map]?.[key]?.().canvas;
 }

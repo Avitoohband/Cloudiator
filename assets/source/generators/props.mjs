@@ -79,22 +79,6 @@ const bricks = (light, mid, dark, mortar) => (x, y, mk) => {
 };
 
 // ------------------------------------------------------------------ camp structures
-function tentSmall(variant = 'teal') {
-  const P = proto(2, 2, 44);
-  const { c, m, g } = P;
-  const apex = up(g(1, 1), 36);
-  c.stamp(m().polygon([g(0.1, 0.1), g(1.9, 0.1), apex]), shade('canvas2', 'canvas2', 'canvas3'));
-  c.stamp(m().polygon([g(0.1, 0.1), apex, g(0.1, 1.9)]), shade('canvas2', 'canvas3', 'canvas3'));
-  c.stamp(m().polygon([g(0.1, 1.9), apex, g(1.9, 1.9)]), shade('canvas1', 'canvas1', 'canvas3'));
-  c.stamp(m().polygon([g(1.9, 0.1), g(1.9, 1.9), apex]), shade('canvas1', 'canvas2', 'canvas3'));
-  c.paint(m().polygon([g(1.9, 0.75), up(g(1.9, 1), 20), g(1.9, 1.25)]), 'shadow');
-  const trim = variant === 'teal' ? 'teal2' : 'crimson2';
-  c.paint(m().line(...g(0.1, 1.9), ...g(1.9, 1.9), 1), trim);
-  c.set(apex[0], apex[1] - 1, 'wood3'); c.set(apex[0], apex[1] - 2, 'wood3');
-  c.set(apex[0] + 1, apex[1] - 3, trim); c.set(apex[0] + 2, apex[1] - 3, trim);
-  return finish(P, { occludes: true });
-}
-
 function bench() {
   const P = proto(1, 1, 12);
   const { c, m, g } = P;
@@ -467,7 +451,8 @@ export function renderCampProps() {
   return list.map(([name, f]) => ({ name, ...f }));
 }
 
-function caveFeature(kind) {
+// Preserve the two original cave silhouettes used in the Schedule cards.
+export function deepCardProp(kind) {
   const P = proto(1, 1, 42, 5);
   const { c, m, g } = P;
   const [x, y] = g(.5, .5);
@@ -478,20 +463,9 @@ function caveFeature(kind) {
     c.set(x + 4, y - 14, 'violet1');
     return finish(P, { occludes: true });
   }
-  if (kind === 'grate') {
-    c.stamp(m().polygon([[x - 13, y - 7], [x, y - 13], [x + 13, y - 7], [x, y]]), shade('steel3', 'steel4', 'outline'));
-    for (const d of [-5, 0, 5]) c.paint(m().line(x + d - 5, y - 8, x + d + 5, y - 4), 'water2');
-  } else if (kind === 'ward') {
-    c.stamp(m().polygon([[x - 9, y], [x - 7, y - 17], [x + 7, y - 17], [x + 9, y], [x, y + 3]]), stone);
-    c.paint(m().polygon([[x, y - 15], [x + 4, y - 10], [x, y - 5], [x - 4, y - 10]]), 'violet1');
-  } else if (kind === 'bridge') {
-    c.stamp(m().polygon([[x - 14, y - 3], [x - 6, y - 13], [x + 13, y - 3], [x + 5, y + 4]]), stone);
-    c.paint(m().line(x - 11, y - 5, x + 6, y + 2), 'water3');
-  } else {
-    c.stamp(m().rect(x - 2, y - 14, 4, 15), stone);
-    c.stamp(m().ellipse(x, y - 17, 4, 5), shade('fire1', 'fire2', 'fire3'));
-  }
-  return finish(P, { walkable: true, occludes: true, ...(kind === 'lantern' ? { light: { radius: 3, color: 'fire2' } } : {}) });
+  c.stamp(m().rect(x - 2, y - 14, 4, 15), stone);
+  c.stamp(m().ellipse(x, y - 17, 4, 5), shade('fire1', 'fire2', 'fire3'));
+  return finish(P, { walkable: true, occludes: true, light: { radius: 3, color: 'fire2' } });
 }
 
 export function renderExpeditionProps(id) {
@@ -499,17 +473,6 @@ export function renderExpeditionProps(id) {
     ...OUTSIDE[id].scenery(),
     ...[0, 1, 2].map(i => ({ name: 'campfire/' + i, ...campfire(i) })),
   ];
-}
-
-export function renderPveBaseProps(id) {
-  const props = [
-    ['tent-small', tentSmall(id === 'slatewater-ford' || id === 'siltgate-cistern' ? 'teal' : 'crimson')],
-    ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
-  ];
-  if (id === 'deep') {
-    for (const kind of ['pillar', 'grate', 'ward', 'bridge', 'lantern']) props.push([`deep-${kind}`, caveFeature(kind)]);
-  }
-  return props.map(([name, f]) => ({ name, ...f }));
 }
 
 export const PROP_ANIMATIONS = {

@@ -141,8 +141,9 @@
     },
     {
       "id": "entry-39818f18-e5da-4393-ac74-7e9a9e61e150",
-      "body": "An eye button next to the Daily reward gift will move the camera to your gladiator and mark him in the camp.",
-      "title": "Find your gladiator in one tap"
+      "body": "A bar at the bottom of the screen will always say where your gladiator is and take you there with one tap. When the game opens, a gold ring and the word You will show you who is yours.",
+      "title": "Your gladiator, always one tap away",
+      "patch": "2.0.6"
     },
     {
       "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
@@ -210,6 +211,12 @@
       "title": "Menus on a phone: full or half screen",
       "body": "Settings gets a choice for phones: menus open full screen or half screen, and the game remembers it. The menu size you pick (S, M or L) stays after you close a menu, and Messages and Game Info follow it too. And in My gladiator, an upgraded piece shows its +1, +2 or +3 on its tile, as it does in the Inventory.",
       "patch": "2.0.6"
+    },
+    {
+      "id": "item-card-buttons",
+      "body": "Open an item and everything is in one place: Wear, Sell, Salvage and Discard right under its name, and its numbers below, with no scrolling. Wearing a piece makes a sound too: a blacksmith for a sword, wood for an axe, a spear or a bow, and plates for armor, helmets, shoes and shields.",
+      "patch": "2.0.6",
+      "title": "Items: the buttons right by the item"
     },
     {
       "id": "new-maps-first",

@@ -340,6 +340,120 @@ test.describe('Messages and Game Info follow the menu size', () => {
     await expect(page.locator('[data-messages-button]')).toBeVisible({ timeout: 45_000 });
   }
 
+  // Fix round 1: on a phone (under 640 px) Large enlarges what the player reads, not the bars around it; wider, Large scales everything.
+  const PHONE = { width: 360, height: 740 };
+  async function messageMetrics(page: Page) {
+    const panel = messagesPanel(page);
+    const body = panel.locator('[data-paging-scope] > div').first();
+    await body.evaluate(element => { element.scrollTop = 0; });
+    const [bar, bodyBox] = await Promise.all([pageBar(panel).boundingBox(), body.boundingBox()]);
+    const limit = Math.min(bodyBox!.y + bodyBox!.height, bar!.y);
+    const rowBoxes = await panel.locator('[data-page-row]').evaluateAll(list => list.map(item => { const r = item.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
+    return {
+      whole: rowBoxes.filter(r => r.top >= bodyBox!.y - 0.5 && r.bottom <= limit + 0.5).length,
+      chip: (await panel.locator('[data-filter]').first().boundingBox())!.height,
+      summary: (await panel.locator('[data-mark-all]').boundingBox())!.height, summaryWidth: (await panel.locator('[data-mark-all]').boundingBox())!.width,
+      bar: bar!.height,
+      title: await lineHeight(messageTitle(page)),
+    };
+  }
+  test('on a 360 px phone Large keeps the Messages chips and paging bar at their Medium size and shows at least as many whole rows', async ({ page, context }) => {
+    await start(page, context, PHONE);
+    await openMessages(page);
+    const medium = await messageMetrics(page);
+    await page.keyboard.press('Escape');
+    await chooseSize(page, 'Large');
+    await openMessages(page);
+    const large = await messageMetrics(page);
+    expect(large.whole).toBeGreaterThanOrEqual(medium.whole);
+    expect(large.whole).toBeGreaterThanOrEqual(2);
+    expect(Math.abs(large.title - medium.title * 1.125)).toBeLessThan(0.5);
+    expect(Math.abs(large.chip - medium.chip)).toBeLessThan(0.5);
+    expect(Math.abs(large.summary - medium.summary)).toBeLessThan(0.5);
+    expect(Math.abs(large.summaryWidth - medium.summaryWidth)).toBeLessThan(0.5);
+    expect(Math.abs(large.bar - medium.bar)).toBeLessThan(0.5);
+  });
+
+  test('at 1280 px Large still scales a Messages filter chip by 1.125', async ({ page, context }) => {
+    await start(page, context, { width: 1280, height: 800 });
+    await openMessages(page);
+    const medium = (await messagesPanel(page).locator('[data-filter]').first().boundingBox())!.height;
+    await page.keyboard.press('Escape');
+    await chooseSize(page, 'Large');
+    await openMessages(page);
+    expect(Math.abs((await messagesPanel(page).locator('[data-filter]').first().boundingBox())!.height - medium * 1.125)).toBeLessThan(0.5);
+  });
+
+  /** The right edge of every visible text node's lines, less those of ellipsized text (which a range reports in full), past `limit`. */
+  const pastRight = (panel: Locator) => panel.evaluate(root => {
+    const limit = root.getBoundingClientRect().right + 0.5, out: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = (node.textContent ?? '').trim();
+      const parent = node.parentElement;
+      if (!text || !parent || parent.closest('[hidden]')) continue;
+      let ellipsis = false;
+      for (let el: Element | null = parent; el && el !== root; el = el.parentElement) if (getComputedStyle(el).textOverflow === 'ellipsis') ellipsis = true;
+      if (ellipsis) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) if (rect.width > 0 && rect.right > limit) out.push(`${text.slice(0, 30)}: ${Math.round(rect.right)} > ${Math.round(limit)}`);
+    }
+    return out;
+  });
+
+  for (const name of ['Small', 'Medium', 'Large'] as const) {
+    test(`on a 360 px phone no Game Info guide-card text passes the card's right edge at ${name}, and the title is one line at Small and Medium`, async ({ page, context }) => {
+      await start(page, context, PHONE);
+      await chooseSize(page, name);
+      await openGameInfo(page);
+      const panel = gameInfoPanel(page);
+      const card = panel.getByRole('link', { name: /Watch the guide/ }).first();
+      await card.scrollIntoViewIfNeeded();
+      const over = await card.evaluate(element => {
+        const limit = element.getBoundingClientRect().right + 0.5, out: number[] = [];
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) if (rect.width > 0 && rect.right > limit) out.push(Math.round(rect.right - limit));
+        }
+        return out;
+      });
+      expect(over).toEqual([]);
+      if (name !== 'Large') expect(await card.locator('b').evaluate(element => element.getBoundingClientRect().height < parseFloat(getComputedStyle(element).fontSize) * 1.8)).toBe(true);
+    });
+  }
+
+  test('at Large on a 360 px phone no visible text in Messages or Game Info passes the panel edge', async ({ page, context }) => {
+    await start(page, context, PHONE);
+    await chooseSize(page, 'Large');
+    await openMessages(page);
+    expect(await pastRight(messagesPanel(page))).toEqual([]);
+    await page.keyboard.press('Escape');
+    await openGameInfo(page);
+    await gameInfoPanel(page).getByRole('link', { name: /Watch the guide/ }).first().scrollIntoViewIfNeeded();
+    expect(await pastRight(gameInfoPanel(page))).toEqual([]);
+  });
+
+  test('on a 360 px phone Large keeps the Game Info tabs, link and paging bar at their Medium size', async ({ page, context }) => {
+    await start(page, context, PHONE);
+    await openGameInfo(page);
+    const read = async () => {
+      const panel = gameInfoPanel(page);
+      return { tab: (await panel.getByRole('tab').first().boundingBox())!.height, bar: (await pageBar(panel).boundingBox())!.height,
+        topic: (await panel.getByRole('listbox', { name: 'Wiki topics' }).getByRole('option').nth(2).boundingBox())!.height };
+    };
+    const medium = await read();
+    await page.keyboard.press('Escape');
+    await chooseSize(page, 'Large');
+    await openGameInfo(page);
+    const large = await read();
+    expect(Math.abs(large.tab - medium.tab)).toBeLessThan(0.5);
+    expect(Math.abs(large.bar - medium.bar)).toBeLessThan(0.5);
+    expect(Math.abs(large.topic - medium.topic * 1.125)).toBeLessThan(0.5);
+  });
+
   for (const size of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
     test(`Messages text is 0.9, 1 and 1.125 times at Small, Medium and Large, live and kept, at ${size.width} px`, async ({ page, context }) => {
       await start(page, context, size);

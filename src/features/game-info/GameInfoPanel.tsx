@@ -234,7 +234,7 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
   }
 
   return <section ref={panel} id={id} role="dialog" aria-labelledby={`${id}-title`} className={styles.panel}
-    style={{ '--menu-zoom': PANEL_TEXT_ZOOM[menuPrefs.size] } as CSSProperties}>
+    data-menu-size={menuPrefs.size} style={{ '--panel-zoom': PANEL_TEXT_ZOOM[menuPrefs.size] } as CSSProperties}>
     <header className={styles.head}>
       <h2 id={`${id}-title`}>Game Info</h2>
       <button type="button" className={styles.close} aria-label="Close Game Info" onClick={onClose}>×</button>

@@ -582,7 +582,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
 
   return (
     <section ref={root} id={id} className={styles.panel} aria-label="Messages" data-testid="messages-panel"
-      style={{ '--menu-zoom': PANEL_TEXT_ZOOM[menuPrefs.size] } as CSSProperties}
+      data-menu-size={menuPrefs.size} style={{ '--panel-zoom': PANEL_TEXT_ZOOM[menuPrefs.size] } as CSSProperties}
       onBlur={event => { if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget as Node)) { if (event.relatedTarget) focusedInvitation.current = null; } }}
       onFocus={event => { focusedInvitation.current = (event.target as HTMLElement).closest('[data-invitation-row]')?.getAttribute('data-invitation-row') ?? null; }}>
       <div className={styles.head}>

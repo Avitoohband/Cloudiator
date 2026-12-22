@@ -25,10 +25,17 @@
 .head, .tabs, .update { flex: none; }
 
 /* 2.0.6 Task 11: Messages and Game Info follow the menu size. The panel keeps its width, place and height limit; everything under the header
-   (the update bar, tabs, playlist link, reader, paging bar and editor) scales with the same variable and measuring code (`menuZoom`) the
-   menus use. The header, with its 44 px close button, does not. */
-.panel { --menu-zoom: 1; }
+   (the update bar, tabs, playlist link, reader, paging bar and editor) scales with the variable and measuring code (`menuZoom`) the menus use.
+   The header, with its 44 px close button, does not. `--panel-zoom` is the size's scale (set on the panel); `--menu-zoom` is what the
+   chrome is zoomed by. Fix round 1: under 640 px Large enlarges only what the player reads (the topics, the articles, the entries); the tabs,
+   update bar, Camp Life link and paging bar stay at 1, and what is enlarged reads its own scale as `--menu-zoom`. */
+.panel { --menu-zoom: var(--panel-zoom, 1); }
 .panel > :not(.head) { zoom: var(--menu-zoom); }
+
+@media (max-width: 639.98px) {
+  .panel[data-menu-size='large'] { --menu-zoom: 1; }
+  .panel[data-menu-size='large'] .body > :not(nav) { zoom: var(--panel-zoom); --menu-zoom: var(--panel-zoom); }
+}
 
 .head h2, .panel h3, .panel p { margin: 0; }
 .head h2 { font-size: 21px; }
@@ -214,7 +221,7 @@
 }
 
 .gtext { min-width: 0; }
-.gtext b { display: block; font-size: 14px; }
+.gtext b { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .gtext span { display: block; color: var(--ink-dim); margin-top: 2px; font-size: 13px; }
 .gtext .yt { color: var(--accent); font-weight: 600; margin-top: 6px; }
 .roadmap { display: grid; gap: 8px; padding: 0; margin: 6px 0 0; list-style: none; }
@@ -245,7 +252,6 @@
   .playlist { margin-inline: 12px; }
   .topics { --topic-row: 44px; }
   .thumb { width: 96px; }
-  .gtext b { white-space: nowrap; }
   .play { width: 30px; height: 30px; font-size: 12px; }
 }
 

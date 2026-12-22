@@ -86,8 +86,9 @@
     },
     {
       "id": "entry-5cade841-58b0-4c7c-97d9-b5af84ee2788",
-      "body": "You name your pet when you buy it, free; if you already have one, Looks asks you to name it. A pet name tag from the Supporter shop, 150 renown, renames it. Click any pet in camp to see its name, its owner and what it has to say. The camp's own cats, dogs, rabbits and birds leave, so every pet in camp belongs to a player. You can also write up to three short lines your pet says when someone clicks it, like the camp's people do, and anyone can stop to pet it. It comes with the pet coats.",
-      "title": "Name your pet"
+      "body": "You name your pet when you buy it, free; if you already have one, Looks asks you to name it. A pet name tag from the Supporter shop, 150 renown, renames it. Hover over or tap any pet in camp to see its name, its owner and what it has to say. The camp's own cats, dogs, rabbits and birds leave, so every pet in camp belongs to a player. You can also write up to three short lines your pet says, like the camp's people do, and anyone can stop to pet it. When you leave camp you choose: your pet comes along on expeditions and in dungeons and shows in the replays, or it stays by the campfire, where others can meet it. It comes with the pet coats.",
+      "title": "Name your pet",
+      "patch": "2.0.7"
     },
     {
       "id": "entry-3f41434a-94bc-45e3-9138-d68e2a5bedc9",
@@ -103,7 +104,8 @@
     {
       "id": "pet-coats-and-winged-cat",
       "title": "Pet coats, a winged cat and a tabby cat",
-      "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. Two cats join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell for $3.99. Each cat has five coat colors of its own. Like every paid item, they give no combat bonus."
+      "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. Two cats join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell for $3.99. Each cat has five coat colors of its own. Like every paid item, they give no combat bonus.",
+      "patch": "2.0.7"
     },
     {
       "id": "plain-weapons-bigger",
@@ -211,14 +213,9 @@
     },
     {
       "id": "new-maps-first",
-      "title": "New maps: the first eleven places",
-      "body": "Woodland Path, the Ruined Outpost and the Mountain Pass get new maps in the style of the Meadow camp, each with its own trail and landmarks: a brook and a waterfall on the way to the Wolf Den, a walled raiders' courtyard with red towers, and a firelit bridge over a snowy ravine to Troll Hall. The dungeons that use them change too. The four expeditions for levels 15 to 30 come with them: willows and a watermill at Slatewater Ford, a volcano and lava rivers at Cinderstep Pass, crystal cliffs above a storm at Stormglass Ridge and terraced gardens below a golden temple at Sunbreak Summit. The Siltgate Cistern, the Ashvault Foundry, the Skychain Bastion and The Deep get theirs too.",
+      "title": "New maps for every place outside the camp",
+      "body": "Woodland Path, the Ruined Outpost and the Mountain Pass get new maps in the style of the Meadow camp, each with its own trail and landmarks: a brook and a waterfall on the way to the Wolf Den, a walled raiders' courtyard with red towers, and a firelit bridge over a snowy ravine to Troll Hall. The dungeons that use them change too. The four expeditions for levels 15 to 30 come with them: willows and a watermill at Slatewater Ford, a volcano and lava rivers at Cinderstep Pass, crystal cliffs above a storm at Stormglass Ridge and terraced gardens below a golden temple at Sunbreak Summit. The Siltgate Cistern, the Ashvault Foundry, the Skychain Bastion and The Deep get theirs too, and so do both raids: the Ironwake Redoubt becomes a sea fortress and the Cinder Aerie a burning nest.",
       "patch": "2.0.6"
-    },
-    {
-      "id": "new-maps-more",
-      "title": "New maps for both raids",
-      "body": "After the first eleven, both raids get their own new maps too: the Ironwake Redoubt and the Cinder Aerie."
     }
   ]
 }

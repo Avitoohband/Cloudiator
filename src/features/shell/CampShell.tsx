@@ -101,7 +101,7 @@ import { useRotations } from '../schedule/use-rotations';
 import { DungeonPartyPanel, type PartyEntry } from '../dungeon/DungeonPartyPanel';
 import { PartyBar, PartyBarSaid, usePartyBar } from '../dungeon/PartyBar';
 import { rosterEntry } from '../schedule/party-entries';
-import { useDungeonParties } from '../dungeon/useDungeonParties';
+import { partyMark, useDungeonParties } from '../dungeon/useDungeonParties';
 import { InventoryPanel } from '../inventory/InventoryPanel';
 import { clearPayPalReturn, readPayPalReturn } from '../supporter/paypal-return';
 import { coalescedRead, type PayPalReturn } from '../supporter/useCheckout';
@@ -508,10 +508,25 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const rotationOwner = game.rules.version === 'v4' && owner?.rotationVersion !== undefined ? liveOwner : null;
   const rotations = useRotations(rotationOwner, gateway.readRotations, game.slotIndex, game.publishedSlotIndex,
     owner?.scheduleVersion, owner?.rotationVersion, owner?.progression.level, open === 'schedule');
+  /** The party the calendar and the raids were last read for (`partyMark`), per owner: null until the first party read. */
+  const calendarParty = useRef<{ owner: string; mark: string } | null>(null);
   const refreshPartyAndCalendar = useCallback(async () => {
-    const [party] = await Promise.all([refreshParties(), rotations.refresh(), raids.refresh()]);
+    const [party] = await Promise.all([refreshParties().then(read => {
+      if (read && partyOwner) calendarParty.current = { owner: partyOwner, mark: partyMark(read) };
+      return read;
+    }), rotations.refresh(), raids.refresh()]);
     return party;
-  }, [refreshParties, rotations.refresh, raids.refresh]);
+  }, [refreshParties, partyOwner, rotations.refresh, raids.refresh]);
+  // 2.0.6 final wave: a party that changed with the poll (a friend joined, the leader cancelled) changed the calendar and the raid booking too, so
+  // they are read again: the camp bar, Day plans and the locked card then agree with the party window. A player's own command has already read them.
+  useEffect(() => {
+    if (!partyRead || !partyOwner) return;
+    const before = calendarParty.current, mark = partyMark(partyRead);
+    calendarParty.current = { owner: partyOwner, mark };
+    if (before?.owner !== partyOwner || before.mark === mark) return;
+    void rotations.refresh();
+    if (raids.read) void raids.refresh();
+  }, [partyRead, partyOwner, rotations.refresh, raids.refresh, raids.read]);
   const rolesOwner = gateway.readPveRoles && isPveVersion(PVE_VERSION, game.rules.version) ? liveOwner : null;
   const [roleRequest, setRoleRequest] = useState<{ owner: string; opener: HTMLElement } | null>(null);
   const rolesOpen = rolesOwner !== null && roleRequest?.owner === rolesOwner;

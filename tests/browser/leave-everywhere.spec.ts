@@ -1,9 +1,10 @@
 import { mkdirSync } from 'node:fs';
+import { worldFixture } from '../fixtures/domain';
 import { noHorizontalScroll } from './a11y-helpers';
 import { aerie, afternoonCard, asking, deepBooking, ironwake, joined, led, player, production } from './booked-fixture';
 import { expect, test, type Page } from './fixtures';
 import { MORNING, button, rotationsFixture, section, tab } from './rotations-fixture';
-import { pickerRoot } from './schedule-helpers';
+import { openCard, openPicker, pickerBar, pickerRoot } from './schedule-helpers';
 import { menuDialog, openMenu, quietArrivals } from './shell-helpers';
 
 // 2.0.6 Task 23 (spec goal 18): the same question at every place a booking ends (the party window, the raid page, The Deep's page, Day plans and
@@ -407,5 +408,122 @@ test.describe('The Rotation tab says the next afternoon is booked', () => {
     await expect(asking(page)).toHaveCount(0);
     await expect(confirm).toBeVisible();
     expect(fixture.endedParties).toEqual([]);
+  });
+});
+
+test.describe('Every tab follows a booking made, ended or cancelled elsewhere', () => {
+  test.skip(production, 'The Schedule’s bookings use the development routed transport.');
+  test.beforeEach(async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 640 });
+    else await page.setViewportSize({ width: 1280, height: 800 });
+    await quietArrivals(context);
+  });
+  const deepPage = (page: Page) => menuDialog(page, 'Schedule').getByRole('region', { name: 'The Deep', exact: true });
+
+  test('Cancel delve on the Day plans’ page of The Deep unlocks every tab', async ({ page, context }) => {
+    const fixture = await rotationsFixture(context, { level: 30, deep: 'booked' });
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Schedule');
+    await expect(afternoonCard(menu)).toHaveAttribute('data-locked-slot', '');
+    await tab(page, 'Day plans').click();
+    const card = section(page, 'afternoon');
+    await expect(card.getByRole('button', { name: 'Cancel delve', exact: true })).toBeVisible();
+    await card.getByRole('button', { name: 'The Deep', exact: true }).click();
+    await deepPage(page).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    await asking(page).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    await expect(asking(page)).toHaveCount(0);
+    expect(fixture.deepCommands).toEqual([expect.objectContaining({ kind: 'cancel-deep', slotIndex: MORNING + 1, expectedVersion: 5 })]);
+    await deepPage(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(card).not.toHaveAttribute('data-locked-slot', '');
+    // The Regular tab's own part is open again too, and the old booking is on neither tab.
+    await tab(page, 'Regular schedule').click();
+    await expect(afternoonCard(menu)).not.toHaveAttribute('data-locked-slot', '');
+    await expect(afternoonCard(menu).getByRole('button', { name: 'Edit Afternoon activity', exact: true })).toBeVisible();
+    await expect(menu.getByTestId('afternoon-booked')).toHaveCount(0);
+  });
+
+  test('Cancel delve from the Rotation tab’s box takes the box away', async ({ page, context }) => {
+    await rotationsFixture(context, { level: 30, active: true, deep: 'booked' });
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Schedule');
+    const box = menu.getByTestId('afternoon-booked');
+    await box.getByRole('button', { name: 'View booking', exact: true }).click();
+    await deepPage(page).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    await asking(page).getByRole('button', { name: 'Cancel delve', exact: true }).click();
+    await expect(asking(page)).toHaveCount(0);
+    await deepPage(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(menu.getByRole('group', { name: 'Rotation days' })).toBeVisible();
+    await expect(box).toHaveCount(0);
+  });
+
+  test('Plan The Deep from Day plans locks every tab with the trip and its exit', async ({ page, context }) => {
+    const fixture = await rotationsFixture(context, { level: 30, deep: 'free' });
+    await page.goto('/game/');
+    const menu = await openPicker(page, 'Afternoon', 'Day plans');
+    await openCard(menu, 'The Deep');
+    await pickerBar(menu).getByRole('button', { name: 'Plan The Deep', exact: true }).click();
+    await deepPage(page).getByRole('button', { name: 'Plan The Deep', exact: true }).click();
+    await expect(deepPage(page).getByRole('button', { name: 'Cancel delve', exact: true })).toBeVisible();
+    expect(fixture.deepCommands).toEqual([expect.objectContaining({ kind: 'plan-deep', depth: 30, slotIndex: MORNING + 1 })]);
+    await deepPage(page).getByRole('button', { name: 'Back', exact: true }).click();
+    // Day plans shows the trip itself (its picture and its exit), not only the calendar's chip.
+    const card = section(page, 'afternoon');
+    await expect(card).toHaveAttribute('data-locked-slot', '');
+    await expect(card.locator('[data-card-picture]')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Cancel delve', exact: true })).toBeVisible();
+    await tab(page, 'Regular schedule').click();
+    await expect(afternoonCard(menu)).toHaveAttribute('data-locked-slot', '');
+    await expect(menu.getByTestId('afternoon-booked')).toContainText('The Deep');
+  });
+
+  test('a cancel that arrives by the party poll puts the usual afternoon back in the camp', async ({ page, context }) => {
+    const fixture = await rotationsFixture(context, { level: 30, partyBooked: 'member' });
+    fixture.live.setWorld({ ...worldFixture, serverNowMs: fixture.world.serverNowMs, slotIndex: MORNING });
+    await page.goto('/game/');
+    const camp = page.getByTestId('camp-bar');
+    await expect(camp).toContainText('next: Dungeon: Siltgate Cistern');
+    fixture.leaderCancels();
+    await fixture.pollParty(page);
+    await expect(camp).toContainText('next: Expedition: Woodland Path');
+  });
+
+  test('a cancel that arrives by the party poll unlocks open Day plans, once', async ({ page, context }) => {
+    const fixture = await rotationsFixture(context, { level: 30, partyBooked: 'member' });
+    await page.goto('/game/');
+    await openMenu(page, 'Schedule');
+    await tab(page, 'Day plans').click();
+    const card = section(page, 'afternoon');
+    await expect(card).toHaveAttribute('data-locked-slot', '');
+    await page.waitForTimeout(500);
+    const before = fixture.reads.rotations;
+    // A poll that brings the same party reads no calendar.
+    await fixture.pollParty(page);
+    await page.waitForTimeout(500);
+    expect(fixture.reads.rotations).toBe(before);
+    fixture.leaderCancels();
+    await fixture.pollParty(page);
+    await expect(card).not.toHaveAttribute('data-locked-slot', '');
+    await expect(card.locator('[data-source="daily"]')).toHaveText('Regular schedule');
+    await expect(card.getByRole('button', { name: 'Change once Afternoon' })).toBeVisible();
+    // One more calendar read answers it: no loop.
+    await fixture.pollParty(page);
+    await page.waitForTimeout(500);
+    expect(fixture.reads.rotations).toBe(before + 1);
+  });
+
+  test('the player’s own cancel reads the calendar without a loop', async ({ page, context }) => {
+    const fixture = await rotationsFixture(context, { level: 30, partyBooked: true });
+    await page.goto('/game/');
+    await openMenu(page, 'Schedule');
+    await tab(page, 'Day plans').click();
+    const card = section(page, 'afternoon');
+    await expect(card.getByRole('button', { name: 'Cancel party', exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    const before = fixture.reads.rotations;
+    await card.getByRole('button', { name: 'Cancel party', exact: true }).click();
+    await asking(page).getByRole('button', { name: 'Cancel party', exact: true }).click();
+    await expect(card).not.toHaveAttribute('data-locked-slot', '');
+    await page.waitForTimeout(800);
+    expect(fixture.reads.rotations).toBe(before + 1);
   });
 });

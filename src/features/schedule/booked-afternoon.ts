@@ -117,10 +117,16 @@ export function leaveWords(trip: BookedTrip, time: TripTime, then: 'change' | 'l
 
 /** The panel's status line after the trip is left (the Leave path; Change goes on to the picker). */
 export function leaveDoneText(trip: BookedTrip): string {
-  if (trip.kind === 'party') return trip.leads ? 'You cancelled the party. Your usual afternoon is back.' : 'You left the party. Your usual afternoon is back.';
-  if (trip.kind === 'raid') return `Raid cancelled. ${trip.bothSlots ? 'Your usual afternoon and evening are back.' : 'Your usual afternoon is back.'}`;
-  return 'Delve cancelled. Your usual afternoon is back.';
+  const left = trip.kind === 'party' ? trip.leads ? 'You cancelled the party.' : 'You left the party.' : trip.kind === 'raid' ? 'Raid cancelled.' : 'Delve cancelled.';
+  return `${left} ${usualBackText(trip.bothSlots)}`;
 }
+
+/** What comes back when a trip ends: Ironwake Redoubt had the evening as well. */
+export const usualBackText = (bothSlots: boolean) => bothSlots ? 'Your usual afternoon and evening are back.' : 'Your usual afternoon is back.';
+
+/** Which booking a trip is: another party, or the same raid or delve booked again, is another trip. */
+export const tripKey = (trip: BookedTrip) => trip.command && 'partyId' in trip.command ? `party:${trip.command.partyId}`
+  : `${trip.kind}:${trip.content}:${trip.slotIndex}:${trip.command?.expectedVersion ?? ''}`;
 
 /**
  * What the dialog says when the server refuses a leave, in the party panel's words; `closed` is when the trip is gone or changed (the

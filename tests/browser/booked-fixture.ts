@@ -5,7 +5,7 @@ import type { DungeonParty } from '@contracts/parties';
 import type { RaidBooking } from '@contracts/raids';
 import type { DeepRead, OwnerState } from '@contracts/reads';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
-import type { BrowserContext, Locator, Page } from './fixtures';
+import { expect, type BrowserContext, type Locator, type Page } from './fixtures';
 import { routeLiveReads, seedSession, SLOT_MS } from './live-routes';
 import { expectOwnerShown, quietArrivals } from './shell-helpers';
 
@@ -80,6 +80,13 @@ export async function player(context: BrowserContext, page: Page, initial: State
       case 'read-dungeon-parties':
         reads.parties++;
         return reply({ ok: true, value: { slotIndex: SLOT, party: state.party, departure: null, friends: [VARRO, CASSIA], invites: [] } });
+      case 'create-dungeon-party': {
+        const friend = [VARRO, CASSIA].find(one => one.gladiatorId === command.targetGladiatorId)!;
+        sent.push(command);
+        state.party = { id: 'party-made', dungeonId: command.dungeonId as DungeonParty['dungeonId'], slotIndex: SLOT, version: 1,
+          dungeonMode: command.dungeonMode ?? 'standard', members: [{ ...me, status: 'leader' }, seat(friend, 'pending')] } as DungeonParty;
+        return reply({ ok: true, receiptId: randomUUID(), value: state.party });
+      }
       case 'leave-dungeon-party': case 'cancel-dungeon-party': {
         const refused = exit();
         if (refused) return refused;
@@ -107,7 +114,14 @@ export async function player(context: BrowserContext, page: Page, initial: State
     /** From now on every Deep read waits; the returned function lets them go. */
     holdDeep() { let release = () => {}; deepGate = new Promise<void>(resolve => { release = resolve; }); return () => { deepGate = null; release(); }; },
     failDeepReads(on: boolean) { failDeep = on; },
-    setParty(party: DungeonParty | null) { state.party = party; } };
+    setParty(party: DungeonParty | null) { state.party = party; },
+    setRaid(raid: RaidBooking | null) { state.raid = raid; },
+    /** The page reads the party again (its poll listens for the tab's return), and the answer has arrived. */
+    async pollParty() {
+      const before = reads.parties;
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect.poll(() => reads.parties).toBeGreaterThan(before);
+    } };
 }
 
 export const afternoonCard = (menu: Locator) => menu.locator('[data-slot="afternoon"]');

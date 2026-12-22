@@ -49,7 +49,7 @@ import { BookNextAfternoon, bookNextId, type BookNextKey } from './BookNextAfter
 import { PartiesSection, PARTIES_PRIMARY_ID } from './PartiesSection';
 import { raidRoute, type RaidRoute } from './booking-routes';
 import { pickEntry, rosterEntry } from './party-entries';
-import { bookedTrip, leaveDoneText, tripTime, usualPlan } from './booked-afternoon';
+import { bookedTrip, leaveDoneText, tripKey, tripTime, usualPlan } from './booked-afternoon';
 import { LockedSlot, TripBox, bookedViewId } from './BookedSlot';
 import { useBookedDeep } from './use-booked-deep';
 import { useLeaveBooking } from './use-leave-booking';
@@ -153,8 +153,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const deepRead = useMemo(() => gateway.deep ? () => gateway.deep!() : undefined, [gateway]);
   /** 2.0.6 Task 22: The Deep's booking, read when the Schedule opens (level 15 and up) and after any booking or leaving. */
   const bookedDeep = useBookedDeep(deepRead, rules.version === 'v4' && owner.progression.level >= 15);
-  /** The status line after a booked trip is left, and the part whose Edit button gets the focus once its card is open again. */
-  const [leftNote, setLeftNote] = useState('');
+  /** The status line after a booked trip is left (and which trip that was), and the part whose Edit button gets the focus once its card is open again. */
+  const [leftNote, setLeftNote] = useState<{ text: string; left: string } | null>(null);
   const [focusEdit, setFocusEdit] = useState<Phase | null>(null);
   const panelId = useId(), outcomeId = `${panelId}-outcome`, noteId = `${panelId}-note`, warningId = `${panelId}-training-limit`;
   /** The shared clock's time to the minute, the "now" every time on this panel is shown against. */
@@ -224,7 +224,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   /** The outcome describes a control only while it shows: a saved day or a refusal. */
   const outcomeShown = message || error ? outcomeId : undefined;
   function edit(phase: Phase, choice: ActivityChoice) {
-    attempt.current = null; setDraft({ ...draft, [phase]: choice }); setError(''); setMessage(null); setRefused(false); setLeftNote('');
+    attempt.current = null; setDraft({ ...draft, [phase]: choice }); setError(''); setMessage(null); setRefused(false); setLeftNote(null);
   }
   function changeDifficulty(phase: Phase, choice: Extract<ActivityChoice, { kind: 'dungeon' }>, hard: boolean) {
     const { difficulty: _difficulty, ...normal } = choice;
@@ -286,6 +286,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       return;
     }
     if (apply.kind !== 'use' || !choice) return;
+    if (lockedPart(phase) && !pickerSeen.current?.held) { leaveForLocked(phase); return; }
     edit(phase, choice);
     if (phase === 'afternoon') setDeep(false);
     leavePicker();
@@ -392,6 +393,38 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const tripLocks = !!trip && usualPlan(rotations?.read ?? null, trip.slotIndex, !!rotations && rotations.settled === false) === 'regular';
   /** Ironwake Redoubt takes the evening as well. */
   const lockedPart = (phase: Phase) => tripLocks && (phase === 'afternoon' || (phase === 'evening' && !!trip?.bothSlots));
+  /** "Your usual afternoon is back." holds only until another trip takes the afternoon. */
+  const heldBy = trip ? tripKey(trip) : null;
+  useEffect(() => { if (heldBy) setLeftNote(current => current && current.left !== heldBy ? null : current); }, [heldBy]);
+  /**
+   * 2.0.6 final wave: a booking can take the part the picker is open on. A party (made from the picker's own Choose party, or one that arrives
+   * with a read) closes the picker, so the player sees the locked card; a raid or The Deep booked elsewhere shows on the picker's own cards, and
+   * "Use" then goes to the locked card (`applyCard`): it never changes the plan under a booking without the question. `held` is a lock that was
+   * there when the picker opened and still is: Leave and change opens the picker although a read that failed still shows the old trip.
+   */
+  const pickerLocked = !!picker && lockedPart(picker.phase);
+  const pickerSeen = useRef<{ opening: number; phase: Phase; held: boolean } | null>(null);
+  const showLocked = useRef<{ phase: Phase; focus: boolean } | null>(null);
+  /** Leaves the picker for the locked card. The focus goes to it, unless the player is in a window over the Schedule (the party window), which gives it back when it closes. */
+  function leaveForLocked(phase: Phase) {
+    const at = document.activeElement;
+    showLocked.current = { phase, focus: !at || at === document.body || !!at.closest('[data-menu-surface="schedule"]') };
+    setPicker(null);
+  }
+  useLayoutEffect(() => {
+    const seen = pickerSeen.current, same = !!picker && seen?.opening === opening.current && seen.phase === picker.phase;
+    const held = pickerLocked && (!same || seen.held);
+    pickerSeen.current = picker && { opening: opening.current, phase: picker.phase, held };
+    if (picker && pickerLocked && !held && trip?.kind === 'party') leaveForLocked(picker.phase);
+  }, [picker, pickerLocked, trip?.kind]);
+  useLayoutEffect(() => {
+    if (picker || !showLocked.current) return;
+    const { phase, focus } = showLocked.current;
+    showLocked.current = null; pickerScroll.current = null;
+    const control = document.getElementById(`schedule-${phase}`);
+    control?.closest('[data-slot]')?.scrollIntoView({ block: 'nearest' });
+    if (focus) control?.focus({ preventScroll: true });
+  }, [picker]);
   const tripWhen = trip && slot !== null ? tripTime({ slotIndex: trip.slotIndex, currentSlot: slot, nowMs, clock: clockMode }) : null;
   async function reloadBooking() {
     // The party window's own refresh (parties, raids and the calendar), the owner and The Deep's own read: all in before the caller goes on.
@@ -409,7 +442,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     const open = () => openPicker('regular', phase, start, returnTo);
     if (lockedPart(phase)) askFirst('change', opener ?? activeControl(), open, `schedule-${phase}`); else open();
   }
-  const leftTrip = (phase: Phase) => () => { if (trip) { setLeftNote(leaveDoneText(trip)); setFocusEdit(phase); } };
+  const leftTrip = (phase: Phase) => () => { if (trip) { setLeftNote({ text: leaveDoneText(trip), left: tripKey(trip) }); setFocusEdit(phase); } };
   /** View party, or View booking: the party window, the raid's page or The Deep's own schedule. */
   function viewTrip(opener: HTMLElement) {
     if (!trip) return;
@@ -579,7 +612,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     {dirty && <p className="schedule-unsaved">Unsaved changes: {changed.join(', ')}.</p>}
     {message && <p ref={outcome} id={outcomeId} role="status" className="schedule-saved" tabIndex={-1} {...target}>{savedSummary(message.value, message.day, nowMs, clockMode)}</p>}
     {error && <p ref={outcome} id={outcomeId} role="alert" className="form-error" tabIndex={-1} {...target}>{error}</p>}
-    {leftNote && <p role="status" className="schedule-saved" data-testid="left-note">{leftNote}</p>}
+    {leftNote && <p role="status" className="schedule-saved" data-testid="left-note">{leftNote.text}</p>}
     {warning && <p id={warningId} role="note" className="schedule-warning">{warning}</p>}
     <div className="schedule-actions">
       {/* Save stays focusable while the day is sent (aria-disabled; save() ignores a press then): Chrome drops the focus of a
@@ -661,7 +694,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     onWatchDeep={onWatchDeep} onTournaments={onTournaments} hardMode={hardMode} hardModeFailed={hardModeFailed} onOpenBattlePlan={onOpenBattlePlan}
     raidView={raidView} tab={picker || shown === 'requirements' ? null : planTab(shown)} onTab={showPlan} navigation={navigation}
     strip={picker ? null : strip}
-    deepRead={deepRead} partyRoute={!!parties} calendarTrip={calendarTrip}
+    deepRead={deepRead} reloadDeep={bookedDeep.reload} partyRoute={!!parties} calendarTrip={calendarTrip}
     raidManagement={raids && onWatchRaid ? { read: raids.read, booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
       open: (content, openerId, dateId, route) => setRaidPage({ tab: route?.tab ?? (content === 'ironwake-redoubt' ? 'raids' : 'dungeon'),
         panel: route?.panel ?? 'schedule', openerId, dateId }),

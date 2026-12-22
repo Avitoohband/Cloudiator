@@ -30,7 +30,7 @@ import type { PickerApply } from './cards/ActivityPicker';
 import type { CardKey } from './cards/activity-cards';
 import { SLOT_CLOSED, SchedulePicker, scrollParent } from './SchedulePicker';
 import { aboutText, backOnBase, clearLabel, keepAfterSave, planOfDay, planState, sourceText, templateOf, undoIntent, type PlanName } from './schedule-switch';
-import { leaveDoneText } from './booked-afternoon';
+import { leaveDoneText, tripKey } from './booked-afternoon';
 import { TripBox } from './BookedSlot';
 import { BookedBadge, BookedPicture, ExitButton, lockedCard, partOfTrip, type BookedCalendar } from './BookedCalendar';
 import styles from './RotationsPanel.module.css';
@@ -66,7 +66,9 @@ type Picker = { phase: Phase; choice: ActivityChoice; target: number; version: n
   start?: { key: BookNextKey & CardKey; big: true } };
 /** "Use rotation" or "Use Regular schedule", asked first: the plan, and the version and next game morning it was asked at. */
 type Confirm = { to: PlanName; version: number; effectiveSlot: number };
-type Feedback = { text: string; error?: true; version?: number; retry?: RotationCommand };
+type Feedback = { text: string; error?: true; version?: number; retry?: RotationCommand;
+  /** Which trip the line says was left (`tripKey`): it goes once another trip holds the afternoon. */
+  left?: string };
 type WithoutOperation<T> = T extends RotationCommand ? Omit<T, 'operationId'> : never;
 type Unsent = WithoutOperation<RotationCommand>;
 type RefreshCalendar = (minimumVersion?: number) => Promise<ScheduleRotationsRead | null>;
@@ -148,7 +150,7 @@ function PickerChoices({ picker, level, rules, hardMode, bonusUsed, busy, change
 
 export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gateway, rules, clock, nowMs, slot, costs, parties,
   deepRequest, onWatchDeep, onTournaments, hardMode, hardModeFailed = false, onOpenBattlePlan, raidView, raidManagement, tab, onTab, navigation, strip,
-  deepRead, partyRoute = !!parties, calendarTrip, children }: {
+  deepRead, reloadDeep, partyRoute = !!parties, calendarTrip, children }: {
   read: ScheduleRotationsRead; refreshCalendar: RefreshCalendar; refreshOwner(): Promise<void>;
   owner: OwnerState; gateway: GameGateway; rules: Rules; clock: ClockMode; nowMs: number; slot: number | null; costs: ActivityCosts | null;
   parties?: ScheduleParties; deepRequest: number; onWatchDeep?: (id: string) => void; onTournaments?: () => void; children: ReactNode;
@@ -173,6 +175,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     open(content: RaidContent, openerId: string, dateId: string, route?: RaidRoute): void; watch(activityId: string): void };
   /** The Deep's weekly read for the Day plans picker's Deep card (`gateway.deep`, stable). */
   deepRead?: () => Promise<DeepRead>;
+  /** Reads the Schedule's own Deep booking again (the lock and the trip box on every tab): after a delve is planned or cancelled on this panel's page. */
+  reloadDeep?(): Promise<void>;
   /** Whether a dungeon card's Choose party has a party picker to open. */
   partyRoute?: boolean;
   /** 2.0.6 Task 23: the trip that holds the next afternoon (the Schedule's own), for Day plans' locked slots and the Rotation tab's box. */
@@ -241,6 +245,10 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       confirmHeading.current?.focus({ preventScroll: true });
     }
   });
+
+  // "Your usual afternoon is back." holds only until another trip takes the afternoon.
+  const heldBy = calendarTrip ? tripKey(calendarTrip.trip) : null;
+  useEffect(() => { if (heldBy) setFeedback(current => current?.left && current.left !== heldBy ? null : current); }, [heldBy]);
 
   const calendar = read.days.find(candidate => candidate.dayIndex === date) ?? read.days[0];
   const shownFeedback = feedback && (feedback.version === undefined || read.version <= feedback.version) ? feedback : null;
@@ -453,7 +461,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   function leaveTrip(handoff: BookedCalendar, slotIndex: number | null, opener: HTMLElement) {
     const trip = handoff.trip;
     handoff.leave(opener, () => {
-      setFeedback({ text: leaveDoneText(trip) });
+      setFeedback({ text: leaveDoneText(trip), left: tripKey(trip) });
       setFocusId(slotIndex === null ? `${panelId}-day-${day}` : `${panelId}-date-${slotIndex}-edit`);
     }, slotIndex === null ? `${panelId}-day-${day}` : `${panelId}-date-${Math.floor(slotIndex / PHASES.length)}`);
   }
@@ -709,7 +717,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       {tab === null || tab === 'regular' ? children : <div className={styles.panel}>
         {deep ? <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex} nowMs={nowMs} slot={slot} clock={clock}
           initialDepth={deepStart.depth} initialHard={deepStart.hard}
-          refresh={async () => { await Promise.all([refreshOwner(), refreshCalendar()]); }} onBack={() => { setDeep(false); restoreOpener(); }} onWatch={onWatchDeep}
+          refresh={async () => { await Promise.all([reloadDeep?.(), refreshOwner(), refreshCalendar()]); }} onBack={() => { setDeep(false); restoreOpener(); }} onWatch={onWatchDeep}
           hardMode={hardMode} preparation={preparation('deep')} />
           : picking ? cardPicker()
           : picker ? <>

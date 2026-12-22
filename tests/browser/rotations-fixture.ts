@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { ActivityChoice, Phase, Schedule } from '../../supabase/functions/_shared/contracts/commands';
-import type { DungeonParty, DungeonPartyCommand } from '../../supabase/functions/_shared/contracts/parties';
+import type { ActivityChoice, DeepDepth, GameCommand, Phase, Schedule } from '../../supabase/functions/_shared/contracts/commands';
+import type { DungeonParty, DungeonPartyCommand, DungeonPartyDeparture } from '../../supabase/functions/_shared/contracts/parties';
 import type { RaidCalendarChoice, RotationCommand, RotationDays, ScheduleRotationsRead } from '../../supabase/functions/_shared/contracts/rotations';
 import type { RaidBooking, RaidsCommand } from '../../supabase/functions/_shared/contracts/raids';
+import type { DeepRead } from '../../supabase/functions/_shared/contracts/reads';
 import { ownerFixture } from '../fixtures/domain';
 import { expect, type BrowserContext, type Page } from './fixtures';
 import { SLOT_MS, emptyWorld, routeLiveReads, seedSession } from './live-routes';
@@ -31,13 +32,17 @@ export type RotationsOptions = {
   saved?: boolean;
   /** What waits for the next game morning: a pause, a start of the saved rotation, or an edit of the rotation in use (`EDITED`). */
   pending?: 'pause' | 'start' | 'edit';
-  booked?: boolean; raid?: boolean; hard?: boolean; afternoon?: ActivityChoice; partyBooked?: boolean;
+  booked?: boolean; raid?: boolean; hard?: boolean; afternoon?: ActivityChoice;
+  /** The next afternoon belongs to a Siltgate Cistern party: the player leads it alone, or ('member') Varro leads and the player has joined. */
+  partyBooked?: boolean | 'member';
+  /** 2.0.6 final wave: The Deep is served as the server serves it (its read, Plan and Cancel), free or booked for the next afternoon at depth 20. */
+  deep?: 'free' | 'booked';
 };
 
 const cycle = (day: number) => (day - 1) % PHASES.length + 1;
 
 export async function rotationsFixture(context: BrowserContext, { level = 25, active = false, todayDay = 1, saved: hasSaved = false, pending: waiting,
-  booked = false, raid = false, hard = false, afternoon, partyBooked = false }: RotationsOptions = {}) {
+  booked = false, raid = false, hard = false, afternoon, partyBooked = false, deep: deepServed }: RotationsOptions = {}) {
   const user = await seedSession(context);
   /** The slot the calendar says is running; `setRunning` moves it (a calendar refresh after a slot started), the clock stays. */
   let runningSlot = MORNING + (booked || raid ? 1 : 0);
@@ -65,10 +70,18 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
   const createdParties: Extract<DungeonPartyCommand, { kind: 'create-dungeon-party' }>[] = [];
   /** 2.0.6 Task 23: the exits of a booked party (Leave party, Cancel party); the booking ends and the slot is its usual plan again. */
   const endedParties: Extract<DungeonPartyCommand, { kind: 'leave-dungeon-party' | 'cancel-dungeon-party' }>[] = [];
-  let partyShown = partyBooked;
+  let partyShown = !!partyBooked;
+  /** What the party read says of a party that ended (the leader's cancel). */
+  let departure: DungeonPartyDeparture | null = null;
+  let deepBooking: DeepRead['booking'] = deepServed === 'booked' ? { depth: 20, slotIndex: MORNING + 1, version: 5, status: 'planned' } : null;
+  const deepCommands: Extract<GameCommand, { kind: 'plan-deep' | 'cancel-deep' }>[] = [];
+  const reads = { rotations: 0, parties: 0, raids: 0, deep: 0 };
   const friend = { gladiatorId: randomUUID(), name: 'Varro', level: 25 };
   let party: DungeonParty | null = partyBooked ? { id: randomUUID(), dungeonId: 'siltgate-cistern', slotIndex: MORNING + 1, dungeonMode: 'standard', version: 1,
-    members: [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] } : null;
+    members: partyBooked === 'member'
+      ? [{ inviteId: randomUUID(), gladiatorId: friend.gladiatorId, name: friend.name, status: 'leader' },
+        { inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'accepted' }]
+      : [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] } : null;
   let raidBooking: RaidBooking | null = raid ? { content: 'ironwake-redoubt', mode: 'solo', slotIndex: bookedSlot, version: 1 } : null;
   if (raid) pins.set(bookedSlot + 1, REST);
 
@@ -89,13 +102,13 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
           const slotIndex = MORNING + offset * PHASES.length + index;
           const baseChoice = currentPlan && rotationDay ? currentPlan[rotationDay - 1][phase] : phase === 'afternoon' && afternoon ? afternoon : FALLBACK[phase];
           const dayChoice = pins.get(slotIndex) ?? null;
-          const deep = booked && slotIndex === bookedSlot;
+          const deep: DeepDepth | null = booked && slotIndex === bookedSlot ? 15 : deepBooking?.slotIndex === slotIndex ? deepBooking.depth : null;
           const raidChoice: RaidCalendarChoice | null = raidBooking && (slotIndex === bookedSlot || slotIndex === bookedSlot + 1)
             ? { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment: slotIndex === bookedSlot ? 1 : 2 } : null;
           // A booked party's slot holds its dungeon, as the server's calendar does; `baseChoice` is the plan it replaced.
           const partyChoice: ActivityChoice | null = partyShown && slotIndex === MORNING + 1
             ? { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'standard' } : null;
-          return { slotIndex, phase, choice: raidChoice ?? (deep ? { kind: 'deep', depth: 15 } : partyChoice ?? dayChoice ?? baseChoice),
+          return { slotIndex, phase, choice: raidChoice ?? (deep ? { kind: 'deep', depth: deep } : partyChoice ?? dayChoice ?? baseChoice),
             baseChoice, dayChoice, source: raidChoice ? 'raid' : deep ? 'deep' : partyShown && slotIndex === MORNING + 1 ? 'party' : dayChoice ? 'override'
               : currentPlan && rotationDay ? 'rotation' : 'daily',
             ...(raidChoice ? { editable: false } : {}),
@@ -120,15 +133,29 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
     const request = route.request();
     if (request.method() !== 'POST') return route.fallback();
     const command = request.postDataJSON() as RotationCommand | RaidsCommand | DungeonPartyCommand
-      | { kind: 'read-rotations' | 'read-raids' | 'read-hard-mode' | 'read-dungeon-parties' };
+      | Extract<GameCommand, { kind: 'plan-deep' | 'cancel-deep' }>
+      | { kind: 'read-rotations' | 'read-raids' | 'read-hard-mode' | 'read-dungeon-parties' | 'read-deep' };
     const answer = (json: unknown, status = 200) => route.fulfill({ status,
       headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, json });
-    if (command.kind === 'read-rotations') return answer({ ok: true, value: calendar() });
+    if (command.kind === 'read-rotations') { reads.rotations++; return answer({ ok: true, value: calendar() }); }
+    if (deepServed && command.kind === 'read-deep') {
+      reads.deep++;
+      return answer({ ok: true, value: { slotIndex: MORNING + 1, weekStartMs: Date.UTC(2026, 9, 5), attemptUsed: false, booking: deepBooking } satisfies DeepRead });
+    }
+    if (deepServed && (command.kind === 'plan-deep' || command.kind === 'cancel-deep')) {
+      deepCommands.push(command);
+      const next = (deepBooking?.version ?? 5) + 1;
+      const depth = command.kind === 'plan-deep' ? command.depth : deepBooking?.depth ?? 15;
+      deepBooking = command.kind === 'plan-deep' ? { depth, slotIndex: command.slotIndex, version: next, status: 'planned' } : null;
+      return answer({ ok: true, receiptId: randomUUID(),
+        value: { depth, slotIndex: command.slotIndex, version: next, status: command.kind === 'plan-deep' ? 'planned' : 'cancelled' } });
+    }
     if (hard && command.kind === 'read-hard-mode') {
       return answer({ ok: true, value: { unlockedDepths: [], unlockedDungeons: ['siltgate-cistern'], dungeonBonusWeekStartMs: null } });
     }
     if ((hard || afternoon || partyBooked) && command.kind === 'read-dungeon-parties') {
-      return answer({ ok: true, value: { slotIndex: MORNING + 1, party, departure: null, friends: [friend], invites: [] } });
+      reads.parties++;
+      return answer({ ok: true, value: { slotIndex: MORNING + 1, party, departure, friends: [friend], invites: [] } });
     }
     if (hard && command.kind === 'create-dungeon-party' && command.dungeonId === 'siltgate-cistern') {
       createdParties.push(command);
@@ -141,6 +168,7 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
       endedParties.push(command); party = null; partyShown = false;
       return answer({ ok: true, receiptId: randomUUID(), value: { id: command.partyId, status: 'cancelled' } });
     }
+    if (command.kind === 'read-raids') reads.raids++;
     if (command.kind === 'read-raids') return answer({ ok: true, value: { slotIndex: bookedSlot, weekStartMs: Date.UTC(2026, 9, 5),
       resetAtMs: Date.UTC(2026, 9, 12), raid: { startsUsed: 0, cleared: false }, aerie: { chestTaken: false },
       booking: raidBooking, questStep: 0, activeActivityId: null, results: [] } });
@@ -196,6 +224,21 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
     failSlotNext: (code = 'unavailable') => { failingSlot = code; },
     /** The calendar's running slot from now on (the next read says so; the clock does not move). */
     setRunning: (slot: number) => { runningSlot = slot; },
+    /** The party ends without this player doing anything: Varro cancels it. The next party read says so, and the slot is its usual plan again. */
+    leaderCancels: () => {
+      party = null; partyShown = false;
+      departure = { dungeonId: 'siltgate-cistern', slotIndex: MORNING + 1, activityId: null, status: 'cancelled' };
+    },
+    /** The Deep's bookings and cancels sent. */
+    deepCommands,
+    /** How often each private read was asked for. */
+    reads,
+    /** The page reads the party again (its poll listens for the tab's return), and the answer has arrived. */
+    pollParty: async (page: Page) => {
+      const before = reads.parties;
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect.poll(() => reads.parties).toBeGreaterThan(before);
+    },
     /** The live transport and the owner it serves, for a background owner read (`live.setOwner`, then a new world revision). */
     live, owner, world,
     /** The switch commands sent, by intent, and the saves. */

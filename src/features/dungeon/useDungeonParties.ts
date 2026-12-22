@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DungeonPartiesRead } from '@contracts/parties';
 import type { GameGateway } from '../../lib/api/gateway';
 
+/** Which party a read holds, and at which version ('' for none): it changes with every join, leave, invite and cancel. */
+export const partyMark = (read: DungeonPartiesRead): string => read.party ? `${read.party.id}:${read.party.version}` : '';
+
 /** Inbox and Schedule use the same private read. A refresh after a write supersedes any earlier poll. */
 export function useDungeonParties(owner: string | null, load: GameGateway['dungeonParties'], showing: boolean, slot: number | null) {
   const [kept, setKept] = useState<{ owner: string; read: DungeonPartiesRead } | null>(null);

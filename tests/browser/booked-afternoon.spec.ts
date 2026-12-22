@@ -3,7 +3,7 @@ import { afternoonCard, aerie, asking, change, deepBooking, edit, eveningCard, i
 import { expect, test } from './fixtures';
 import { SLOT_MS } from './live-routes';
 import { rotationsFixture } from './rotations-fixture';
-import { pickerRoot } from './schedule-helpers';
+import { openCard, openPicker, pageToTile, pickerBar, pickerRoot, showAllTiles } from './schedule-helpers';
 import { sectionTab } from './section-helpers';
 import { menuDialog, openMenu, quietArrivals } from './shell-helpers';
 import { slotTime } from './slot-time';
@@ -104,6 +104,84 @@ test.describe('The booked afternoon', () => {
     await expect(edit(menu, 'Afternoon')).toBeFocused();
     await expect(pickerRoot(menu)).toHaveCount(0);
     expect(fixture.sent).toHaveLength(1);
+  });
+
+  test('the line about the usual afternoon goes when a trip holds the afternoon again, and does not come back', async ({ page, context }) => {
+    const fixture = await player(context, page, { party: joined() });
+    const menu = await openMenu(page, 'Schedule');
+    await afternoonCard(menu).getByRole('button', { name: 'Leave party', exact: true }).click();
+    await asking(page).getByRole('button', { name: 'Leave party', exact: true }).click();
+    const note = menu.getByTestId('left-note');
+    await expect(note).toHaveText('You left the party. Your usual afternoon is back.');
+    // A read of the same free afternoon leaves the line; a new party (made on another device) takes it away.
+    await fixture.pollParty();
+    await expect(note).toBeVisible();
+    fixture.setParty(led());
+    await fixture.pollParty();
+    await expect(afternoonCard(menu)).toHaveAttribute('data-locked-slot', '');
+    await expect(note).toHaveCount(0);
+    fixture.setParty(null);
+    await fixture.pollParty();
+    await expect(afternoonCard(menu)).not.toHaveAttribute('data-locked-slot', '');
+    await expect(note).toHaveCount(0);
+  });
+
+  test('a party made from the picker locks the afternoon: the picker goes back to the cards', async ({ page, context }) => {
+    const fixture = await player(context, page);
+    const menu = await openPicker(page, 'Afternoon', 'Regular schedule');
+    await openCard(menu, 'Siltgate Cistern');
+    await pickerBar(menu).getByRole('button', { name: 'Choose party', exact: true }).click();
+    const party = page.locator('[data-dungeon-party]');
+    await party.getByRole('button', { name: 'Invite Varro', exact: true }).click();
+    await expect(party.getByRole('heading', { name: 'Dungeon party', exact: true })).toBeVisible();
+    expect(fixture.sent).toEqual([expect.objectContaining({ kind: 'create-dungeon-party', dungeonId: 'siltgate-cistern' })]);
+    // Behind the party window (the covered Schedule is out of the accessibility tree) the locked card shows, so no Use can change the plan under
+    // the booking.
+    const behind = page.locator('[data-menu-surface="schedule"]');
+    await expect(pickerRoot(behind)).toHaveCount(0);
+    await expect(afternoonCard(behind)).toHaveAttribute('data-locked-slot', '');
+    // The player stays in the party window; closing it puts the focus on the locked card.
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[data-dungeon-party]'))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(party).toHaveCount(0);
+    const view = afternoonCard(menu).getByRole('button', { name: 'View party', exact: true });
+    await expect(view).toBeFocused();
+    await expect(view).toBeInViewport();
+    await expect(menu.getByText('Unsaved changes:', { exact: false })).toHaveCount(0);
+  });
+
+  test('a booking that arrives while the picker is open goes back to the locked card', async ({ page, context }) => {
+    const fixture = await player(context, page);
+    const menu = await openPicker(page, 'Afternoon', 'Regular schedule');
+    // The other parts are free: their picker stays.
+    fixture.setParty(joined());
+    await fixture.pollParty();
+    await expect(pickerRoot(menu)).toHaveCount(0);
+    await expect(change(afternoonCard(menu))).toBeFocused();
+    await expect(change(afternoonCard(menu))).toBeInViewport();
+    await edit(menu, 'Evening').click();
+    await expect(pickerRoot(menu)).toBeVisible();
+    await fixture.pollParty();
+    await page.waitForTimeout(300);
+    await expect(pickerRoot(menu)).toBeVisible();
+  });
+
+  test('Use never changes the plan under a raid that was booked while the picker was open', async ({ page, context }) => {
+    const fixture = await player(context, page);
+    const menu = await openPicker(page, 'Afternoon', 'Regular schedule');
+    await showAllTiles(menu);
+    fixture.setRaid(ironwake);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    // The picker says the booking on its own cards, as before.
+    await expect(await pageToTile(menu, 'Ironwake Redoubt')).toContainText('✓ Booked');
+    await openCard(menu, 'Siltgate Cistern');
+    await pickerBar(menu).getByRole('button', { name: 'Use activity', exact: true }).click();
+    await expect(pickerRoot(menu)).toHaveCount(0);
+    // The plan under the booking stays as it was, and the locked card is what the player sees.
+    await expect(menu.getByText('Unsaved changes:', { exact: false })).toHaveCount(0);
+    await expect(change(afternoonCard(menu))).toBeFocused();
+    await expect(change(afternoonCard(menu))).toBeInViewport();
+    expect(fixture.sent).toEqual([]);
   });
 
   test('the leader’s cancel names who is in it', async ({ page, context }, info) => {

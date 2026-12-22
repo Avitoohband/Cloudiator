@@ -179,6 +179,10 @@ describe('tripTime and leaveDoneText', () => {
     expect(leaveDoneText(must({ raidBooking: ironwake() }))).toBe('Raid cancelled. Your usual afternoon and evening are back.');
     expect(leaveDoneText(must({ raidBooking: aerie('solo') }))).toBe('Raid cancelled. Your usual afternoon is back.');
     expect(leaveDoneText(must({ deep: deepBooking() }))).toBe('Delve cancelled. Your usual afternoon is back.');
+    // Ironwake Redoubt takes the evening too, in a party as on your own.
+    const ironwakeParty = (leads: boolean) => bookedPartyTrip({ ...(leads ? ledBy() : memberOf()), dungeonId: 'ironwake-redoubt' } as DungeonParty, ME);
+    expect(leaveDoneText(ironwakeParty(false))).toBe('You left the party. Your usual afternoon and evening are back.');
+    expect(leaveDoneText(ironwakeParty(true))).toBe('You cancelled the party. Your usual afternoon and evening are back.');
   });
 });
 

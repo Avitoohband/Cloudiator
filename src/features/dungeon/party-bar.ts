@@ -5,15 +5,22 @@
 import type { DatedPartyChoice, DungeonPartiesRead, DungeonPartyInvite } from '@contracts/parties';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { ClockMode } from '../../lib/clock-setting';
+import { usualBackText } from '../schedule/booked-afternoon';
 import { slotTimeText } from '../schedule/slot-time';
 import { raidSite } from '../raids/raid-state';
 import { afternoonText, dungeonName } from './party-text';
 
-export type PartySeen = { partyId: string; slotIndex: number; leaderId: string; leaderName: string; accepted: { id: string; name: string }[] };
+/**
+ * The party this device last saw. `dungeonId` is missing in what an older version of the page stored. `left`: the player is leaving it (or has
+ * left it), so its end is their own doing and never the leader's cancel.
+ */
+export type PartySeen = { partyId: string; dungeonId?: string; slotIndex: number; leaderId: string; leaderName: string;
+  accepted: { id: string; name: string }[]; left?: true };
 export type PartyBar = {
   key: string;
   tone: 'invite' | 'news';
-  title: { name: string; rest: string };
+  /** `name` and `place` are bold, `rest` stands between them. */
+  title: { name: string; rest: string; place?: string };
   sub: string;
   action: { label: string; does: 'invite' | 'party' | 'schedule' };
   close: 'Later' | 'Close';
@@ -24,9 +31,18 @@ export function snapshotOf(read: DungeonPartiesRead): PartySeen | null {
   const party = read.party;
   const leader = party?.members.find(member => member.status === 'leader');
   if (!party || !leader) return null;
-  return { partyId: party.id, slotIndex: party.slotIndex, leaderId: leader.gladiatorId, leaderName: leader.name,
+  return { partyId: party.id, dungeonId: party.dungeonId, slotIndex: party.slotIndex, leaderId: leader.gladiatorId, leaderName: leader.name,
     accepted: party.members.filter(member => member.status === 'accepted').map(member => ({ id: member.gladiatorId, name: member.name })) };
 }
+
+/** What this device should remember once `read` has been shown: the snapshot, with the player's own leave kept while a read still holds that party. */
+export function seenAfter(read: DungeonPartiesRead, seen: PartySeen | null): PartySeen | null {
+  const now = snapshotOf(read);
+  return now && seen?.left && seen.partyId === now.partyId ? { ...now, left: true } : now;
+}
+
+/** The title as one sentence. */
+export const titleText = ({ title }: Pick<PartyBar, 'title'>): string => `${title.name}${title.rest}${title.place ?? ''}`;
 
 /** The place as the invite panel names it: the dungeon or raid, then " · Hard" and the Party challenge when they apply. */
 function placeText(choice: DatedPartyChoice): string {
@@ -44,7 +60,7 @@ const nameList = (names: string[]) => names.length < 2 ? names.join('') : `${nam
 function inviteBar(invite: DungeonPartyInvite, nowMs: number, clock: ClockMode, compact: boolean): PartyBar {
   const kind = invite.dungeonId === 'ironwake-redoubt' ? 'Raid' : 'Party dungeon';
   return { key: `invite:${invite.id}`, tone: 'invite',
-    title: { name: invite.inviterName, rest: ` invited you to ${placeText(invite)}` },
+    title: { name: invite.inviterName, rest: ' invited you to ', place: placeText(invite) },
     sub: compact ? afternoonText(invite.slotIndex, nowMs, clock) : `${kind} · ${whenText(invite.slotIndex, nowMs, clock, false)}`,
     action: { label: compact ? 'Open' : 'Open invite', does: 'invite' }, close: 'Later' };
 }
@@ -53,9 +69,13 @@ function newsBar({ read, seen, ownId, nowMs, clock, compact }: Omit<PartyBarInpu
   if (!seen || nowMs >= seen.slotIndex * RULES_V1.clock.slotMs) return null;
   const party = read.party;
   if (!party) {
-    if (read.departure?.status !== 'cancelled' || read.departure.slotIndex !== seen.slotIndex || seen.leaderId === ownId) return null;
+    const ended = read.departure;
+    if (ended?.status !== 'cancelled' || ended.slotIndex !== seen.slotIndex || seen.leaderId === ownId) return null;
+    // The read names the last party of that afternoon that was cancelled, not which one the player was in: after an own leave it can be an
+    // earlier one. A leave from here is marked; one from another device shows at least when the cancelled party went to another place.
+    if (seen.left || (seen.dungeonId !== undefined && seen.dungeonId !== ended.dungeonId)) return null;
     return { key: `cancelled:${seen.partyId}`, tone: 'news', title: { name: seen.leaderName, rest: ' cancelled the party' },
-      sub: 'Your usual afternoon is back.', action: { label: 'Open schedule', does: 'schedule' }, close: 'Close' };
+      sub: usualBackText(ended.dungeonId === 'ironwake-redoubt'), action: { label: 'Open schedule', does: 'schedule' }, close: 'Close' };
   }
   if (party.id !== seen.partyId) return null;
   const now = snapshotOf(read);
@@ -63,11 +83,14 @@ function newsBar({ read, seen, ownId, nowMs, clock, compact }: Omit<PartyBarInpu
   const joined = now.accepted.filter(member => member.id !== ownId && !seen.accepted.some(old => old.id === member.id));
   const left = seen.accepted.filter(member => member.id !== ownId && !now.accepted.some(current => current.id === member.id));
   const mine = now.leaderId === ownId;
-  const moved = joined.length ? joined : left;
-  if (!moved.length) return null;
-  const verb = joined.length ? 'joined' : 'left';
-  return { key: `${verb}:${party.id}:${moved.map(member => member.id).sort().join(',')}`, tone: 'news',
-    title: { name: nameList(moved.map(member => member.name)), rest: ` ${verb} ${mine ? 'your' : 'the'} party` },
+  const [first, other] = joined.length ? [{ verb: 'joined', who: joined }, { verb: 'left', who: left }] : [{ verb: 'left', who: left }, null];
+  if (!first.who.length) return null;
+  const names = (who: typeof joined) => nameList(who.map(member => member.name));
+  const ids = (who: typeof joined) => who.map(member => member.id).sort().join(',');
+  // One swapped for another between two reads is one line: "Cassia joined and Varro left your party".
+  const also = other?.who.length ? other : null;
+  return { key: `${first.verb}:${party.id}:${ids(first.who)}${also ? `:${also.verb}:${ids(also.who)}` : ''}`, tone: 'news',
+    title: { name: names(first.who), rest: ` ${first.verb}${also ? ` and ${names(also.who)} ${also.verb}` : ''} ${mine ? 'your' : 'the'} party` },
     sub: compact ? afternoonText(party.slotIndex, nowMs, clock) : `${placeText(party)} · ${whenText(party.slotIndex, nowMs, clock, false)}`,
     action: { label: 'View party', does: 'party' }, close: 'Close' };
 }

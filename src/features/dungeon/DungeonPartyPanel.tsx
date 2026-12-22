@@ -45,10 +45,13 @@ function Seat({ name, status, level, role, action }: {
     {status && <span className={styles.seatState}>{status}</span>}{action}</li>;
 }
 
-export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, clock, compact, menuPlace, onCover, onClose, onWatch, refresh, onOpenRoles }: {
+export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, clock, compact, menuPlace, onCover, onShows, onClose, onWatch, refresh, onOpenRoles }: {
   entry: PartyEntry; data: DungeonPartiesRead; owner: { gladiatorId: string; name: string }; baseStamina: number;
   gateway: GameGateway; clock: DisplayClock; compact: boolean; menuPlace: MenuPlace;
-  onCover(value: boolean): void; onClose(): void; onWatch(activityId: string, destination: DatedPartyDestination): void;
+  onCover(value: boolean): void;
+  /** Whether the window shows the player's party (its seats, or how it ended): the party bar then has nothing new to tell about it. */
+  onShows(value: boolean): void;
+  onClose(): void; onWatch(activityId: string, destination: DatedPartyDestination): void;
   refresh(): Promise<DungeonPartiesRead | null>;
   onOpenRoles?(opener: HTMLElement): void;
 }) {
@@ -71,7 +74,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   const mounted = useRef(false);
   const inFlight = useRef(false);
   /** 2.0.6 Task 23: Leave party and Cancel party ask first (the same question as the Schedule's booked card); Cancel invite and Decline stay immediate. */
-  const leaving = useLeaveBooking({ gateway });
+  const leaving = useLeaveBooking({ gateway, ownId: owner.gladiatorId });
   const clockMode = useClockMode();
   const now = useMinuteNow(clock);
   const inviteId = entry.kind === 'invite' ? entry.invite.id : null;
@@ -93,12 +96,15 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   const departure = data.departure?.slotIndex === chosen.slotIndex && data.departure.dungeonId === chosen.dungeonId ? data.departure : null;
   const leader = party?.members.some(member => member.status === 'leader' && member.gladiatorId === owner.gladiatorId) ?? false;
   const title = view === 'invite' ? ironwake ? 'Raid invite' : 'Dungeon invite' : view === 'pick' ? 'Choose party' : ironwake ? 'Raid party' : 'Dungeon party';
+  const showsParty = view === 'roster' && !completed && !!(party || departure);
   const times = site && <RaidTimes site={site} slot={chosen.slotIndex} clock={clockMode} now={now} />;
 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  useEffect(() => { onShows(showsParty); return () => onShows(false); }, [showsParty, onShows]);
 
   useEffect(() => {
     const previous = previousParty.current;

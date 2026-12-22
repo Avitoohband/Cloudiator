@@ -10,6 +10,7 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ApiErrorCode, GameCommand } from '@contracts/commands';
 import type { GameGateway } from '../../lib/api/gateway';
+import { markLeft } from '../dungeon/party-seen';
 import { leaveRefusal, leaveWords, type BookedTrip, type TripTime } from './booked-afternoon';
 import { LeaveBookingDialog } from './LeaveBookingDialog';
 
@@ -31,7 +32,8 @@ export type LeaveAsk = {
 type Failure = { text: string; closed: boolean };
 const UNCONFIRMED = 'This change could not be confirmed. Retry to confirm the same request.';
 
-export function useLeaveBooking({ gateway, reload, refreshParties }: { gateway: GameGateway; reload?(): Promise<unknown>; refreshParties?(): unknown }): { ask(request: LeaveAsk): void; dialog: ReactNode } {
+/** `ownId` is the player's gladiator, for a party left through the question: the party bar then never tells that leave as the leader's cancel. */
+export function useLeaveBooking({ gateway, ownId, reload, refreshParties }: { gateway: GameGateway; ownId?: string; reload?(): Promise<unknown>; refreshParties?(): unknown }): { ask(request: LeaveAsk): void; dialog: ReactNode } {
   const [asked, setAsked] = useState<LeaveAsk | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -47,14 +49,19 @@ export function useLeaveBooking({ gateway, reload, refreshParties }: { gateway: 
     finish.run();
   }, [finish]);
 
+  const markLeaving = useCallback((command: BookedTrip['command'], left: boolean) => {
+    if (ownId && command?.kind === 'leave-dungeon-party') markLeft(ownId, command.partyId, left);
+  }, [ownId]);
   const close = useCallback((giveBack: boolean) => {
+    // Kept after all, also after an answer that never came: if the leave did arrive, the next read has no party and nothing is left to unmark.
+    if (asked) markLeaving(asked.trip.command, false);
     const opener = asked?.opener, fallbackId = asked?.fallbackId;
     attempt.current = null;
     setAsked(null); setFailure(null);
     if (giveBack) requestAnimationFrame(() => {
       (opener?.isConnected ? opener : fallbackId ? document.getElementById(fallbackId) : null)?.focus({ preventScroll: true });
     });
-  }, [asked]);
+  }, [asked, markLeaving]);
 
   const ask = useCallback((request: LeaveAsk) => {
     if (sending.current) return;
@@ -72,8 +79,10 @@ export function useLeaveBooking({ gateway, reload, refreshParties }: { gateway: 
       : { ...trip.command, operationId: crypto.randomUUID() }) as GameCommand;
     attempt.current = { key, command };
     sending.current = true; setBusy(true); setFailure(null);
+    markLeaving(trip.command, true);
     try {
       const result = send ? await send(command) : await gateway.command(command);
+      if (!result.ok) markLeaving(trip.command, false);
       if (!mounted.current) return;
       if (result.ok) {
         attempt.current = null;
@@ -88,7 +97,7 @@ export function useLeaveBooking({ gateway, reload, refreshParties }: { gateway: 
         if (refusal.closed) await refreshAll();
       }
     } catch {
-      if (mounted.current) setFailure({ text: UNCONFIRMED, closed: false });
+      if (mounted.current) setFailure({ text: UNCONFIRMED, closed: false }); else markLeaving(trip.command, false);
     } finally {
       sending.current = false;
       if (mounted.current) setBusy(false);

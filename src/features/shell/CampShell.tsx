@@ -546,6 +546,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   }, [roleRequest, rolesOpen]);
   const [partyRequest, setPartyRequest] = useState<{ owner: string; serial: number; entry: PartyEntry } | null>(null);
   const [partyCovers, setPartyCovers] = useState(false);
+  const [partyShows, setPartyShows] = useState(false);
   const partySerial = useRef(0);
   const partyOpener = useRef<HTMLElement | null>(null);
   const partyOpen = open === 'schedule' && partyRequest?.owner === partyOwner ? partyRequest : null;
@@ -1182,9 +1183,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     && !summaryOpen && !practising && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen && !rolesOpen && !shownHomeRequest && !friends.replay
     && arrival === null && staminaNotice === null && restingPopup === null;
   // 2.0.6 Task 21: the party bar (an invite, else what changed in the party), above the other bars; not while the party window is open.
-  const partyBarState = usePartyBar({ read: viewer === 'player' ? partyRead : null, ownId: viewer === 'player' ? ownerId : null, nowMs, clock: clockMode, compact,
+  const partyBarState = usePartyBar({ read: viewer === 'player' ? partyRead : null, ownId: viewer === 'player' ? ownerId : null, nowMs, clock: clockMode, compact, windowShows: partyShows,
     opens: { invite: openInvite, party: entry => { closeCard(false); show('schedule'); openParty(rosterEntry(entry)); }, schedule: () => { closeCard(false); show('schedule'); } } });
-  const partyBarShown = partyOpen === null ? partyBarState.bar : null;
+  const partyBarOut = scene === null && !practising && !summaryOpen && partyOpen === null;
+  const partyBarShown = partyBarOut ? partyBarState.bar : null;
   const raidPlace = owner && livingRaid ? findContext(owner.gladiatorId).place : null;
   const upperBar = livingRaid ? <div className={styles.away}>
     <button type="button" className={styles.awayMain} data-away-main onClick={() => openFromAway({ kind: 'raid', activityId: livingRaid })}>
@@ -1345,7 +1347,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           </div>}
         </div>
       </div>
-      <PartyBarSaid bar={scene === null && !practising && !summaryOpen ? partyBarShown : null} />
+      <PartyBarSaid bar={partyBarState.bar} shown={partyBarOut} />
       {scene === null && !practising && !summaryOpen && (partyBarShown || upperBar || lowerBar) && <div className={styles.awayStack} data-testid="away-stack">
         {partyBarShown && <PartyBar bar={partyBarShown} onAct={partyBarState.act} onClose={partyBarState.close} />}{upperBar}{lowerBar}</div>}
       {/* 2.0.4 part 3 (Decision 1): the veil over the camp while a menu window is open; a click on it closes the menu, as a camp click does. */}
@@ -1371,7 +1373,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
         {partyOpen && partyRead && owner && hasV2Economy(game.rules) && <DungeonPartyPanel key={partyOpen.serial} entry={partyOpen.entry} data={partyRead} owner={owner} gateway={gateway}
-          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty}
+          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onShows={setPartyShows} onClose={closeParty}
           refresh={refreshPartyAndCalendar} onOpenRoles={rolesOwner ? openRoles : undefined}
           onWatch={(activityId, site) => openScene({ kind: raidSite(site) ? 'raid' : 'dungeon', activityId, from: 'schedule' })} />}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}

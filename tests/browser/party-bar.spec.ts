@@ -55,6 +55,10 @@ async function player(context: BrowserContext, page: Page, initial: Parties = {}
       case 'read-raids':
         return reply({ ok: true, value: { slotIndex: SLOT, weekStartMs: Date.UTC(2026, 9, 5), resetAtMs: Date.UTC(2026, 9, 12), raid: { startsUsed: 0, cleared: false },
           aerie: { chestTaken: false }, booking: null, questStep: 0, activeActivityId: null, results: [] } });
+      case 'leave-dungeon-party':
+        // The player's own leave. The read still names an earlier party of that afternoon that its leader cancelled, as the server's does.
+        state = { party: null, departure: cancelled() };
+        return reply({ ok: true, receiptId: randomUUID(), value: { id: String(command.partyId), status: 'left' } });
       case 'read-dungeon-parties':
         reads++;
         return reply({ ok: true, value: { slotIndex: SLOT, party: state.party ?? null, departure: state.departure ?? null, friends: [FRIEND, OTHER], invites: state.invites ?? [] } });
@@ -77,6 +81,13 @@ async function player(context: BrowserContext, page: Page, initial: Parties = {}
 const bar = (page: Page) => page.getByTestId('party-bar');
 const stack = (page: Page) => page.getByTestId('away-stack');
 const said = (page: Page) => page.getByTestId('party-bar-said');
+/** Counts the live region's changes from now on: what a screen reader would hear again. */
+const countSaid = (page: Page) => said(page).evaluate(node => {
+  const seen = window as unknown as { __said: number };
+  seen.__said = 0;
+  new MutationObserver(list => { seen.__said += list.length; }).observe(node, { childList: true, characterData: true, subtree: true });
+});
+const saidAgain = (page: Page) => page.evaluate(() => (window as unknown as { __said: number }).__said);
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = async (locator: Locator): Promise<Box> => (await locator.boundingBox())!;
@@ -106,6 +117,8 @@ test.describe('The party bar', () => {
     await expect(bar(page).getByRole('button', { name: /^Varro invited you to The Cinder Aerie/ })).toBeVisible();
     await expect(bar(page)).toContainText(phone ? /Next afternoon · \d/ : /Party dungeon · next afternoon, \d/);
     await expect(bar(page)).toContainText(phone ? 'Open' : 'Open invite');
+    // Who asks and where to are bold, so the bar reads at a glance.
+    await expect(bar(page).locator('b')).toHaveText(['Varro', 'The Cinder Aerie']);
     await expect(said(page)).toContainText('Varro invited you to The Cinder Aerie');
     const main = await boxOf(bar(page).locator('[data-party-bar-main]'));
     const later = await boxOf(bar(page).getByRole('button', { name: 'Later', exact: true }));
@@ -123,6 +136,105 @@ test.describe('The party bar', () => {
     await expect(dialog(page, 'Dungeon invite')).toHaveCount(0);
     await closeMenu(page);
     await expect(bar(page)).toBeVisible();
+  });
+
+  test('a bar that comes back from behind a window is not read out again', async ({ page, context }) => {
+    await player(context, page, { invites: [invite()] });
+    await expect(said(page)).toContainText('Varro invited you to The Cinder Aerie');
+    await countSaid(page);
+    for (let turn = 0; turn < 2; turn++) {
+      await bar(page).locator('[data-party-bar-main]').click();
+      await expect(dialog(page, 'Dungeon invite')).toBeVisible();
+      await expect(bar(page)).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await closeMenu(page);
+      await expect(bar(page)).toBeVisible();
+    }
+    expect(await saidAgain(page)).toBe(0);
+    // Put off, it is not there to read either.
+    await bar(page).getByRole('button', { name: 'Later', exact: true }).click();
+    await expect(said(page)).toHaveText('');
+  });
+
+  test('news read in the open party window is not told again when it closes', async ({ page, context }) => {
+    const flow = await player(context, page, { party: led() });
+    const menu = await openMenu(page, 'Schedule');
+    await menu.getByRole('button', { name: 'View party', exact: true }).click();
+    const party = page.locator('[data-dungeon-party]');
+    await expect(party).toBeVisible();
+    flow.set({ party: led(FRIEND) });
+    await flow.refresh();
+    await expect(party).toContainText('Varro');
+    await page.keyboard.press('Escape');
+    await expect(party).toHaveCount(0);
+    await closeMenu(page);
+    await page.waitForTimeout(500);
+    await expect(bar(page)).toHaveCount(0);
+    await expect(said(page)).toHaveText('');
+    // What the window does not show stays news: on the page that invites friends the seats are not on screen.
+    await openMenu(page, 'Schedule');
+    await menu.getByRole('button', { name: 'View party', exact: true }).click();
+    await party.getByRole('button', { name: 'Invite players', exact: true }).click();
+    flow.set({ party: led() });
+    await flow.refresh();
+    await page.keyboard.press('Escape');
+    await closeMenu(page);
+    await expect(bar(page).getByRole('button', { name: /^Varro left your party/ })).toBeVisible();
+  });
+
+  test('a cancel read in the open party window is not told again when it closes', async ({ page, context }) => {
+    const flow = await player(context, page, { party: joined() });
+    const menu = await openMenu(page, 'Schedule');
+    await menu.getByRole('button', { name: 'View party', exact: true }).click();
+    const party = page.locator('[data-dungeon-party]');
+    flow.set({ party: null, departure: cancelled() });
+    await flow.refresh();
+    await expect(party.getByText('This party was cancelled. Your Regular schedule applies.').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await closeMenu(page);
+    await page.waitForTimeout(500);
+    await expect(bar(page)).toHaveCount(0);
+    await page.reload();
+    await expectOwnerShown(page, ownerFixture.name);
+    await page.waitForTimeout(800);
+    await expect(bar(page)).toHaveCount(0);
+  });
+
+  for (const from of ['the schedule', 'the party window'] as const) {
+    test(`my own leave from ${from} is not told as the leader's cancel`, async ({ page, context }) => {
+      await player(context, page, { party: joined() });
+      await page.waitForTimeout(500);
+      await countSaid(page);
+      const menu = await openMenu(page, 'Schedule');
+      const question = page.getByRole('alertdialog');
+      if (from === 'the schedule') await menu.getByRole('button', { name: 'Leave party', exact: true }).click();
+      else {
+        await menu.getByRole('button', { name: 'View party', exact: true }).click();
+        await page.locator('[data-dungeon-party]').getByRole('button', { name: 'Leave party', exact: true }).click();
+      }
+      await question.getByRole('button', { name: 'Leave party', exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await closeMenu(page);
+      await page.waitForTimeout(500);
+      await expect(bar(page)).toHaveCount(0);
+      // Not for a moment either: nothing was read out.
+      expect(await saidAgain(page)).toBe(0);
+      await page.reload();
+      await expectOwnerShown(page, ownerFixture.name);
+      await page.waitForTimeout(800);
+      await expect(bar(page)).toHaveCount(0);
+    });
+  }
+
+  test('someone who joined while another left is told in one line', async ({ page, context }) => {
+    const flow = await player(context, page, { party: led(FRIEND) });
+    await page.waitForTimeout(500);
+    flow.set({ party: led(OTHER) });
+    await flow.refresh();
+    await expect(bar(page).getByRole('button', { name: /^Cassia joined and Varro left your party/ })).toBeVisible();
+    await bar(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await flow.refresh();
+    await expect(bar(page)).toHaveCount(0);
   });
 
   test('Later hides it, a reload keeps it hidden, and Messages still counts it', async ({ page, context }, info) => {
@@ -151,10 +263,10 @@ test.describe('The party bar', () => {
     await expect(said(page)).toContainText('Varro joined your party');
     await shot(page, 'joined', info.project.name);
     // The live region is not touched again by a later read of the same bar.
-    await said(page).evaluate(node => { (window as unknown as { __said: number }).__said = 0; new MutationObserver(list => { (window as unknown as { __said: number }).__said += list.length; }).observe(node, { childList: true, characterData: true, subtree: true }); });
+    await countSaid(page);
     await flow.refresh();
     await flow.refresh();
-    expect(await page.evaluate(() => (window as unknown as { __said: number }).__said)).toBe(0);
+    expect(await saidAgain(page)).toBe(0);
     await bar(page).locator('[data-party-bar-main]').click();
     await expect(dialog(page, 'Dungeon party')).toBeVisible();
     await expect(bar(page)).toHaveCount(0);

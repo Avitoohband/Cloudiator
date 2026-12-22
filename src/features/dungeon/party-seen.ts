@@ -32,7 +32,8 @@ function validSeen(value: unknown): PartySeen | null {
     const one = entry as Record<string, unknown> | null;
     return one && typeof one === 'object' && isText(one.id) && typeof one.name === 'string' ? [{ id: one.id, name: one.name }] : [];
   });
-  return { partyId: item.partyId, slotIndex: item.slotIndex as number, leaderId: item.leaderId, leaderName: item.leaderName, accepted };
+  return { partyId: item.partyId, ...(isText(item.dungeonId) ? { dungeonId: item.dungeonId } : {}), slotIndex: item.slotIndex as number,
+    leaderId: item.leaderId, leaderName: item.leaderName, accepted, ...(item.left === true ? { left: true as const } : {}) };
 }
 
 /** The party this device last saw for the gladiator, or null (nothing seen, or storage that is broken). */
@@ -47,6 +48,25 @@ export function writeSeen(gladiatorId: string, seen: PartySeen | null): void {
   const rest = { ...readObject(PARTY_SEEN_KEY) };
   if (seen) rest[gladiatorId] = seen; else delete rest[gladiatorId];
   memory.seen.set(gladiatorId, { value: seen, stored: writeObject(PARTY_SEEN_KEY, rest) });
+}
+
+const listeners = new Set<() => void>();
+/** Calls `listener` when the player's own leave changes what this device has seen (`markLeft`); returns how to stop. */
+export function onPartySeen(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/**
+ * The gladiator is leaving the party this device last saw for it (`left`), or is not after all (the server refused): its end is then their own
+ * doing, never "… cancelled the party". Marked before the command goes out, because a poll can bring the read without the party before the answer.
+ */
+export function markLeft(gladiatorId: string, partyId: string, left: boolean): void {
+  const seen = readSeen(gladiatorId);
+  if (seen?.partyId !== partyId || !!seen.left === left) return;
+  const { left: _, ...rest } = seen;
+  writeSeen(gladiatorId, left ? { ...rest, left } : rest);
+  for (const listener of [...listeners]) listener();
 }
 
 /** The invite ids the player put off ("Later") on this device. */

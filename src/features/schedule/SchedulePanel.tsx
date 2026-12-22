@@ -430,7 +430,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     // The party window's own refresh (parties, raids and the calendar), the owner and The Deep's own read: all in before the caller goes on.
     await Promise.allSettled([bookedDeep.reload(), refresh(), parties ? parties.refresh() : Promise.all([raids?.refresh(), rotations?.refresh()])]);
   }
-  const leaving = useLeaveBooking({ gateway, reload: reloadBooking, refreshParties: parties?.refresh });
+  const leaving = useLeaveBooking({ gateway, ownId: owner.gladiatorId, reload: reloadBooking, refreshParties: parties?.refresh });
   /** Asks before the booked trip is left, from a control (`opener`); `done` runs once it is left. */
   function askFirst(then: 'change' | 'leave', opener: HTMLElement | null, done: () => void, fallbackId?: string) {
     if (!trip || !tripWhen) { done(); return; }

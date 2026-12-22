@@ -44,7 +44,8 @@
 // 2.0.6 Task 16: your gladiator is always one tap away. While it is in the camp or resting at home, the same pill stays at the bottom (`CampBar`,
 // `camp-bar.ts`): ◎ Find moves the camera to it and shows the "You" mark (a gold ring and a tag, 5 seconds), Open home opens the Home menu. A finished
 // trip or bout, the raid's live bar and the Save Prince Tavin invitation share its place in one stack (`awayStack`: they sit above it, 8 px apart), which
-// hides exactly where the away button always hid. The mark also shows once per page load, the first time the camp is in view with nothing over it.
+// hides exactly where the away button always hid. Task 21: the party bar (`PartyBar`, `party-bar.ts`: the newest dungeon invite not put off, else party news)
+// tops the stack, and waits while the party window is open. The mark also shows once per page load, the first time the camp is in view with nothing over it.
 //
 // Patch 1.9 Task 18: practice fights. My gladiator's ⚔ Practice fight opens the dummy dialog, and ⚔ Fight shows the fight over the camp like a
 // scene, with one history entry of its own and the camp paused beneath (`usePractice`: the state, kept here so Change dummy reopens the dialog
@@ -61,6 +62,7 @@ import type { DailyRewardActions, GiftSeasonRequest } from '../daily-reward/Dail
 import { usePresentOwnerLevel } from '../audio/use-owner-sound';
 import type { PublicActivitySummary } from '@contracts/events';
 import type { OwnerState } from '@contracts/reads';
+import type { DungeonPartyInvite } from '@contracts/parties';
 import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
 import type { LooksSample } from '../../lib/api/fixture-gateway';
 import { useGameState } from '../character/useGameState';
@@ -97,6 +99,8 @@ import { useRunningRest } from '../schedule/use-running-rest';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { useRotations } from '../schedule/use-rotations';
 import { DungeonPartyPanel, type PartyEntry } from '../dungeon/DungeonPartyPanel';
+import { PartyBar, PartyBarSaid, usePartyBar } from '../dungeon/PartyBar';
+import { rosterEntry } from '../schedule/party-entries';
 import { useDungeonParties } from '../dungeon/useDungeonParties';
 import { InventoryPanel } from '../inventory/InventoryPanel';
 import { clearPayPalReturn, readPayPalReturn } from '../supporter/paypal-return';
@@ -553,6 +557,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       setPartyCovers(false);
     }
   }, [partyRequest, partyOpen]);
+  // The one way an invite opens (Messages and the party bar): the Schedule with the invite's window over it.
+  const openInvite = useCallback((invite: DungeonPartyInvite) => { closeCard(false); show('schedule'); openParty({ kind: 'invite', invite }); }, [closeCard, show, openParty]);
   const focusFriendsEntry = useCallback(() => {
     requestAnimationFrame(() => {
       const entry = document.querySelector<HTMLElement>('[data-friends-entry]');
@@ -797,7 +803,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     } : undefined,
     dungeonInvites: partyRead ? {
       items: partyRead.invites,
-      open: invite => { closeCard(false); show('schedule'); openParty({ kind: 'invite', invite }); },
+      open: openInvite,
     } : undefined,
     soundOwnerId: fixture ? null : ownerId,
     invitations: socialGateway ? {
@@ -1160,6 +1166,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     && !giftShown && !crewGiftShown && !gift.visible && !(crewGift.visible && crewGift.gift !== null) && patchNotice === null && bugNotice === null && signInNotice === null
     && !summaryOpen && !practising && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen && !rolesOpen && !shownHomeRequest && !friends.replay
     && arrival === null && staminaNotice === null && restingPopup === null;
+  // 2.0.6 Task 21: the party bar (an invite, else what changed in the party), above the other bars; not while the party window is open.
+  const partyBarState = usePartyBar({ read: viewer === 'player' ? partyRead : null, ownId: viewer === 'player' ? ownerId : null, nowMs, clock: clockMode, compact,
+    opens: { invite: openInvite, party: entry => { closeCard(false); show('schedule'); openParty(rosterEntry(entry)); }, schedule: () => { closeCard(false); show('schedule'); } } });
+  const partyBarShown = partyOpen === null ? partyBarState.bar : null;
   const raidPlace = owner && livingRaid ? findContext(owner.gladiatorId).place : null;
   const upperBar = livingRaid ? <div className={styles.away}>
     <button type="button" className={styles.awayMain} data-away-main onClick={() => openFromAway({ kind: 'raid', activityId: livingRaid })}>
@@ -1320,7 +1330,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           </div>}
         </div>
       </div>
-      {scene === null && !practising && !summaryOpen && (upperBar || lowerBar) && <div className={styles.awayStack} data-testid="away-stack">{upperBar}{lowerBar}</div>}
+      <PartyBarSaid bar={scene === null && !practising && !summaryOpen ? partyBarShown : null} />
+      {scene === null && !practising && !summaryOpen && (partyBarShown || upperBar || lowerBar) && <div className={styles.awayStack} data-testid="away-stack">
+        {partyBarShown && <PartyBar bar={partyBarShown} onAct={partyBarState.act} onClose={partyBarState.close} />}{upperBar}{lowerBar}</div>}
       {/* 2.0.4 part 3 (Decision 1): the veil over the camp while a menu window is open; a click on it closes the menu, as a camp click does. */}
       {open !== null && !chooserLayout && <div className={styles.veil} data-menu-veil="" onClick={() => { send('camp-click'); closeCard(false); }} />}
       <div className={styles.window} data-menu-window="" data-place={prefs.place} data-menu-width={prefs.width} hidden={open === null}>

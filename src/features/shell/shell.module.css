@@ -994,6 +994,54 @@ html body .shell :where(:focus-visible) {
 }
 
 /*
+ * 2.0.6 Task 21 (the approved invite mockup): the party bar tops the stack. A dungeon invite is gold (an envelope, a soft glow, Open invite); party
+ * news is the ordinary glass pill. Its × is a full 44 px target, as the main button is. Reduced motion: it simply appears (no slide).
+ */
+.partyBar {
+  animation: partyBarIn 0.22s ease-out;
+}
+
+.partyBar[data-tone='invite'] {
+  border-color: #e6b652;
+  background: rgba(43, 33, 17, 0.95);
+  box-shadow: 0 0 0 3px rgba(230, 182, 82, 0.25), 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.partyBar[data-tone='invite'] .awaySub {
+  color: #e9d3a4;
+}
+
+.partyIcon {
+  flex: none;
+}
+
+.partyClose {
+  width: 44px;
+  height: 44px;
+  margin-right: 2px;
+  border-radius: 12px;
+  background: none;
+}
+
+@keyframes partyBarIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partyBar {
+    animation: none;
+  }
+}
+
+/*
  * ---- Scenes over the camp (Task 13.8, the mockup's bout scene): a replay or an expedition fills the window as a modal
  * dialog, scrolling inside itself, with its Back button ("← Results", "← Camp") kept in view at its top left. The camp keeps
  * running beneath.
@@ -1711,6 +1759,15 @@ html body .shell :where(:focus-visible) {
     margin-right: 0;
     border-radius: 12px;
     background: none;
+  }
+
+  /* The party bar takes the full width (12 px margins, left of ☰'s column) while the camp bar stays beside ☰; alone, it stays beside ☰ too. */
+  .partyBar {
+    margin-left: -58px;
+  }
+
+  .partyBar:only-child {
+    margin-left: 0;
   }
 
   /* The profile card is a sheet above ☰ here (bottom 76 px, z-index 11): it would cover the top of the pill, so the pill waits. */

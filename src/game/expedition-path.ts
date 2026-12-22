@@ -124,14 +124,25 @@ export function wanderPoints(journey: JourneyMap, spot: JourneyPoint): WanderPoi
   for (const e of journey.encounters) avoid.add(key(e.gladiator)).add(key(e.enemy));
   for (const [name, p] of Object.entries(journey.points)) if (name !== spot) avoid.add(key(p));
   for (const [from, to] of journey.legs) if (from !== spot && to !== spot) for (const p of legPath(journey, from, to) ?? []) avoid.add(key(p));
+  const points = wanderAround(journey.grid, centre, avoid);
+  journey.wander.set(spot, points);
+  return points;
+}
+
+/**
+ * The wander points around a tile `centre` (see `wanderPoints`): neighbouring walkable tiles one step reaches (at most `reach`
+ * tiles away) that are not in `avoid` (tile keys "x,y"). Also used by the raid stage, which keeps its own `avoid` set.
+ */
+export function wanderAround(grid: Grid, centre: TilePoint, avoid: ReadonlySet<string>): WanderPoint[] {
+  const key = (p: TilePoint) => `${p.x},${p.y}`;
   const candidates: { wander: WanderPoint; sx: number; sy: number }[] = [];
   for (let dy = -1; dy <= 1; dy += 1) {
     for (let dx = -1; dx <= 1; dx += 1) {
       // Screen offsets: sx sideways (0 for the spot itself and for straight up or down), sy toward the viewer.
       const sx = dx - dy;
       const point = { x: centre.x + dx, y: centre.y + dy };
-      if (sx === 0 || avoid.has(key(point)) || !journey.grid.walkable(point.x, point.y)) continue;
-      const out = findPath(journey.grid, centre, point);
+      if (sx === 0 || avoid.has(key(point)) || !grid.walkable(point.x, point.y)) continue;
+      const out = findPath(grid, centre, point);
       if (!out || pathLength(out) > SEARCH_PATTERN.reach) continue;
       candidates.push({ wander: { point, out, back: [...out].reverse(), length: pathLength(out), side: sx > 0 ? 'se' : 'sw' }, sx, sy: dx + dy });
     }
@@ -139,9 +150,7 @@ export function wanderPoints(journey: JourneyMap, spot: JourneyPoint): WanderPoi
   candidates.sort((a, b) => Math.abs(b.sx) - Math.abs(a.sx) || b.sy - a.sy);
   const chosen = (['sw', 'se'] as const).flatMap(side => candidates.filter(c => c.wander.side === side).slice(0, 1));
   for (const c of candidates) if (chosen.length < 2 && !chosen.includes(c)) chosen.push(c);
-  const points = chosen.map(c => c.wander);
-  journey.wander.set(spot, points);
-  return points;
+  return chosen.map(c => c.wander);
 }
 
 const turned = (facing: 'se' | 'sw'): 'se' | 'sw' => (facing === 'se' ? 'sw' : 'se');
@@ -151,10 +160,14 @@ const turned = (facing: 'se' | 'sw'): 'se' | 'sw' => (facing === 'se' ? 'sw' : '
  * Without `wander` it stays on the spot. A following camera looks at the spot throughout.
  */
 function searchPose(journey: JourneyMap, spot: JourneyPoint, restMs: number, endMs: number, tilesPerSecond: number, wander: boolean): GladiatorPose {
+  return searchAround(journey.points[spot], wander ? wanderPoints(journey, spot) : [], restMs, endMs, tilesPerSecond);
+}
+
+/** The same search around any tile `centre` with its `points` (none: the whole search is spent on the spot); the raid stage uses it too. */
+export function searchAround(centre: TilePoint, points: readonly WanderPoint[], restMs: number, endMs: number, tilesPerSecond: number): GladiatorPose {
   const { crouchMs, lookMs } = SEARCH_PATTERN;
   const searchMs = crouchMs + lookMs;
   const roundMs = searchMs + lookMs;
-  const centre = journey.points[spot];
   const follow = { x: centre.x + 0.5, y: centre.y + 0.5 };
   const at = (p: TilePoint, facing: Direction, animMs: number): GladiatorPose => ({ x: p.x + 0.5, y: p.y + 0.5, action: 'search', facing, walking: false, animMs, follow });
   // At the spot: crouch and look facing one way, then turn and look the other way; the next round crouches facing the
@@ -166,7 +179,6 @@ function searchPose(journey: JourneyMap, spot: JourneyPoint, restMs: number, end
     return local < searchMs ? at(centre, first, local) : at(centre, turned(first), crouchMs + local - searchMs);
   };
   const t = Math.max(0, restMs);
-  const points = wander ? wanderPoints(journey, spot) : [];
   if (!points.length) return inPlace(t, 'se');
   const walkMs = (w: WanderPoint) => (w.length / tilesPerSecond) * 1000;
   const cycleMs = (w: WanderPoint) => roundMs + walkMs(w) + searchMs + walkMs(w);

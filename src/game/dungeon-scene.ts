@@ -1,5 +1,5 @@
 import type * as PhaserNS from 'phaser';
-import type { PartyAttack, PartyBattleLog, PartyCombatant, PartyRole } from '@contracts/events';
+import type { PartyBattleLog, PartyCombatant, PartyRole } from '@contracts/events';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { DungeonSiteId } from '@contracts/commands';
 import type { DyeId } from '@domain/dyes';
@@ -22,7 +22,8 @@ import type { JourneyPoint } from './expedition-stage';
 import { tileCentre, worldToScreen, type Point } from './iso';
 import { mapBackdrop } from './map-backdrops';
 import { createMapCamera, createMapLayer, NAME_LABEL_DEPTH, NAME_LABEL_STYLE, type MapLayer } from './map-layer';
-import { groupPartyReplay, reducePartyReplay } from './party-replay';
+import { IMPACT_MS, partyAnimation, REACTION_MS } from './party-actions';
+import { reducePartyReplay } from './party-replay';
 import { REPLAY_OUTRO_MS } from './replay';
 import { lookIdsFor, replayLookOf, type LookMap, type ReplayLook } from './replay-looks';
 import { serverNowMs } from './server-clock';
@@ -47,8 +48,6 @@ type DungeonFrame = {
 const HIRED = { 'a hired Guard': 'guard', 'a hired Striker': 'striker', 'a hired Skirmisher': 'skirmisher' } as const;
 const FIGHTS = ['encounter-1', 'encounter-2', 'encounter-3', 'search-4'] as const;
 const MAJOR_TINT = 0xe69e90;
-const REACTION_MS = 380;
-const IMPACT_MS = 260;
 /** The loader key of the dye details (2.0.4). */
 const DYE_DETAILS = 'dye-details';
 
@@ -128,27 +127,6 @@ function idleEnemy(enemy: Enemy, now: number): Unit {
     action: 'idle', animationMs: now + enemy.ordinal * 370 + (enemy.feet.y % 100), hp: null, max: null, alpha: 1 };
 }
 
-function reaction(event: PartyAttack): ActionId {
-  if (event.defend) return 'defend';
-  if (event.evade || !event.hit) return 'evade';
-  return 'hit';
-}
-
-function animationFor(log: PartyBattleLog, frame: ReturnType<typeof reducePartyReplay>, unit: PartyCombatant, hp: number, elapsed: number) {
-  if (frame.result) return { action: hp === 0 ? 'defeat' : unit.side === frame.result.winnerSide ? 'victory' : 'idle', animationMs: elapsed - log.durationMs } as const;
-  const groups = groupPartyReplay(log);
-  for (let i = frame.groupIndex; i >= 0; i -= 1) {
-    const group = groups[i], animationMs = elapsed - group.elapsedMs;
-    if (animationMs >= REACTION_MS) break;
-    const attack = group.events.some(event => event.kind === 'attack' && event.attackerId === unit.id);
-    const hit = group.events.find((event): event is PartyAttack => event.kind === 'attack' && event.defenderId === unit.id);
-    if (hp === 0) return { action: 'defeat' as const, animationMs: hit ? animationMs : REACTION_MS };
-    if (attack) return { action: 'attack' as const, animationMs };
-    if (hit) return { action: reaction(hit), animationMs };
-  }
-  return hp === 0 ? { action: 'defeat' as const, animationMs: REACTION_MS } : { action: 'idle' as const, animationMs: elapsed };
-}
-
 /** Derive a seekable map picture from published state. The camera and sprites only draw this picture. */
 export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state: DungeonSceneState, departure: string | null,
   world: WorldSnapshot | null, speed: number, options: { reduced?: boolean; replay?: boolean; groups?: EnemyGroup[]; snapshot?: LookMap } = {}): DungeonFrame {
@@ -197,7 +175,7 @@ export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state:
       const enemy = friendly ? null : seats[enemySeat++];
       const facing = friendly ? partyFacing : enemy?.facing ?? 'sw';
       const feet = friendly ? dungeonFormation(partyAnchor, facing, unit.seat ?? index, true) : { ...(enemy?.feet ?? mid) };
-      const animation = animationFor(log, frame, unit, hp, elapsedMs);
+      const animation = partyAnimation(log, frame, unit, hp, elapsedMs);
       if (!options.reduced && animation.action === 'attack') {
         const right = facing === 'se' || facing === 'ne';
         feet.x += (right ? 1 : -1) * Math.round(8 * Math.sin(Math.PI * Math.min(1, animation.animationMs / REACTION_MS)));

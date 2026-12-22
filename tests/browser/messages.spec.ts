@@ -2068,6 +2068,9 @@ test.describe('Messages and Notifications by the page', () => {
   });
 
   // Task 31 fix round 1 (I1): a full page of Fit rows does not scroll at the reference sizes (1280x720 and the 360x780 phone).
+  // 2.0.6 Task 11: the reference sizes are at Medium text; at Large the panel's text is 1.125 times, so a full page scrolls inside the popover.
+  test.describe('at the Medium text size', () => {
+  test.use({ menuPrefs: { lists: 'pages', size: 'medium' } });
   for (const [name, size] of [['desktop 1280x720', { width: 1280, height: 720 }], ['phone 360x780', { width: 360, height: 780 }]] as const) {
     test(`a full page of Notifications and of Messages fits the popover (${name})`, async ({ page }, testInfo) => {
       test.skip((testInfo.project.name === 'mobile') !== (size.width === 360), 'Each reference size runs in its own project: the touch layout at 360 x 780, the pointer layout at 1280 x 720.');
@@ -2089,6 +2092,7 @@ test.describe('Messages and Notifications by the page', () => {
       expect(notesFit.over, `Notifications: ${JSON.stringify(notesFit)}`).toBeLessThan(notesFit.row);
     });
   }
+  });
 
   test('Back from an opened message returns to the page that holds it', async ({ page }) => {
     await player(page, { messages: notes, readIds: [] });

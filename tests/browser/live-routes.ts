@@ -217,6 +217,8 @@ export type LiveTransport = {
   setMarket(offers: readonly MarketListing[]): void;
   /** Replaces the visible game messages (the operator posted or hid one). */
   setMessages(messages: readonly GameMessage[]): void;
+  /** Replaces the published Game Info pages (2.0.6: a test that needs a Wiki long enough to page). */
+  setGameInfo(pages: readonly Record<string, unknown>[]): void;
   /** Replaces the server's patches (the operator recorded one). */
   setPatches(patches: readonly PatchEntry[]): void;
   /** Replaces the newest patch the revision read names (a newer patch is out), or none with null. */
@@ -404,6 +406,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     setTimelines: timelines => { data.timelines = timelines; },
     setMarket: offers => { data.market = offers; },
     setMessages: messages => { data.messages = messages; },
+    setGameInfo: pages => { data.gameInfo = pages; },
     setPatches: patches => { data.patches = patches; },
     setLatestPatch: latest => { data.latestPatch = latest; },
     setRulesVersion: version => { data.rulesVersion = version; },

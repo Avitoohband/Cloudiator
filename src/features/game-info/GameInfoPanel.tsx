@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import type { ClipboardEvent, KeyboardEvent } from 'react';
+import type { ClipboardEvent, CSSProperties, KeyboardEvent } from 'react';
+import { PANEL_TEXT_ZOOM, useMenuPrefs } from '../shell/menu-prefs';
 import { GameInfoEditor } from './GameInfoEditor';
 import { FeedbackReview } from './FeedbackReview';
 import { CodesTab } from './CodesTab';
@@ -61,6 +62,7 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
   /** What the editor probe found (final fix wave): the corner chip then counts New feedback for an editor (`useNewFeedback`). */
   onEditorProbe?(result: EditorProbe): void;
 }) {
+  const [menuPrefs] = useMenuPrefs();
   const [active, setActive] = useState(0);
   const [topic, setTopic] = useState('combat');
   const panel = useRef<HTMLElement>(null);
@@ -231,7 +233,8 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
     requestAnimationFrame(() => tabButtons.current[active]?.focus());
   }
 
-  return <section ref={panel} id={id} role="dialog" aria-labelledby={`${id}-title`} className={styles.panel}>
+  return <section ref={panel} id={id} role="dialog" aria-labelledby={`${id}-title`} className={styles.panel}
+    style={{ '--menu-zoom': PANEL_TEXT_ZOOM[menuPrefs.size] } as CSSProperties}>
     <header className={styles.head}>
       <h2 id={`${id}-title`}>Game Info</h2>
       <button type="button" className={styles.close} aria-label="Close Game Info" onClick={onClose}>×</button>

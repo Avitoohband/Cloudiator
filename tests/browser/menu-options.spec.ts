@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from './fixtures';
 import type { ResultRow } from '../../supabase/functions/_shared/contracts/reads';
 import { MENU_PREFS_KEY } from '../../src/features/shell/menu-prefs';
 import { emptyWorld, routeLiveReads } from './live-routes';
-import { campReady, closeMenu, openMenu, quietArrivals } from './shell-helpers';
+import { campReady, closeMenu, cornerChip, openMenu, quietArrivals } from './shell-helpers';
+import { supporterFlow } from './supporter-helpers';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const rows = (menu: Locator) => menu.locator('[data-page-row]');
@@ -290,4 +292,161 @@ test.describe('Menus open with storage blocked', () => {
     await expect(settings.getByRole('radiogroup', { name: 'Menus open', exact: true }).getByRole('radio', { name: 'Half screen', exact: true })).toBeChecked();
     expect(errors).toEqual([]);
   });
+});
+
+// 2.0.6 Task 11: Messages and Game Info sit under the top chips, outside the menus, so they follow the menu size with their own scale
+// (PANEL_TEXT_ZOOM: 0.9, 1, 1.125). Their width, place and height limit stay; the close button stays a 44 px target.
+test.describe('Messages and Game Info follow the menu size', () => {
+  test.skip(production, 'These checks use the development-only intercepted Supabase transport.');
+  test.use({ menuPrefs: { lists: 'pages', size: 'medium' } });
+
+  /** The width of the element's first twelve characters (one line), which the CSS zoom scales smoothly (a line's height rounds with the font). */
+  const lineHeight = (target: Locator) => target.evaluate(element => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node && !(node.textContent ?? '').trim()) node = walker.nextNode();
+    const range = document.createRange();
+    range.setStart(node!, 0);
+    range.setEnd(node!, Math.min(12, node!.textContent!.length));
+    return range.getBoundingClientRect().width;
+  });
+  const messagesPanel = (page: Page) => page.getByRole('region', { name: 'Messages', exact: true });
+  const gameInfoPanel = (page: Page) => page.getByRole('dialog', { name: 'Game Info', exact: true });
+  const messageTitle = (page: Page) => messagesPanel(page).locator('[data-message-title]').first();
+  const wikiText = (page: Page) => gameInfoPanel(page).getByRole('article').locator('p').first();
+  async function openMessages(page: Page) {
+    await page.locator('[data-messages-button]').click();
+    await expect(messagesPanel(page)).toBeVisible();
+    await expect(messageTitle(page)).toBeVisible();
+  }
+  async function openGameInfo(page: Page) {
+    await cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
+    await expect(gameInfoPanel(page)).toBeVisible();
+    await expect(wikiText(page)).toBeVisible();
+  }
+  async function chooseSize(page: Page, name: 'Small' | 'Medium' | 'Large') {
+    const settings = await openMenu(page, 'Settings');
+    await settings.getByRole('radiogroup', { name: 'Menu size', exact: true }).getByRole('radio', { name, exact: true }).check();
+    await closeMenu(page);
+  }
+  async function start(page: Page, context: Parameters<typeof supporterFlow>[0], size: { width: number; height: number }) {
+    await page.setViewportSize(size);
+    const flow = await supporterFlow(context, { sku: 'camp-dog', status: 'paid' });
+    // Eight messages and the whole Wiki, so both lists run to more than one page.
+    flow.live.setMessages(Array.from({ length: 8 }, (_, i) => ({ id: i + 1, kind: 'admin' as const, title: `Note ${i + 1}`, preview: 'Hello there', body: [{ p: 'Hello' }],
+      publishedAtMs: Date.UTC(2026, 10, 1) + i * 60_000, action: null })));
+    flow.live.setGameInfo([{ tab: 'wiki', version: 1, document: JSON.parse(readFileSync('docs/game-info/wiki.draft.json', 'utf8')) }]);
+    await page.goto('/game/');
+    await expect(page.locator('[data-messages-button]')).toBeVisible({ timeout: 45_000 });
+  }
+
+  for (const size of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+    test(`Messages text is 0.9, 1 and 1.125 times at Small, Medium and Large, live and kept, at ${size.width} px`, async ({ page, context }) => {
+      await start(page, context, size);
+      await openMessages(page);
+      const medium = await lineHeight(messageTitle(page));
+      const widthBefore = (await messagesPanel(page).boundingBox())!.width;
+      await page.keyboard.press('Escape');
+      for (const [name, factor] of [['Large', 1.125], ['Small', 0.9]] as const) {
+        await chooseSize(page, name);
+        await openMessages(page);
+        expect(Math.abs(await lineHeight(messageTitle(page)) - medium * factor)).toBeLessThan(0.5);
+        expect(Math.abs((await messagesPanel(page).boundingBox())!.width - widthBefore)).toBeLessThan(0.5);
+        await page.keyboard.press('Escape');
+      }
+      await chooseSize(page, 'Large');
+      await page.reload();
+      await expect(page.locator('[data-messages-button]')).toBeVisible({ timeout: 45_000 });
+      await openMessages(page);
+      expect(Math.abs(await lineHeight(messageTitle(page)) - medium * 1.125)).toBeLessThan(0.5);
+    });
+
+    test(`Messages at Large does not overflow sideways, keeps a 44 px close button and reaches its last row, at ${size.width} px`, async ({ page, context }) => {
+      await start(page, context, size);
+      await chooseSize(page, 'Large');
+      await openMessages(page);
+      const panel = messagesPanel(page);
+      const box = (await panel.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(-0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+      expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      const close = (await panel.getByRole('button', { name: 'Close messages', exact: true }).boundingBox())!;
+      expect(close.width).toBeGreaterThanOrEqual(43.5);
+      expect(close.height).toBeGreaterThanOrEqual(43.5);
+      const body = panel.locator('[data-paging-scope]').first();
+      const last = panel.locator('[data-page-row]').last();
+      await last.scrollIntoViewIfNeeded();
+      const inside = await Promise.all([body.boundingBox(), last.boundingBox()]);
+      expect(inside[1]!.y + inside[1]!.height).toBeLessThanOrEqual(inside[0]!.y + inside[0]!.height + 1);
+    });
+
+    test(`Messages Pages lists still page at Large: no clipped row and the bar in view, at ${size.width} px`, async ({ page, context }) => {
+      await start(page, context, size);
+      await chooseSize(page, 'Large');
+      await openMessages(page);
+      const panel = messagesPanel(page);
+      const bar = pageBar(panel);
+      await expect(bar).toBeVisible();
+      const outer = (await panel.boundingBox())!;
+      const barBox = (await bar.boundingBox())!;
+      expect(barBox.y + barBox.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
+      // A page's rows may be taller than the room: the list scrolls inside, above the bar, and its last row can be reached.
+      const body = panel.locator('[data-paging-scope] > div').first();
+      await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
+      const bodyBox = (await body.boundingBox())!;
+      expect(bodyBox.y + bodyBox.height).toBeLessThanOrEqual(barBox.y + 1);
+      const last = (await panel.locator('[data-page-row]').last().boundingBox())!;
+      expect(last.y + last.height).toBeLessThanOrEqual(bodyBox.y + bodyBox.height + 1);
+      expect(last.y).toBeGreaterThanOrEqual(bodyBox.y - 1);
+    });
+
+    test(`Game Info text is 0.9, 1 and 1.125 times at Small, Medium and Large and the choice is kept, at ${size.width} px`, async ({ page, context }) => {
+      await start(page, context, size);
+      await openGameInfo(page);
+      const medium = await lineHeight(wikiText(page));
+      const widthBefore = (await gameInfoPanel(page).boundingBox())!.width;
+      await page.keyboard.press('Escape');
+      for (const [name, factor] of [['Large', 1.125], ['Small', 0.9]] as const) {
+        await chooseSize(page, name);
+        await openGameInfo(page);
+        expect(Math.abs(await lineHeight(wikiText(page)) - medium * factor)).toBeLessThan(0.5);
+        expect(Math.abs((await gameInfoPanel(page).boundingBox())!.width - widthBefore)).toBeLessThan(0.5);
+        await page.keyboard.press('Escape');
+      }
+      await chooseSize(page, 'Large');
+      await page.reload();
+      await expect(page.locator('[data-messages-button]')).toBeVisible({ timeout: 45_000 });
+      await openGameInfo(page);
+      expect(Math.abs(await lineHeight(wikiText(page)) - medium * 1.125)).toBeLessThan(0.5);
+    });
+
+    test(`Game Info at Large does not overflow sideways, keeps a 44 px close button and reaches its last row, and its pages stay whole, at ${size.width} px`, async ({ page, context }) => {
+      await start(page, context, size);
+      await chooseSize(page, 'Large');
+      await openGameInfo(page);
+      const panel = gameInfoPanel(page);
+      const box = (await panel.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(-0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+      expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      const close = (await panel.getByRole('button', { name: 'Close Game Info', exact: true }).boundingBox())!;
+      expect(close.width).toBeGreaterThanOrEqual(43.5);
+      expect(close.height).toBeGreaterThanOrEqual(43.5);
+      const bar = pageBar(panel);
+      await expect(bar).toBeVisible();
+      const outer = (await panel.boundingBox())!;
+      const barBox = (await bar.boundingBox())!;
+      expect(barBox.y + barBox.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
+      const options = panel.getByRole('listbox', { name: 'Wiki topics', exact: true });
+      const listBox = (await options.boundingBox())!;
+      for (const optionBox of await options.getByRole('option').evaluateAll(list => list.map(item => {
+        const r = item.getBoundingClientRect();
+        return { y: r.y, bottom: r.bottom };
+      }))) {
+        expect(optionBox.y).toBeGreaterThanOrEqual(listBox.y - 1);
+        expect(optionBox.bottom).toBeLessThanOrEqual(listBox.y + listBox.height + 1);
+      }
+      await panel.getByRole('tabpanel').locator('article').last().scrollIntoViewIfNeeded();
+    });
+  }
 });

@@ -16,6 +16,11 @@ export type MenuPrefs = { pinned: boolean; place: MenuPlace; lists: MenuLists; s
 export const MENU_PLACES: readonly MenuPlace[] = ['left', 'right', 'bottom'];
 export const MENU_SIZES: readonly MenuSize[] = ['small', 'medium', 'large'];
 export const DEFAULT_MENU_PREFS: MenuPrefs = { pinned: false, place: 'left', lists: 'scroll', size: 'medium', width: 'standard', phoneSheet: 'half' };
+/**
+ * 2.0.6: how much Messages and Game Info scale their content (tabs, lists, texts, the paging bar) with the menu size. They open under the
+ * top chips, outside the menus, so they have their own scale; Medium is 1 on purpose, so a player who never picked a size sees no change.
+ */
+export const PANEL_TEXT_ZOOM: Record<MenuSize, number> = { small: 0.9, medium: 1, large: 1.125 };
 export function nextMenuSize(size: MenuSize): MenuSize {
   return MENU_SIZES[(MENU_SIZES.indexOf(size) + 1) % MENU_SIZES.length];
 }

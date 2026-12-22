@@ -332,6 +332,9 @@ test.describe('Wiki guide cards', () => {
     await expect(card).toContainText('YouTube ↗');
   });
 
+  // 2.0.6 Task 11: the 96 px picture is at the Medium text size (Large scales the panel's content 1.125 times).
+  test.describe('at Medium', () => {
+  test.use({ menuPrefs: { lists: 'pages', size: 'medium' } });
   test('on a 360 px phone the card fits with a 96 px picture and the rows stay 44 px', async ({ page }) => {
     const { panel } = await openGuides(page);
     const card = panel.getByRole('article').getByRole('link', { name: /Watch the guide, 1:12/ });
@@ -346,6 +349,7 @@ test.describe('Wiki guide cards', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
   });
 });
 

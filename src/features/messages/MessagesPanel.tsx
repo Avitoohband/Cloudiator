@@ -15,7 +15,7 @@
 // - Titles (patch 1.7, spec "Notices (Notifications tab)"): a title a result earned is a gold line with Wear inside that result's card; the
 //   other titles are notices of their own, merged with the results by time (`TitleNotices`, `title-notices.ts`). They count in the summary
 //   line and in the badge (the server's `newNotifications`), and the tab is marked seen up to the newest of its results and notices.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import type { GameMessage, GameNotification, Inbox, MessageBlock, OwnFeedback } from '@contracts/reads';
 import { presentedActivity } from '../audio/progress-sound';
 import { progressSound } from '../audio/use-owner-sound';
@@ -49,6 +49,7 @@ import { demotionNoticeText, demotionToShow } from '../seasons/demotion-text';
 import { LeagueBadge } from '../arena/LeagueBadge';
 import { useLoaded, useLoadedList } from './useLoadedList';
 import { Pager } from '../paging/Pager';
+import { PANEL_TEXT_ZOOM, useMenuPrefs } from '../shell/menu-prefs';
 import { PagingScope, PanelFooter } from '../paging/PanelFooter';
 import { usePagedList } from '../paging/usePagedList';
 import styles from './messages.module.css';
@@ -154,6 +155,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
   onClose(): void;
 }) {
   const root = useRef<HTMLElement>(null);
+  const [menuPrefs] = useMenuPrefs();
   const ids = useId();
   const invites = dungeonInvites?.items;
   const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0) + (homeNotices?.unreadCount ?? 0)
@@ -580,6 +582,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
 
   return (
     <section ref={root} id={id} className={styles.panel} aria-label="Messages" data-testid="messages-panel"
+      style={{ '--menu-zoom': PANEL_TEXT_ZOOM[menuPrefs.size] } as CSSProperties}
       onBlur={event => { if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget as Node)) { if (event.relatedTarget) focusedInvitation.current = null; } }}
       onFocus={event => { focusedInvitation.current = (event.target as HTMLElement).closest('[data-invitation-row]')?.getAttribute('data-invitation-row') ?? null; }}>
       <div className={styles.head}>

@@ -24,6 +24,12 @@
 
 .head, .tabs, .update { flex: none; }
 
+/* 2.0.6 Task 11: Messages and Game Info follow the menu size. The panel keeps its width, place and height limit; everything under the header
+   (the update bar, tabs, playlist link, reader, paging bar and editor) scales with the same variable and measuring code (`menuZoom`) the
+   menus use. The header, with its 44 px close button, does not. */
+.panel { --menu-zoom: 1; }
+.panel > :not(.head) { zoom: var(--menu-zoom); }
+
 .head h2, .panel h3, .panel p { margin: 0; }
 .head h2 { font-size: 21px; }
 .panel h3 { font-size: 15px; }

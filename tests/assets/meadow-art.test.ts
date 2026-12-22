@@ -411,6 +411,43 @@ describe('Meadow nature', () => {
     }
   });
 
+  // Patch 2.0.6 (Avi, 22 Dec 2026: the moving mockup, at Normal speed): the fountain's water runs, and only the water.
+  it('runs the camp fountain\'s water over a stone that never changes', async () => {
+    const { FOUNTAIN_FRAMES, pool } = await import(GENERATOR);
+    const names = ['fountain', ...Array.from({ length: 11 }, (_, i) => `fountain/${i + 1}`)];
+    expect(FOUNTAIN_FRAMES).toBe(12);
+    expect(camp.props.filter(p => p.frame === 'fountain').map(p => p.animation)).toEqual(['fountain']);
+    expect(manifest.animations['prop-camp-props-fountain']).toEqual({ atlas: 'camp-props', frames: names, durationsMs: Array(12).fill(90), loop: true });
+    expect(Object.keys(manifest.animations).filter(id => /^prop-.*-fountain$/.test(id))).toEqual(['prop-camp-props-fountain']);
+    const rgba = (name: string) => {
+      const f = atlas.frames[name];
+      expect(f, name).toBeDefined();
+      return Array.from({ length: f.w * f.h }, (_, i) => {
+        const at = ((f.y + Math.floor(i / f.w)) * sheet.width + f.x + (i % f.w)) * 4;
+        return [...sheet.rgba.subarray(at, at + 4)].map(v => v.toString(16).padStart(2, '0')).join('');
+      });
+    };
+    const still = atlas.frames.fountain;
+    const pictures = names.map(rgba);
+    for (const name of names) {
+      // The scene swaps the frame of an image it has already cut into depth slices: size, anchor and meta must not move.
+      const { w, h, anchorX, anchorY, meta } = atlas.frames[name];
+      expect({ w, h, anchorX, anchorY, meta }, name).toEqual({ w: still.w, h: still.h, anchorX: still.anchorX, anchorY: still.anchorY, meta: still.meta });
+    }
+    const moving = pictures[0].map((_, i) => new Set(pictures.map(p => p[i]))).filter(colours => colours.size > 1);
+    // Every colour a moving pixel ever takes is the water's (486a71 is its shaded back edge, which a drop crosses); a stone,
+    // pillar, finial or empty pixel never changes.
+    const water = new Set(['486a71', '50bcb8', '6dd3c5', '7cded6', '8bf6d0', 'cde5d7', 'd9f6d1', 'efffd7', 'e9fff3'].map(c => `${c}ff`));
+    expect([...new Set(moving.flatMap(colours => [...colours]))].filter(c => !water.has(c))).toEqual([]);
+    // It moves at every step, the last one back to the first included.
+    pictures.forEach((p, i) => {
+      const next = pictures[(i + 1) % pictures.length];
+      expect(p.filter((c, k) => c !== next[k]).length, `${names[i]} to the next frame`).toBeGreaterThan(400);
+    });
+    // The loop closes: a frame number past the end draws the first frame again.
+    expect(Buffer.from(toPropCanvas(pool(12).ctx).data).equals(Buffer.from(toPropCanvas(pool(0).ctx).data))).toBe(true);
+  });
+
   it('ships no camp-props frame that nothing draws (final review: the frames of before the Meadow camp)', () => {
     // Off the camp map, the training and rest schedule cards draw their scenery from this atlas's source frames
     // (assets/source/generators/schedule-cards.mjs), and the fitting room's camp backdrop draws today's Arena wall

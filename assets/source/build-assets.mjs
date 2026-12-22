@@ -212,7 +212,7 @@ for (const id of expeditionIds) {
 }
 for (const [id, def] of Object.entries(PROP_ANIMATIONS)) {
   for (const key of ['camp-props', ...expeditionIds]) {
-    if (id === 'torch' && key !== 'camp-props') continue;
+    if (id !== 'campfire' && key !== 'camp-props') continue;
     animations[`prop-${key}-${id}`] = { atlas: key, frames: def.frames, durationsMs: def.durationsMs, loop: true };
   }
 }

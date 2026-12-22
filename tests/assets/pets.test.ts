@@ -26,8 +26,9 @@ const UNCHANGED_OUTPUTS = {
   // Meadow Task 4 (2.0.4): the practice stations' dummies are now `dummy-crimson` and `dummy-teal` (sortY 16); nothing
   // else in the map changed. Was 3094df2b…. Meadow Task 6 moved the camp to the Meadow layout (every placement, path, zone
   // station and decal of the approved preview). Was 09a9525c…. Meadow Task 7 gave each of the 12 beds its blanket frame
-  // (`cover`); nothing else in the map changed. Was f094f03c….
-  'camp/map.json': '23d48b06625c2f6e35687089381a288bde8ca4f14df5b878fca648de55afe5c3',
+  // (`cover`); nothing else in the map changed. Was f094f03c…. Patch 2.0.6 gave the fountain its running water (`animation`);
+  // nothing else in the map changed. Was 23d48b06….
+  'camp/map.json': '50d3b1eae649ec8b948f94182e9461d3454d10ea15c8b3b848eee6ffaf464a36',
   // Meadow Task 3 (2.0.4) appended the Meadow halls, towers, gate, fountain and flags to the camp props page; today's 55
   // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json). Task 4 redrew the palisade and
   // the beds in place and appended the rails, blankets, dummies, trees, bushes and ground decals; today's 62 other frames
@@ -39,9 +40,11 @@ const UNCHANGED_OUTPUTS = {
   // decals (the island's cliffs, the gate bridge, tree and cot shadows) and the near rail's post-less span (`rail-*-span`).
   // Was ae2c269a33… (png) and 6412e734… (json). The final review dropped the frames nothing drew (the crate, the sacks,
   // today's Arena gate posts and the three trees the layout leaves out); the 115 others kept their pixels and entries (only
-  // their places on the page moved). Was 5bf91422b5… (png) and d9c74576… (json).
-  'camp/props.84ec117f0b.png': '84ec117f0bb2226cc36656d894726271e91306ab0fa26332fa9e5fcd93f24efc',
-  'camp/props.json': '35c6c84f5c1a1de909822c703926940a832d6a3244fc9835e80b465cd560febb',
+  // their places on the page moved). Was 5bf91422b5… (png) and d9c74576… (json). Patch 2.0.6 redrew the fountain's water and
+  // appended its 11 further frames (`fountain/<frame>`); the 114 others kept their pixels and entries (only their places on
+  // the page moved). Was 84ec117f0b… (png) and 35c6c84f… (json).
+  'camp/props.352cb778c6.png': '352cb778c65726f6e88fb1737e87f179b4e94c99aadd2f78ff8a5ad7022b1c26',
+  'camp/props.json': '04b31597bd02150515830037e904bef030476c7a91987a9d6f1f4c5766b4f405',
   // Meadow Task 6 (2.0.4): the camp tiles are the Meadow ground (grass and worn paths in the preview's colours). Was
   // ceaf9f6a97… (png) and 24de619f… (json).
   'camp/tiles.d089aeea66.png': 'd089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd',

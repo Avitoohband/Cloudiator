@@ -334,13 +334,13 @@ describe('camp capacity (Meadow preservation pins)', () => {
     expect(spots.some(s => s.x + s.y > cx + cy)).toBe(true);
   });
 
-  it('animates only torches and the campfire', () => {
+  it('animates only the torches, the campfire and the fountain', () => {
     const animated = camp.props.filter(p => p.animation);
     expect(animated.length).toBeGreaterThan(0);
     for (const p of animated) {
       const def = manifest.animations[`prop-${camp.propsAtlas}-${p.animation}`];
       expect(def, `${p.id} animation ${p.animation}`).toBeDefined();
-      for (const f of def.frames) expect(/^(torch|campfire)\//.test(f), `${p.id} frame ${f}`).toBe(true);
+      for (const f of def.frames) expect(/^((torch|campfire)\/|fountain(\/|$))/.test(f), `${p.id} frame ${f}`).toBe(true);
     }
   });
 });

@@ -5,6 +5,7 @@ import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom } from '../tools/random.mjs';
 import { OUTSIDE } from './outside.mjs';
 import { toPropCanvas } from '../tools/pixel-context.mjs';
+import { FOUNTAIN_FRAME_MS, FOUNTAIN_NAMES } from './meadow-structures.mjs';
 
 const shade = PixelCanvas.shade;
 const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -475,7 +476,9 @@ export function renderExpeditionProps(id) {
   ];
 }
 
+/** `build-assets.mjs` gives the campfire's to every map; the torch and the fountain stand only in the camp. */
 export const PROP_ANIMATIONS = {
   torch: { frames: ['torch/0', 'torch/1', 'torch/2'], durationsMs: [140, 120, 160] },
   campfire: { frames: ['campfire/0', 'campfire/1', 'campfire/2'], durationsMs: [130, 150, 120] },
+  fountain: { frames: FOUNTAIN_NAMES, durationsMs: FOUNTAIN_NAMES.map(() => FOUNTAIN_FRAME_MS) },
 };

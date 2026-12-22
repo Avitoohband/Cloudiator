@@ -4,7 +4,8 @@
 // The preview's drawing code is copied verbatim. Edits: canvas construction goes through `sprite` and `ink` from
 // meadow-kit.mjs (Node pixel contexts, not DOM canvases); the gate sprite, inline in world.js `createWorld`, is wrapped in
 // `gateSprite()` with a canvas 24 px taller (272), so the near pillar's foot is drawn whole; the functions are exported. Every seed is fixed in the preview code (no Math.random), so the output is
-// deterministic. `pillar` is copied with them because `flagStyle`, `pool` and the gate sprite draw with it.
+// deterministic. `pillar` is copied with them because `flagStyle`, `pool` and the gate sprite draw with it. Patch 2.0.6 redrew
+// the water of `pool` to run (12 frames); its stone is the preview's.
 // `renderMeadowStructures()` turns the sprites into camp prop frames (art only: Task 6 places them).
 import { ink, sprite, spriteFrame } from './meadow-kit.mjs';
 
@@ -528,30 +529,94 @@ function fortressTower(red=true){
   path([[-8,-87],[-8,-49],[0,-41],[9,-51],[9,-88]],hi);diamond(0,-66,6,10,'#f0ab43');diamond(0,-66,3,6,'#fff0a6')
  })
 }
-function pool(){
- return sprite(185,170,92,113,g=>{
-  const {oval,rect,poly,line,int,dot,diamond}=ink(g);
-  function basin(y,w){
-   const h=Math.round(w*.47);
-   for(const [d,c] of [[8,'#6a4243'],[6,'#a16a52'],[3,'#c99262'],[1,'#ffda8e'],[0,'#98604e']])oval(0,y+d,w,h,c);
-   oval(0,y,w-1,h-1,'#fbe3b0');oval(0,y,w-6,h-4,'#8b6456');oval(0,y+2,w-8,h-6,'#486a71');oval(-2,y+3,w-11,h-8,'#50bcb8');oval(-3,y+4,w-15,h-10,'#6dd3c5');
-   for(let n=0;n<14;n++){let a=n/7*Math.PI;line(Math.cos(a)*w,y+Math.sin(a)*h,Math.cos(a)*(w-6),y+Math.sin(a)*(h-4),'#946455')}
-  }
-  basin(2,78);
-  for(let i=0;i<56;i++){const a=int(-61,61),d=int(-22,22);if(Math.hypot(a,2*d)<58)rect(a,d,int(1,8),1,'#d9f6d1')}
-  pillar(g,0,4,38,1);basin(-37,39);
-  pillar(g,0,-37,28,.9);diamond(0,-75,10,18,'#9d5c2c','#683743');diamond(-1,-78,8,13,'#ffc95a');diamond(-2,-79,4,9,'#fff7b0')
-  for(const sign of [-1,1]){
-   for(let i=0;i<3;i++){
-    const x=i*15+9,sy=-19-i*4;
-    for(let n=0;n<24;n++){
-     const u=n/23,dx=sign*(x+u*12),dy=sy+u*u*(41-i*3);
-     rect(dx,dy,3,3,'#7cded6');dot(dx,dy,'#efffd7');
-     if(n===23)oval(dx,dy,6,2,'#e9fff3')
+
+/** Patch 2.0.6: the fountain's water runs. Frames in one loop, and how long each shows (Avi, 22 Dec 2026: "Normal"). */
+export const FOUNTAIN_FRAMES = 12;
+export const FOUNTAIN_FRAME_MS = 90;
+/** The loop's frame names: the placed `fountain` is its first frame, the one reduced motion keeps. */
+export const FOUNTAIN_NAMES = Array.from({ length: FOUNTAIN_FRAMES }, (_, frame) => (frame === 0 ? 'fountain' : `fountain/${frame}`));
+/**
+ * The camp fountain at a frame of its loop. The stone, the pillars and the finial are the preview's calls in the preview's order;
+ * the water is redrawn as a function of the frame, and every motion repeats a whole number of times in the loop. Only opaque
+ * pixels inside the basins move, so every frame crops to the same size and anchor.
+ */
+function pool(frame = 0) {
+  const DEEP = '#50bcb8', WATER = '#6dd3c5', FALL = '#7cded6', MINT = '#8bf6d0', PALE = '#cde5d7', FOAM = '#d9f6d1', WHITE = '#efffd7', SPLASH = '#e9fff3';
+  const TAU = Math.PI * 2, frac = v => v - Math.floor(v), t = frac(frame / FOUNTAIN_FRAMES);
+  return sprite(185, 170, 92, 113, g => {
+    const { oval, rect, line, int, dot, diamond } = ink(g);
+    // One pixel ring of an ellipse, drawn only where `keep` allows; `gap` breaks it so it reads as a ripple, not a hoop.
+    const ring = (x, y, rx, ry, c, gap, keep = () => true) => {
+      const n = Math.ceil(TAU * rx * 1.2);
+      for (let i = 0; i < n; i += 1) {
+        const a = i / n * TAU;
+        if (gap(i / n)) continue;
+        const px = Math.round(x + Math.cos(a) * rx), py = Math.round(y + Math.sin(a) * ry);
+        if (keep(px, py)) dot(px, py, c);
+      }
+    };
+    function basin(y, w) {
+      const h = Math.round(w * 0.47);
+      for (const [d, c] of [[8, '#6a4243'], [6, '#a16a52'], [3, '#c99262'], [1, '#ffda8e'], [0, '#98604e']]) oval(0, y + d, w, h, c);
+      oval(0, y, w - 1, h - 1, '#fbe3b0'); oval(0, y, w - 6, h - 4, '#8b6456'); oval(0, y + 2, w - 8, h - 6, '#486a71');
+      oval(-2, y + 3, w - 11, h - 8, DEEP); oval(-3, y + 4, w - 15, h - 10, WATER);
+      for (let n = 0; n < 14; n += 1) { const a = n / 7 * Math.PI; line(Math.cos(a) * w, y + Math.sin(a) * h, Math.cos(a) * (w - 6), y + Math.sin(a) * (h - 4), '#946455'); }
     }
-   }
-  }
- })
+    basin(2, 78);
+    const inLower = (x, y) => Math.hypot(x + 3, (y - 6) * 2.35) < 60;
+    // Where the six streams land: 12 px out from the rim they leave at x = 9 + 15i, y = -19 - 4i.
+    const falls = [-1, 1].flatMap(sign => [0, 1, 2].map(i => ({ sign, i, x: sign * (i * 15 + 21), y: -19 - i * 4 + 41 - i * 3 })));
+    // Slow rings travel out from every landing spot over the whole pool.
+    for (const f of falls) for (const k of [0, 0.5]) {
+      const p = frac(t + k + f.i * 0.29 + (f.sign > 0 ? 0.13 : 0));
+      const r = 7 + p * 17;
+      ring(f.x, f.y + 1, r, r * 0.46, p < 0.4 ? PALE : MINT, u => frac(u * 5 + f.i * 0.2) < 0.2 + p * 0.55, inLower);
+    }
+    // The preview's glints, each drifting a pixel or two and fading in and out in its own time.
+    for (let i = 0; i < 56; i += 1) {
+      const a = int(-61, 61), d = int(-22, 22), w = int(1, 8), phase = frac(i * 0.381966);
+      if (Math.hypot(a, 2 * d) >= 58) continue;
+      const s = Math.sin((t + phase) * TAU);
+      if (s < -0.35) continue;
+      const width = Math.max(1, Math.round(w * (0.45 + 0.55 * s)));
+      rect(a + Math.round(Math.cos((t + phase) * TAU) * 1.4), d, width, 1, s > 0.45 ? FOAM : MINT);
+    }
+    pillar(g, 0, 4, 38, 1); basin(-37, 39);
+    // The upper pool wells up around the pillar and runs to the rim.
+    const inUpper = (x, y) => Math.hypot(x + 2, (y + 33) * 2.3) < 23;
+    for (const k of [0, 1 / 3, 2 / 3]) {
+      const p = frac(t + k), r = 11 + p * 13;
+      ring(-1, -34, r, r * 0.45, p < 0.6 ? FOAM : MINT, u => frac(u * 6 + k) < 0.25 + p * 0.4, inUpper);
+    }
+    pillar(g, 0, -37, 28, 0.9); diamond(0, -75, 10, 18, '#9d5c2c', '#683743'); diamond(-1, -78, 8, 13, '#ffc95a'); diamond(-2, -79, 4, 9, '#fff7b0');
+    for (const f of falls) {
+      const { sign, i } = f, x0 = i * 15 + 9, y0 = -19 - i * 4, drop = 41 - i * 3;
+      const at = u => [sign * (x0 + u * 12), y0 + u * u * drop];
+      const own = i * 0.37 + (sign > 0 ? 0.19 : 0);
+      // The stream: a body that never breaks, and bright beads that run down it twice in a loop.
+      const steps = 46;
+      for (let n = 0; n <= steps; n += 1) {
+        const u = n / steps, [x, y] = at(u);
+        rect(x, y, 3, 3, FALL);
+      }
+      for (let n = 0; n <= steps; n += 1) {
+        const u = n / steps, [x, y] = at(u);
+        // The beads are packed closer at the rim and stretch on the way down, as falling water speeds up.
+        const bead = frac(Math.pow(u, 0.8) * 2.5 - t * 2 + own), lead = sign > 0 ? 1 : 0;
+        if (bead < 0.5) rect(x + lead, y, 2, 1, bead < 0.32 ? WHITE : FOAM);
+        else if (bead < 0.74) dot(x + lead + (sign > 0 ? 1 : 0), y, FOAM);
+      }
+      // Where it lands: a foam patch that breathes, and four drops thrown up in turn.
+      const beat = Math.sin((t * 2 + own) * TAU);
+      oval(f.x, f.y, 7 + (beat > 0.2 ? 1 : 0), 2, PALE);
+      oval(f.x + (beat > 0 ? 1 : -1), f.y, 5 + (beat > 0.2 ? 1 : 0), 2, SPLASH);
+      for (let k = 0; k < 4; k += 1) {
+        const p = frac(t * 2 + own + k * 0.25), side = k % 2 ? 1 : -1, reach = 5 + (k * 7 + i * 3) % 5;
+        const y = f.y - 1 - Math.sin(p * Math.PI) * (5 + (k + i) % 3 * 2);
+        if (p < 0.85) dot(f.x + side * (2 + p * reach), y, p < 0.6 ? SPLASH : PALE);
+      }
+    }
+  });
 }
 
 // ---- world.js, lines 154-171: the gate sprite, inline in createWorld there, wrapped in a function here. Its canvas is 272 px
@@ -605,7 +670,7 @@ export function renderMeadowStructures() {
     spriteFrame('tower-watch', fortressTower(false), { footprint: { w: 2, d: 2 }, anchorAt: [76, 160], occludes: true }),
     spriteFrame('gate-tower', fortressTower(true), { footprint: { w: 1, d: 1 }, anchorAt: [76, 176], occludes: true, light: { radius: 4, color: 'fire2' } }),
     spriteFrame('gate-arch-meadow', gateSprite(), { footprint: { w: 1, d: 3 }, anchorAt: [160, 184], occludes: true, walkable: true, layer: 'foreground', sortY: 9999 }),
-    spriteFrame('fountain', pool(), { footprint: { w: 3, d: 3 }, anchorAt: [92, 65], occludes: true }),
+    ...FOUNTAIN_NAMES.map((name, frame) => spriteFrame(name, pool(frame), { footprint: { w: 3, d: 3 }, anchorAt: [92, 65], occludes: true })),
     spriteFrame('flag-teal', flagStyle(1, true), { footprint: { w: 1, d: 1 }, anchorAt: [42, 115], occludes: true }),
     spriteFrame('flag-crimson', flagStyle(0, true), { footprint: { w: 1, d: 1 }, anchorAt: [42, 115], occludes: true }),
   ];

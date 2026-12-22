@@ -340,7 +340,7 @@ export function buildCamp(propMeta, { art, greenery = [], groundDecals = [], npc
   // The watch house, the preview's (839, 847): tile (39.6, 13.4).
   b.place('hall-barracks', 38, 12);
   // The fountain, the preview's spring (0, 332): tile (10.4, 10.4).
-  b.place('fountain', 9, 9);
+  b.place('fountain', 9, 9, { animation: 'fountain' });
   // The house, the preview's (−166, 1136): tile (32.9, 38.1). It is the camp-homes atlas's `home-entrance` (the scene adds
   // it); its footprint is closed here and its window lamp, the barracks hall's, lit.
   for (let y = CAMP_HOME.y; y < CAMP_HOME.y + CAMP_HOME.d; y += 1) for (let x = CAMP_HOME.x; x < CAMP_HOME.x + CAMP_HOME.w; x += 1) {

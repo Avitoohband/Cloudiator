@@ -743,6 +743,28 @@ test.describe('living isometric camp', () => {
     for (const id of covering) expect(restored.get(id), id).toBe(1);
   });
 
+  // Patch 2.0.6: the fountain's water runs on the camp's clock, one loop in 1,080 ms.
+  for (const reduced of [false, true]) test(reduced ? 'keeps the fountain still for reduced motion' : 'runs the fountain\'s water', async ({ page }) => {
+    if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCamp(page);
+    const LOOP_MS = 1_080, start = Math.ceil((SLOT_MS * 373_248 + 600_000) / LOOP_MS) * LOOP_MS;
+    // An empty camp with its clock held, so nothing else can move in front of the lower pool.
+    await page.evaluate(ms => { const camp = window.__cloudiatorCamp!; camp.freezeClock(ms); camp.setWorld({ ...camp.world()!, revision: 'fountain', actors: [] }); }, start);
+    await page.evaluate(() => window.__cloudiatorCamp!.centerOn(10.5, 10.5, 1));
+    const pool = async (ms: number) => {
+      await page.evaluate(at => window.__cloudiatorCamp!.freezeClock(at), ms);
+      await nextFrames(page);
+      const { camera } = await campState(page), { x, y } = worldToScreen(9, 9), canvas = page.locator('canvas').first();
+      const box = (await canvas.boundingBox())!, left = box.x + (x - camera.worldView.x) * camera.zoom, top = box.y + (y - camera.worldView.y) * camera.zoom;
+      // The lower pool's front, from the fountain's anchor: 50 px each side, 45 to 80 px below.
+      return (await page.screenshot({ clip: { x: left - 50 * camera.zoom, y: top + 45 * camera.zoom, width: 100 * camera.zoom, height: 35 * camera.zoom } })).toString('base64');
+    };
+    const first = await pool(start), later = [];
+    for (const step of [3, 6, 9]) later.push(await pool(start + step * 90));
+    expect(new Set([first, ...later]).size).toBe(reduced ? 1 : 4);
+    expect(await pool(start + LOOP_MS)).toBe(first);
+  });
+
   test('darkens the evening and lights the torches', async ({ page }, testInfo) => {
     await openCamp(page);
     const slot = await page.evaluate(() => window.__cloudiatorCamp!.world()!.slotIndex);

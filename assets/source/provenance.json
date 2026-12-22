@@ -531,8 +531,8 @@
     },
     {
       "file": "camp/map.json",
-      "sha256": "23d48b06625c2f6e35687089381a288bde8ca4f14df5b878fca648de55afe5c3",
-      "bytes": 78302,
+      "sha256": "50d3b1eae649ec8b948f94182e9461d3454d10ea15c8b3b848eee6ffaf464a36",
+      "bytes": 78325,
       "source": "generated",
       "generator": "assets/source/generators/maps.mjs",
       "inputs": [
@@ -560,9 +560,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "camp/props.84ec117f0b.png",
-      "sha256": "84ec117f0bb2226cc36656d894726271e91306ab0fa26332fa9e5fcd93f24efc",
-      "bytes": 315154,
+      "file": "camp/props.352cb778c6.png",
+      "sha256": "352cb778c65726f6e88fb1737e87f179b4e94c99aadd2f78ff8a5ad7022b1c26",
+      "bytes": 339202,
       "source": "generated",
       "generator": "assets/source/generators/props.mjs",
       "inputs": [
@@ -586,8 +586,8 @@
     },
     {
       "file": "camp/props.json",
-      "sha256": "35c6c84f5c1a1de909822c703926940a832d6a3244fc9835e80b465cd560febb",
-      "bytes": 45916,
+      "sha256": "04b31597bd02150515830037e904bef030476c7a91987a9d6f1f4c5766b4f405",
+      "bytes": 49767,
       "source": "generated",
       "generator": "assets/source/generators/props.mjs",
       "inputs": [

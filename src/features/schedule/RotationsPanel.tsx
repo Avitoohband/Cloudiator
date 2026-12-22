@@ -484,7 +484,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
         <button id={`${panelId}-raid-${entry.slotIndex}`} type="button" onClick={event => raidManagement.open(raid.content,
           event.currentTarget.id, dateId)}>View schedule</button>);
     // 2.0.6 Task 23: a future booked slot is locked; the part of the Schedule's own trip also has its picture, its name and its exit.
-    const lockedLook = upcoming && booked(entry);
+    // Rules v4 only: before it the booked slot is the plain card it was (source chip, "Replaces ...", no picture, no exit).
+    const lockedLook = modern && upcoming && booked(entry);
     const tripHere = lockedLook && calendarTrip && partOfTrip(entry, calendarTrip.trip) ? calendarTrip.trip : null;
     const exitButton = tripHere?.exit && entry.slotIndex === tripHere.slotIndex && calendarTrip
       && <ExitButton label={tripHere.exit} disabled={busy} onExit={opener => leaveTrip(calendarTrip, entry.slotIndex, opener)} />;
@@ -734,7 +735,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
             <p>Day 1 follows Day 3.</p>
             {/* A waiting edit of the rotation in use: not a switch, the rotation stays in use. */}
             {!draft && read.active && read.pending?.days && <p role="status" className={`${styles.notice} ${styles.success}`}>{`Rotation changes start ${nextAt}.`}</p>}
-            {calendarTrip && !draft && <TripBox trip={calendarTrip.trip} when={calendarTrip.when} onView={opener => viewTrip(calendarTrip, opener)}
+            {modern && calendarTrip && !draft && <TripBox trip={calendarTrip.trip} when={calendarTrip.when} onView={opener => viewTrip(calendarTrip, opener)}
               onExit={calendarTrip.trip.exit ? opener => leaveTrip(calendarTrip, null, opener) : undefined} />}
             <div role="group" aria-label="Rotation days" className={styles.days}>{[0, 1, 2].map(position => <button id={`${panelId}-day-${position}`} type="button" key={position} aria-pressed={day === position}
               disabled={busy} onClick={() => setDay(position)}>Day {position + 1}{plan.today === position + 1 && <>{' '}<span className={styles.today}>Today</span></>}</button>)}</div>

@@ -40,6 +40,9 @@ import { ItemHeading, ItemIcon } from '../inventory/ItemPresentation';
 import { joinsStack, type StackTile } from '../inventory/stacks';
 import { slotTimeText } from '../schedule/slot-time';
 import { useMinuteNow } from '../schedule/use-minute-now';
+import { playSound, preloadSound } from '../audio/sound';
+import type { EffectId } from '../audio/sound-manifest';
+import { wearSound } from '../audio/wear-sound';
 import { useOutcomeFocus } from '../shell/focus-lost';
 import { menuZoom } from '../shell/menu-zoom';
 import {
@@ -117,7 +120,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
    * pointer and the click was lost (it landed on their common parent).
    */
   const [pressing, setPressing] = useState(false);
-  const attempt = useRef<GearCommand | null>(null), success = useRef(''), sending = useRef(false), mounted = useRef(false);
+  const attempt = useRef<GearCommand | null>(null), cue = useRef<EffectId | null>(null), success = useRef(''), sending = useRef(false), mounted = useRef(false);
   const nowMs = useMinuteNow(clock), clockMode = useClockMode();
   const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * RULES_V1.clock.slotMs, nowMs, clockMode) : '';
   const load = equipmentLoad(owner, next), loadIsNext = nextBuildDiffers(owner);
@@ -129,6 +132,10 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   const covered = open !== null;
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // 2.0.6 Task 18: the sounds this section's buttons can make are loaded before the first press (Undo, Remove and Cancel changes take off; the
+  // chosen piece's Wear is its group's), so the first press of a visit is heard.
+  useEffect(() => { preloadSound('take-off'); }, []);
+  useEffect(() => { const piece = pieceOf(chosen); if (piece) preloadSound(wearSound(piece)); }, [chosen, inventory]);
   useEffect(() => { onPicking?.(open !== null); }, [open, onPicking]);
   useEffect(() => { if (open === null && stale && !pressing) { setStale(false); setOutcome(null); setRetry(false); } }, [open, stale, pressing]);
   useEffect(() => () => onPicking?.(false), [onPicking]);
@@ -209,16 +216,19 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   }, [open, compact, onPicking]);
 
   /** Sends a gear command as the Inventory does: an identical retry keeps its operation id; a refusal reloads what it must. */
-  async function send(intent: GearCommand, done: string) {
+  async function send(intent: GearCommand, done: string, sound?: EffectId) {
     if (sending.current) return;
     if (preview) { setOutcome({ role: 'status', text: 'Gear changes are unavailable in this preview.' }); return; }
     const comparable = ({ operationId: _id, ...rest }: GearCommand) => JSON.stringify(rest);
     const command = attempt.current && comparable(attempt.current) === comparable(intent) ? attempt.current : intent;
     begin();
+    // The sound follows the button's word (2.0.6 Task 18); a Retry sends the same command and keeps the first press's sound.
+    if (sound) cue.current = sound;
     success.current = done; attempt.current = command; sending.current = true;
     setBusy(true); setOutcome(null); setRetry(false); setStale(false);
     try {
       const result = await gateway.command(command);
+      if (result.ok && cue.current) playSound(cue.current);
       if (!mounted.current) return;
       if (result.ok) {
         await refresh();
@@ -252,13 +262,13 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     const done = command.kind === 'cancel-build' ? 'Back to your current gear. No gear change is queued.'
       : wearState(owner, item) === 'leaving' ? `${itemName(item)} stays worn.` : `${itemName(item)} will be worn from the next slot.${left > 0 ? ` ${left} left in the stack.` : ''}`;
     closePicker(open);
-    void send(command, done);
+    void send(command, done, wearSound(item));
   }
   function remove(slot: EquipmentSlot) {
     if (sending.current) return;
     const command = removeCommand(owner, slot);
     closePicker(slot);
-    void send(command, command.kind === 'cancel-build' ? 'Back to your current gear. No gear change is queued.' : `${SLOT_NAMES[slot]} will be emptied from the next slot.`);
+    void send(command, command.kind === 'cancel-build' ? 'Back to your current gear. No gear change is queued.' : `${SLOT_NAMES[slot]} will be emptied from the next slot.`, 'take-off');
   }
   function undo(slot: EquipmentSlot) {
     if (sending.current) return;
@@ -267,13 +277,13 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     const stacked = !!item && joinsStack(owner, item);
     if (open) closePicker(slot); else setFocusTo(slot);
     void send(undoCommand(owner, slot), stacked ? `Swap undone. ${itemName(item)} is back in the stack.`
-      : `Swap undone. ${back ? `${itemName(back)} stays worn` : `${SLOT_NAMES[slot]} stays empty`}.`);
+      : `Swap undone. ${back ? `${itemName(back)} stays worn` : `${SLOT_NAMES[slot]} stays empty`}.`, 'take-off');
   }
   function cancel() {
     if (sending.current) return;
     // The box leaves with the queue: by keyboard, the outcome takes the focus (`useOutcomeFocus`). An open picker closes so it is seen.
     if (open) { setOpen(null); setChosen(null); setStop(null); setPeek(null); }
-    void send(cancelGearCommand(owner), keepsOtherChanges(owner) ? 'Gear changes canceled. Your other queued build changes are kept.' : 'Gear changes canceled.');
+    void send(cancelGearCommand(owner), keepsOtherChanges(owner) ? 'Gear changes canceled. Your other queued build changes are kept.' : 'Gear changes canceled.', 'take-off');
   }
   /** Arrow keys move the focus over the grid (rows by the tiles' positions); Home and End go to its ends. Enter or Space chooses. */
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {

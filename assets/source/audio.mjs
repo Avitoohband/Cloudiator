@@ -67,4 +67,48 @@ export const audioSources = {
     sourceFile: 'RPG Sound Pack/battle/magic1.wav',
     sha256: 'ae94570d8fb918f528ab911c06ee249de441775ad442bad12073658f312ae12a',
   },
+  // 2.0.6 Task 18 (Avi heard and approved each file on 22 Dec): wearing, taking off, selling, salvaging and discarding. Each is a short
+  // mix of the pack's own recordings (`mixedFrom`), encoded once; the bytes are used as approved and never encoded again.
+  'wear-metal': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/metal-small1.wav + RPG Sound Pack/inventory/metal-ringing.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/metal-small1.wav', 'RPG Sound Pack/inventory/metal-ringing.wav'],
+    sha256: '358e0c3b8957a1e079751057b1c5741866b0f3a28e87dc608419621ecceaccab',
+  },
+  'wear-wood': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/wood-small.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/wood-small.wav'],
+    sha256: 'e20a7f3783ad4fb59cc76c17002f62bb451a5e96f5bce585824e714b2fb3ae9c',
+  },
+  'wear-plate': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/chainmail1.wav + RPG Sound Pack/inventory/metal-small2.wav + RPG Sound Pack/inventory/metal-small3.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/chainmail1.wav', 'RPG Sound Pack/inventory/metal-small2.wav', 'RPG Sound Pack/inventory/metal-small3.wav'],
+    sha256: '6b75bb74f004bc25f29017e6e662f2d9f742bc811ab201bbe053a81f1f321f56',
+  },
+  'take-off': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/cloth-heavy.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/cloth-heavy.wav'],
+    sha256: '49cfbc812f1edc463f8a195240128878d82603fbc5920370312a09f0baf0dac7',
+  },
+  'sell': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/coin3.wav + RPG Sound Pack/inventory/coin.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/coin3.wav', 'RPG Sound Pack/inventory/coin.wav'],
+    sha256: '2a4f2a746f2934e7f2b3e52d458e5e56356086a0b06da8346a01cd9e800fad27',
+  },
+  'salvage': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/metal-small3.wav + RPG Sound Pack/inventory/armor-light.wav + RPG Sound Pack/inventory/metal-small2.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/metal-small3.wav', 'RPG Sound Pack/inventory/armor-light.wav', 'RPG Sound Pack/inventory/metal-small2.wav'],
+    sha256: 'fd96a968834c37ca116f7ee42a602c4a20f633d075e13a454ac567964d226b1f',
+  },
+  'discard': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/cloth.wav + RPG Sound Pack/inventory/wood-small.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/cloth.wav', 'RPG Sound Pack/inventory/wood-small.wav'],
+    sha256: '4ee97339e6561fcdf7890834dbd421c8e20422bdd6b8482726abdac83c758f04',
+  },
 };

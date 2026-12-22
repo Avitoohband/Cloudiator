@@ -18242,7 +18242,14 @@
   "potion": "audio/potion.f896b4f3a1.mp3",
   "ui-click": "audio/ui-click.d585c0c3fb.mp3",
   "reward": "audio/reward.dbd9bf78ef.mp3",
-  "level-up": "audio/level-up.ae94570d8f.mp3"
+  "level-up": "audio/level-up.ae94570d8f.mp3",
+  "wear-metal": "audio/wear-metal.358e0c3b89.mp3",
+  "wear-wood": "audio/wear-wood.e20a7f3783.mp3",
+  "wear-plate": "audio/wear-plate.6b75bb74f0.mp3",
+  "take-off": "audio/take-off.49cfbc812f.mp3",
+  "sell": "audio/sell.2a4f2a746f.mp3",
+  "salvage": "audio/salvage.fd96a96883.mp3",
+  "discard": "audio/discard.4ee97339e6.mp3"
  },
  "maps": [
   {
@@ -18578,6 +18585,26 @@
    "command": "FFmpeg, see assets/source/README.md"
   },
   {
+   "file": "audio/discard.4ee97339e6.mp3",
+   "sha256": "4ee97339e6561fcdf7890834dbd421c8e20422bdd6b8482726abdac83c758f04",
+   "bytes": 6687,
+   "source": "RPG Sound Pack",
+   "sourceUrl": "https://opengameart.org/content/rpg-sound-pack",
+   "author": "artisticdude",
+   "license": "CC0-1.0",
+   "archiveUrl": "https://opengameart.org/sites/default/files/rpg_sound_pack.zip",
+   "archiveBytes": 12465564,
+   "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
+   "sourceFile": "RPG Sound Pack/inventory/cloth.wav + RPG Sound Pack/inventory/wood-small.wav",
+   "mixedFrom": [
+    "RPG Sound Pack/inventory/cloth.wav",
+    "RPG Sound Pack/inventory/wood-small.wav"
+   ],
+   "generator": "assets/source/audio.mjs",
+   "inputs": [],
+   "command": "FFmpeg, see assets/source/README.md"
+  },
+  {
    "file": "audio/dungeon-music.d73243348e.mp3",
    "sha256": "d73243348e88a4924ec9ddb32b6a0205e4572acc6bcb4a42dcb79dd223fa4c69",
    "bytes": 432576,
@@ -18656,6 +18683,66 @@
    "command": "FFmpeg, see assets/source/README.md"
   },
   {
+   "file": "audio/salvage.fd96a96883.mp3",
+   "sha256": "fd96a968834c37ca116f7ee42a602c4a20f633d075e13a454ac567964d226b1f",
+   "bytes": 6478,
+   "source": "RPG Sound Pack",
+   "sourceUrl": "https://opengameart.org/content/rpg-sound-pack",
+   "author": "artisticdude",
+   "license": "CC0-1.0",
+   "archiveUrl": "https://opengameart.org/sites/default/files/rpg_sound_pack.zip",
+   "archiveBytes": 12465564,
+   "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
+   "sourceFile": "RPG Sound Pack/inventory/metal-small3.wav + RPG Sound Pack/inventory/armor-light.wav + RPG Sound Pack/inventory/metal-small2.wav",
+   "mixedFrom": [
+    "RPG Sound Pack/inventory/metal-small3.wav",
+    "RPG Sound Pack/inventory/armor-light.wav",
+    "RPG Sound Pack/inventory/metal-small2.wav"
+   ],
+   "generator": "assets/source/audio.mjs",
+   "inputs": [],
+   "command": "FFmpeg, see assets/source/README.md"
+  },
+  {
+   "file": "audio/sell.2a4f2a746f.mp3",
+   "sha256": "2a4f2a746f2934e7f2b3e52d458e5e56356086a0b06da8346a01cd9e800fad27",
+   "bytes": 6060,
+   "source": "RPG Sound Pack",
+   "sourceUrl": "https://opengameart.org/content/rpg-sound-pack",
+   "author": "artisticdude",
+   "license": "CC0-1.0",
+   "archiveUrl": "https://opengameart.org/sites/default/files/rpg_sound_pack.zip",
+   "archiveBytes": 12465564,
+   "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
+   "sourceFile": "RPG Sound Pack/inventory/coin3.wav + RPG Sound Pack/inventory/coin.wav",
+   "mixedFrom": [
+    "RPG Sound Pack/inventory/coin3.wav",
+    "RPG Sound Pack/inventory/coin.wav"
+   ],
+   "generator": "assets/source/audio.mjs",
+   "inputs": [],
+   "command": "FFmpeg, see assets/source/README.md"
+  },
+  {
+   "file": "audio/take-off.49cfbc812f.mp3",
+   "sha256": "49cfbc812f1edc463f8a195240128878d82603fbc5920370312a09f0baf0dac7",
+   "bytes": 3552,
+   "source": "RPG Sound Pack",
+   "sourceUrl": "https://opengameart.org/content/rpg-sound-pack",
+   "author": "artisticdude",
+   "license": "CC0-1.0",
+   "archiveUrl": "https://opengameart.org/sites/default/files/rpg_sound_pack.zip",
+   "archiveBytes": 12465564,
+   "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
+   "sourceFile": "RPG Sound Pack/inventory/cloth-heavy.wav",
+   "mixedFrom": [
+    "RPG Sound Pack/inventory/cloth-heavy.wav"
+   ],
+   "generator": "assets/source/audio.mjs",
+   "inputs": [],
+   "command": "FFmpeg, see assets/source/README.md"
+  },
+  {
    "file": "audio/ui-click.d585c0c3fb.mp3",
    "sha256": "d585c0c3fb14093f6be9ae515a7674e7ee7021f7b9ebbe9b429eb284460c0bd7",
    "bytes": 1536,
@@ -18667,6 +18754,66 @@
    "archiveBytes": 12465564,
    "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
    "sourceFile": "RPG Sound Pack/interface/interface1.wav",
+   "generator": "assets/source/audio.mjs",
+   "inputs": [],
+   "command": "FFmpeg, see assets/source/README.md"
+  },
+  {
+   "file": "audio/wear-metal.358e0c3b89.mp3",
+   "sha256": "358e0c3b8957a1e079751057b1c5741866b0f3a28e87dc608419621ecceaccab",
+   "bytes": 7732,
+   "source": "RPG Sound Pack",
+   "sourceUrl": "https://opengameart.org/content/rpg-sound-pack",
+   "author": "artisticdude",
+   "license": "CC0-1.0",
+   "archiveUrl": "https://opengameart.org/sites/default/files/rpg_sound_pack.zip",
+   "archiveBytes": 12465564,
+   "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
+   "sourceFile": "RPG Sound Pack/inventory/metal-small1.wav + RPG Sound Pack/inventory/metal-ringing.wav",
+   "mixedFrom": [
+    "RPG Sound Pack/inventory/metal-small1.wav",
+    "RPG Sound Pack/inventory/metal-ringing.wav"
+   ],
+   "generator": "assets/source/audio.mjs",
+   "inputs": [],
+   "command": "FFmpeg, see assets/source/README.md"
+  },
+  {
+   "file": "audio/wear-plate.6b75bb74f0.mp3",
+   "sha256": "6b75bb74f004bc25f29017e6e662f2d9f742bc811ab201bbe053a81f1f321f56",
+   "bytes": 9195,
+   "source": "RPG Sound Pack",
+   "sourceUrl": "https://opengameart.org/content/rpg-sound-pack",
+   "author": "artisticdude",
+   "license": "CC0-1.0",
+   "archiveUrl": "https://opengameart.org/sites/default/files/rpg_sound_pack.zip",
+   "archiveBytes": 12465564,
+   "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
+   "sourceFile": "RPG Sound Pack/inventory/chainmail1.wav + RPG Sound Pack/inventory/metal-small2.wav + RPG Sound Pack/inventory/metal-small3.wav",
+   "mixedFrom": [
+    "RPG Sound Pack/inventory/chainmail1.wav",
+    "RPG Sound Pack/inventory/metal-small2.wav",
+    "RPG Sound Pack/inventory/metal-small3.wav"
+   ],
+   "generator": "assets/source/audio.mjs",
+   "inputs": [],
+   "command": "FFmpeg, see assets/source/README.md"
+  },
+  {
+   "file": "audio/wear-wood.e20a7f3783.mp3",
+   "sha256": "e20a7f3783ad4fb59cc76c17002f62bb451a5e96f5bce585824e714b2fb3ae9c",
+   "bytes": 4179,
+   "source": "RPG Sound Pack",
+   "sourceUrl": "https://opengameart.org/content/rpg-sound-pack",
+   "author": "artisticdude",
+   "license": "CC0-1.0",
+   "archiveUrl": "https://opengameart.org/sites/default/files/rpg_sound_pack.zip",
+   "archiveBytes": 12465564,
+   "archiveSha256": "f80754a9c04854e30c9da89d0186540ad097309d98b41387b6e83029e2601421",
+   "sourceFile": "RPG Sound Pack/inventory/wood-small.wav",
+   "mixedFrom": [
+    "RPG Sound Pack/inventory/wood-small.wav"
+   ],
    "generator": "assets/source/audio.mjs",
    "inputs": [],
    "command": "FFmpeg, see assets/source/README.md"

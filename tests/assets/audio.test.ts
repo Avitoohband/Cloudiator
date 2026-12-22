@@ -8,11 +8,12 @@ import { forbiddenMaterial } from '../../scripts/release-scan.mjs';
 
 const publicAssets = join(__dirname, '..', '..', 'public', 'assets');
 const music = ['camp-music', 'arena-music', 'dungeon-music'] as const;
-const effects = ['hit', 'crit', 'potion', 'ui-click', 'reward', 'level-up'] as const;
+/** 2.0.6 Task 18: seven more, for wearing, taking off, selling, salvaging and discarding (CC0 pack pieces, mixed and approved by Avi). */
+const effects = ['hit', 'crit', 'potion', 'ui-click', 'reward', 'level-up', 'wear-metal', 'wear-wood', 'wear-plate', 'take-off', 'sell', 'salvage', 'discard'] as const;
 /** Patch 2.0.2: an effect that plays another's file until it gets its own (a new friend request rings the reward chime until 2.1). */
 const shared = ['friend-request'] as const;
 
-it('ships all nine sounds with matching content names, provenance and download budgets', () => {
+it('ships all sixteen sounds with matching content names, provenance and download budgets', () => {
   const manifest = loadAssetManifest();
   expect(Object.keys(SOUND_MANIFEST).sort()).toEqual([...music, ...effects, ...shared].sort());
   expect(Object.keys(manifest.audio ?? {}).sort()).toEqual([...music, ...effects].sort());

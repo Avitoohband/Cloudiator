@@ -16,6 +16,9 @@ import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
+import { playSound, preloadSound } from '../audio/sound';
+import type { EffectId } from '../audio/sound-manifest';
+import { tradeSound, wearSound } from '../audio/wear-sound';
 import { slotTimeText } from '../schedule/slot-time';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { ShopPanel } from '../shops/ShopPanel';
@@ -163,6 +166,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   /** What the command in `attempt` says when it succeeds: kept with it, so a retry says the same. */
   const success = useRef('');
   const itemAttempt = useRef<{ item: ItemInstance; rules: Rules } | null>(null);
+  /** The sound the command in `attempt` makes once the server accepts it (2.0.6 Task 18): kept with it, so a Retry makes the same one. */
+  const attemptCue = useRef<EffectId | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const salvageDialog = useRef<HTMLDialogElement>(null), staleSalvageNotice = useRef<HTMLParagraphElement>(null);
   const staleDiscardNotice = useRef<HTMLParagraphElement>(null);
@@ -289,6 +294,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   // trade moves nothing (Task 23.5, `useOutcomeFocus`).
   const { outcome, begin, end, target } = useOutcomeFocus(busy || run !== null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // 2.0.6 Task 18: the sounds the card's buttons can make are loaded when the card shows, so the first press of a visit is heard: Sell,
+  // Salvage, Discard and (for gear) Undo and the piece's own Wear.
+  const shownPiece = selected?.items[0];
+  useEffect(() => {
+    if (!shownPiece) return;
+    for (const cue of ['sell', 'salvage', 'discard'] as const) preloadSound(cue);
+    if (isWearable(shownPiece)) { preloadSound(wearSound(shownPiece)); preloadSound('take-off'); }
+  }, [shownPiece]);
+  useEffect(() => { if (selecting) { preloadSound('sell'); preloadSound('salvage'); } }, [selecting]);
   useLayoutEffect(() => {
     if (confirmation === 'stale') {
       // Close and focus in the same commit. The native dialog may have lost its opener on refresh.
@@ -336,7 +350,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     return () => { observer?.disconnect(); body.style.scrollPaddingBottom = before; };
   }, [barShown]);
   /** `done` is what a gear change says once it is queued or canceled, and `place` where its outcome shows; the trades and the retry say their own. */
-  async function send(intent: Intent | InventoryCommand | GearCommand, done?: string, place?: string, quiet = false): Promise<Sent> {
+  async function send(intent: Intent | InventoryCommand | GearCommand, done?: string, place?: string, quiet = false, cue?: EffectId): Promise<Sent> {
     if (sending.current || (sellLock.current && !quiet)) return null;
     if (preview) { if (place) setWhere(place); setError(''); setRetry(false); setSold(false); setMessage('Actions are unavailable in this preview.'); return null; }
     if (confirmation === 'stale') setConfirmation(null);
@@ -344,6 +358,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const again = attempt.current !== null && comparable(attempt.current) === comparable(intent);
     const command = again && attempt.current ? attempt.current : { ...intent, operationId: crypto.randomUUID() } as InventoryCommand | GearCommand;
     if (done !== undefined) success.current = done; else if (!again) success.current = '';
+    // The sound follows the button's word: a trade's by its command, a gear change's passed in; a Retry keeps the first press's. Never for Buy back.
+    const sound = cue ?? tradeSound(command.kind) ?? (again ? attemptCue.current : null);
+    attemptCue.current = sound;
     if (!again && (command.kind === 'salvage-item' || command.kind === 'forge-upgrade')) {
       const item = owner.inventory.find(item => item.id === command.itemId);
       itemAttempt.current = item ? { item: structuredClone(item), rules } : null;
@@ -356,6 +373,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     if (place) setWhere(place); else if (!gear) setWhere('trade');
     try {
       const result = await gateway.command(command);
+      // Heard once, the moment the server accepts it. A run's pieces are quiet: `runPieces` sounds its first accepted piece.
+      if (result.ok && sound && !quiet) playSound(sound);
       if (!mounted.current) return null;
       if (result.ok) {
         await refresh();
@@ -416,15 +435,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const wearItem = (item: ItemInstance, left = 0) => {
     const command = wearCommand(owner, item.id), state = wearState(owner, item);
     void send(command, command.kind === 'cancel-build' ? 'Back to your current gear. No gear change is queued.'
-      : state === 'leaving' ? `${itemName(item)} stays worn.` : `${itemName(item)} will be worn from the next slot.${left > 0 ? ` ${left} left in the stack.` : ''}`, item.id);
+      : state === 'leaving' ? `${itemName(item)} stays worn.` : `${itemName(item)} will be worn from the next slot.${left > 0 ? ` ${left} left in the stack.` : ''}`, item.id, false, wearSound(item));
   };
   const undoItem = (item: ItemInstance, slot: EquipmentSlot) => {
     const back = pieceOf(worn[slot]);
     // A piece that goes back to a stack says so (the approved wording); a single piece says what stays worn.
     void send(undoCommand(owner, slot), joinsStack(owner, item) ? `Swap undone. ${itemName(item)} is back in the stack.`
-      : `Swap undone. ${back ? `${itemName(back)} stays worn` : `${SLOT_LABELS[slot]} stays empty`}.`, item.id);
+      : `Swap undone. ${back ? `${itemName(back)} stays worn` : `${SLOT_LABELS[slot]} stays empty`}.`, item.id, false, 'take-off');
   };
-  const cancelGear = () => void send(cancelGearCommand(owner), keepsOtherChanges(owner) ? 'Gear changes canceled. Your other queued build changes are kept.' : 'Gear changes canceled.', 'gear');
+  const cancelGear = () => void send(cancelGearCommand(owner), keepsOtherChanges(owner) ? 'Gear changes canceled. Your other queued build changes are kept.' : 'Gear changes canceled.', 'gear', false, 'take-off');
   // Command buttons stay focusable while sending (aria-disabled, guarded against activation): a keyboard player keeps the
   // place in the list, and the button that becomes "Undo" or "Wear" is the one they pressed. Cancel changes leaves with its
   // section and gives the focus to the outcome (`useOutcomeFocus`), as do the trades.
@@ -481,9 +500,12 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       const current = ownerNow.current.inventory.find(other => other.id === piece.id);
       if (!current || !isStackable(ownerNow.current, current)) { refused = 'conflict'; break; }
       const before = ownerNow.current;
-      const result = await send(command(piece), undefined, place, true);
+      const intent = command(piece);
+      const result = await send(intent, undefined, place, true);
       if (!mounted.current) return null;
       if (!result || !result.ok) { refused = result ? result.code : 'unavailable'; unknown = !result || result.code === 'unavailable'; break; }
+      // One press, one sound: at the run's first accepted piece.
+      if (values.length === 0) { const sound = tradeSound(intent.kind); if (sound) playSound(sound); }
       values.push(result.value);
       const done = values.length;
       setRun(progress => progress && { ...progress, done });

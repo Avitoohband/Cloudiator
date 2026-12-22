@@ -1,4 +1,15 @@
-import { expect, test, type Locator, type Page } from './fixtures';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
+import { itemFixture } from '../fixtures/domain';
+import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads';
+import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
+import { AUDIO_PREFS_KEY } from '../../src/features/audio/preferences';
+import { SLOT_MS } from './live-routes';
+import { inventoryFlow } from './inventory-flow';
+import { closeItemCard, selectItem } from './items-flow';
+import { openItemCard, openMenuSection, openSection } from './section-helpers';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { SOUND_MANIFEST } from '../../src/features/audio/sound-manifest';
@@ -203,5 +214,219 @@ test.describe('sound on this device', () => {
     await quick.press('Enter');
     await expect(quick).toHaveAccessibleName('Turn sound off');
     await expect(quick).toBeFocused();
+  });
+});
+
+// ---- 2.0.6 Task 18: wearing, selling, salvaging and discarding have sounds --------------------------------------------------------------
+// The page's audio is watched from inside: every decoded effect file (by its byte length) and every buffer source started, so a test reads which
+// of the seven item-card sounds were really asked to play, and how many times. Sound is on (effects 60%), the music is at 0.
+const CUES = ['wear-metal', 'wear-wood', 'wear-plate', 'take-off', 'sell', 'salvage', 'discard'] as const;
+type Cue = typeof CUES[number];
+const cueBytes = Object.fromEntries(CUES.map(id => [id, readFileSync(join('public', SOUND_MANIFEST[id].file!)).length])) as Record<Cue, number>;
+
+async function listenForCues(context: BrowserContext) {
+  await context.addInitScript(key => {
+    localStorage.setItem(key, JSON.stringify({ soundOn: true, musicVolume: 0, musicMuted: false, effectsVolume: 60, effectsMuted: false }));
+    const spy = window as unknown as { __heard: number[]; __decoded: number[] };
+    spy.__heard = []; spy.__decoded = [];
+    const lengths = new WeakMap<AudioBuffer, number>();
+    const decode = AudioContext.prototype.decodeAudioData as (this: AudioContext, bytes: ArrayBuffer, ...rest: unknown[]) => Promise<AudioBuffer>;
+    AudioContext.prototype.decodeAudioData = function (this: AudioContext, bytes: ArrayBuffer, ...rest: unknown[]) {
+      const length = bytes.byteLength;
+      return decode.call(this, bytes, ...rest).then(buffer => { lengths.set(buffer, length); spy.__decoded.push(length); return buffer; });
+    } as typeof AudioContext.prototype.decodeAudioData;
+    const create = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function (this: AudioContext) {
+      const source = create.call(this);
+      const start = source.start.bind(source);
+      source.start = (...args: Parameters<AudioBufferSourceNode['start']>) => { spy.__heard.push((source.buffer && lengths.get(source.buffer)) ?? 0); return start(...args); };
+      return source;
+    };
+  }, AUDIO_PREFS_KEY);
+}
+/** The item-card sounds started so far, in order (other effects, such as a click, are left out). */
+async function heard(page: Page): Promise<Cue[]> {
+  const lengths = await page.evaluate(() => (window as unknown as { __heard: number[] }).__heard);
+  return lengths.flatMap(length => CUES.filter(id => cueBytes[id] === length));
+}
+/** Waits until the cues' files are decoded (an unloaded cue is dropped, never queued): the card's own preload brings them. */
+async function loaded(page: Page, ...cues: Cue[]) {
+  await page.waitForFunction(lengths => lengths.every(length => (window as unknown as { __decoded: number[] }).__decoded.includes(length)), cues.map(id => cueBytes[id]), { timeout: 20_000 });
+}
+
+test.describe('the item card’s sounds', () => {
+  test.skip(production, 'These checks use the routed live owner (development transport only).');
+  test.beforeEach(async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    await quietArrivals(context);
+    await listenForCues(context);
+  });
+  const pieces = (...ids: string[]) => ids.map(id => ({ ...itemFixture(CATALOG_V1.items[id]), id: randomUUID() }));
+  const wornRegion = (menu: Locator) => menu.getByRole('region', { name: 'Worn equipment', exact: true });
+  const nobodyWears = (state: OwnerState) => {
+    state.processedSlotIndex = Math.floor(Date.now() / SLOT_MS);
+    state.currentBuild.equipment = { weapon: null, offHand: null, head: null, body: null, feet: null };
+  };
+  /** Wears `piece` from the Inventory's card: waits for its sound to load, presses Wear, and waits for the accepted line. */
+  async function wearHere(page: Page, menu: Locator, piece: ItemInstance, cue: Cue) {
+    const card = await selectItem(menu, piece.id);
+    await loaded(page, cue);
+    await card.getByRole('button', { name: /^Wear / }).click();
+    await expect(card.getByRole('status')).toContainText('will be worn from the next slot');
+  }
+
+  test('wearing a piece plays its sound once, only when it is accepted, from the Inventory and from My gladiator', async ({ page, context, hasTouch }) => {
+    const flow = await inventoryFlow(context);
+    const [sword, axe, helmet, helmet2, sword2] = pieces('sword:1:common', 'axe:1:common', 'iron-helmet:1:common', 'iron-helmet:1:uncommon', 'sword:1:uncommon');
+    flow.state.inventory = [sword, axe, helmet, helmet2, sword2];
+    nobodyWears(flow.state);
+    expect(new Set(Object.values(cueBytes)).size, 'each cue file has its own length').toBe(CUES.length);
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await wearHere(page, menu, sword, 'wear-metal');
+    expect(await heard(page)).toEqual(['wear-metal']);
+    await wearHere(page, menu, axe, 'wear-wood');
+    expect(await heard(page)).toEqual(['wear-metal', 'wear-wood']);
+    await wearHere(page, menu, helmet, 'wear-plate');
+    expect(await heard(page)).toEqual(['wear-metal', 'wear-wood', 'wear-plate']);
+    expect(flow.commands.map(command => command.kind)).toEqual(['queue-build', 'queue-build', 'queue-build']);
+
+    // A refusal stays silent: the line says why, and nothing more is heard.
+    flow.reject('invalid');
+    const card = await selectItem(menu, helmet2.id);
+    await card.getByRole('button', { name: /^Wear / }).click();
+    await expect(menu.getByRole('alert').first()).toBeVisible();
+    expect(flow.commands).toHaveLength(4);
+    expect(await heard(page)).toEqual(['wear-metal', 'wear-wood', 'wear-plate']);
+    flow.reject('');
+
+    // The same piece's sound from My gladiator's picker.
+    const gear = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    await wornRegion(gear).getByRole('button', { name: /^Weapon:/ }).click();
+    const picker = gear.getByRole('dialog', { name: 'Change Weapon', exact: true });
+    if (hasTouch) await picker.getByTestId(`pick-${sword2.id}`).tap(); else await picker.getByTestId(`pick-${sword2.id}`).click();
+    await loaded(page, 'wear-metal');
+    await picker.getByRole('button', { name: /^Wear / }).click();
+    await expect(wornRegion(gear).getByRole('status')).toContainText('will be worn from the next slot');
+    expect(await heard(page)).toEqual(['wear-metal', 'wear-wood', 'wear-plate', 'wear-metal']);
+  });
+
+  test('undo, Remove and Cancel changes rustle as taking off, from both places', async ({ page, context, hasTouch }) => {
+    const flow = await inventoryFlow(context);
+    const [worn, spare, helmet] = pieces('sword:1:common', 'sword:1:uncommon', 'iron-helmet:1:common');
+    flow.state.inventory = [worn, spare, helmet];
+    nobodyWears(flow.state);
+    flow.state.currentBuild.equipment.weapon = worn.id;
+    worn.reservation = { kind: 'equipment', referenceId: flow.state.gladiatorId };
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await wearHere(page, menu, spare, 'wear-metal');
+    const card = await selectItem(menu, spare.id);
+    await loaded(page, 'take-off');
+    await card.getByRole('button', { name: /^Undo wearing / }).click();
+    await expect(card.getByRole('status')).toContainText('Swap undone.');
+    expect(await heard(page)).toEqual(['wear-metal', 'take-off']);
+    // Cancel changes in the Inventory's gear view.
+    await wearHere(page, menu, helmet, 'wear-plate');
+    await closeItemCard(menu); // on a phone the open card lies over the gear view
+    await page.getByRole('button', { name: 'Cancel changes', exact: true }).click();
+    await expect(menu.getByRole('status').filter({ hasText: 'Gear changes canceled.' }).first()).toBeVisible();
+    expect(await heard(page)).toEqual(['wear-metal', 'take-off', 'wear-plate', 'take-off']);
+
+    // From My gladiator: Remove, then Cancel changes in the box at the next slot.
+    const gear = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    await wornRegion(gear).getByRole('button', { name: /^Weapon:/ }).click();
+    const picker = gear.getByRole('dialog', { name: 'Change Weapon', exact: true });
+    if (hasTouch) await picker.getByRole('button', { name: 'Remove Sword and leave Weapon empty', exact: true }).tap();
+    else await picker.getByRole('button', { name: 'Remove Sword and leave Weapon empty', exact: true }).click();
+    await picker.getByRole('button', { name: 'Remove Sword', exact: true }).click();
+    await expect(wornRegion(gear).getByRole('status')).toHaveText('Weapon will be emptied from the next slot.');
+    expect(await heard(page)).toEqual(['wear-metal', 'take-off', 'wear-plate', 'take-off', 'take-off']);
+    await wornRegion(gear).getByRole('region', { name: 'At the next slot', exact: true }).getByRole('button', { name: 'Cancel changes', exact: true }).click();
+    await expect(wornRegion(gear).getByRole('status')).toHaveText('Gear changes canceled.');
+    expect(await heard(page)).toEqual(['wear-metal', 'take-off', 'wear-plate', 'take-off', 'take-off', 'take-off']);
+  });
+
+  test('Sell, Salvage and Discard play their sounds once, for one piece, a stack of three and Select mode’s picks; a refusal and Buy back are silent', async ({ page, context }) => {
+    const flow = await inventoryFlow(context);
+    const [sword, axe, helmet, kept, spear, helmet2, armor, hood1, hood2, hood3] = pieces('sword:1:common', 'axe:1:common', 'iron-helmet:1:common', 'sword:1:uncommon',
+      'spear:1:common', 'iron-helmet:1:uncommon', 'light-armor:1:uncommon', 'leather-hood:1:common', 'leather-hood:1:common', 'leather-hood:1:common');
+    const boots = pieces('light-boots:1:common', 'light-boots:1:common', 'light-boots:1:common'), heavy = pieces('heavy-boots:1:common', 'heavy-boots:1:common', 'heavy-boots:1:common');
+    const bought = pieces('axe:1:uncommon')[0];
+    nobodyWears(flow.state);
+    flow.state.inventory = [sword, axe, helmet, kept, spear, helmet2, armor, ...boots, ...heavy, hood1, hood2, hood3];
+    const nextDay = (Math.floor(Date.now() / 14_400_000) + 1) * 14_400_000;
+    flow.state.buyBack = [{ saleId: 7, item: bought, price: 20, soldAtMs: Date.now() - 60_000, expiresAtMs: nextDay }];
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops'), inv = menu.locator('.inventory-panel');
+    const sales = () => flow.commands.filter(command => command.kind === 'sell-item').length;
+    const outcome = (text: string | RegExp) => menu.getByRole('status').filter({ hasText: text }).first();
+
+    // One piece: Sell sells at once.
+    let card = await selectItem(menu, sword.id);
+    await loaded(page, 'sell', 'salvage', 'discard');
+    await card.getByRole('button', { name: /^Sell Sword/ }).click();
+    await expect(outcome('buy it back')).toBeVisible();
+    expect(await heard(page)).toEqual(['sell']);
+
+    // A stack of three: three sales, one sound.
+    card = await selectItem(menu, boots[0].id);
+    await card.getByRole('button', { name: 'Max', exact: true }).click();
+    await card.getByRole('button', { name: /^Sell 3 × Light boots/ }).click();
+    await expect(outcome(/Sold 3 × Light boots/)).toBeVisible();
+    expect(sales()).toBe(4);
+    expect(await heard(page)).toEqual(['sell', 'sell']);
+
+    // Salvage one piece, then a stack of three: one sound each.
+    card = await selectItem(menu, axe.id);
+    await card.getByRole('button', { name: /^Salvage for/ }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: /^Salvage for/ }).click();
+    await expect(outcome('Salvaged the Axe')).toBeVisible();
+    expect(await heard(page)).toEqual(['sell', 'sell', 'salvage']);
+    card = await selectItem(menu, heavy[0].id);
+    await card.getByRole('button', { name: 'Max', exact: true }).click();
+    await card.getByRole('button', { name: /^Salvage 3 × Heavy boots/ }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: /^Salvage for/ }).click();
+    await expect.poll(() => flow.commands.filter(command => command.kind === 'salvage-item').length).toBe(4);
+    await expect(inv.getByTestId(`tile-${heavy[0].id}`)).toHaveCount(0);
+    expect(await heard(page)).toEqual(['sell', 'sell', 'salvage', 'salvage']);
+
+    // Discard asks first, then plays once.
+    card = await selectItem(menu, helmet.id);
+    await card.getByRole('button', { name: 'Discard', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Confirm discard' }).getByRole('button', { name: 'Confirm discard' }).click();
+    await expect(outcome('Item discarded.')).toBeVisible();
+    expect(await heard(page)).toEqual(['sell', 'sell', 'salvage', 'salvage', 'discard']);
+
+    // Select mode's picks: three sales, one sound.
+    await inv.getByRole('button', { name: 'Select', exact: true }).click();
+    for (const name of ['Spear, level 1 common', 'Iron helmet, level 1 uncommon', 'Light armor, level 1 uncommon']) await inv.getByTestId('inventory-grid').getByRole('checkbox', { name: `Select ${name}`, exact: true }).click();
+    await inv.getByRole('group', { name: 'Picked items', exact: true }).getByRole('button', { name: /^Sell · \d+ gold$/ }).click();
+    await page.getByRole('dialog', { name: /^Sell 3 items for/ }).getByRole('button', { name: 'Sell 3 items', exact: true }).click();
+    await expect(outcome(/Sold 3 items/)).toBeVisible();
+    expect(sales()).toBe(7);
+    expect(await heard(page)).toEqual(['sell', 'sell', 'salvage', 'salvage', 'discard', 'sell']);
+
+    // A refusal is silent: a single sale, then a run whose first piece is refused.
+    flow.reject('conflict');
+    card = await selectItem(menu, kept.id);
+    await card.getByRole('button', { name: /^Sell Sword/ }).click();
+    await expect(menu.getByRole('alert').first()).toBeVisible();
+    flow.reject('');
+    flow.refuseSale(1, 'conflict');
+    card = await selectItem(menu, hood1.id);
+    await card.getByRole('button', { name: 'Max', exact: true }).click();
+    await card.getByRole('button', { name: /^Sell 3 × Leather hood/ }).click();
+    await expect(menu.getByRole('alert').first()).toBeVisible();
+    expect(await heard(page)).toEqual(['sell', 'sell', 'salvage', 'salvage', 'discard', 'sell']);
+
+    // Buy back stays silent.
+    const shops = (await openSection(menu, 'Shops')).getByRole('region', { name: 'Shops', exact: true });
+    await shops.getByRole('group', { name: 'Shop filters', exact: true }).getByRole('button', { name: /^Buy back/ }).click();
+    await openItemCard(menu);
+    await shops.getByRole('region', { name: 'Offer details', exact: true }).getByRole('button', { name: 'Buy back for 20 gold' }).click();
+    await expect(outcome(/Bought back/)).toBeVisible();
+    expect(flow.commands.filter(command => command.kind === 'buy-back')).toHaveLength(1);
+    expect(await heard(page)).toEqual(['sell', 'sell', 'salvage', 'salvage', 'discard', 'sell']);
   });
 });

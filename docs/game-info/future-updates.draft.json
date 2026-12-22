@@ -214,7 +214,7 @@
     },
     {
       "id": "item-card-buttons",
-      "body": "Open an item and everything is in one place: Wear, Sell, Salvage and Discard right under its name, and its numbers below, with no scrolling. Wearing a piece makes a sound too: a blacksmith for a sword, wood for an axe, a spear or a bow, and plates for armor, helmets, shoes and shields.",
+      "body": "Open an item and everything is in one place: Wear, Sell, Salvage and Discard right under its name, and its numbers below, with no scrolling. Wearing a piece makes a sound too: a blacksmith for a sword, wood for an axe, a spear or a bow, and plates for armor, helmets, shoes and shields. Selling, salvaging, discarding and taking off have their own sounds as well.",
       "patch": "2.0.6",
       "title": "Items: the buttons right by the item"
     },

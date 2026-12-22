@@ -12,6 +12,7 @@ import campPropsAtlas from '../../public/assets/camp/props.json';
 import campAnimalsAtlas from '../../public/assets/camp/animals.json';
 import campChristmasAtlas from '../../public/assets/camp/christmas.json';
 import campHomesAtlas from '../../public/assets/camp/homes.json';
+import campWaterAtlas from '../../public/assets/camp/water.json';
 import { actorAtlasKeys, type GearRecord } from './gear-looks';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
 import outpostAtlas from '../../public/assets/expeditions/outpost.json';
@@ -248,6 +249,7 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'actors/pets.json': petsAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
   'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
+  'camp/water.json': campWaterAtlas,
   'expeditions/woodland.json': woodlandAtlas, 'expeditions/outpost.json': outpostAtlas, 'expeditions/mountain.json': mountainAtlas,
   'expeditions/slatewater-ford.json': slatewaterAtlas, 'expeditions/cinderstep-pass.json': cinderstepAtlas,
   'expeditions/stormglass-ridge.json': stormglassAtlas, 'expeditions/sunbreak-summit.json': sunbreakAtlas,

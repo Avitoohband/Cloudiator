@@ -4,7 +4,7 @@
 import { createRandom, hashSeed } from '../tools/random.mjs';
 import { ARENA } from './props.mjs';
 import { TILESETS, tileVariants } from './tiles.mjs';
-import { treeShadowFrame } from './meadow-ground.mjs';
+import { DOCK_PROPS, treeShadowFrame } from './meadow-ground.mjs';
 import { drawSlices } from '../tools/depth.mjs';
 import { ENCOUNTER_CREATURES } from './creatures.mjs';
 import { artId, PVE_THEMES } from './pve30.mjs';
@@ -510,9 +510,11 @@ export function buildCamp(propMeta, { art, greenery = [], groundDecals = [], npc
   decals.sort((p, q) => order(p.frame) - order(q.frame));
   decals.push(...shadows);
   for (const bed of b.props.filter(p => /^bedroll-/.test(p.frame))) decals.push({ frame: 'meadow-cot-shadow', x: bed.x, y: bed.y });
-  for (let t = 0; t < W; t += 1) decals.push({ frame: 'island-cliff-x', x: t, y: H - 1 });
-  for (let t = 0; t < H; t += 1) decals.push({ frame: 'island-cliff-y', x: W - 1, y: t });
+  const cliff = (axis, t, length) => `island-cliff-${axis}${t === 0 ? '-start' : t === length - 1 ? '-end' : ''}`;
+  for (let t = 0; t < W; t += 1) decals.push({ frame: cliff('x', t, W), x: t, y: H - 1 });
+  for (let t = 0; t < H; t += 1) decals.push({ frame: cliff('y', t, H), x: W - 1, y: t });
   decals.push({ frame: 'gate-bridge', x: 43, y: 21 });
+  for (const { name, x, y } of DOCK_PROPS) b.place(name, x, y);
 
   return b.build({ spawn: { x: 38, y: 22 }, arena: { centre: CAMP.arenaCentre, radius: ARENA.radius }, paths: { nodes, edges }, groundDecals: decals });
 }

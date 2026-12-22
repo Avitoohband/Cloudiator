@@ -27,7 +27,9 @@ const UNCHANGED_OUTPUTS = {
   // else in the map changed. Was 3094df2b…. Meadow Task 6 moved the camp to the Meadow layout (every placement, path, zone
   // station and decal of the approved preview). Was 09a9525c…. Meadow Task 7 gave each of the 12 beds its blanket frame
   // (`cover`); nothing else in the map changed. Was f094f03c….
-  'camp/map.json': '23d48b06625c2f6e35687089381a288bde8ca4f14df5b878fca648de55afe5c3',
+  // Timber dock: three objects on blocked tiles and two lamps. Gameplay pins in meadow-water-scene.test.ts.
+  // Cliff corners use four end frames at the same ground decal positions.
+  'camp/map.json': '008bb12c2a67baec0038c10363bbbd05c8ab2f147e7903a561bdfa48fc9a0e23',
   // Meadow Task 3 (2.0.4) appended the Meadow halls, towers, gate, fountain and flags to the camp props page; today's 55
   // frames kept their table entries and pixels. Was b2b178ef35… (png) and df207616… (json). Task 4 redrew the palisade and
   // the beds in place and appended the rails, blankets, dummies, trees, bushes and ground decals; today's 62 other frames
@@ -40,8 +42,10 @@ const UNCHANGED_OUTPUTS = {
   // Was ae2c269a33… (png) and 6412e734… (json). The final review dropped the frames nothing drew (the crate, the sacks,
   // today's Arena gate posts and the three trees the layout leaves out); the 115 others kept their pixels and entries (only
   // their places on the page moved). Was 5bf91422b5… (png) and d9c74576… (json).
-  'camp/props.84ec117f0b.png': '84ec117f0bb2226cc36656d894726271e91306ab0fa26332fa9e5fcd93f24efc',
-  'camp/props.json': '35c6c84f5c1a1de909822c703926940a832d6a3244fc9835e80b465cd560febb',
+  // Timber dock replaces the cut-off bridge and adds the two moorings and tied longboat.
+  // Closed the wall ends and the right face's stepped top edge. All earlier frame positions are unchanged.
+  'camp/props.3bfe85f70c.png': '3bfe85f70c845d51f97700cfa9aecd42dfef22a32ded3d148c7b093c35af790c',
+  'camp/props.json': 'c39f2699ebcee3ea7586b4edc747de3ae536cd987c645d0de0b2062a3eb7aa15',
   // Meadow Task 6 (2.0.4): the camp tiles are the Meadow ground (grass and worn paths in the preview's colours). Was
   // ceaf9f6a97… (png) and 24de619f… (json).
   'camp/tiles.d089aeea66.png': 'd089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd',

@@ -489,7 +489,9 @@ type Seated = SeatPet & { place: number | null };
  * What the pet does in one phase of the leader's: at a place throughout (`place`, from `from`), or until `leave`; walks (`legs`, one
  * after the other); then at `place` again (a stop) or on the party's track `lag` behind (on the move).
  */
-type SeatPlan = { place: number | null; leave: number | null; legs: Walk[]; lag: number | null };
+type SeatPlan = { place: number | null; leave: number | null; legs: Walk[]; lag: number | null;
+  /** Reduced motion: its places in the phase, each from its moment on (`stillPlace`). */
+  stills?: { from: number; place: number }[] };
 type SeatCtx = Ctx & { seat: SeatPetOptions; plans: Map<string, SeatPlan> };
 const SEATED = new WeakMap<SeatPetOptions['ownerAt'], { poseAt: (ms: number) => Pose; memory: Memory; plans: Map<string, SeatPlan> }>();
 const restingAt = (at: Point): Phase => ({ tag: `r${at.x},${at.y}`, same: pose => !pose.walking && pose.action !== 'fight' && sameSpot(pose, at) });
@@ -529,11 +531,53 @@ export function seatPet(poseAt: (ms: number) => GladiatorPose, nowMs: number, op
   return pet;
 }
 
-/** Reduced motion: at its first place that fits now, or at its spot in a fight; no walk, no hop. */
+/** Reduced motion: at the place it keeps beside its owner (`stillPlace`), or at its spot in a fight; no walk, no hop. */
 function seatStill(ctx: SeatCtx, t: number): Seated {
   const pose = ctx.poseAt(t), fight = !pose.walking && pose.action === 'fight' ? ctx.seat.fightAt(t) : null;
   if (fight) return { x: fight.side.x, y: fight.side.y, facing: facingFor(pose.x - fight.side.x, pose.y - fight.side.y, pose.facing), action: 'idle', hop: 0, seated: false, place: null };
-  return seatedAt(ctx, t, pose, placeFor(ctx, [t]));
+  return seatedAt(ctx, t, pose, stillPlace(ctx, t, 0));
+}
+
+/**
+ * Reduced motion (2.0.7 final review): the place it keeps beside its owner at `t`. For each phase of the leader's (a walk, a stop, a
+ * fight) its places are chosen once, from the phase's own moments (`phaseMoments`): from the phase's start the place that stays on the
+ * ground longest (the one it had in the phase before while that one lasts as long), and where that one would leave the ground, the one
+ * that stays longest from there. So it changes places only where the party's phase changes or where its place would leave the ground,
+ * never back and forth from one moment to the next (a formation that turns at a stop no longer flips it from in front of its owner to
+ * behind). Where none fits, it is at its owner's own feet. In a fight with its own spot it keeps the place it had before, for after it.
+ */
+function stillPlace(ctx: SeatCtx, t: number, depth: number): number {
+  const pose = ctx.poseAt(t), here = { x: pose.x, y: pose.y };
+  const fighting = !pose.walking && pose.action === 'fight';
+  const phase = pose.walking ? moving : fighting ? fightingAt(here) : restingAt(here);
+  const start = phaseStart(ctx, t, phase);
+  if (start === null || depth > MAX_DEPTH) return placeFor(ctx, [t]);
+  const plan = seatPlan(ctx, `q${phase.tag}@${start}`, () => {
+    const prior = stillPlace(ctx, start - JUST, depth + 1);
+    if (fighting && ctx.seat.fightAt(start)) return { place: prior, leave: null, legs: [], lag: null, stills: [{ from: start, place: prior }] };
+    const moments = phaseMoments(ctx, start, phase);
+    const last = ctx.seat.places.length - 1;
+    const fitsAt = (place: number, ms: number) => { const at = placeAt(ctx, place, ms); return !at || ctx.seat.fits(at); };
+    /** How many of the moments from `i` on the place fits, one after the other. */
+    const lasts = (place: number, i: number) => { let j = i; while (j < moments.length && fitsAt(place, moments[j])) j += 1; return j - i; };
+    const stills: { from: number; place: number }[] = [];
+    let current = prior < last ? prior : null;
+    for (let i = 0; i < moments.length;) {
+      let best = current, longest = current === null ? 0 : lasts(current, i);
+      for (let place = 0; place < last && longest < moments.length - i; place += 1) {
+        const length = place === current ? 0 : lasts(place, i);
+        if (length > longest) { best = place; longest = length; }
+      }
+      if (best === null || longest === 0) { best = last; longest = 1; }
+      if (stills.at(-1)?.place !== best) stills.push({ from: moments[i], place: best });
+      current = best === last ? null : best;
+      i += longest;
+    }
+    return { place: stills[0].place, leave: null, legs: [], lag: null, stills };
+  });
+  let place = plan.place!;
+  for (const still of plan.stills ?? []) if (still.from <= t) place = still.place;
+  return place;
 }
 
 /** At its place beside its owner, doing what its owner does (where its owner is not drawn, on the party's own track: never seen). */

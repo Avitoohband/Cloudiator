@@ -356,6 +356,9 @@ export function dungeonJourney(map: MapData): JourneyMap {
 /** 2.0.7: what the run's pets are drawn from (the scene's own input). */
 export type DungeonPetInput = Pick<SceneInput, 'state' | 'departure' | 'world' | 'replay' | 'reduced' | 'snapshot' | 'pets'>;
 
+/** 2.0.7: at most about this many pictures are kept for the run's pets (cleared when over, at a miss and at each new moment drawn). */
+const PICTURES_KEPT = 4_000;
+
 /**
  * 2.0.7: the run's pets on a dungeon's map, for each picture the scene draws (`frame`, from `input`): where each is, and the first one's
  * (by its owner's seat) feet in map tiles (the scene's debug). Each pet keeps its own place beside its owner's seat (`SEAT_PET_PLACES`),
@@ -399,7 +402,7 @@ export function dungeonPetWalker(dungeon: ScenicDungeon, journey: JourneyMap, ti
       if (!known) {
         const state = run.stateAt(ms);
         known = { frame: dungeonFrame(dungeon, journey, state, departure, world, tilesPerSecond, { groups, reduced, replay, snapshot }), fight: state.fight };
-        if (frames.size > 4_000) frames.clear();
+        if (frames.size > PICTURES_KEPT) frames.clear();
         frames.set(ms, known);
       }
       return known;
@@ -428,7 +431,9 @@ export function dungeonPetWalker(dungeon: ScenicDungeon, journey: JourneyMap, ti
       kept = keep(input, run, lineup);
     }
     const now = input.state.displayNowMs;
-    // This picture is the one at its own moment: the pets' places are read from what is drawn.
+    // This picture is the one at its own moment: the pets' places are read from what is drawn. Capped here too (final review): a long stop
+    // or rest draws a new moment every frame and reads nothing it lacks, so the cap at a miss alone never runs.
+    if (kept.frames.size > PICTURES_KEPT && !kept.frames.has(now)) kept.frames.clear();
     kept.frames.set(now, { frame, fight: input.state.fight });
     const poseAt = poses(run.routeAt, !input.reduced && !input.replay);
     const placed: PlacedPet[] = [];

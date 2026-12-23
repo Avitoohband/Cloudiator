@@ -3,6 +3,7 @@
 import type { CampLocation, EquipmentSilhouette, PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { ClassId, LeagueId } from '@contracts/commands';
 import { randomAppearance, type Appearance } from '@domain/appearance';
+import type { PetId, PetWords } from '@domain/pets';
 import { phaseOfSlot, SLOT_MS } from './lighting';
 import { hashString } from './actors';
 
@@ -17,6 +18,16 @@ const NAMES = ['Aster', 'Brennus', 'Cassia', 'Drusus', 'Eira', 'Flavia', 'Gaius'
 export const FIXTURE_TITLES: Readonly<Record<string, string>> = {
   Aster: 'founder', Atticus: 'pathfinder', Brennus: 'tiro', Eira: 'invictus', Jovan: 'crowd-pleaser', Lucilla: 'champion', Mira: 'collector', Pax: 'bloodied',
   Quintus: 'trailblazer', Severus: 'moneyed', Wren: 'rare-find', Xanthe: 'victor', Octavia: 'lion',
+};
+/**
+ * Patch 2.0.7: the pets the fixture preview's crowd wears, by name (as `FIXTURE_TITLES`), with the words their owners wrote: Talia's winged
+ * cat Mochi with three lines beside her, and Dara's tabby cat in its sorrel coat, which stays in camp while Dara is on her expedition (no
+ * lines, so it says a line of its kind). `withDemoCrowd` dresses the crowd; the fixture gateway answers their words and Dara's trip.
+ */
+export const FIXTURE_PETS: Readonly<Record<string, { pet: PetId; stays: boolean; words: PetWords }>> = {
+  Talia: { pet: 'winged-cat', stays: false, words: { name: 'Mochi', lines: ['Talia saves me the warm spot by the fire.', 'Wings are for show. Naps are for real.',
+    'Pet me and I will purr for the whole camp.'], coat: null } },
+  Dara: { pet: 'tabby-cat', stays: true, words: { name: 'Pepper', lines: [], coat: 'sorrel' } },
 };
 const CAMP_LOCATIONS: CampLocation[] = [...Array(14).fill('training'), ...Array(12).fill('rest'), ...Array(14).fill('arena'), ...Array(4).fill('orientation'), ...Array(6).fill('camp')];
 const AWAY_LOCATIONS: CampLocation[] = ['expedition:woodland', 'expedition:outpost', 'expedition:mountain'];
@@ -51,6 +62,12 @@ function demoAppearance(label: string): Appearance | null {
   return randomAppearance(random);
 }
 
+/** A demo crowd member's gladiator and activity ids by name (the first of that name), or null for a name the crowd lacks. */
+export function demoGladiator(name: string): { gladiatorId: string; activityId: string } | null {
+  const i = NAMES.indexOf(name);
+  return i < 0 ? null : { gladiatorId: demoUuid(`demo-gladiator-${i}`), activityId: demoUuid(`demo-activity-${i}`) };
+}
+
 /** `inCamp` gladiators spread over the camp zones plus `away` gladiators on expeditions. */
 export function createDemoWorld(serverNowMs: number, inCamp = 50, away = 6): WorldSnapshot {
   const count = inCamp + away;
@@ -83,16 +100,24 @@ export function createDemoWorld(serverNowMs: number, inCamp = 50, away = 6): Wor
   return { revision: `demo-${slotIndex}`, serverNowMs, slotIndex, actors };
 }
 
+/** A crowd member wearing its `FIXTURE_PETS` pet: in its coat, and in camp while its owner is on an expedition when the pet stays. */
+function withFixturePet(actor: PublicActor): PublicActor {
+  const sample = FIXTURE_PETS[actor.name];
+  if (!sample || actor.gladiatorId !== demoGladiator(actor.name)?.gladiatorId) return actor;
+  const { coat } = sample.words, away = actor.location.startsWith('expedition');
+  return { ...actor, looks: { banner: null, pet: sample.pet, ...(coat ? { petCoat: coat } : {}), ...(sample.stays && away ? { petInCamp: true } : {}) } };
+}
 /**
  * Fixture previews only: surround the fixture actors with a demo crowd, filling the world to its 50 public rows
  * (6 of them away). When the fixture world has its own Arena entrants (with timelines), the crowd trains or rests
- * instead, so every Arena entrant in the preview has a real timeline to read.
+ * instead, so every Arena entrant in the preview has a real timeline to read. 2.0.7: Talia and Dara wear their `FIXTURE_PETS`.
  */
 export function withDemoCrowd(world: WorldSnapshot, away = 6, rows = 50): WorldSnapshot {
   const inCamp = Math.max(0, rows - away - world.actors.length);
   const arena = world.actors.some(a => a.location === 'arena');
   const crowd = createDemoWorld(world.serverNowMs, inCamp, away).actors
     .filter(a => !world.actors.some(b => b.gladiatorId === a.gladiatorId))
-    .map((a, i): PublicActor => (arena && a.location === 'arena' ? { ...a, location: i % 2 ? 'rest' : 'training' } : a));
+    .map((a, i): PublicActor => (arena && a.location === 'arena' ? { ...a, location: i % 2 ? 'rest' : 'training' } : a))
+    .map(withFixturePet);
   return { ...world, actors: [...world.actors, ...crowd] };
 }

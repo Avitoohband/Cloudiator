@@ -1,4 +1,5 @@
 import type { ActivityId, ApiErrorCode, CommandResult, DeepDepth, GameCommand, GladiatorId, LeagueId, PresenceResult } from '@contracts/commands';
+import type { PetWords } from '@domain/pets';
 import type { BattleLog, PartyBattleLog, RevealedTimeline } from '@contracts/events';
 import { isFriendCommandKind, type FriendProfile, type FriendsPage, type FriendsPageOptions, type FriendsPane, type FriendsRead, type FriendSparReplay } from '@contracts/friends';
 import { isHomeCommandKind, type HomeGuest, type HomeNotices, type HomeOwner, type HomeRead } from '@contracts/homes';
@@ -17,6 +18,7 @@ import { isPaymentUuid, ORDER_STATUSES, parseCheckoutRequest } from '@contracts/
 import { isApprovalUrl, parseSupporterShop, readSupporterShop, type SupporterShopRead } from './payments';
 import { parseSeasonPass, type SeasonPass } from './season-pass';
 import { crossoverSearch, parseCrossovers, type CrossoverQuery, type CrossoverRead } from './crossovers';
+import { readPetWords, readTripPets, type PetRef, type TripPet } from './pets';
 export type { SupporterShopRead } from './payments';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOpenGifts, readWelcomeGift, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
@@ -220,6 +222,16 @@ export interface GameGateway {
   /** 2.0.3 Potions place: the stamina potions the switch drank before the owner's own activities among these (at most 50). Optional: a
    * gateway without it (the fixture preview) shows none. */
   drank?(activityIds: readonly ActivityId[]): Promise<DrankActivity[]>;
+  /**
+   * 2.0.7 (SQL74): the words players wrote for up to 16 pets, by `petKey` (a pet without words is absent), in one public read. Never part of the
+   * world snapshot: read on demand through `createPetWords`, which remembers them for ten minutes. An older server answers none. Optional.
+   */
+  petWords?(refs: readonly PetRef[]): Promise<Map<string, PetWords>>;
+  /**
+   * 2.0.7 (SQL74): the pet each of up to 16 trips started with (`along` false when it stayed in camp), by activity id; a trip without one is
+   * absent, and an older server answers none. Too many ids or a malformed one is `unavailable` without a request. Optional.
+   */
+  tripPets?(activityIds: readonly ActivityId[]): Promise<Map<ActivityId, TripPet>>;
 }
 
 type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
@@ -229,12 +241,24 @@ const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'confl
   'coupon-wrong-code-limit',
   'player-unavailable', 'friends-full', 'requests-full', 'replay-expired', 'already-in-party', 'afternoon-started',
   'tournament-conflict', 'raid-cleared', 'raid-attempts-used',
-  'trophy-unavailable', 'invite-limit', 'invite-pair-limit', 'invite-open-limit', 'disabled'] satisfies readonly ApiErrorCode[];
+  'trophy-unavailable', 'invite-limit', 'invite-pair-limit', 'invite-open-limit', 'disabled',
+  // 2.0.7 (SQL74): the pets' refusals.
+  'not-owned', 'pet-needed', 'own-pet', 'nothing-to-report', 'already-reported', 'already-found'] satisfies readonly ApiErrorCode[];
 /**
  * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
  * day; over it they answer `daily-limit`.
  */
-const FREE_CHANGE_KINDS: readonly GameCommand['kind'][] = ['wear-title', 'change-appearance', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'set-looks', 'save-pve-role'];
+const FREE_CHANGE_KINDS: readonly GameCommand['kind'][] = ['wear-title', 'change-appearance', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'set-looks', 'save-pve-role',
+  'set-pet'];
+/**
+ * 2.0.7: a look's coat and "in camp" are read fields of the public look (`set-pet` sets the coat and the stay): a look read back and spread
+ * into `set-looks` would carry them, and the Edge refuses a set-looks with them (400). They never cross.
+ */
+function sendable(input: CommandInput): CommandInput {
+  if (input.kind !== 'set-looks') return input;
+  const { petCoat: _coat, petInCamp: _stays, ...command } = input as CommandInput & { petCoat?: unknown; petInCamp?: unknown };
+  return command as CommandInput;
+}
 /** A typed business refusal from the command endpoint (`retryAfterMs` kept when the server sent one). */
 const isRefusal = (result: object): result is { ok: false; code: ApiErrorCode; retryAfterMs?: number } =>
   'ok' in result && result.ok === false && 'code' in result && typeof result.code === 'string' && API_ERROR_CODES.includes(result.code);
@@ -432,10 +456,10 @@ export function createLiveGateway(): GameGateway {
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !isRotationCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward', 'claim-welcome-gift', 'claim-gift',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'buy-dye', 'use-dye', 'claim-season-day', 'claim-season-reward',
-        'plan-deep', 'cancel-deep', 'save-pve-role', 'plan-solo-raid', 'cancel-raid', 'accept-quest', 'finish-quest'].includes(input.kind)) {
+        'plan-deep', 'cancel-deep', 'save-pve-role', 'plan-solo-raid', 'cancel-raid', 'accept-quest', 'finish-quest', 'set-pet', 'report-pet', 'find-fox'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
       }
-      const answer = await post(input);
+      const answer = await post(sendable(input));
       if (!answer.sent) return answer.refusal;
       const { result, httpOk } = answer;
       if (result && typeof result === 'object' && 'ok' in result) {
@@ -582,5 +606,8 @@ export function createLiveGateway(): GameGateway {
     demotionNotices: () => read(client => readDemotionNotices(client)),
     rested: activityIds => read(client => readRested(client, activityIds)),
     drank: activityIds => read(client => readDrank(client, activityIds)),
+    // 2.0.7: public, as the camp is: a visitor reads the same words and trip pets.
+    petWords: refs => publicRead(client => readPetWords(client, refs)),
+    tripPets: activityIds => publicRead(client => readTripPets(client, activityIds)),
   };
 }

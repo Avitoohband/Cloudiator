@@ -3,6 +3,7 @@ import type { RevealedTimeline } from '@contracts/events';
 import { DYE_MS, isDyeId, type DyeId } from '@domain/dyes';
 import type { WeaponSkinId } from '@domain/weapon-skins';
 import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState, PaidLooks, PublicActor, SeasonView, DyeOn, DyeStock } from '@contracts/reads';
+import type { PetWords } from '@domain/pets';
 import { validAppearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -11,6 +12,7 @@ import { RULES_V4 } from '@domain/rules-v4';
 import { DAY_MS } from '@domain/daily-reward';
 import type { GameGateway } from './gateway';
 import { wornExtrasOf } from './looks';
+import { parsePetWordsRead, parseTripPetsRead, petKey, type TripPet } from './pets';
 import {
   AWAY_RESULTS_LIMIT, BOUTS_PAGE, GatewayReadError, HISTORY_PAGE, boutOf, historyEntryOf, nextBoutsCursor, ownRewardsOf, parseBoutsRead, parseDungeonFightRef, parseHistoryRead, parseMarketRead,
   parseOwnRewardsRead, parseResultBoutsRead, parseResultsCursor, parseResultsSince, parseRestAfter, parseStandingOf, parseStandingsRead, type LastBout,
@@ -37,7 +39,7 @@ import { profileCards } from '../../../tests/fixtures/profile-cards';
 import { ASTER_TITLES, ASTER_TITLE_PROGRESS, titleNoticeCount, withAsterTitles } from '../../../tests/fixtures/titles';
 import { PATCH } from '../patch';
 import { withoutTournamentLogs } from '../../game/tournament-stage';
-import { FIXTURE_TITLES } from '../../game/demo-world';
+import { demoGladiator, FIXTURE_PETS, FIXTURE_TITLES } from '../../game/demo-world';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { fixtureUuid } from '../../../tests/fixtures/arena-ids';
 
@@ -158,6 +160,19 @@ const FIXTURE_PATCHES = [PATCH_1_4, ...linkNotes(SEED_PATCHES, { '1.1': 1, '1.2'
 const WOODLAND_REST = { gladiatorId: EXPEDITION_GLADIATORS.aster.id.toLowerCase(),
   tripEndMs: EXPEDITION_TIMELINES[EXPEDITION_FIXTURES.woodland.activityId].stages.at(-1)!.endsAtMs };
 
+/**
+ * 2.0.7: the preview's pets' words (the crowd's `FIXTURE_PETS`: Talia's winged cat Mochi and Dara's tabby cat), by `petKey`, and the pets of
+ * two trips: Aster's Woodland Path took her camp dog in its honey coat, and Dara's expedition left her tabby cat in camp.
+ */
+const FIXTURE_PET_WORDS: ReadonlyMap<string, PetWords> = new Map(Object.entries(FIXTURE_PETS).map(([name, sample]) =>
+  [petKey({ gladiatorId: demoGladiator(name)!.gladiatorId, pet: sample.pet }), sample.words] as const));
+const FIXTURE_TRIP_PETS: ReadonlyMap<string, TripPet> = new Map<string, TripPet>([
+  [EXPEDITION_FIXTURES.woodland.activityId, { gladiatorId: EXPEDITION_GLADIATORS.aster.id, pet: 'camp-dog', coat: 'honey', along: true }],
+  ...Object.entries(FIXTURE_PETS).flatMap(([name, sample]): [string, TripPet][] => {
+    const crowd = demoGladiator(name)!;
+    return sample.stays ? [[crowd.activityId, { gladiatorId: crowd.gladiatorId, pet: sample.pet, coat: sample.words.coat, along: false }]] : [];
+  }),
+]);
 /** The last bout stage of a fixture timeline, as the live read's names query gives it. */
 function lastBoutOf(timeline: RevealedTimeline): LastBout | null {
   const stage = timeline.stages.filter(s => s.kind === 'bout' && s.battleLog).at(-1);
@@ -335,6 +350,16 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         ...(a.looks ? { extras: wornExtrasOf(a.looks) } : {}),
       }] as const));
     },
+    // 2.0.7: the sample pets' words and trips (no network, a copy each time), with the live reads' rules: at most 16 pets, an id that is not a
+    // gladiator's or an unknown pet is not asked, and a pet without words is absent; a malformed or too long trip list is `unavailable`.
+    petWords: async refs => new Map(parsePetWordsRead(refs).flatMap(ref => {
+      const words = FIXTURE_PET_WORDS.get(petKey(ref));
+      return words ? [[petKey(ref), structuredClone(words)] as const] : [];
+    })),
+    tripPets: async activityIds => new Map(parseTripPetsRead(activityIds).flatMap(id => {
+      const trip = FIXTURE_TRIP_PETS.get(id);
+      return trip ? [[id, { ...trip }] as const] : [];
+    })),
     // Whether a trip's next slot was a Rest (no network): true only for the Woodland sample, and a malformed argument is `unavailable`,
     // as the live read refuses it.
     restAfter: async (gladiatorId, tripEndMs) => {

@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Appearance } from '@domain/appearance';
+import { PET_IDS } from '@domain/pets';
 import type { ReplayLook } from '../../src/game/replay-looks';
 // No browser client by default (no backend configured); a test may install one over a fake Data API.
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
@@ -165,6 +166,49 @@ test('drops an unknown dye color and keeps the rest', () => {
   expect(wornExtrasOf({ armorDye: { color: 'pink', endsAtMs: 5 }, weaponDye: { color: 'jade', endsAtMs: 7 }, weaponSkin: null }))
     .toEqual({ weaponSkin: null, weaponDye: { color: 'jade', endsAtMs: 7 } });
   expect(wornExtrasOf({ armorDye: { color: 'gold', endsAtMs: 1.5 } })).toEqual({});
+});
+
+test('reads all six pets, a known coat and "in camp" on a public look, and drops a newer server\'s unknown pet or coat (2.0.7)', async () => {
+  for (const pet of PET_IDS) expect(publicLooksOf({ banner: null, pet })).toEqual({ banner: null, pet });
+  expect(publicLooksOf({ banner: null, pet: 'owl', petCoat: 'snowy', petInCamp: true })).toEqual({ banner: null, pet: 'owl', petCoat: 'snowy', petInCamp: true });
+  // A coat this client does not know, or another pet's coat, is dropped: the pet's own colors.
+  expect(publicLooksOf({ banner: null, pet: 'winged-cat', petCoat: 'glitter' })).toEqual({ banner: null, pet: 'winged-cat' });
+  expect(publicLooksOf({ banner: null, pet: 'winged-cat', petCoat: 'snowy' })).toEqual({ banner: null, pet: 'winged-cat' });
+  // An unknown pet is no pet, and takes its coat and stay with it.
+  expect(publicLooksOf({ banner: null, pet: 'dragon', petCoat: 'snowy', petInCamp: true })).toEqual({ banner: null, pet: null });
+  // An older server sends neither key: they stay absent (null coat, not in camp), as a null coat and a false stay do.
+  for (const raw of [{ banner: null, pet: 'tabby-cat' }, { banner: null, pet: 'tabby-cat', petCoat: null, petInCamp: false }, { banner: null, pet: 'tabby-cat', petInCamp: 'yes' }]) {
+    expect(Object.keys(publicLooksOf(raw)!)).toEqual(['banner', 'pet']);
+  }
+  // The world read carries them through.
+  const actor = { ...worldFixture.actors[0], looks: { banner: null, pet: 'winged-cat', petCoat: 'rose', petInCamp: true, ignored: 'extra' } };
+  const { client } = api(table => table === 'world_revision' ? json({ revision: '1', server_now_ms: 1, slot_index: 0, published_slot_index: null, latest_patch: null })
+    : table === 'world_actor_reads' ? json([{ gladiator_id: ASTER, actor }]) : json([]));
+  expect((await readWorld(client)).actors[0].looks).toEqual({ banner: null, pet: 'winged-cat', petCoat: 'rose', petInCamp: true });
+});
+
+test('reads the owner\'s pets: each pet\'s words, a coat only while owned, and whether the pet stays in camp (2.0.7)', () => {
+  const owned = ['winged-cat', 'owl', 'coat:winged-cat:rose', 'coat:owl:snowy', 'coat:owl:glitter'];
+  const looks = ownerLooksOf({ banner: null, pet: 'winged-cat', owned, bagSlotsBought: 0, petStays: true, pets: {
+    'winged-cat': { name: 'Mochi', lines: ['Mrrow.', ' padded ', 'a\u202Eb'], coat: 'rose' },
+    owl: { name: 'Hoot', lines: [], coat: 'snowy' },
+    // A coat no longer owned reads as the pet's own colors.
+    'tabby-cat': { name: null, lines: ['That was my seat.'], coat: 'ink' },
+    // A newer server's pet and a malformed entry are dropped.
+    dragon: { name: 'Smaug', lines: [], coat: null }, 'camp-dog': 'junk',
+  } })!;
+  expect(looks.pet).toBe('winged-cat');
+  expect(looks.owned).toEqual(['winged-cat', 'owl', 'coat:winged-cat:rose', 'coat:owl:snowy']);
+  expect(looks.petStays).toBe(true);
+  expect(looks.pets).toEqual({ 'winged-cat': { name: 'Mochi', lines: ['Mrrow.'], coat: 'rose' }, owl: { name: 'Hoot', lines: [], coat: 'snowy' },
+    'tabby-cat': { name: null, lines: ['That was my seat.'], coat: null } });
+  // An unowned cat is not worn.
+  expect(ownerLooksOf({ banner: null, pet: 'tabby-cat', owned, bagSlotsBought: 0 })!.pet).toBeNull();
+  // An older server: neither key, so they stay absent (Comes along, no words).
+  const older = ownerLooksOf({ banner: null, pet: null, owned: [], bagSlotsBought: 0 })!;
+  expect(older).not.toHaveProperty('petStays');
+  expect(older).not.toHaveProperty('pets');
+  expect(ownerLooksOf({ banner: null, pet: null, owned: [], bagSlotsBought: 0, petStays: 'no', pets: [] })).toEqual({ banner: null, pet: null, owned: [], bagSlotsBought: 0 });
 });
 
 test('reads the dye stock: unused counts and running ends', () => {

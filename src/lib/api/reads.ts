@@ -30,7 +30,8 @@ import type { ReplayLook } from '../../game/replay-looks';
 export class GatewayReadError extends Error {
   constructor(public readonly code: 'unavailable' | 'not-found' | 'unauthenticated' | 'expired' | 'replay-expired' | 'processing' | 'rate-limited') { super(code); }
 }
-function checked<T>(result: { data: T | null; error: { code?: string } | null; status?: number }): NonNullable<T> {
+/** A Data API answer's rows: a refusal of the session is `unauthenticated`, any other error `unavailable`, and no row `not-found`. */
+export function checked<T>(result: { data: T | null; error: { code?: string } | null; status?: number }): NonNullable<T> {
   if (result.error) throw new GatewayReadError(result.status === 401 || result.status === 403 || ['PGRST301', 'PGRST302', 'PGRST303', '42501'].includes(result.error.code ?? '') ? 'unauthenticated' : 'unavailable');
   if (result.data === null) throw new GatewayReadError('not-found');
   return result.data as NonNullable<T>;
@@ -414,7 +415,8 @@ export async function readRecent(client: SupabaseClient, cursor?: string): Promi
     nextCursor: rows.length === 50 ? `${rows.at(-1)!.reveal_at_ms}:${rows.at(-1)!.activity_id}` : null };
 }
 const MARKET_PAGE = 50;
-const GLADIATOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A gladiator or activity id (a uuid, either case). */
+export const GLADIATOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The market read's options, checked before any query is built: the cursor `listedAtMs:listingId` follows the results
  * cursor's rules (none when absent, null or empty; `unavailable` when malformed), and a seller, when given, must be a

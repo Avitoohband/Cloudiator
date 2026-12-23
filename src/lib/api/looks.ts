@@ -1,9 +1,10 @@
 import type { DyeOn, DyeStock, OwnerLooks, PaidLooks, WornExtras } from '@contracts/reads';
 import { isSku } from '@contracts/payments';
 import { DYE_IDS, isDyeId, type DyeId } from '@domain/dyes';
+import { isPetId, PET_COATS, petLineOf, petNameOf, type PetId, type PetWords } from '@domain/pets';
 import { isWeaponSkinId } from '@domain/weapon-skins';
 import { isSkinId, SKINS } from '@domain/skins';
-import { isSeasonBanner, isSeasonPet, isSeasonReward } from './season-pass';
+import { isSeasonBanner, isSeasonReward } from './season-pass';
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const wholeMs = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -28,13 +29,43 @@ export function dyeStockOf(raw: unknown): DyeStock | undefined {
   from(raw.unused, unused, n => n > 0); from(raw.running, running, () => true);
   return { unused, running };
 }
-/** Absent on older SQL. A present but unknown choice displays None, without reviving a legacy banner. */
+/** 2.0.7: the coat id when `pet` has a coat of that id, else null (the pet's own colors): a newer server's coat is dropped. */
+export const knownPetCoat = (pet: PetId, coat: unknown): string | null => typeof coat === 'string' && Object.hasOwn(PET_COATS[pet], coat) ? coat : null;
+/** The most lines a pet has (SQL74's `private.valid_pet_lines`). */
+const PET_LINES = 3;
+/**
+ * 2.0.7: one pet's words as this client may show them, always as plain text: the name when it is already trimmed and keeps the name rule,
+ * else null (its kind shows); each line that is already trimmed and safe (`petLineOf`), at most three; the coat as `knownPetCoat`. Anything
+ * else, a newer server's or a malformed value, is dropped, never an error.
+ */
+export function petWordsOf(pet: PetId, raw: unknown): PetWords {
+  const value = record(raw) ? raw : {};
+  const name = typeof value.name === 'string' && petNameOf(value.name) === value.name ? value.name : null;
+  const lines = Array.isArray(value.lines) ? value.lines.filter((line): line is string => typeof line === 'string' && petLineOf(line) === line).slice(0, PET_LINES) : [];
+  return { name, lines, coat: knownPetCoat(pet, value.coat) };
+}
+/**
+ * Absent on older SQL. A present but unknown choice displays None, without reviving a legacy banner. 2.0.7: any of the six pets; `petCoat`
+ * (a coat that pet has) and `petInCamp` (only `true`) are kept only beside a shown pet, and stay absent otherwise, as from an older server.
+ */
 export function publicLooksOf(raw: unknown): PaidLooks | undefined {
   if (raw === undefined || raw === null) return undefined;
   const value = record(raw) ? raw : {};
+  const pet = isPetId(value.pet) ? value.pet : null, petCoat = pet ? knownPetCoat(pet, value.petCoat) : null;
   return { banner: value.banner === 'supporter' || value.banner === 'arena' || isSeasonBanner(value.banner) ? value.banner : null,
-    pet: value.pet === 'camp-dog' || isSeasonPet(value.pet) ? value.pet : null,
+    pet, ...(petCoat ? { petCoat } : {}), ...(pet && value.petInCamp === true ? { petInCamp: true } : {}),
     ...(Object.hasOwn(value, 'skin') ? { skin: isSkinId(value.skin) ? value.skin : null } : {}), ...wornExtrasOf(value) };
+}
+/** 2.0.7: the owner's pets' words by pet (a newer server's pet or a malformed entry dropped), each coat kept only while owned. */
+function ownerPetsOf(raw: unknown, owned: readonly string[]): Partial<Record<PetId, PetWords>> {
+  const pets: Partial<Record<PetId, PetWords>> = {};
+  if (!record(raw)) return pets;
+  for (const [pet, entry] of Object.entries(raw)) {
+    if (!isPetId(pet) || !record(entry)) continue;
+    const words = petWordsOf(pet, entry);
+    pets[pet] = { ...words, coat: words.coat !== null && owned.includes(`coat:${pet}:${words.coat}`) ? words.coat : null };
+  }
+  return pets;
 }
 export function ownerLooksOf(raw: unknown): OwnerLooks | undefined {
   if (raw === undefined || raw === null) return undefined;
@@ -52,5 +83,7 @@ export function ownerLooksOf(raw: unknown): OwnerLooks | undefined {
     ...(weaponSkin !== undefined ? { weaponSkin: weaponSkin && owned.includes(`weapon-skin:${weaponSkin}` as OwnerLooks['owned'][number]) ? weaponSkin : null } : {}),
     ...(armorDye ? { armorDye } : {}), ...(weaponDye ? { weaponDye } : {}),
     ...(showWeapon !== undefined ? { showWeapon } : {}), ...(showShield !== undefined ? { showShield } : {}), ...(dyes ? { dyes } : {}),
+    // 2.0.7: absent from an older server (Comes along, no words), and when malformed.
+    ...(typeof value.petStays === 'boolean' ? { petStays: value.petStays } : {}), ...(record(value.pets) ? { pets: ownerPetsOf(value.pets, owned) } : {}),
     bagSlotsBought: Number.isSafeInteger(value.bagSlotsBought) && Number(value.bagSlotsBought) >= 0 && Number(value.bagSlotsBought) <= 3 ? Number(value.bagSlotsBought) : 0 };
 }

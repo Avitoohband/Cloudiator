@@ -511,6 +511,36 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await uses(second)).toEqual([{ redemptions: 0 }]);
   });
 
+  it('needs the pet for a coat code: pet-needed uses nothing and counts no miss; with the pet, a cat, the owl or a season pet, it redeems (2.0.7, SQL74 B)', async () => {
+    const owner = await fighter();
+    const petNeeded = { ok: false, code: 'pet-needed' };
+    const rose = await issue('coat:owl:rose' as Sku);
+    expect(await redeem(owner, rose)).toEqual(petNeeded);
+    expect(await uses(rose)).toEqual([{ redemptions: 0 }]);
+    expect(await failures(owner)).toEqual([]);
+    expect(await receipts(owner)).toEqual([]);
+    expect(await sql`select sku from public.entitlements where owner_id=${owner.id}`).toEqual([]);
+    // Another pet does not count: the owl's coat needs the owl.
+    expect(await redeem(owner, await issue('tabby-cat' as Sku))).toEqual(granted('tabby-cat' as Sku));
+    expect(await redeem(owner, rose)).toEqual(petNeeded);
+    expect(await redeem(owner, await issue('owl' as Sku))).toEqual(granted('owl' as Sku));
+    expect(await redeem(owner, rose)).toEqual(granted('coat:owl:rose' as Sku));
+    expect(await uses(rose)).toEqual([{ redemptions: 1 }]);
+    // A season pet by code is a pet too, as the camp dog is.
+    expect(await redeem(owner, await issue('coat:ember-hound:plum' as Sku))).toEqual(petNeeded);
+    expect(await redeem(owner, await issue('ember-hound' as Sku))).toEqual(granted('ember-hound' as Sku));
+    expect(await redeem(owner, await issue('coat:ember-hound:plum' as Sku))).toEqual(granted('coat:ember-hound:plum' as Sku));
+    // The owl taken back: its coat stays owned (a second code for it is owned), and a new owl coat needs the owl again.
+    const [{ id }] = await sql`select id from public.entitlements where owner_id=${owner.id} and sku='owl' and status='active'`;
+    await sql`select private.revoke_entitlement(${id})`;
+    expect(await redeem(owner, await issue('coat:owl:rose' as Sku))).toEqual(owned);
+    expect(await redeem(owner, await issue('coat:owl:snowy' as Sku))).toEqual(petNeeded);
+    expect(await failures(owner)).toEqual([]);
+    expect(await sql`select sku, status from public.entitlements where owner_id=${owner.id} order by sku collate "C"`).toEqual([
+      { sku: 'coat:ember-hound:plum', status: 'active' }, { sku: 'coat:owl:rose', status: 'active' }, { sku: 'ember-hound', status: 'active' },
+      { sku: 'owl', status: 'revoked' }, { sku: 'tabby-cat', status: 'active' }]);
+  });
+
   it('takes an item back with revoke_entitlement', async () => {
     const owner = await fighter();
     const banner = await issue('supporter-banner');

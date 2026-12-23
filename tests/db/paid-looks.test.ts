@@ -374,8 +374,10 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
       'view public.owner_state',
     ]);
     expect(hound.filter(row => !row.definition.includes('christmas-deer')).map(row => row.name)).toEqual([]);
-    // Every list of pets (not of season rewards) names all six.
-    const petLists = ['constraint public.gladiators.gladiators_look_pet_check', 'constraint public.pet_words.pet_words_coat_check',
+    // Every list of pets (not of season rewards) names all six. 2.0.7 (SQL74 B): the price list's products name them all too, the coats
+    // of all six among them.
+    const petLists = ['constraint private.entitlement_products.entitlement_products_check',
+      'constraint public.gladiators.gladiators_look_pet_check', 'constraint public.pet_words.pet_words_coat_check',
       'constraint public.pet_words.pet_words_pet_check', 'constraint public.trip_pets.trip_pets_coat_check',
       'constraint public.trip_pets.trip_pets_pet_check', 'function private.pet_coats', 'view public.owner_state'];
     for (const name of petLists) {

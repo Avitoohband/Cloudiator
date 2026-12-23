@@ -171,7 +171,7 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
     }
   });
 
-  it('refuses no gladiator, an unknown SKU, a paused checkout, an owned cosmetic, a fourth bag-slot purchase and the eleventh order in 24 hours, writing nothing', async () => {
+  it('refuses no gladiator, an unknown SKU, a paused checkout, a coat without its pet, an owned cosmetic, a fourth bag-slot purchase and the eleventh order in 24 hours, writing nothing', async () => {
     const f = await fighter(), nobody = await account();
     const before = await paymentRows();
     expect(await store.reserve(nobody.id, 'camp-dog')).toEqual({ ok: false, code: 'not-found' });
@@ -181,6 +181,9 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
     await sql`update public.payment_settings set checkout_enabled=false where singleton`;
     expect(await store.reserve(f.id, 'camp-dog')).toEqual({ ok: false, code: 'paused' });
     await sql`update public.payment_settings set checkout_enabled=true where singleton`;
+    // 2.0.7 (SQL74 B): a coat without its pet, before any order or provider order.
+    expect(await store.reserve(f.id, 'coat:camp-dog:honey')).toEqual({ ok: false, code: 'pet-needed' });
+    expect(await store.reserve(f.id, 'coat:owl:barn')).toEqual({ ok: false, code: 'pet-needed' });
     expect(await paymentRows()).toEqual(before);
 
     // Owned (operator grants): the camp dog by a coupon, three bag-slot entitlements by renown.

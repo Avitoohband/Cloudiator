@@ -1,7 +1,9 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
-import { sql, account, anonymous } from '../fixtures/db.ts';
+import { sql, account, admin, anonymous } from '../fixtures/db.ts';
+import { createPaymentStore } from '../../supabase/functions/_shared/backend/payments.ts';
+import type { PaymentOutcome, Sku } from '../../supabase/functions/_shared/contracts/payments.ts';
 import { resetWorld, fighter, coordinatorLease, runBoundary, SLOT } from '../fixtures/boundary.ts';
 import { PET_COATS, PET_IDS, petLineOf, petNameOf } from '../../supabase/functions/_shared/domain/pets.ts';
 import type { PetId } from '../../supabase/functions/_shared/domain/pets.ts';
@@ -10,6 +12,8 @@ import type { PetId } from '../../supabase/functions/_shared/domain/pets.ts';
 // own name, lines and coat (public.pet_words, written by set-pet), the gladiator's choice to leave its pet in camp
 // (gladiators.look_pet_stays), the pet each trip took or left behind (public.trip_pets, written once by a trigger when the trip is
 // published), and the six pets in every look rule (private.pet_coats). The public actor gains only the coat and "in camp while away".
+// Section B (Task 4): the two cats, the owl and the 30 coats in the shop (a coat needs its pet: pet-needed), and what a refund or the
+// operator's revocation takes off. Every look here is granted and revoked through the real paths, so the entitlement triggers run.
 beforeEach(async () => { await resetWorld(299); });
 afterAll(() => sql.end());
 
@@ -27,24 +31,23 @@ const REQUESTED: Record<string, Record<string, unknown>> = {
   dungeon: { kind: 'dungeon', dungeonId: 'wolf-den' }, raid: { kind: 'raid', content: 'cinder-aerie' },
   training: { kind: 'training' }, rest: { kind: 'rest' }, arena: { kind: 'arena' }, tournament: { kind: 'tournament' },
 };
-const SHOP_LOOK = /^(winged-cat|tabby-cat|owl|coat:.*)$/;
-
 /**
- * Gives an account a look. The camp dog, the Ember hound and the Christmas deer are products today (a code's grant). The cats, the
- * owl and the coats become products in Task 4 (SQL74 section B); until then their entitlement is inserted with the foreign key's
- * trigger off for this one insert, inside a transaction that always rolls back (`q` must be one).
+ * Gives an account a look the way a player gets one: a code the owner made (private.create_coupon, as the Codes tab makes one) redeemed
+ * through public.redeem_coupon, so the entitlement's own triggers run. A coat needs its pet first (SQL74 B, `pet-needed`).
  */
 async function grant(q: Q, owner: { id: string }, sku: string) {
-  if (SHOP_LOOK.test(sku)) await q`set local session_replication_role = replica`;
-  await q`insert into public.entitlements(owner_id,sku,slot,source,redemption_id,granted_at_ms)
-    values(${owner.id},${sku},1,'coupon',gen_random_uuid(),0)`;
-  if (SHOP_LOOK.test(sku)) await q`set local session_replication_role = origin`;
+  const code = 'PETS-' + randomBytes(10).toString('hex').toUpperCase();
+  await q`select coupon_id from private.create_coupon(${code},${sku},1,
+    floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Pets test code')`;
+  const operationId = randomUUID();
+  const [{ result }] = await q`select public.redeem_coupon(${owner.id}::uuid,${operationId}::uuid,
+    ${q.json({ command: { kind: 'redeem-coupon', operationId, code } } as never)}) as result`;
+  expect(result, sku).toMatchObject({ ok: true, value: { sku } });
 }
-/** Revokes a look as an operator would (Task 4's refund trigger also takes a refunded coat off its pet's words). */
+/** Revokes a look as the operator does (private.revoke_entitlement), so the entitlement's triggers run as on a refund. */
 async function revoke(q: Q, owner: { id: string }, sku: string) {
-  if (SHOP_LOOK.test(sku)) await q`set local session_replication_role = replica`;
-  await q`update public.entitlements set status='revoked',revoked_at_ms=1,revoke_reason='operator' where owner_id=${owner.id} and sku=${sku}`;
-  if (SHOP_LOOK.test(sku)) await q`set local session_replication_role = origin`;
+  const [{ id }] = await q`select id::text from public.entitlements where owner_id=${owner.id} and sku=${sku} and status='active'`;
+  await q`select private.revoke_entitlement(${id}::uuid)`;
 }
 type PetInput = { pet: string; name?: string | null; lines?: unknown; coat?: string | null; stays?: boolean };
 const petCommand = (input: PetInput, operationId = randomUUID()) => ({ kind: 'set-pet', operationId, pet: input.pet,
@@ -126,12 +129,14 @@ describe('the six pets in every look rule (SQL74 A)', () => {
     expect(await setPet(tx, owner, petCommand({ pet: 'camp-dog', coat: 'honey' }))).toMatchObject({ ok: true });
     expect(await publicLooks(tx, owner)).toMatchObject({ pet: 'camp-dog', petCoat: 'honey' });
     expect((await ownerLooks(tx, owner)).pets).toEqual({ 'camp-dog': { name: null, lines: [], coat: 'honey' } });
-    // Revoked (Task 4's refund takes the coat off too): the pet shows in its own colors, and the owner read shows no coat.
+    // Revoked (SQL74 B's trigger takes the coat off the pet's words, as a refund does): the pet shows in its own colors, and the owner
+    // read shows no coat.
     await revoke(tx, owner, 'coat:camp-dog:honey');
     const looks = await publicLooks(tx, owner);
     expect(looks).toMatchObject({ pet: 'camp-dog' });
     expect(looks).not.toHaveProperty('petCoat');
     expect((await ownerLooks(tx, owner)).pets).toEqual({ 'camp-dog': { name: null, lines: [], coat: null } });
+    expect(await words(tx, owner)).toEqual([{ pet: 'camp-dog', name: null, lines: [], coat: null }]);
   }));
 });
 
@@ -293,7 +298,10 @@ describe('set-pet (SQL74 A)', () => {
   it('refuses a pet or coat the account does not own, a coat of another pet, four lines and a malformed command', () => rollback(async tx => {
     const owner = await fighter(), lone = await account();
     await grant(tx, owner, 'camp-dog');
+    // The Winged cat's Ink coat stays owned, unused, after the cat itself is revoked (SQL74 B).
+    await grant(tx, owner, 'winged-cat');
     await grant(tx, owner, 'coat:winged-cat:ink');
+    await revoke(tx, owner, 'winged-cat');
     for (const pet of PET_IDS.filter(pet => pet !== 'camp-dog')) {
       expect(await setPet(tx, owner, petCommand({ pet, name: 'Mochi' })), pet).toEqual(notOwned);
     }
@@ -405,5 +413,197 @@ describe('who reads and writes the pets (SQL74 A)', () => {
     }
     expect(await words(sql, owner)).toEqual(stored);
     expect(await trips(sql, owner)).toEqual(stored2);
+  });
+});
+
+// SQL74 B: the two cats, the owl and the 30 coats in the shop, and what a refund or the operator's revocation takes off.
+const store = createPaymentStore(admin);
+const SHOP_PETS = ['winged-cat', 'tabby-cat', 'owl'];
+const COAT_SKUS = PET_IDS.flatMap(pet => Object.keys(PET_COATS[pet]).map(coat => `coat:${pet}:${coat}`));
+/** A PayPal purchase as the payment Edge functions make one (tests/db/weapon-skins-dyes.test.ts's recipe), completed. */
+async function buy(owner: { id: string }, sku: string): Promise<PaymentOutcome> {
+  const reservation = await store.reserve(owner.id, sku as Sku);
+  if (!reservation.ok) throw Error(`reservation of ${sku} refused: ${reservation.code}`);
+  const order = reservation.order, providerOrderId = randomUUID();
+  expect(await store.attach(order.id, providerOrderId, `http://127.0.0.1:54399/checkoutnow?token=${providerOrderId}`)).toEqual({ ok: true });
+  expect(await store.beginCapture(order.id, owner.id)).toMatchObject({ status: 'capturing' });
+  const outcome: PaymentOutcome = { orderId: order.id, environment: order.environment, providerOrderId, captureId: randomUUID(),
+    amountMinor: order.amountMinor, currency: order.currency, kind: 'completed', eventId: null, eventType: null };
+  expect(await store.apply(outcome)).toEqual({ ok: true, orderId: order.id, status: 'paid' });
+  return outcome;
+}
+const refund = async (outcome: PaymentOutcome) =>
+  expect(await store.apply({ ...outcome, kind: 'full-refund' })).toEqual({ ok: true, orderId: outcome.orderId, status: 'refunded' });
+const entitled = (q: Q, owner: Owner) => q`select sku, status from public.entitlements where owner_id=${owner.id} order by sku collate "C"`;
+const lookPet = (q: Q, owner: Owner) => q`select look_pet, look_pet_stays from public.gladiators where id=${owner.gid}`;
+
+describe('the cats, the owl and the coats in the shop, and what a refund takes off (SQL74 B)', () => {
+  let settings: { checkout_enabled: boolean; environment: string } | undefined;
+  beforeAll(async () => {
+    [settings] = await sql<{ checkout_enabled: boolean; environment: string }[]>`
+      select checkout_enabled,environment from public.payment_settings where singleton`;
+  });
+  beforeEach(async () => { await sql`update public.payment_settings set checkout_enabled=true,environment='fake' where singleton`; });
+  afterAll(async () => {
+    if (settings) await sql`update public.payment_settings set checkout_enabled=${settings.checkout_enabled},
+      environment=${settings.environment} where singleton`;
+  });
+
+  it('sells both cats and the owl at 3.99 and the 30 coats at 1.99, one each and PayPal only, every name and price pinned', async () => {
+    expect(await sql`select sku,amount_minor,currency,renown_price,max_per_account,sort from public.paid_catalog where sort>=70 order by sort`)
+      .toEqual([...SHOP_PETS, ...COAT_SKUS].map((sku, i) => ({ sku, amount_minor: i < 3 ? 399 : 199, currency: 'USD', renown_price: null,
+        max_per_account: 1, sort: 70 + i })));
+    expect(await sql`select product_type, array_agg(sku order by sku collate "C") as skus from private.entitlement_products
+      where product_type in ('shop-pet','pet-coat') group by product_type order by product_type`).toEqual([
+      { product_type: 'pet-coat', skus: [...COAT_SKUS].sort() }, { product_type: 'shop-pet', skus: [...SHOP_PETS].sort() }]);
+    // Each probe runs in a transaction that always rolls back, so a check that let one through fails here without changing the price list.
+    const refused = (statement: (tx: TransactionSql) => Promise<unknown>) =>
+      expect(sql.begin(async tx => { await statement(tx); throw ROLLBACK; })).rejects.toMatchObject({ code: '23514' });
+    await refused(tx => tx`insert into private.entitlement_products(sku,product_type) values('fox','shop-pet')`);
+    await refused(tx => tx`insert into private.entitlement_products(sku,product_type) values('coat:owl:pearl','pet-coat')`);
+    await refused(tx => tx`insert into private.entitlement_products(sku,product_type) values('coat:winged-cat:honey','pet-coat')`);
+    await refused(tx => tx`insert into private.entitlement_products(sku,product_type) values('coat:fox:ink','pet-coat')`);
+    await refused(tx => tx`update public.paid_catalog set amount_minor=299 where sku='owl'`);
+    await refused(tx => tx`update public.paid_catalog set amount_minor=399 where sku='coat:owl:rose'`);
+    await refused(tx => tx`update public.paid_catalog set renown_price=200 where sku='coat:owl:rose'`);
+    await refused(tx => tx`update public.paid_catalog set renown_price=200 where sku='tabby-cat'`);
+    await refused(tx => tx`update public.paid_catalog set max_per_account=2 where sku='winged-cat'`);
+    await refused(tx => tx`update public.paid_catalog set max_per_account=2 where sku='coat:camp-dog:ink'`);
+  });
+
+  it('refuses a coat without its pet before any order or provider order is written, and sells it once the pet is owned', async () => {
+    const owner = await fighter();
+    const orders = () => sql`select o.sku, p.order_id is not null as provider from public.payment_orders o
+      left join private.payment_provider_orders p on p.order_id=o.id where o.owner_id=${owner.id} order by o.sku collate "C"`;
+    for (const sku of ['coat:winged-cat:ink', 'coat:tabby-cat:rose', 'coat:owl:snowy', 'coat:camp-dog:pearl', 'coat:ember-hound:moss',
+      'coat:christmas-deer:pine']) {
+      expect(await store.reserve(owner.id, sku as Sku), sku).toEqual({ ok: false, code: 'pet-needed' });
+    }
+    expect(await orders()).toEqual([]);
+    const cat = await buy(owner, 'winged-cat');
+    expect(await store.reserve(owner.id, 'winged-cat')).toEqual({ ok: false, code: 'owned' });
+    expect(await store.reserve(owner.id, 'coat:winged-cat:ink')).toMatchObject({ ok: true,
+      order: { sku: 'coat:winged-cat:ink', amountMinor: 199, currency: 'USD', status: 'created' } });
+    // Another pet's coat still needs that pet; the camp dog by a code is a pet as the cat is.
+    expect(await store.reserve(owner.id, 'coat:tabby-cat:ink')).toEqual({ ok: false, code: 'pet-needed' });
+    await grant(sql, owner, 'camp-dog');
+    expect(await store.reserve(owner.id, 'coat:camp-dog:ink')).toMatchObject({ ok: true, order: { sku: 'coat:camp-dog:ink', amountMinor: 199 } });
+    // A refunded cat is no pet for a new coat.
+    await refund(cat);
+    expect(await store.reserve(owner.id, 'coat:winged-cat:rose')).toEqual({ ok: false, code: 'pet-needed' });
+    expect(await orders()).toEqual([{ sku: 'coat:camp-dog:ink', provider: true }, { sku: 'coat:winged-cat:ink', provider: true },
+      { sku: 'winged-cat', provider: true }]);
+  });
+
+  it('a refunded cat comes off the gladiator and keeps its words and coats; the trip it took keeps its row; bought again, all come back', async () => {
+    const owner = await fighter();
+    const cat = await buy(owner, 'winged-cat');
+    await buy(owner, 'coat:winged-cat:rose');
+    expect(await wear(sql, owner, 'winged-cat')).toMatchObject({ ok: true });
+    expect(await setPet(sql, owner, petCommand({ pet: 'winged-cat', name: 'Mochi', lines: ['Mrrp?'], coat: 'rose' }))).toMatchObject({ ok: true });
+    const trip = await publish(sql, owner, 'expedition');
+    const took = [{ activity: trip, pet: 'winged-cat', coat: 'rose', along: true }];
+    expect(await trips(sql, owner)).toEqual(took);
+    expect(await publicLooks(sql, owner)).toMatchObject({ pet: 'winged-cat', petCoat: 'rose' });
+    await refund(cat);
+    expect(await lookPet(sql, owner)).toEqual([{ look_pet: null, look_pet_stays: false }]);
+    const looks = await publicLooks(sql, owner);
+    expect(looks).toMatchObject({ pet: null });
+    expect(looks).not.toHaveProperty('petCoat');
+    expect(await words(sql, owner)).toEqual([{ pet: 'winged-cat', name: 'Mochi', lines: ['Mrrp?'], coat: 'rose' }]);
+    expect(await entitled(sql, owner)).toEqual([{ sku: 'coat:winged-cat:rose', status: 'active' }, { sku: 'winged-cat', status: 'revoked' }]);
+    expect(await trips(sql, owner)).toEqual(took);
+    expect(await wear(sql, owner, 'winged-cat')).toEqual(invalid);
+    await buy(owner, 'winged-cat');
+    expect(await wear(sql, owner, 'winged-cat')).toMatchObject({ ok: true });
+    expect(await publicLooks(sql, owner)).toMatchObject({ pet: 'winged-cat', petCoat: 'rose' });
+    expect(await words(sql, owner)).toEqual([{ pet: 'winged-cat', name: 'Mochi', lines: ['Mrrp?'], coat: 'rose' }]);
+  });
+
+  it('a refunded coat leaves only its own pet\'s words: the same coat on another pet stays, and the worn pet stays worn', async () => {
+    const owner = await fighter();
+    await grant(sql, owner, 'camp-dog');
+    await buy(owner, 'coat:camp-dog:ink');
+    await buy(owner, 'tabby-cat');
+    const catInk = await buy(owner, 'coat:tabby-cat:ink');
+    const tabby = petCommand({ pet: 'tabby-cat', name: 'Tigger', lines: ['Purr.'], coat: 'ink' });
+    expect(await setPet(sql, owner, petCommand({ pet: 'camp-dog', name: 'Biscuit', coat: 'ink' }))).toMatchObject({ ok: true });
+    expect(await setPet(sql, owner, tabby)).toMatchObject({ ok: true });
+    expect(await wear(sql, owner, 'tabby-cat')).toMatchObject({ ok: true });
+    expect(await publicLooks(sql, owner)).toMatchObject({ pet: 'tabby-cat', petCoat: 'ink' });
+    const [{ before }] = await sql`select updated_at_ms::float8 as before from public.pet_words where gladiator_id=${owner.gid} and pet='tabby-cat'`;
+    await refund(catInk);
+    expect(await words(sql, owner)).toEqual([{ pet: 'camp-dog', name: 'Biscuit', lines: [], coat: 'ink' },
+      { pet: 'tabby-cat', name: 'Tigger', lines: ['Purr.'], coat: null }]);
+    const [{ after }] = await sql`select updated_at_ms::float8 as after from public.pet_words where gladiator_id=${owner.gid} and pet='tabby-cat'`;
+    expect(after).toBeGreaterThanOrEqual(before);
+    expect(await lookPet(sql, owner)).toEqual([{ look_pet: 'tabby-cat', look_pet_stays: false }]);
+    const looks = await publicLooks(sql, owner);
+    expect(looks).toMatchObject({ pet: 'tabby-cat' });
+    expect(looks).not.toHaveProperty('petCoat');
+    // The coat is chosen again only once it is bought again; the dog still wears its Ink.
+    expect(await setPet(sql, owner, { ...tabby, operationId: randomUUID() })).toEqual(notOwned);
+    expect(await wear(sql, owner, 'camp-dog')).toMatchObject({ ok: true });
+    expect(await publicLooks(sql, owner)).toMatchObject({ pet: 'camp-dog', petCoat: 'ink' });
+  });
+
+  it('the operator\'s revocation takes off a coat and then the owl as a refund does, and leaves the trip the owl took', () => rollback(async tx => {
+    const owner = await fighter();
+    await grant(tx, owner, 'owl');
+    await grant(tx, owner, 'coat:owl:barn');
+    expect(await wear(tx, owner, 'owl')).toMatchObject({ ok: true });
+    expect(await setPet(tx, owner, petCommand({ pet: 'owl', name: 'Hoot', coat: 'barn', stays: true }))).toMatchObject({ ok: true });
+    const trip = await publish(tx, owner, 'raid');
+    await revoke(tx, owner, 'coat:owl:barn');
+    expect(await words(tx, owner)).toEqual([{ pet: 'owl', name: 'Hoot', lines: [], coat: null }]);
+    expect(await lookPet(tx, owner)).toEqual([{ look_pet: 'owl', look_pet_stays: true }]);
+    await revoke(tx, owner, 'owl');
+    expect(await lookPet(tx, owner)).toEqual([{ look_pet: null, look_pet_stays: true }]);
+    expect(await words(tx, owner)).toEqual([{ pet: 'owl', name: 'Hoot', lines: [], coat: null }]);
+    expect(await trips(tx, owner)).toEqual([{ activity: trip, pet: 'owl', coat: 'barn', along: false }]);
+    expect(await entitled(tx, owner)).toEqual([{ sku: 'coat:owl:barn', status: 'revoked' }, { sku: 'owl', status: 'revoked' }]);
+  }));
+
+  it('saves every one of the 30 pet and coat pairs through set-pet and takes each on a trip', () => rollback(async tx => {
+    const owner = await fighter();
+    for (const pet of PET_IDS) await grant(tx, owner, pet);
+    for (const sku of COAT_SKUS) await grant(tx, owner, sku);
+    const expected: { activity: string; pet: string; coat: string; along: boolean }[] = [];
+    for (const [index, sku] of COAT_SKUS.entries()) {
+      const [, pet, coat] = sku.split(':');
+      expect(await wear(tx, owner, pet), sku).toMatchObject({ ok: true });
+      expect(await setPet(tx, owner, petCommand({ pet, coat })), sku).toMatchObject({ ok: true, value: { pet, coat } });
+      expect((await words(tx, owner)).find(row => row.pet === pet)?.coat, sku).toBe(coat);
+      expected.push({ activity: await publish(tx, owner, TRIP_KINDS[index % TRIP_KINDS.length], 300 + index), pet, coat, along: true });
+    }
+    expect(await trips(tx, owner)).toEqual(expected.sort((a, b) => (a.activity < b.activity ? -1 : 1)));
+  }));
+
+  it('supporter_shop_v2 and v3 hide the cats, the owl and the coats and their orders from older clients; supporter_shop_v4 lists them', async () => {
+    const owner = await fighter();
+    await buy(owner, 'owl');
+    const coat = await store.reserve(owner.id, 'coat:owl:night');
+    if (!coat.ok) throw Error(coat.code);
+    const legacy = await store.reserve(owner.id, 'supporter-banner');
+    if (!legacy.ok) throw Error(legacy.code);
+    const args = { actor_id: owner.id };
+    const [v2, v3, v4, caller, visitor] = await Promise.all([admin.rpc('supporter_shop_v2', args), admin.rpc('supporter_shop_v3', args),
+      admin.rpc('supporter_shop_v4', args), owner.client.rpc('supporter_shop_v4', args), anonymous.rpc('supporter_shop_v4', args)]);
+    expect([v2.error, v3.error, v4.error]).toEqual([null, null, null]);
+    expect(caller.error).not.toBeNull();
+    expect(visitor.error).not.toBeNull();
+    const skus = (rows: { sku: string }[]) => rows.map(row => row.sku);
+    const isNew = (sku: string) => SHOP_PETS.includes(sku) || sku.startsWith('coat:');
+    for (const read of [v2.data, v3.data]) {
+      expect(skus(read.catalog).filter(isNew)).toEqual([]);
+      expect(skus(read.orders)).toEqual(['supporter-banner']);
+    }
+    expect(skus(v4.data.catalog).filter(isNew)).toEqual([...SHOP_PETS, ...COAT_SKUS]);
+    expect(skus(v4.data.catalog).filter(sku => !isNew(sku))).toEqual(skus(v3.data.catalog));
+    expect(v4.data.catalog).toContainEqual({ sku: 'owl', amount_minor: 399, currency: 'USD', renown_price: null, max_per_account: 1 });
+    expect(v4.data.orders.map((order: { id: string }) => order.id).sort()).toEqual([coat.order.id, legacy.order.id,
+      ...(await sql`select id::text from public.payment_orders where owner_id=${owner.id} and sku='owl'`).map(row => row.id)].sort());
+    expect(Object.keys(v4.data).sort()).toEqual(Object.keys(v3.data).sort());
+    expect(v4.data.checkout_enabled).toBe(true);
   });
 });

@@ -617,6 +617,45 @@ describe('Season pass (SQL40)', () => {
     });
   });
 
+  it('coat_needs_season_pet: a coat for the Ember hound needs the claimed hound; a pass refund takes the hound off and leaves its coat owned (2.0.7, SQL74 B)', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      const reserveCoat = async (coat: string) =>
+        (await q`select public.reserve_payment_order(${owner.id}::uuid,${'coat:ember-hound:' + coat}) as result`)[0].result;
+      await earnDays(q, owner, seasonId, 21);
+      expect(await reserveCoat('moss')).toEqual({ ok: false, code: 'pet-needed' });
+      const pass = await buyPass(q, owner.id);
+      // The pass alone is not the hound: the hound is owned once claimed.
+      expect(await reserveCoat('moss')).toEqual({ ok: false, code: 'pet-needed' });
+      expect(await command(q, owner.id, request(owner, seasonId, 'ember-hound'))).toMatchObject(receipt(seasonId, 'ember-hound'));
+      const reserved = await reserveCoat('moss');
+      expect(reserved).toMatchObject({ ok: true, order: { sku: 'coat:ember-hound:moss', amountMinor: 199, currency: 'USD', status: 'created' } });
+      // Paid as the payment Edge functions settle a payment (the fixture's settle is the pass's 4.99).
+      const order = { orderId: reserved.order.id as string, providerOrderId: `ORDER-${randomUUID()}`, captureId: `CAPTURE-${randomUUID()}` };
+      expect(await attachOrder(q, order.orderId, order.providerOrderId)).toEqual({ ok: true });
+      expect(await startCapture(q, order.orderId, owner.id)).toMatchObject({ captureKey: expect.any(String) });
+      const [{ paid }] = await q`select public.apply_payment_outcome(${q.json({ ...order, environment: 'fake', kind: 'completed',
+        eventId: null, eventType: null, amountMinor: 199, currency: 'USD' })}) as paid`;
+      expect(paid).toMatchObject({ status: 'paid' });
+      expect(await equip(q, owner, 'none', 'ember-hound')).toMatchObject({ ok: true, value: { pet: 'ember-hound' } });
+      const operationId = randomUUID();
+      const setPet = { kind: 'set-pet', operationId, pet: 'ember-hound', name: 'Ember', lines: [], coat: 'moss', stays: false };
+      const [{ saved }] = await q`select public.set_pet(${owner.id}::uuid,${operationId}::uuid,${q.json({ command: setPet })}) as saved`;
+      expect(saved).toMatchObject({ ok: true });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: 'ember-hound', petCoat: 'moss', skin: null, ...NO_EXTRAS });
+      // The pass refunded: the hound comes off as before; its coat stays owned and unused, and another coat needs the hound again.
+      expect(await settle(q, pass, 'full-refund')).toMatchObject({ status: 'refunded' });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null, ...NO_EXTRAS });
+      expect(await looks(q, owner.id)).toMatchObject({ pet: null, owned: ['coat:ember-hound:moss'] });
+      expect(await q`select sku, status from public.entitlements where owner_id=${owner.id}::uuid and starts_with(sku,'coat:')`)
+        .toEqual([{ sku: 'coat:ember-hound:moss', status: 'active' }]);
+      expect(await q`select pet, coat from public.pet_words where gladiator_id=${owner.gladiatorId}::uuid`)
+        .toEqual([{ pet: 'ember-hound', coat: 'moss' }]);
+      expect(await reserveCoat('ink')).toEqual({ ok: false, code: 'pet-needed' });
+      expect(await equip(q, owner, 'none', 'ember-hound')).toEqual(invalid);
+    });
+  });
+
   it('ships M48 completed from 56-christmas-deer.sql: its CHECKs and inserts verbatim, the five functions with their ACLs, the view, then the reload', () => {
     // Would catch: a migration that drifts from the tested source, deparses a CHECK, drops the view or its data, loses or misplaces
     // an ACL statement, or adds any other statement.

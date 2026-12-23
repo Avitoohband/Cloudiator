@@ -116,8 +116,10 @@ async function reapply(source: string) {
  * supporter_shop_v2, which SQL36-68 roll back, and closes the chain with its receipted_command_kinds (buy-dye, use-dye). SQL72 (M63,
  * 2.0.5 gifts) restates receipted_command_kinds once more with claim-gift (its whole replay block), which SQL64's and SQL70's closes
  * drop, so its block closes the chain. SQL74 (M64, 2.0.7 pets) restates project_character, set_looks and owner_state (the six pets,
- * the pet's coat, the pet in camp, the pets' words), which SQL70's block rolls back, and receipted_command_kinds with set-pet, which
- * the SQL64, SQL70 and SQL72 closes drop: the end of its block closes the chain last. New tables, rollout metadata,
+ * the pet's coat, the pet in camp, the pets' words), which SQL70's block rolls back; its section B restates reserve_payment_order
+ * (pet-needed), which SQL57's block rolls back, and redeem_coupon (pet-needed) and supporter_shop_v2 (the new items hidden), which
+ * SQL70's block rolls back; and receipted_command_kinds with set-pet, which the SQL64, SQL70 and SQL72 closes drop: the end of its
+ * block closes the chain last. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {

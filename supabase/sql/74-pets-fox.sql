@@ -1,6 +1,6 @@
 -- Cloudiator 2.0.7, SQL74 (M64): pets. Section A: each pet's own name, lines and coat, the pet that stays in camp, the pet each trip
--- took, and the six pets in every look rule. Sections B (the cats, the owl and the coats in the shop) and C (pet reports and the fox)
--- follow in Tasks 4 and 5 of the plan.
+-- took, and the six pets in every look rule. Section B: the two cats, the owl and the 30 coats in the shop, and what a refund takes
+-- off. Section C (pet reports and the fox) follows in Task 5 of the plan.
 -- Reapplicable source. Committed M01-M63 are immutable; deploy only the separately generated migration M64.
 --
 -- Decisions. Design: docs/superpowers/specs/2026-12-22-2-0-7-pets-design.md (Avi, 22 Dec 2026); plan
@@ -36,22 +36,42 @@
 --     private.receipted_command_kinds (set-pet counts toward the daily action cap).
 -- A8. The deferred projection trigger on public.pet_words, so a coat chosen at home republishes the look.
 --
+-- What (section B; plan Task 4, with the controller's rulings of 22 Dec: the owl is a shop pet like the cats; a coat needs its pet).
+-- B1. The price list: product types shop-pet (winged-cat, tabby-cat, owl) and pet-coat (coat:<pet>:<coat>, the 30 of
+--     private.pet_coats) in entitlement_products_check, each pinned to its names; paid_catalog_product_check admits a shop pet at
+--     $3.99 and a coat at $1.99, one each, PayPal only (no renown price); the shop's rows sort 70-72 (the cats, then the owl) and 73-102
+--     (the coats, pet by pet in the game's order).
+-- B2. private.clear_revoked_pet (beside private.clear_revoked_weapon_skin): a refunded or revoked cat or owl comes off the gladiator
+--     (its words and coats stay); a refunded or revoked coat comes off that pet's words only. A trip's pet (public.trip_pets) stays.
+--     The Ember hound and the Christmas deer leave with their pass as before (private.clear_unowned_season_looks, unchanged).
+-- B3. The shop reads: public.supporter_shop_v3 hides the cats, the owl and the coats and their orders from the 2.0.6 client (it
+--     refuses an item it does not know); public.supporter_shop_v4 (new, backend only) lists them for the 2.0.7 client.
+-- B4. In the replay block: public.reserve_payment_order and public.redeem_coupon answer pet-needed for a coat whose pet the account
+--     does not own now (a cat or the owl bought, the camp dog, or the season's Ember hound or Christmas deer while its pass is held),
+--     before any order, provider order, redemption or miss is written; public.supporter_shop_v2 hides the new items from the 2.0.3
+--     client as v3 does.
+--
 -- The public actor gains only two keys, both absent unless set: petCoat (an owned coat shown) and petInCamp (true while the shown
 -- trip's row says the pet stayed). Absent reads as the pet's own colors and "not in camp" (contracts/reads.ts PaidLooks), so a 2.0.6
 -- client ignores them and a world snapshot grows only where a pet wears a coat or stays home. Names and lines are read from
 -- public.pet_words, never from the actor.
 --
--- Release order: this database change first, then the Edge (game-command) that sends set-pet, then the client. The 2.0.6 client keeps
--- working: its look readers ignore unknown keys, and set_looks still answers its pets as before.
+-- Release order: this database change first, then the Edge (game-command) that sends set-pet and serves read-supporter-shop version 4
+-- from supporter_shop_v4, then the client. The 2.0.6 client keeps working: its look readers ignore unknown keys, set_looks still
+-- answers its pets as before, and its shop read (v3) shows none of the new items.
 -- Relies on: 01-identity.sql (gladiators, operation_receipts), 02-build-schedule.sql (private.planning_now_ms), 03-activities-jobs.sql
 -- (public.activities), 14/15/24 (private.cleanup_history, the replay flip), 32-security-fixes.sql (private.charge_free_change),
 -- 40-season-pass.sql (private.owns_payment_look), 70-weapon-skins-dyes.sql (project_character, set_looks, owner_state: the latest
--- sources) and 72-gifts.sql (receipted_command_kinds: the latest source), each restated in the replay block.
+-- sources) and 72-gifts.sql (receipted_command_kinds: the latest source), each restated in the replay block. Section B: 36-payments.sql
+-- (entitlements, paid_catalog, the payment outcome), 57-christmas-skins.sql (reserve_payment_order) and 70-weapon-skins-dyes.sql
+-- (the two price-list CHECKs, redeem_coupon, supporter_shop_v2 and v3: the latest sources).
 -- New tables: classed in tests/performance/capacity-model.ts; emptied by tests/fixtures/db.ts resetIdentity(); the replay block joins
 -- tests/db/economy.test.ts reapplyEconomy() and closes its chain last.
 -- Locks: ADD COLUMN on public.gladiators takes ACCESS EXCLUSIVE briefly (a constant default, no rewrite); the restated
 -- gladiators_look_pet_check reads every row once. The two triggers on public.activities take SHARE ROW EXCLUSIVE briefly. set-pet takes
--- the account's advisory lock, then its gladiator (for no key update), and reads the clock after both.
+-- the account's advisory lock, then its gladiator (for no key update), and reads the clock after both. Section B: the two restated
+-- CHECKs read every row of private.entitlement_products and public.paid_catalog once; the trigger on public.entitlements takes
+-- SHARE ROW EXCLUSIVE briefly; the refund trigger runs inside the payment outcome's and the revocation's account and gladiator locks.
 
 begin;
 
@@ -243,6 +263,171 @@ begin
 end $$;
 revoke all on function public.set_pet(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.set_pet(uuid,uuid,jsonb) to service_role;
+
+-- B1. The price list. Latest source: 70-weapon-skins-dyes.sql (entitlement_products_check), with the two new product types, each
+-- pinned to its names: shop-pet (both cats and the owl) and pet-coat (the 30 coats, five for each of the six pets, as private.pet_coats).
+alter table private.entitlement_products drop constraint if exists entitlement_products_check,
+  add constraint entitlement_products_check check (case product_type
+    when 'existing-paid' then sku in ('supporter-banner','camp-dog','bag-slots')
+    when 'season-pass' then sku collate "C" ~ '^season-pass-[a-z0-9]+(-[a-z0-9]+)*$' and char_length(sku)<=60
+    when 'season-reward' then sku in ('oak-banner','pine-banner','ember-banner','ember-hound','christmas-deer',
+      'winter-supporter')
+    when 'skin' then sku in ('skin:ashroad-ronin','skin:threadstep-ninja','skin:bellgrove-guardian')
+    when 'event-skin' then sku in ('skin:copper-lantern','skin:saturnalia-reveler','skin:frostbell-legionary','skin:yule-night-watch')
+    when 'weapon-skin' then sku in ('weapon-skin:firebird-sword','weapon-skin:firebird-axe','weapon-skin:firebird-spear',
+      'weapon-skin:firebird-bow','weapon-skin:frostglass-sword','weapon-skin:frostglass-axe','weapon-skin:frostglass-spear',
+      'weapon-skin:frostglass-bow','weapon-skin:wildthorn-sword','weapon-skin:wildthorn-axe','weapon-skin:wildthorn-spear',
+      'weapon-skin:wildthorn-bow')
+    when 'dye' then sku in ('dye:bronze','dye:silver','dye:white','dye:black','dye:blue','dye:platinum','dye:gold','dye:crimson',
+      'dye:jade','dye:violet','dye:emerald')
+    when 'dye-pack' then sku in ('dye-pack:metals','dye-pack:royal','dye-pack:nature','dye-pack:night-and-day')
+    when 'shop-pet' then sku in ('winged-cat','tabby-cat','owl')
+    when 'pet-coat' then sku in (
+      'coat:camp-dog:pearl','coat:camp-dog:ink','coat:camp-dog:honey','coat:camp-dog:lagoon','coat:camp-dog:amethyst',
+      'coat:ember-hound:glacier','coat:ember-hound:moss','coat:ember-hound:plum','coat:ember-hound:ink','coat:ember-hound:maple',
+      'coat:christmas-deer:pearl','coat:christmas-deer:pine','coat:christmas-deer:chestnut','coat:christmas-deer:azure',
+      'coat:christmas-deer:amethyst',
+      'coat:winged-cat:silver','coat:winged-cat:ink','coat:winged-cat:sorrel','coat:winged-cat:rose','coat:winged-cat:amethyst',
+      'coat:tabby-cat:silver','coat:tabby-cat:ink','coat:tabby-cat:sorrel','coat:tabby-cat:rose','coat:tabby-cat:amethyst',
+      'coat:owl:snowy','coat:owl:night','coat:owl:barn','coat:owl:rose','coat:owl:amethyst')
+    else false end);
+insert into private.entitlement_products(sku,product_type) values
+  ('winged-cat','shop-pet'),('tabby-cat','shop-pet'),('owl','shop-pet'),
+  ('coat:camp-dog:pearl','pet-coat'),('coat:camp-dog:ink','pet-coat'),('coat:camp-dog:honey','pet-coat'),
+  ('coat:camp-dog:lagoon','pet-coat'),('coat:camp-dog:amethyst','pet-coat'),
+  ('coat:ember-hound:glacier','pet-coat'),('coat:ember-hound:moss','pet-coat'),('coat:ember-hound:plum','pet-coat'),
+  ('coat:ember-hound:ink','pet-coat'),('coat:ember-hound:maple','pet-coat'),
+  ('coat:christmas-deer:pearl','pet-coat'),('coat:christmas-deer:pine','pet-coat'),('coat:christmas-deer:chestnut','pet-coat'),
+  ('coat:christmas-deer:azure','pet-coat'),('coat:christmas-deer:amethyst','pet-coat'),
+  ('coat:winged-cat:silver','pet-coat'),('coat:winged-cat:ink','pet-coat'),('coat:winged-cat:sorrel','pet-coat'),
+  ('coat:winged-cat:rose','pet-coat'),('coat:winged-cat:amethyst','pet-coat'),
+  ('coat:tabby-cat:silver','pet-coat'),('coat:tabby-cat:ink','pet-coat'),('coat:tabby-cat:sorrel','pet-coat'),
+  ('coat:tabby-cat:rose','pet-coat'),('coat:tabby-cat:amethyst','pet-coat'),
+  ('coat:owl:snowy','pet-coat'),('coat:owl:night','pet-coat'),('coat:owl:barn','pet-coat'),('coat:owl:rose','pet-coat'),
+  ('coat:owl:amethyst','pet-coat')
+  on conflict (sku) do nothing;
+-- Latest source: 70-weapon-skins-dyes.sql (paid_catalog_product_check). A cat or the owl is $3.99 and a coat $1.99, one each,
+-- PayPal only (no renown price). A coat's name is pinned by its product above.
+alter table public.paid_catalog drop constraint if exists paid_catalog_product_check,
+  add constraint paid_catalog_product_check check (sku in ('supporter-banner','camp-dog','bag-slots')
+    or ((left(sku,12)='season-pass-' or starts_with(sku,'skin:')) and max_per_account=1 and renown_price is null)
+    or (starts_with(sku,'weapon-skin:') and amount_minor=249 and max_per_account=1 and renown_price is null)
+    or (starts_with(sku,'dye:') and amount_minor=99 and max_per_account=1 and renown_price is not distinct from 200)
+    or (starts_with(sku,'dye-pack:') and amount_minor=199 and max_per_account=1 and renown_price is null)
+    or (sku in ('winged-cat','tabby-cat','owl') and amount_minor=399 and max_per_account=1 and renown_price is null)
+    or (starts_with(sku,'coat:') and amount_minor=199 and max_per_account=1 and renown_price is null));
+-- The shop's order, after the dye packs (61-64): the two cats and the owl (70-72), then the coats pet by pet in the game's order
+-- (73-102).
+insert into public.paid_catalog(sku,amount_minor,currency,renown_price,max_per_account,sort) values
+  ('winged-cat',399,'USD',null,1,70),
+  ('tabby-cat',399,'USD',null,1,71),
+  ('owl',399,'USD',null,1,72),
+  ('coat:camp-dog:pearl',199,'USD',null,1,73),
+  ('coat:camp-dog:ink',199,'USD',null,1,74),
+  ('coat:camp-dog:honey',199,'USD',null,1,75),
+  ('coat:camp-dog:lagoon',199,'USD',null,1,76),
+  ('coat:camp-dog:amethyst',199,'USD',null,1,77),
+  ('coat:ember-hound:glacier',199,'USD',null,1,78),
+  ('coat:ember-hound:moss',199,'USD',null,1,79),
+  ('coat:ember-hound:plum',199,'USD',null,1,80),
+  ('coat:ember-hound:ink',199,'USD',null,1,81),
+  ('coat:ember-hound:maple',199,'USD',null,1,82),
+  ('coat:christmas-deer:pearl',199,'USD',null,1,83),
+  ('coat:christmas-deer:pine',199,'USD',null,1,84),
+  ('coat:christmas-deer:chestnut',199,'USD',null,1,85),
+  ('coat:christmas-deer:azure',199,'USD',null,1,86),
+  ('coat:christmas-deer:amethyst',199,'USD',null,1,87),
+  ('coat:winged-cat:silver',199,'USD',null,1,88),
+  ('coat:winged-cat:ink',199,'USD',null,1,89),
+  ('coat:winged-cat:sorrel',199,'USD',null,1,90),
+  ('coat:winged-cat:rose',199,'USD',null,1,91),
+  ('coat:winged-cat:amethyst',199,'USD',null,1,92),
+  ('coat:tabby-cat:silver',199,'USD',null,1,93),
+  ('coat:tabby-cat:ink',199,'USD',null,1,94),
+  ('coat:tabby-cat:sorrel',199,'USD',null,1,95),
+  ('coat:tabby-cat:rose',199,'USD',null,1,96),
+  ('coat:tabby-cat:amethyst',199,'USD',null,1,97),
+  ('coat:owl:snowy',199,'USD',null,1,98),
+  ('coat:owl:night',199,'USD',null,1,99),
+  ('coat:owl:barn',199,'USD',null,1,100),
+  ('coat:owl:rose',199,'USD',null,1,101),
+  ('coat:owl:amethyst',199,'USD',null,1,102)
+  on conflict (sku) do nothing;
+
+-- B2. A refunded or revoked cat, owl or coat comes off (beside private.clear_revoked_weapon_skin, 70-weapon-skins-dyes.sql). The
+-- payment outcome and the operator revocation both hold the account lock, then the gladiator lock, before revoking (41-skins.sql); an
+-- account holds at most one active entitlement for each (entitlements_one_active, slot 1). A cat or the owl leaves the gladiator; its
+-- words and coats stay. A coat leaves only its own pet's words (another pet's coat of the same name stays), at the time it was
+-- taken off; a coat whose pet is gone stays owned and unused. A trip's pet (public.trip_pets) is never changed. The deferred
+-- projectors (project_changed_character, project_pet_words) publish the look.
+create or replace function private.clear_revoked_pet() returns trigger
+language plpgsql volatile security invoker set search_path='' as $$
+begin
+  if starts_with(new.sku,'coat:') then
+    update public.pet_words w set coat=null,updated_at_ms=greatest(w.updated_at_ms,private.planning_now_ms())
+      where w.gladiator_id in (select g.id from public.gladiators g where g.owner_id=new.owner_id)
+        and w.pet=split_part(new.sku,':',2) and w.coat=split_part(new.sku,':',3);
+  else
+    update public.gladiators g set look_pet=null where g.owner_id=new.owner_id and g.look_pet=new.sku;
+  end if;
+  return null;
+end $$;
+revoke all on function private.clear_revoked_pet() from public,anon,authenticated,service_role;
+drop trigger if exists clear_revoked_pet on public.entitlements;
+create trigger clear_revoked_pet after update of status on public.entitlements
+  for each row when (old.status='active' and new.status='revoked'
+    and (new.sku in ('winged-cat','tabby-cat','owl') or starts_with(new.sku,'coat:')))
+  execute function private.clear_revoked_pet();
+
+-- B3. The shop reads. The 2.0.6 client refuses an item it does not know, so public.supporter_shop_v3 (latest source
+-- 70-weapon-skins-dyes.sql) hides the cats, the owl and the coats and their orders. ACL as 70-weapon-skins-dyes.sql states it.
+create or replace function public.supporter_shop_v3(actor_id uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$
+  with owner_orders as not materialized (
+    select o.id,o.sku,o.amount_minor,o.currency,o.status,o.created_at_ms,o.paid_at_ms,o.closed_at_ms
+    from public.payment_orders o where o.owner_id=$1 and not private.is_event_skin_sku(o.sku)
+      and not (o.sku in ('winged-cat','tabby-cat','owl') or starts_with(o.sku,'coat:'))
+  )
+  select jsonb_build_object(
+    'checkout_enabled',(select s.checkout_enabled from public.payment_settings s where s.singleton),
+    'catalog',coalesce((select jsonb_agg(jsonb_build_object('sku',k.sku,'amount_minor',k.amount_minor,'currency',k.currency,
+      'renown_price',k.renown_price,'max_per_account',k.max_per_account) order by k.sort,k.sku collate "C")
+      from public.paid_catalog k where not private.is_event_skin_sku(k.sku)
+        and not (k.sku in ('winged-cat','tabby-cat','owl') or starts_with(k.sku,'coat:'))),'[]'::jsonb),
+    'orders',coalesce((select jsonb_agg(to_jsonb(recent) order by recent.created_at_ms desc,recent.id desc)
+      from (select * from owner_orders o order by o.created_at_ms desc,o.id desc limit 20) recent),'[]'::jsonb),
+    'unresolved_orders',coalesce((select jsonb_agg(to_jsonb(unresolved) order by unresolved.created_at_ms desc,unresolved.id desc)
+      from (select * from owner_orders o where left(o.sku,12)='season-pass-'
+        and o.status in ('created','open','capturing','pending','review')
+        order by o.created_at_ms desc,o.id desc limit 20) unresolved),'[]'::jsonb))
+    where $1 is not null
+$$;
+revoke all on function public.supporter_shop_v3(uuid) from public,anon,authenticated;
+grant execute on function public.supporter_shop_v3(uuid) to service_role;
+
+-- public.supporter_shop_v4: the read for the 2.0.7 client, v3 as 70-weapon-skins-dyes.sql states it, so it lists the cats, the owl and
+-- the coats and their orders. Backend only, as v3.
+create or replace function public.supporter_shop_v4(actor_id uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$
+  with owner_orders as not materialized (
+    select o.id,o.sku,o.amount_minor,o.currency,o.status,o.created_at_ms,o.paid_at_ms,o.closed_at_ms
+    from public.payment_orders o where o.owner_id=$1 and not private.is_event_skin_sku(o.sku)
+  )
+  select jsonb_build_object(
+    'checkout_enabled',(select s.checkout_enabled from public.payment_settings s where s.singleton),
+    'catalog',coalesce((select jsonb_agg(jsonb_build_object('sku',k.sku,'amount_minor',k.amount_minor,'currency',k.currency,
+      'renown_price',k.renown_price,'max_per_account',k.max_per_account) order by k.sort,k.sku collate "C")
+      from public.paid_catalog k where not private.is_event_skin_sku(k.sku)),'[]'::jsonb),
+    'orders',coalesce((select jsonb_agg(to_jsonb(recent) order by recent.created_at_ms desc,recent.id desc)
+      from (select * from owner_orders o order by o.created_at_ms desc,o.id desc limit 20) recent),'[]'::jsonb),
+    'unresolved_orders',coalesce((select jsonb_agg(to_jsonb(unresolved) order by unresolved.created_at_ms desc,unresolved.id desc)
+      from (select * from owner_orders o where left(o.sku,12)='season-pass-'
+        and o.status in ('created','open','capturing','pending','review')
+        order by o.created_at_ms desc,o.id desc limit 20) unresolved),'[]'::jsonb))
+    where $1 is not null
+$$;
+revoke all on function public.supporter_shop_v4(uuid) from public,anon,authenticated;
+grant execute on function public.supporter_shop_v4(uuid) to service_role;
 
 -- BEGIN SQL74 RESTATEMENTS
 -- Latest source: 70-weapon-skins-dyes.sql (private.project_character). The public look's pet is one of the six (private.pet_coats)
@@ -617,6 +802,237 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
       coalesce((select jsonb_object_agg(r.color,r.ends_at_ms) from public.dye_colors r where r.owner_id=g.owner_id
         and r.ends_at_ms>floor(extract(epoch from clock_timestamp())*1000)::bigint),'{}'::jsonb) as running
   ) dyed;
+
+-- Latest source: 57-christmas-skins.sql (public.reserve_payment_order). 2.0.7: a coat without its pet is refused (pet-needed) before
+-- any order or provider order is written. ACL as 36-payments.sql states it.
+create or replace function public.reserve_payment_order(actor_id uuid, sku text) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare c public.paid_catalog%rowtype; s public.payment_settings%rowtype; o public.payment_orders%rowtype; now_ms bigint;
+  answer uuid; new_id uuid; seasonal boolean; timed_skin boolean; existing_order boolean;
+  sale_event_id text; sale_at timestamptz; refusal text;
+begin
+  if reserve_payment_order.actor_id is null then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(reserve_payment_order.actor_id::text,0));
+  now_ms := floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  if not exists (select 1 from public.gladiators g where g.owner_id=reserve_payment_order.actor_id) then
+    return jsonb_build_object('ok',false,'code','not-found');
+  end if;
+  select * into c from public.paid_catalog k where k.sku=reserve_payment_order.sku;
+  if not found then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  seasonal:=left(c.sku,12)='season-pass-';
+  timed_skin:=private.is_event_skin_sku(c.sku);
+  select * into s from public.payment_settings x where x.singleton;
+  if not found or (not timed_skin and not s.checkout_enabled) then return jsonb_build_object('ok',false,'code','paused'); end if;
+  -- Prefer the existing uncertain capture. Unpaid seasonal orders may be replaced when their price changes.
+  -- If a superseded provider order completed later, return its review before exposing a replacement approval.
+  select * into o from public.payment_orders x where x.owner_id=reserve_payment_order.actor_id and x.sku=c.sku
+    and x.status in ('created','open','capturing','pending') for update;
+  existing_order:=found;
+  if timed_skin then
+    if existing_order then
+      perform 1 from private.payment_provider_orders x where x.order_id=o.id for update;
+    end if;
+    perform pg_advisory_xact_lock_shared(hashtextextended('cloudiator-cosmetic-events',0));
+    sale_at:=private.cosmetic_event_now();
+    now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+    select * into s from public.payment_settings x where x.singleton;
+    sale_event_id:=private.event_offer_for(c.sku,sale_at);
+    refusal:=private.event_sale_refusal(sale_event_id,sale_at);
+    if refusal<>'allowed' then
+      if refusal='expired' and existing_order and o.status in ('created','open') then
+        update private.payment_provider_orders provider set event_expired=true where provider.order_id=o.id;
+        update public.payment_orders x set status='cancelled',updated_at_ms=greatest(x.updated_at_ms,now_ms),
+          closed_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
+      end if;
+      return jsonb_build_object('ok',false,'code',refusal);
+    end if;
+  end if;
+  if existing_order then
+    if o.status in ('created','open') and (now_ms - o.created_at_ms > 10800000 or o.environment <> s.environment
+        or ((seasonal or timed_skin) and (o.amount_minor,o.currency) is distinct from (c.amount_minor,c.currency))) then
+      update public.payment_orders x set status='cancelled', updated_at_ms=greatest(x.updated_at_ms,now_ms),
+        closed_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
+    else
+      answer := o.id;
+    end if;
+  end if;
+  -- A payment of this SKU held for review in this environment: answered instead of a second, payable order.
+  if answer is null or ((seasonal or timed_skin) and o.status in ('created','open')) then
+    select coalesce((select x.id from public.payment_orders x where x.owner_id=reserve_payment_order.actor_id and x.sku=c.sku
+      and x.status='review' and x.environment=s.environment order by x.created_at_ms desc, x.id desc limit 1),answer) into answer;
+  end if;
+  if answer is null then
+    if seasonal and not exists(select 1 from private.season_passes season
+        cross join (select private.season_pass_now() as at_time) sample
+        where season.access_sku=c.sku and season.status='published' and sample.at_time>=season.starts_at and sample.at_time<season.sales_end_at) then
+      return jsonb_build_object('ok',false,'code','invalid');
+    end if;
+    if (select count(*) from public.entitlements e where e.owner_id=reserve_payment_order.actor_id and e.sku=c.sku
+        and e.status='active') >= c.max_per_account then
+      return jsonb_build_object('ok',false,'code','owned');
+    end if;
+    -- 2.0.7: a coat needs its pet, owned now (a cat or the owl bought, the camp dog, or the season's Ember hound or Christmas deer
+    -- while its pass is held): refused before any order or provider order is written.
+    if starts_with(c.sku,'coat:') and not private.owns_payment_look(reserve_payment_order.actor_id,split_part(c.sku,':',2)) then
+      return jsonb_build_object('ok',false,'code','pet-needed');
+    end if;
+    if (select count(*) from public.payment_orders x where x.owner_id=reserve_payment_order.actor_id
+        and x.created_at_ms > now_ms - 86400000) >= 10 then
+      return jsonb_build_object('ok',false,'code','daily-limit');
+    end if;
+    new_id := gen_random_uuid();
+    insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
+      values(new_id,reserve_payment_order.actor_id,c.sku,c.amount_minor,c.currency,s.environment,'created',now_ms,now_ms);
+    insert into private.payment_provider_orders(order_id,environment,create_key,capture_key,cosmetic_event_id)
+      values(new_id,s.environment,gen_random_uuid(),gen_random_uuid(),sale_event_id);
+    answer := new_id;
+  end if;
+  return (select jsonb_build_object('ok',true,'order',jsonb_build_object('id',x.id,'sku',x.sku,'amountMinor',x.amount_minor,
+      'currency',x.currency,'environment',x.environment,'status',x.status,'providerOrderId',p.provider_order_id,
+      'approvalUrl',case when not (seasonal or timed_skin) or x.status='open' then p.approval_url end,'createKey',p.create_key))
+    from public.payment_orders x left join private.payment_provider_orders p on p.order_id=x.id where x.id=answer);
+end $$;
+revoke all on function public.reserve_payment_order(uuid,text) from public,anon,authenticated;
+grant execute on function public.reserve_payment_order(uuid,text) to service_role;
+
+-- Latest source: 70-weapon-skins-dyes.sql (public.redeem_coupon). 2.0.7: a coat code without its pet is refused (pet-needed), using
+-- nothing. ACL as 65-codes-season-rewards.sql states it.
+create or replace function public.redeem_coupon(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare
+  command jsonb:=input->'command'; raw_code text; digest bytea; request jsonb;
+  prior public.operation_receipts%rowtype; gid uuid; coupon private.coupons%rowtype;
+  wrong_code text; now_ms bigint; today bigint;
+  max_slots smallint; free_slot smallint; redemption uuid; receipt uuid; capacity integer; result jsonb; dye boolean;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if jsonb_typeof(input) is distinct from 'object' or jsonb_typeof(command) is distinct from 'object'
+    or operation_id is null or input-'command'<>'{}'::jsonb then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  raw_code:=command->>'code';
+  if command-array['kind','operationId','code']<>'{}'::jsonb or command->>'kind' is distinct from 'redeem-coupon'
+    or command->>'operationId' is distinct from operation_id::text
+    or jsonb_typeof(command->'code') is distinct from 'string' or raw_code collate "C" !~ '^[A-Za-z0-9 -]{4,40}$' then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  digest:=private.coupon_code_digest(raw_code);
+  request:=jsonb_build_object('kind','redeem-coupon','operationId',operation_id);
+
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select r.* into prior from public.operation_receipts r
+    where digest is not null and r.owner_id=actor_id and r.operation_id=redeem_coupon.operation_id;
+  if found then
+    if prior.request is distinct from request or prior.request_digest is distinct from digest then
+      return jsonb_build_object('ok',false,'code','conflict');
+    end if;
+    return prior.result;
+  end if;
+
+  -- No gladiator means a miss regardless of the code. Skip its lookup, including any wait on a matching row.
+  select g.id into gid from public.gladiators g where g.owner_id=actor_id for no key update;
+  if gid is not null then
+    if digest is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    select c.* into coupon from private.coupons c where c.code_digest=digest for update;
+  end if;
+  -- Check expiry after the coupon lock. Both the ordinary miss and its limit decision come after classification.
+  now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  if gid is null or coupon.id is null or coupon.expires_at_ms<=now_ms or coupon.revoked_at_ms is not null
+    or coupon.redemptions>=coupon.max_redemptions then
+    wrong_code:='not-found';
+  elsif exists(select 1 from private.coupon_redemptions r where r.coupon_id=coupon.id and r.owner_id=actor_id) then
+    wrong_code:='redeemed';
+  end if;
+
+  if wrong_code is not null then
+    today:=private.planning_now_ms()/14400000;
+    insert into private.coupon_failures as f(owner_id,game_day,failures) values(actor_id,today,1)
+      on conflict (owner_id) do update set game_day=excluded.game_day,
+        failures=case when f.game_day=excluded.game_day then f.failures+1 else 1 end
+      where f.game_day<>excluded.game_day or f.failures<20;
+    if not found then
+      return jsonb_build_object('ok',false,'code','coupon-wrong-code-limit');
+    end if;
+    return jsonb_build_object('ok',false,'code',wrong_code);
+  end if;
+  dye:=starts_with(coupon.sku,'dye:') or starts_with(coupon.sku,'dye-pack:');
+  if coupon.sku='bag-slots' then
+    select p.max_per_account into strict max_slots from public.paid_catalog p where p.sku=coupon.sku;
+    if private.bag_slots_committed(actor_id)>=max_slots then return jsonb_build_object('ok',false,'code','owned'); end if;
+    select min(s)::smallint into free_slot from generate_series(1,max_slots) s
+      where not exists(select 1 from public.entitlements e where e.owner_id=actor_id
+        and e.sku=coupon.sku and e.slot=s and e.status='active');
+  elsif dye then
+    free_slot:=null;
+  else
+    if exists(select 1 from public.entitlements e where e.owner_id=actor_id and e.sku=coupon.sku and e.status='active') then
+      return jsonb_build_object('ok',false,'code','owned');
+    end if;
+    -- 2.0.7: a coat code needs its pet, owned now, as a PayPal coat does. Not a wrong code: no miss is counted, and the code stays
+    -- unused for when the pet is owned.
+    if starts_with(coupon.sku,'coat:') and not private.owns_payment_look(actor_id,split_part(coupon.sku,':',2)) then
+      return jsonb_build_object('ok',false,'code','pet-needed');
+    end if;
+    free_slot:=1;
+  end if;
+
+  redemption:=gen_random_uuid();
+  receipt:=gen_random_uuid();
+  update private.coupons c set redemptions=c.redemptions+1 where c.id=coupon.id;
+  insert into private.coupon_redemptions(id,coupon_id,owner_id,redeemed_at_ms) values(redemption,coupon.id,actor_id,now_ms);
+  if dye then
+    perform private.grant_dyes(actor_id,coupon.sku,'coupon',null,redemption,null,now_ms);
+  else
+    insert into public.entitlements(owner_id,sku,slot,source,redemption_id,granted_at_ms)
+      values(actor_id,coupon.sku,free_slot,'coupon',redemption,now_ms);
+  end if;
+  -- SQL65: Winter Supporter is a title. The redeeming gladiator holds it once, written as a Winter pass claim writes it (source
+  -- 'season-pass': the owner read admits only the sources it knows), and keeps wearing what it wore.
+  if coupon.sku='winter-supporter' then
+    insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,activity_id,source,detail)
+      values(gid,'winter-supporter',now_ms,null,'season-pass',null)
+      on conflict do nothing;
+  end if;
+  if not dye and (coupon.sku<>'bag-slots' or private.bag_slots_committed(actor_id)>=max_slots) then
+    update public.payment_orders o set status='cancelled',updated_at_ms=greatest(o.updated_at_ms,now_ms),
+      closed_at_ms=greatest(o.updated_at_ms,now_ms)
+      where o.owner_id=actor_id and o.sku=coupon.sku and o.status in ('created','open');
+  end if;
+  capacity:=private.bag_capacity(gid);
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,
+    'value',jsonb_build_object('sku',coupon.sku,'bagSlotsBought',(capacity-60)/10,'capacity',capacity));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,gid,request,digest,result);
+  return result;
+end $$;
+revoke all on function public.redeem_coupon(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.redeem_coupon(uuid,uuid,jsonb) to service_role;
+
+-- Latest source: 70-weapon-skins-dyes.sql (public.supporter_shop_v2). 2.0.7: the 2.0.3 client refuses items it does not know, so v2
+-- hides the cats, the owl and the coats and their orders too (public.supporter_shop_v4 lists them). ACL as 41-skins.sql states it.
+create or replace function public.supporter_shop_v2(actor_id uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$
+  with owner_orders as not materialized (
+    select o.id,o.sku,o.amount_minor,o.currency,o.status,o.created_at_ms,o.paid_at_ms,o.closed_at_ms
+    from public.payment_orders o where o.owner_id=$1 and not private.is_event_skin_sku(o.sku)
+      and not (starts_with(o.sku,'weapon-skin:') or starts_with(o.sku,'dye:') or starts_with(o.sku,'dye-pack:'))
+      and not (o.sku in ('winged-cat','tabby-cat','owl') or starts_with(o.sku,'coat:'))
+  )
+  select jsonb_build_object(
+    'checkout_enabled',(select s.checkout_enabled from public.payment_settings s where s.singleton),
+    'catalog',coalesce((select jsonb_agg(jsonb_build_object('sku',k.sku,'amount_minor',k.amount_minor,'currency',k.currency,
+      'renown_price',k.renown_price,'max_per_account',k.max_per_account) order by k.sort,k.sku collate "C")
+      from public.paid_catalog k where not private.is_event_skin_sku(k.sku)
+        and not (starts_with(k.sku,'weapon-skin:') or starts_with(k.sku,'dye:') or starts_with(k.sku,'dye-pack:'))
+        and not (k.sku in ('winged-cat','tabby-cat','owl') or starts_with(k.sku,'coat:'))),'[]'::jsonb),
+    'orders',coalesce((select jsonb_agg(to_jsonb(recent) order by recent.created_at_ms desc,recent.id desc)
+      from (select * from owner_orders o order by o.created_at_ms desc,o.id desc limit 20) recent),'[]'::jsonb),
+    'unresolved_orders',coalesce((select jsonb_agg(to_jsonb(unresolved) order by unresolved.created_at_ms desc,unresolved.id desc)
+      from (select * from owner_orders o where left(o.sku,12)='season-pass-'
+        and o.status in ('created','open','capturing','pending','review')
+        order by o.created_at_ms desc,o.id desc limit 20) unresolved),'[]'::jsonb))
+    where $1 is not null
+$$;
 
 -- The daily action cap counts set-pet (SQL34 A1: tests/db/action-cap.test.ts keeps this list equal to the Edge function's
 -- RECEIPTED_KINDS). Restated from its latest source, 72-gifts.sql, with set-pet added in its sorted place; nothing else changes. Its ACL

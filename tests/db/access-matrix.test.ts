@@ -589,6 +589,8 @@ const SERVICE_ROLE = [
   'function public.settle_expedition(uuid, uuid, jsonb): EXECUTE',
   'function public.supporter_shop_v2(uuid): EXECUTE',
   'function public.supporter_shop_v3(uuid): EXECUTE',
+  // 2.0.7 (SQL74 B): the shop read for the 2.0.7 client (the cats, the owl and the coats), backend only like v3.
+  'function public.supporter_shop_v4(uuid): EXECUTE',
   'function public.tournament_bout_input(uuid, uuid): EXECUTE',
   'function public.use_dye(uuid, uuid, jsonb): EXECUTE',
   // Titles (M28): the command wear-title, the caller's own gladiator wearing an earned title or none, backend only like change_appearance.
@@ -1474,6 +1476,12 @@ describe('release access matrix', () => {
     }
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal order by t.tgname`).toEqual([
+      // 2.0.7 (SQL74 B): a refunded or revoked cat or owl comes off the gladiator, and a coat off its pet's words.
+      { tgname: 'clear_revoked_pet', enabled: 'O',
+        definition: 'CREATE TRIGGER clear_revoked_pet AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
+          + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND ((new.sku = ANY (ARRAY['winged-cat'::text, "
+          + "'tabby-cat'::text, 'owl'::text])) OR starts_with(new.sku, 'coat:'::text)))) "
+          + 'EXECUTE FUNCTION private.clear_revoked_pet()' },
       { tgname: 'clear_revoked_skin', enabled: 'O',
         definition: 'CREATE TRIGGER clear_revoked_skin AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
           + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND starts_with(new.sku, 'skin:'::text))) "
@@ -1593,6 +1601,20 @@ describe('release access matrix', () => {
         + 'AFTER INSERT OR UPDATE ON public.pet_words DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.project_changed_character()' },
       { table: 'trip_pets', tgname: 'guard_frozen', enabled: 'O',
         definition: 'CREATE TRIGGER guard_frozen BEFORE UPDATE ON public.trip_pets FOR EACH ROW EXECUTE FUNCTION private.guard_frozen()' }]);
+  });
+
+  it('keeps the 2.0.7 shop read backend-only and the pet refund trigger owner-only (2.0.7, SQL74 B)', async () => {
+    const rows = await audit();
+    for (const [fn, volatility] of [['public.supporter_shop_v4(uuid)', 's'], ['public.supporter_shop_v3(uuid)', 's'],
+      ['public.reserve_payment_order(uuid,text)', 'v'], ['public.redeem_coupon(uuid,uuid,jsonb)', 'v']] as const) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility, config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    }
+    expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
+      where p.oid=to_regprocedure('private.clear_revoked_pet()')`).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
+    expect(rows.filter(r => r.section === 'function' && r.object === 'private.clear_revoked_pet()')).toEqual([]);
   });
 
   it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {

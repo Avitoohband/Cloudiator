@@ -2155,3 +2155,30 @@ files) and the gates in parent `logs/gift-20261221/gate1/` and `gate2/`.
 - **Game Info:** Future Updates v28 published (38 plans, 11,723 bytes: camp spread, the first three new maps, new maps later);
   the live v26 read back equal to the kit's copy first. Wiki unchanged (v36). Patch note "Patch 2.0.5: a gift after the frozen
   day" is message 26, with 3 features; latest patch 2.0.5.
+
+## A livelier camp, new maps and clearer party plans (patch 2.0.6) released — 2026-12-23
+
+Avi's go by form: "Go as soon as it passes (Recommended)" (23 Dec 07:51 Israel, account 2) and again "Yes, go when it passes
+(Recommended)" (09:06 Israel, account 1, after the handover). Client only: no database update, no Edge deploy, no payment
+change. Candidate `29306501` (claude/2.0.6: the 23 tasks, their reviews and two test-only fixes). Evidence: parent
+`logs/p206-release-206-20261223/` (RUNBOOK.md, GO.txt, go-times.txt, Pages and Game Info files) and the gates in parent
+`logs/p206-gate-206-20261223/` (`failed-a7125bbb/`, `failed-a0d939c3/`, then the passing run).
+
+- **Gates:** gate 1 on `a7125bbb` passed 11 of 12: one mobile case (`clock.spec.ts:71`) timed out because the open account menu
+  covered the full-height sheet's close button; test-only fix `a0d939c3` closes the menu first. Gate 2 on `a0d939c3` passed 11
+  of 12: one desktop case (`sound.spec.ts:314`) missed its last sound, because six gear changes in 0.6 s reach the engine's limit
+  of four effects at a time and the fifth is dropped (proven by slowing playback: the old helper failed, the new one passed).
+  Test-only fix `29306501` reads the sounds once the last has ended. Gate 3 on `29306501` passed 12 of 12: unit, typecheck,
+  assets, build, static, Edge, database 1,250 passed, browser 3,748 of 3,748 in both modes; the Edge container start time
+  stayed `2026-12-21T20:12:12.861126358Z`. Ruling: the four-sound limit stays, since a player cannot press that fast.
+- **Client 10:20:30 Israel (08:20 UTC):** release `73c5d227..29306501` (fast-forward). The Cloudflare Pages check succeeded at
+  08:23:37 UTC, deployment `6e85c917-1d48-49bb-b41e-5e14c3a7332e`; the live asset paths equal the deployment's (29) and differ
+  from the ones before (17 new, 15 gone). A visitor look at the live camp: the spread crowd, the moving water, no console errors.
+- **Game Info 08:24 UTC:** the live Wiki v36 and Future Updates v28 read back first (latest patch 2.0.5, one editor). Wiki v38
+  published (25 topics, 34,349 bytes: the camp bar and Find, booked afternoons, the item card and its sounds, party invites,
+  raids to watch, phone menu height). Future Updates v30 published (34 plans, 10,786 bytes): the six 2.0.6 plans left, and the
+  feedback follow-ups and the class change and points reset lost their old 2.0.4 tag (no number yet). Patch note "A livelier
+  camp, new maps and clearer party plans" is message 30, with 17 features; latest patch 2.0.6. The repo drafts now equal the
+  published documents.
+- **Rollback:** no server change, so rollback is the 2.0.5 deployment in Pages.
+- **Next:** the clips session was told 2.0.6 is live, for the film covering 2.0.5 and 2.0.6. 2.0.7 (pets) builds from here.

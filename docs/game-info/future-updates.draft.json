@@ -43,7 +43,6 @@
     {
       "id": "feedback-follow-ups",
       "title": "Follow up on an answered report",
-      "patch": "2.0.4",
       "body": "After the team answers your feedback, you will be able to press Escalate and write back, up to 3 times. The team can answer again each time."
     },
     {
@@ -141,12 +140,6 @@
       "title": "A new all-black skin"
     },
     {
-      "id": "entry-39818f18-e5da-4393-ac74-7e9a9e61e150",
-      "body": "A bar at the bottom of the screen will always say where your gladiator is and take you there with one tap. When the game opens, a gold ring and the word You will show you who is yours. And when you watch a raid, live or as a replay, you will see your gladiator walk from room to room and fight the guards, instead of a dot on a map. Party invites will show up there too: who invites you, where and when. And a booked afternoon will look booked: gray and locked, with the trip in big letters, and the game will ask before you leave your party.",
-      "title": "Your gladiator, always one tap away",
-      "patch": "2.0.6"
-    },
-    {
       "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
       "body": "A History tab in the Marketplace will list your past listings: what sold and for how much, and what was cancelled or expired.",
       "title": "Marketplace history"
@@ -186,44 +179,13 @@
     {
       "id": "class-change-and-reset",
       "title": "Change your class, or reset your points",
-      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
-      "patch": "2.0.4"
+      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too."
     },
     {
       "id": "balance-pass",
       "title": "A balance pass",
       "body": "Heavier gear will need more Endurance to carry. Precision will be worth raising, and the spear and the other two-handed weapons will get a real edge over a sword and shield. We test every change in simulated fights first.",
       "patch": "2.1"
-    },
-    {
-      "id": "camp-spread",
-      "title": "A livelier camp",
-      "body": "Gladiators with nothing to do, and the Ludus Nimbus fighters when they are off duty, will spread over the camp: they wander, sit by the campfire, rest by the tents or train at the dummies, instead of all standing at the market stalls.",
-      "patch": "2.0.6"
-    },
-    {
-      "id": "camp-water",
-      "title": "Water with life around the camp",
-      "body": "The water around the camp's island comes alive: gentle waves and a little shine, foam along the shore, a sailboat and rowboats drifting by, and fish jumping now and then. The bridge by the gate gets a proper end too: a timber dock with a boat moored at it. And the water in the camp's fountain runs.",
-      "patch": "2.0.6"
-    },
-    {
-      "id": "phone-menus",
-      "title": "Menus on a phone: full or half screen",
-      "body": "Settings gets a choice for phones: menus open full screen or half screen, and the game remembers it. The menu size you pick (S, M or L) stays after you close a menu, and Messages and Game Info follow it too. And in My gladiator, an upgraded piece shows its +1, +2 or +3 on its tile, as it does in the Inventory.",
-      "patch": "2.0.6"
-    },
-    {
-      "id": "item-card-buttons",
-      "body": "Open an item and everything is in one place: Wear, Sell, Salvage and Discard right under its name, and its numbers below, with no scrolling. Wearing a piece makes a sound too: a blacksmith for a sword, wood for an axe, a spear or a bow, and plates for armor, helmets, shoes and shields. Selling, salvaging, discarding and taking off have their own sounds as well.",
-      "patch": "2.0.6",
-      "title": "Items: the buttons right by the item"
-    },
-    {
-      "id": "new-maps-first",
-      "title": "New maps for every place outside the camp",
-      "body": "Woodland Path, the Ruined Outpost and the Mountain Pass get new maps in the style of the Meadow camp, each with its own trail and landmarks: a brook and a waterfall on the way to the Wolf Den, a walled raiders' courtyard with red towers, and a firelit bridge over a snowy ravine to Troll Hall. The dungeons that use them change too. The four expeditions for levels 15 to 30 come with them: willows and a watermill at Slatewater Ford, a volcano and lava rivers at Cinderstep Pass, crystal cliffs above a storm at Stormglass Ridge and terraced gardens below a golden temple at Sunbreak Summit. The Siltgate Cistern, the Ashvault Foundry, the Skychain Bastion and The Deep get theirs too, and so do both raids: the Ironwake Redoubt becomes a sea fortress and the Cinder Aerie a burning nest.",
-      "patch": "2.0.6"
     }
   ]
 }

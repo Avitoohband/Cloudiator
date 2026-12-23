@@ -35,9 +35,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
-## 2.0.6 — A livelier camp, new maps and clearer party plans (in progress, not yet released)
-
-### Built
+## 2.0.6 — A livelier camp, new maps and clearer party plans (2026-12-23)
 
 - A new camp bar at the bottom of the screen says what your gladiator is doing and what comes next. Find shows it with a gold ring and the word You, which also appear for a moment when the game opens.
 - Party invites show in a bar on your screen, with Open invite and Later. The same bar tells you when a friend joins or leaves your party, or when the leader cancels it.

@@ -227,8 +227,8 @@ const cueBytes = Object.fromEntries(CUES.map(id => [id, readFileSync(join('publi
 async function listenForCues(context: BrowserContext) {
   await context.addInitScript(key => {
     localStorage.setItem(key, JSON.stringify({ soundOn: true, musicVolume: 0, musicMuted: false, effectsVolume: 60, effectsMuted: false }));
-    const spy = window as unknown as { __heard: number[]; __decoded: number[] };
-    spy.__heard = []; spy.__decoded = [];
+    const spy = window as unknown as { __heard: number[]; __decoded: number[]; __playing: number };
+    spy.__heard = []; spy.__decoded = []; spy.__playing = 0;
     const lengths = new WeakMap<AudioBuffer, number>();
     const decode = AudioContext.prototype.decodeAudioData as (this: AudioContext, bytes: ArrayBuffer, ...rest: unknown[]) => Promise<AudioBuffer>;
     AudioContext.prototype.decodeAudioData = function (this: AudioContext, bytes: ArrayBuffer, ...rest: unknown[]) {
@@ -239,13 +239,22 @@ async function listenForCues(context: BrowserContext) {
     AudioContext.prototype.createBufferSource = function (this: AudioContext) {
       const source = create.call(this);
       const start = source.start.bind(source);
-      source.start = (...args: Parameters<AudioBufferSourceNode['start']>) => { spy.__heard.push((source.buffer && lengths.get(source.buffer)) ?? 0); return start(...args); };
+      source.start = (...args: Parameters<AudioBufferSourceNode['start']>) => {
+        spy.__heard.push((source.buffer && lengths.get(source.buffer)) ?? 0);
+        start(...args);
+        spy.__playing += 1;
+        source.addEventListener('ended', () => { spy.__playing -= 1; }, { once: true });
+      };
       return source;
     };
   }, AUDIO_PREFS_KEY);
 }
-/** The item-card sounds started so far, in order (other effects, such as a click, are left out). */
+/**
+ * The item-card sounds started so far, in order (other effects, such as a click, are left out), read once the last of them has ended: the
+ * engine plays at most four effects at a time and drops the next, a limit that a test's presses reach within a second and a player's do not.
+ */
 async function heard(page: Page): Promise<Cue[]> {
+  await page.waitForFunction(() => (window as unknown as { __playing: number }).__playing === 0, undefined, { timeout: 20_000 });
   const lengths = await page.evaluate(() => (window as unknown as { __heard: number[] }).__heard);
   return lengths.flatMap(length => CUES.filter(id => cueBytes[id] === length));
 }

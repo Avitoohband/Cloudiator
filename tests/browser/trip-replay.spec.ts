@@ -1056,3 +1056,55 @@ test.describe('the whole-trip replay for its owner and for others', () => {
     release();
   });
 });
+
+// 2.0.7 (plan Task 11): in the whole-trip replay the pet that came along (the fixture's Woodland trip: Aster's camp dog in its honey
+// coat) walks behind the gladiator in the camp's "Leaving camp" and "Back in camp" chapters as on the trail; "Resting" draws none.
+test.describe('2.0.7 › the pet in the whole-trip replay', () => {
+  test.skip(production, 'The whole-trip replay checks use the fixture timelines, which production exports never include.');
+
+  test('the camp dog walks behind Aster out of the gate, along the trail and back in; it rests with nobody', async ({ page }, testInfo) => {
+    if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    const plan = woodlandTrip();
+    const start = (id: TripChapterId) => plan.chapters.find(c => c.id === id)!.startMs;
+    const campWalkable = (x: number, y: number) => CAMP_MAP.walkable[Math.floor(y)]?.[Math.floor(x)] === '1';
+    await view.open(page, view.page('woodland', '&play=trip'));
+    await view.planned(page);
+    await view.sceneReady(page);
+    await expect.poll(async () => (await drawn(page)).map, { timeout: 30_000 }).toBe('camp');
+
+    // At the very start of "Leaving camp" it waits beside Aster, not on its feet.
+    await view.seek(page, start('leaving'));
+    await expect.poll(async () => (await drawn(page)).camp?.pets.length ?? 0, { timeout: 10_000 }).toBe(1);
+    const first = (await drawn(page)).camp!;
+    expect(Math.hypot(first.pets[0].tileX - first.gladiator!.x, first.pets[0].tileY - first.gladiator!.y)).toBeGreaterThanOrEqual(0.5);
+
+    // Leaving camp, in the camp's scene: one pet, a step behind on the camp's own ground.
+    for (const [chapter, at, name] of [['leaving', 2_000, 'task11-replay-leaving'], ['back', 2_500, 'task11-replay-back']] as const) {
+      await view.seek(page, start(chapter) + at);
+      await expect.poll(async () => (await drawn(page)).camp?.kind).toBe(chapter);
+      await expect.poll(async () => (await drawn(page)).camp?.pets.length ?? 0, { timeout: 10_000 }).toBe(1);
+      const { camp } = await drawn(page);
+      const pet = camp!.pets[0];
+      expect(pet).toMatchObject({ pet: 'camp-dog', coat: 'honey', atlas: 'pets', visible: true });
+      expect(campWalkable(pet.tileX, pet.tileY)).toBe(true);
+      expect(Math.hypot(pet.tileX - camp!.gladiator!.x, pet.tileY - camp!.gladiator!.y)).toBeLessThanOrEqual(1.6);
+      expect(pet.alpha).toBe(camp!.gladiator!.alpha);
+      await sceneInView(page);
+      await shot(page, testInfo, name);
+    }
+
+    // On the trail, in the expedition's scene (no steps around a search spot in the replay): the same pet.
+    await view.seek(page, start('trail') + 20_000);
+    await expect.poll(async () => (await drawn(page)).map).toBe('woodland');
+    await expect.poll(async () => (await view.scene(page)).pets.map(pet => `${pet.pet}|${pet.coat}`), { timeout: 10_000 }).toEqual(['camp-dog|honey']);
+    const trail = await view.scene(page);
+    expect(Math.hypot(trail.pets[0].tileX - trail.gladiator!.x, trail.pets[0].tileY - trail.gladiator!.y)).toBeLessThanOrEqual(1.6);
+    await page.getByRole('application', { name: /^Isometric view of the / }).scrollIntoViewIfNeeded();
+    await shot(page, testInfo, 'task11-replay-trail');
+
+    // Resting: the gladiator on its bed, no pet.
+    await view.seek(page, start('resting') + 500);
+    await expect.poll(async () => (await drawn(page)).camp?.kind).toBe('resting');
+    await expect.poll(async () => (await drawn(page)).camp?.pets.length).toBe(0);
+  });
+});

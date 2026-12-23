@@ -69,6 +69,13 @@ export type LiveNotification = { summary: ActivitySummary; expeditionId?: string
  */
 export type LiveRest = { activityId: string; slotIndex: number; requested: Record<string, unknown>; fallback: boolean; settled: boolean; name: string };
 export type LiveData = {
+  /**
+   * 2.0.7 (SQL74 A3): the pet each trip started with (`trip_pets`, readable by everyone), by activity id; none by default (an older
+   * server's answer). `along` false: it stayed in camp.
+   */
+  tripPets?: Readonly<Record<string, { gladiatorId: string; pet: string; coat: string | null; along: boolean }>>;
+  /** 2.0.7: other players' pets' words (`pet_words`, readable by everyone), beside the owner's own; none by default. */
+  petWords?: readonly { gladiatorId: string; pet: string; name: string | null; lines: readonly string[]; coat: string | null }[];
   /** Private payment reads and an in-process checkout response; no provider or database is contacted. */
   payments?: SupporterShopRead;
   checkout?(request: CheckoutRequest): Promise<CheckoutResult> | CheckoutResult;
@@ -213,6 +220,8 @@ export type LiveTransport = {
   setTournaments(views: readonly TournamentView[]): void;
   /** Replaces the activity timelines (the server published a stage that was late). */
   setTimelines(timelines: Readonly<Record<string, RevealedTimeline>>): void;
+  /** 2.0.7: replaces the trips' pet rows (a test that serves another row to a fresh page). */
+  setTripPets(tripPets: NonNullable<LiveData['tripPets']>): void;
   /** Replaces the open marketplace offers (a listing was created, bought, cancelled or swept). */
   setMarket(offers: readonly MarketListing[]): void;
   /** Replaces the visible game messages (the operator posted or hid one). */
@@ -404,6 +413,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     setStandings: pages => { data.standings = pages; },
     setTournaments: views => { data.tournaments = views; },
     setTimelines: timelines => { data.timelines = timelines; },
+    setTripPets: tripPets => { data.tripPets = tripPets; },
     setMarket: offers => { data.market = offers; },
     setMessages: messages => { data.messages = messages; },
     setGameInfo: pages => { data.gameInfo = pages; },
@@ -648,8 +658,12 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     // Owner-only: RLS shows a signed-in reader its own rows; `anon` has no grant at all.
     owner_state: { private: true, rows: reader !== null && ownsRows && owner ? [{ state: owner }] : [] },
     // 2.0.7 (SQL74 A4): every pet's words, readable by everyone; here the owner's own, as its owner read lists them.
-    pet_words: { rows: owner?.looks?.pets ? Object.entries(owner.looks.pets).flatMap(([pet, words]) => words
-      ? [{ gladiator_id: owner.gladiatorId, pet, name: words.name, lines: words.lines, coat: words.coat }] : []) : [] },
+    pet_words: { rows: [...(owner?.looks?.pets ? Object.entries(owner.looks.pets).flatMap(([pet, words]) => words
+      ? [{ gladiator_id: owner.gladiatorId, pet, name: words.name, lines: words.lines, coat: words.coat }] : []) : []),
+    ...(data.petWords ?? []).map(words => ({ gladiator_id: words.gladiatorId, pet: words.pet, name: words.name, lines: words.lines, coat: words.coat }))] },
+    // 2.0.7 (SQL74 A3): the pet each trip started with, readable by everyone; a row never changes once its trip starts.
+    trip_pets: { rows: Object.entries(data.tripPets ?? {}).map(([activityId, trip]) => ({ activity_id: activityId, gladiator_id: trip.gladiatorId,
+      pet: trip.pet, coat: trip.coat, along: trip.along })) },
     // The timelines' owner summaries, the owner's settled results as `readNotifications` selects them (the kind, the slot, the expedition
     // asked for, and the gladiator it embeds with its level and XP now and the count of results that settled after the server's now:
     // none here, every result a spec lists has been revealed) and the owner's bouts as `readBouts` selects them.

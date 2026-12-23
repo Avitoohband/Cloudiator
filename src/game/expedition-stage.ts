@@ -244,16 +244,8 @@ export function stageWalks(timeline: RevealedTimeline, count: EncounterCount = E
   return walks;
 }
 
-export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: number, count: EncounterCount = EXPEDITION_ENCOUNTERS): ExpeditionSceneState {
-  const t = displayNowMs;
-  const revealed = timeline.stages.filter(stage => stage.revealedAtMs <= t);
-  const summary = timeline.summary && timeline.summary.settledAtMs <= t ? structuredClone(timeline.summary) : null;
-  // Replay expiry, like everything else in the summary, counts only once the summary is settled; a spectator's public
-  // completion decides the same way (Task 22.5).
-  const completion = timeline.completion && timeline.completion.settledAtMs <= t ? timeline.completion : null;
-  const expiry = summary?.replayExpiry ?? completion?.replayExpiry;
-  const replayExpired = !!expiry && !replayKept(expiry, t);
-
+/** The stages revealed by `t` as the view shows them, each encounter's number, and the latest one started by `t` (-1: none). */
+function visibleStages(revealed: RevealedStage[], t: number, count: EncounterCount, replayExpired: boolean) {
   let encounters = 0;
   const encounterOf = new Map<RevealedStage, number>();
   const stages: VisibleStage[] = revealed.map((stage, i) => {
@@ -270,9 +262,43 @@ export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: 
       final: isFinal(stage),
     };
   });
-
   let index = -1;
   for (let i = 0; i < revealed.length; i += 1) if (revealed[i].startedAtMs <= t) index = i;
+  return { stages, encounterOf, index };
+}
+
+/** A lost encounter, or a published walk back to the safe point, sends the gladiator to rest there. */
+const failedAt = (revealed: RevealedStage[], stages: VisibleStage[]) =>
+  stages.some(s => s.encounter !== null && s.outcome === 'defeat') || revealed.some(s => s.kind === 'return' && !isFinal(s));
+
+function routeOf(t: number, revealed: RevealedStage[], stages: VisibleStage[], encounterOf: Map<RevealedStage, number>, index: number, count: EncounterCount) {
+  const currentStage = index >= 0 ? revealed[index] : undefined;
+  const current = index >= 0 ? stages[index] : null;
+  return currentStage && current ? journeyAt(t, currentStage, current, revealed.slice(0, index + 1), encounterOf, failedAt(revealed, stages), count) : null;
+}
+
+/**
+ * 2.0.7 (plan Task 11): only where the gladiator is at display time `displayNowMs`, as `renderExpeditionStage(...).route` says it, without
+ * the rest of the state (its health, its summary): a pet on the trail asks it for many moments of the trip.
+ */
+export function expeditionRouteAt(timeline: RevealedTimeline, displayNowMs: number, count: EncounterCount = EXPEDITION_ENCOUNTERS): RouteProgress | null {
+  const revealed = timeline.stages.filter(stage => stage.revealedAtMs <= displayNowMs);
+  const { stages, encounterOf, index } = visibleStages(revealed, displayNowMs, count, false);
+  return routeOf(displayNowMs, revealed, stages, encounterOf, index, count);
+}
+
+export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: number, count: EncounterCount = EXPEDITION_ENCOUNTERS): ExpeditionSceneState {
+  const t = displayNowMs;
+  const revealed = timeline.stages.filter(stage => stage.revealedAtMs <= t);
+  const summary = timeline.summary && timeline.summary.settledAtMs <= t ? structuredClone(timeline.summary) : null;
+  // Replay expiry, like everything else in the summary, counts only once the summary is settled; a spectator's public
+  // completion decides the same way (Task 22.5).
+  const completion = timeline.completion && timeline.completion.settledAtMs <= t ? timeline.completion : null;
+  const expiry = summary?.replayExpiry ?? completion?.replayExpiry;
+  const replayExpired = !!expiry && !replayKept(expiry, t);
+
+  const { stages, encounterOf, index } = visibleStages(revealed, t, count, replayExpired);
+  const encounters = encounterOf.size;
   const currentStage = index >= 0 ? revealed[index] : undefined;
   const current = index >= 0 ? stages[index] : null;
   const departure = revealed[0];
@@ -306,9 +332,8 @@ export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: 
   const gladiator = firstLog ? gladiatorOf(firstLog) : null;
 
   // Journey.
-  const outcomes = stages.filter(s => s.encounter !== null && s.outcome !== null);
-  const failed = outcomes.some(s => s.outcome === 'defeat') || revealed.some(s => s.kind === 'return' && !isFinal(s));
-  const route = currentStage && current ? journeyAt(t, currentStage, current, revealed.slice(0, index + 1), encounterOf, failed, count) : null;
+  const failed = failedAt(revealed, stages);
+  const route = routeOf(t, revealed, stages, encounterOf, index, count);
   const searchSpot = route && route.to.startsWith('search-') ? (Number(route.to.slice('search-'.length)) as 1 | 2 | 3 | 4 | 5) : null;
 
   const outcome: ExpeditionSceneState['outcome'] = !complete ? null : summary ? (summary.success ? 'success' : 'failure') : failed ? 'failure' : 'success';

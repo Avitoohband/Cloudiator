@@ -11,10 +11,12 @@
 // their opaque pixels hide the gladiator. A hidden tab draws nothing; on return the scene shows the current display time
 // directly. In the whole-trip replay the same Phaser game also holds the camp's scene (src/game/trip-camp-scene.ts): this scene
 // sleeps while the camp's bookends play, and its bridge zoom and pan wait until it wakes.
+// 2.0.7 (plan Task 11): the pet that came along (`pet`, as its trip started) walks a step behind the gladiator on the trail
+// (src/game/pet-trail.ts), waits at the side of a fight and hops after a win; its bubble opens as in the camp (src/game/trip-pets.ts).
 import type * as PhaserNS from 'phaser';
 import type { AnimationDef, AssetManifest, DeepArtDepth, Direction, MapData, MapId } from './assets';
 import type { SceneBridge } from './bridge';
-import type { ExpeditionSceneState } from './expedition-stage';
+import type { ExpeditionSceneState, RouteProgress } from './expedition-stage';
 import { REPLAY_OUTRO_MS, createReplayController, type ReplayController } from './replay';
 import { frameIndex, planStage, stageAt, type LabelPose, type StageLayout, type StagePlan } from './battle-stage';
 import { gladiatorPose, journeyMap, type GladiatorPose } from './expedition-path';
@@ -27,6 +29,8 @@ import { ZOOM_STEP } from './camera';
 import { worldToScreen, type Rect } from './iso';
 import { mapBackdrop } from './map-backdrops';
 import { NAME_LABEL_DEPTH, NAME_LABEL_STYLE, createMapCamera, createMapLayer, type MapCamera, type MapLayer, type MapPropDebug } from './map-layer';
+import { fightSide, petGround, PET_LAG_MS, routePoses, trailPet, type TrailFight } from './pet-trail';
+import { createTripPetLayer, type PlacedPet, type TripPetDebug, type TripPetHooks, type TripPetLayer, type TripPetLook } from './trip-pets';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -40,6 +44,9 @@ export type ExpeditionEnvironment = Exclude<MapId, 'camp'>;
  */
 export type GladiatorLook = { key: string; name: string; layers: string[]; sleepLayers: string[]; tint: { skin: number; cloth: number; hair: number };
   dyes?: Readonly<Record<string, DyeId>> };
+
+/** 2.0.7: the pet that came along on this trip, and where the view says the gladiator is at any display time (for its trail). */
+export type ExpeditionPet = TripPetLook & { routeAt(displayMs: number): RouteProgress | null };
 
 export type ExpeditionSceneDeps = {
   manifest: AssetManifest;
@@ -61,6 +68,10 @@ export type ExpeditionSceneDeps = {
   onError: (reason: 'assets' | 'error', message: string) => void;
   /** Called with true when the expedition is back at camp and the gladiator leaves the scene, and with false if a later state undoes that. */
   onReturned?: (returned: boolean) => void;
+  /** 2.0.7: read every frame: the pet that came along (null: none came, or its trip row is not read). */
+  pet?: () => ExpeditionPet | null;
+  /** 2.0.7: the pet's keyboard button and bubble on the page (as the camp's). */
+  petHooks?: TripPetHooks;
 };
 
 export type ExpeditionDebugState = {
@@ -92,6 +103,10 @@ export type ExpeditionDebugState = {
   effects: { effect: string; frameName: string; target: 0 | 1; x: number; y: number; visible: boolean }[];
   labels: { text: string; x: number; y: number }[];
   faded: string[];
+  /** 2.0.7: the pets drawn (the one that came along), with the trail's place in map tiles; the atlases that failed to load. */
+  pets: (TripPetDebug & { tileX: number; tileY: number })[];
+  petAtlasesFailed: string[];
+  petLife: ReturnType<TripPetLayer['debug']>['life'];
 };
 export type ExpeditionPropDebug = MapPropDebug;
 
@@ -101,6 +116,8 @@ export type ExpeditionSceneHandle = {
   /** Removes the scene's bridge listeners. Idempotent; also runs when the game destroys the scene. */
   dispose(): void;
   debug(): ExpeditionDebugState;
+  /** 2.0.7: the pet's keyboard button, its bubble's Pet and hold, and the scene asleep (no pet buttons then). */
+  pets: Pick<TripPetLayer, 'focus' | 'tap' | 'pet' | 'hold' | 'dismiss' | 'setBlocked'>;
   props(): ExpeditionPropDebug[];
 };
 
@@ -168,6 +185,12 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
   const labelPool: Text[] = [];
   const labelInfo: { text: string }[] = [];
   let battleView: BattleView | null = null;
+  let pets: TripPetLayer | null = null;
+  const poses = routePoses(journey, speed);
+  const ground = petGround(journey);
+  const sides = journey.encounters.map(spot => fightSide(spot.gladiator, spot.enemy, ground));
+  let trail: { x: number; y: number } | null = null;
+  let lastDelta = 16;
   let last: { state: ExpeditionSceneState | null; pose: GladiatorPose | null; animation: string; frames: string[]; flip: boolean; creatureAlpha: number; positionMs: number | null; returned: boolean } =
     { state: null, pose: null, animation: '', frames: [], flip: false, creatureAlpha: 0, positionMs: null, returned: false };
 
@@ -206,6 +229,7 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
         }
         this.buildHero();
         this.buildWaiters();
+        pets = createTripPetLayer(P, this, { manifest, atlasData: deps.atlasData, assetBase: deps.assetBase, live, hooks: deps.petHooks ?? null });
         camera.start(worldToScreen(journey.points.start.x + 0.5, journey.points.start.y + 0.5));
         ready = true;
         this.tick(true);
@@ -329,10 +353,11 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
       }
     }
 
-    update() {
+    update(_time: number, delta: number) {
       // A hidden tab draws nothing (Phaser keeps its loop running when only the visibility state says
       // hidden); the first frame back reads the current display time, so nothing catches up.
       if (!ready || failed || disposed || document.visibilityState === 'hidden') return;
+      lastDelta = delta;
       try {
         this.tick(false);
       } catch (error) {
@@ -385,8 +410,31 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
         if (camera.following()) camera.follow(pose.follow ? worldToScreen(pose.follow.x, pose.follow.y) : feet, snap);
       }
       this.placeWaiterLabels();
+      this.drawPet(state, pose, presence, now);
       // Props fade only for a gladiator still in the scene.
       layer?.occlude(pose && presence > 0 ? worldToScreen(pose.x, pose.y) : null);
+    }
+
+    /**
+     * 2.0.7: the pet that came along, a step behind on the trail (src/game/pet-trail.ts), at the side of a fight, fading with the
+     * gladiator when it leaves the scene; none before the trip, once it has left, or without a pet.
+     */
+    drawPet(state: ExpeditionSceneState | null, pose: GladiatorPose | null, presence: number, now: number) {
+      const pet = deps.pet?.() ?? null;
+      const placed: PlacedPet[] = [];
+      trail = null;
+      if (pet && state && pose && presence > 0) {
+        const poseAt = poses(pet.routeAt, !reducedMotion && deps.wander?.() !== false);
+        const battle = state.battle;
+        const side = battle ? sides[battle.encounter - 1] : null;
+        const won = battle && battle.log.winnerId === battle.log.participants[0].id;
+        const fight: TrailFight | null = battle && side ? { side, wonAtMs: won ? now - battle.elapsedMs + battle.log.durationMs : null } : null;
+        const at = trailPet(poseAt, now, { lagMs: PET_LAG_MS, fight, walkable: ground, reduced: reducedMotion, tilesPerSecond: speed });
+        trail = { x: at.x, y: at.y };
+        const { routeAt: _route, ...look } = pet;
+        placed.push({ ...look, feet: worldToScreen(at.x, at.y), facing: at.facing, action: at.action, hop: at.hop, alpha: presence });
+      }
+      pets?.update(placed, { reduced: reducedMotion, now, delta: lastDelta, camera: this.cameras.main });
     }
 
     setHeroFrames(animation: string, frames: string[], flip: boolean) {
@@ -513,9 +561,20 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
         effects: effectInfo.map((e, k) => ({ ...e, x: effectPool[k].x, y: effectPool[k].y, visible: effectPool[k].visible })),
         labels: labelInfo.map((l, k) => ({ ...l, x: labelPool[k].x, y: labelPool[k].y })),
         faded: layer?.faded() ?? [],
+        pets: (pets?.debug().pets ?? []).map(pet => ({ ...pet, tileX: trail?.x ?? Number.NaN, tileY: trail?.y ?? Number.NaN })),
+        petAtlasesFailed: pets?.debug().failed ?? [],
+        petLife: pets?.debug().life ?? null,
       };
     },
     props: () => layer?.props() ?? [],
+    pets: {
+      focus: (id, open) => pets?.focus(id, open),
+      tap: id => pets?.tap(id),
+      pet: id => pets?.pet(id),
+      hold: held => pets?.hold(held),
+      dismiss: () => pets?.dismiss() ?? false,
+      setBlocked: blocked => pets?.setBlocked(blocked),
+    },
   };
   return { scene, handle };
 }

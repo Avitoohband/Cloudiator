@@ -29,7 +29,7 @@ function DeepShell() {
         : gateway && game.viewer !== 'loading' && game.session.status !== 'loading'
           ? <ExpeditionView key={activityId} reads={gateway} activityId={activityId} fixture={false} deep play={play}
               onPlay={recordPlay} revision={game.revision} world={game.world} owner={game.viewer === 'player' ? game.owner : null}
-              worldFailed={!game.world && game.syncError !== null} />
+              worldFailed={!game.world && game.syncError !== null} canReport={game.viewer === 'player' || game.viewer === 'no-gladiator'} />
           : <p role="status">The Deep</p>}
     </main>
   </div>;

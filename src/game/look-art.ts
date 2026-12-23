@@ -65,6 +65,15 @@ function loadAtlas(scene: Pick<PhaserNS.Scene, 'textures'>, manifest: AssetManif
 }
 
 /**
+ * 2.0.7 (plan Task 11, ruling R3): the atlas a pet's record names (`pets` for the dogs, the deer and the cats, the owl's own `owl`), loaded
+ * into a running scene the first time a trip draws that pet; two scenes of one game share the load. Rejects when it cannot load.
+ */
+export function loadPetAtlas(scene: Pick<PhaserNS.Scene, 'textures'>, manifest: AssetManifest, atlasData: Record<string, unknown>, assetBase: string, key: string): Promise<void> {
+  if (!manifest.atlases[key]) return Promise.reject(new Error(`unknown atlas ${key}`));
+  return loadAtlas(scene, manifest, atlasData, assetBase, key);
+}
+
+/**
  * Loads into a running scene what a later look needs and the scene lacks: its atlases and, for a running dye, the dye details.
  * Resolves with the details (null when the look draws no dye); rejects when some art did not load.
  */

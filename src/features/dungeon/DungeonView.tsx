@@ -7,8 +7,12 @@ import { isNewDungeonId } from '@domain/catalog-v2';
 import type { GameGateway } from '../../lib/api/gateway';
 import { useClockMode } from '../../lib/clock-setting';
 import { replayKept } from '../../lib/replay-retention';
-import { DUNGEON_FIGHT_INTERVAL_MS, planDungeonTrip, renderDungeonStage, type DungeonFightOrdinal, type DungeonSceneState } from '../../game/dungeon-stage';
-import { dungeonReplayLookIds } from '../../game/dungeon-scene';
+import { DUNGEON_FIGHT_INTERVAL_MS, dungeonRouteAt, planDungeonTrip, renderDungeonStage, type DungeonFightOrdinal, type DungeonSceneState } from '../../game/dungeon-stage';
+import { dungeonDepartureParty, dungeonReplayLookIds, type DungeonPets } from '../../game/dungeon-scene';
+import type { TripPetLook } from '../../game/trip-pets';
+import type { TripPetTalk } from '../../game/TripPetControls';
+import { petWordsFor } from '../../lib/api/pets';
+import { useTripPets } from '../character/useTripPets';
 import { appearancesOf, loadLooks, LOOKS_TIMEOUT_MS, type LookMap } from '../../game/replay-looks';
 import { firstLocked, tripFrame, tripPositionOf, type TripPlan } from '../../game/trip-replay';
 import { loadAssetManifest } from '../../game/assets';
@@ -32,7 +36,7 @@ import { partyReplayHref } from './replay-query';
 import { DungeonViewport } from './DungeonViewport';
 import styles from './DungeonView.module.css';
 
-export type DungeonReads = Pick<GameGateway, 'timeline' | 'dungeonFight'> & Partial<Pick<GameGateway, 'restAfter' | 'looks'>>;
+export type DungeonReads = Pick<GameGateway, 'timeline' | 'dungeonFight'> & Partial<Pick<GameGateway, 'restAfter' | 'looks' | 'tripPets' | 'petWords' | 'command'>>;
 type FightRef = NonNullable<RevealedStage['fight']>;
 type Playback = { chapterId: string; offsetMs: number; startedAt: number | null };
 const FIRST_CHAPTER: Playback = { chapterId: 'leaving', offsetMs: 0, startedAt: null };
@@ -159,8 +163,10 @@ function phaseText(state: DungeonSceneState) {
   }
 }
 
-export function DungeonView({ reads, activityId, fixture, startMinute = null, play, onPlay, revision, world, owner, overCamp = false, rules }: {
+export function DungeonView({ reads, activityId, fixture, startMinute = null, play, onPlay, revision, world, owner, overCamp = false, rules, canReport = false }: {
   reads: DungeonReads; activityId: string; fixture: boolean; startMinute?: number | null;
+  /** 2.0.7: a signed-in viewer, who may report somebody else's pet's words (a visitor reads and pets only). */
+  canReport?: boolean;
   /** The active rules: under v3 (2.0) a Troll Hall run says to bring medium or heavy armor under its title. */
   rules?: Rules;
   play: 'trip' | null; onPlay(play: 'trip' | null): void;
@@ -250,6 +256,36 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   const tripLooks = useTripLooks(!!play && !!dungeon, reads, tripIds, appearances);
   const waitingForLooks = !!play && tripLooks === null;
 
+  // 2.0.7 (plan Task 11): each human member's own pet walks beside its seat, as its member's trip started it. The trips asked are the
+  // opened one and every member the world shows on this run now (the same start); a finished run's other members are no longer on
+  // it in the world, so only the opened member's pet is known then. A failed read or no row draws no pet.
+  const memberTrips = useMemo(() => {
+    // Asked only once the run's timeline is read: an unknown or unreadable run reads nothing more.
+    if (!timeline) return [];
+    const ids = new Set([activityId.toLowerCase()]);
+    const start = departure?.startedAtMs ?? null;
+    const members = new Set<string>();
+    for (const log of logs.values()) for (const unit of log.participants) if (unit.side === 0 && unit.gladiatorId) members.add(unit.gladiatorId.toLowerCase());
+    if (dungeon) for (const unit of dungeonDepartureParty(dungeon, departure?.label ?? null, world)) if (unit.gladiatorId) members.add(unit.gladiatorId.toLowerCase());
+    for (const member of world?.actors ?? []) {
+      if (member.activityId && start !== null && member.startsAtMs === start && members.has(member.gladiatorId.toLowerCase())) ids.add(member.activityId.toLowerCase());
+    }
+    return [...ids].sort();
+  }, [activityId, departure?.startedAtMs, departure?.label, dungeon, logs, timeline, world]);
+  const tripPets = useTripPets(reads, memberTrips);
+  const petRouteAt = useMemo(() => (timeline ? (ms: number) => dungeonRouteAt(timeline, ms, logs) : null), [timeline, logs]);
+  const ownId = owner?.gladiatorId.toLowerCase() ?? null;
+  const pets = useMemo<DungeonPets | null>(() => {
+    if (!petRouteAt) return null;
+    const looks = new Map<string, TripPetLook>();
+    for (const trip of tripPets.values()) {
+      if (trip.along) looks.set(trip.gladiatorId.toLowerCase(), { gladiatorId: trip.gladiatorId, pet: trip.pet, coat: trip.coat, ownerName: '', own: ownId === trip.gladiatorId.toLowerCase() });
+    }
+    return looks.size ? { looks, routeAt: petRouteAt } : null;
+  }, [ownId, petRouteAt, tripPets]);
+  const petTalk = useMemo<TripPetTalk>(() => ({ words: petWordsFor(reads), canReport,
+    onReport: reads.command ? command => reads.command!(command) : undefined }), [canReport, reads]);
+
   const setMode = (mode: 'trip' | null) => {
     onPlay(mode);
     requestAnimationFrame(() => (mode ? playButton : liveButton).current?.focus({ preventScroll: true }));
@@ -292,7 +328,7 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
     {expired ? <p className="muted">Detailed replay no longer kept.</p> : <>
       <DungeonViewport dungeon={dungeon} state={state} departure={departure?.label ?? null} world={world}
         vignette={frame?.vignette ?? null} replay={!!play} paused={detail !== null || waitingForLooks}
-        snapshot={play ? tripLooks ?? NO_LOOKS : undefined} waitingForLooks={waitingForLooks} />
+        snapshot={play ? tripLooks ?? NO_LOOKS : undefined} waitingForLooks={waitingForLooks} pets={pets} petTalk={petTalk} />
       <p className={styles.phase} data-testid="dungeon-phase">{frame?.chapter.vignette ? frame.chapter.label : phaseText(state)}</p>
       {state.party.length > 0 && <ul className={styles.party} aria-label="Party health">{state.party.map(unit => <li key={unit.unitId}>
         <strong>{unit.name}{unit.role === 'bot' && <BotTag />}{unit.role === 'hireling' && <span className={styles.hired}>Hired</span>}</strong>

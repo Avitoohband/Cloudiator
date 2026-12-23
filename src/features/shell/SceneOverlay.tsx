@@ -102,6 +102,8 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
   }, [sceneKey]);
 
   const player = state.viewer === 'player';
+  // 2.0.7: a signed-in viewer may report somebody else's pet's words on a trip, as in the camp (a visitor reads and pets only).
+  const signedIn = player || state.viewer === 'no-gladiator';
   // My bouts' "not watched" dot goes once a player's replay scene shows the bout (each later bout it steps to as well).
   const watching = player && named?.kind === 'replay' ? named.activityId : null;
   const displayClock = state.clock;
@@ -113,7 +115,11 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
     // replay's last chapter, Patch A Task 9).
     return { timeline: async id => { const { summary: _owner, ...shown } = await gateway.timeline(id); return shown; }, looks: (ids, onTitles) => gateway.looks(ids, onTitles),
       restAfter: (gladiatorId, tripEndMs) => gateway.restAfter(gladiatorId, tripEndMs),
-      dungeonFight: (runId, ordinal) => gateway.dungeonFight(runId, ordinal) };
+      dungeonFight: (runId, ordinal) => gateway.dungeonFight(runId, ordinal),
+      // 2.0.7: the pets trips started with and their words are public too; a signed-in viewer without a gladiator may report one.
+      ...(gateway.tripPets ? { tripPets: (ids: Parameters<NonNullable<GameGateway['tripPets']>>[0]) => gateway.tripPets!(ids) } : {}),
+      ...(gateway.petWords ? { petWords: (refs: Parameters<NonNullable<GameGateway['petWords']>>[0]) => gateway.petWords!(refs) } : {}),
+      command: (command: Parameters<GameGateway['command']>[0]) => gateway.command(command) };
   }, [gateway, player]);
   // The camp's world actors provide normal appearance fallbacks while a replay reads current skins on open.
   // One reader per gateway: the raid view's look read starts again whenever its reader changes.
@@ -209,7 +215,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
             : named.kind === 'dungeon' ? loading ? <p role="status">Loading the dungeon…</p>
               : <DungeonView key={viewKey} reads={reads} activityId={named.activityId} fixture={fixture} play={named.play ?? null}
                   onPlay={play => onReplace({ kind: 'dungeon', activityId: named.activityId, ...(play ? { play } : {}), ...origin })}
-                  revision={state.revision} world={state.world} owner={owner} overCamp rules={state.rules} />
+                  revision={state.revision} world={state.world} owner={owner} overCamp rules={state.rules} canReport={signedIn} />
             : named.kind === 'raid' ? loading ? <p role="status">Loading the replay…</p>
               : gateway && player && !fixture ? <RaidRun key={viewKey} gateway={gateway} activityId={named.activityId} clock={state.clock}
                 play={named.play === 'trip'} onPlay={play => onReplace({ kind: 'raid', activityId: named.activityId, ...(play ? { play: 'trip' } : {}), ...origin })}
@@ -220,7 +226,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
                 deep={named.kind === 'deep'} onBackToDeep={onBackToDeep}
                 onPlay={play => onWatch?.(play ? { kind: named.kind, activityId: named.activityId, play, ...origin } : { kind: named.kind, activityId: named.activityId, ...origin })}
                 revision={state.revision} world={state.world}
-                worldFailed={!state.world && state.syncError !== null} owner={player ? state.owner : null}
+                worldFailed={!state.world && state.syncError !== null} owner={player ? state.owner : null} canReport={signedIn}
                 overCamp={{ onWatch: stageId => onWatch?.({ kind: 'replay', activityId: named.activityId, stageId, ...origin }) }} />}
       </div>
     </dialog>

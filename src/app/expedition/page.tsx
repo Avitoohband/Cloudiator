@@ -58,7 +58,7 @@ function ExpeditionShell() {
       {!activityId ? <ExpeditionUnavailable fixture={fixture} reason="not-found" />
         : reads && game.session.status !== 'loading' ? <ExpeditionView key={`${fixture}|${activityId}|${minute}|${reader}`} reads={reads} activityId={activityId} fixture={fixture} startMinute={minute}
           play={play} onPlay={recordPlay} revision={game.revision} world={game.world} worldFailed={!game.world && game.syncError !== null} owner={game.owner}
-          ownerLoading={game.viewer === 'loading'} />
+          ownerLoading={game.viewer === 'loading'} canReport={game.viewer === 'player' || game.viewer === 'no-gladiator'} />
           : <p role="status">Loading the expedition…</p>}
     </main>
     <footer className="game-footer">CLOUDIATOR <span>Expeditions show only revealed stages; watching never changes their result.</span></footer>

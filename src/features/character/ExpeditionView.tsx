@@ -32,6 +32,10 @@
 //
 // Patch A Task 10: the replay's camp chapters ("Leaving camp", "Back in camp", "Resting") are drawn on the camp's own map, at the
 // gate and on the gladiator's bed, in the same viewport (src/game/trip-camp-scene.ts); the view hands it the chapter each frame.
+//
+// 2.0.7 (plan Task 11): the pet the trip started with (its `trip_pets` row, read once; a failure or no row draws none) walks a step
+// behind the gladiator, live and in the replay, in the camp's leaving and coming-home chapters too, as it was when the trip started
+// (a later change of pet, coat or "Comes along", or a refund, never changes it). Its bubble is the camp's, with today's words.
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import type { ActivitySummary, RevealedTimeline } from '@contracts/events';
@@ -43,11 +47,14 @@ import { boundOverflowLines } from '../messages/notifications';
 import { deepAttemptStillUsed, DEEP_NEXT_ATTEMPT } from '../schedule/deep-schedule-state';
 import { CATALOG_V2, DEEP_DEPTHS } from '@domain/catalog-v2';
 import {
-  EXPEDITION_ENCOUNTERS, EXPEDITION_MS, expeditionRevealMarks, isFinal, renderExpeditionStage, timelineGladiator, type ExpeditionSceneState, type JourneyPoint,
+  EXPEDITION_ENCOUNTERS, EXPEDITION_MS, expeditionRevealMarks, expeditionRouteAt, isFinal, renderExpeditionStage, timelineGladiator, type ExpeditionSceneState, type JourneyPoint,
   type VisibleStage,
 } from '../../game/expedition-stage';
 import { firstLocked, planTrip, tripBoundary, tripFrame, tripPositionOf, type TripChapterId, type TripPlan } from '../../game/trip-replay';
-import type { ExpeditionEnvironment, GladiatorLook } from '../../game/expedition-scene';
+import type { ExpeditionEnvironment, ExpeditionPet, GladiatorLook } from '../../game/expedition-scene';
+import type { TripPetTalk } from '../../game/TripPetControls';
+import { petWordsFor } from '../../lib/api/pets';
+import { useTripPets } from './useTripPets';
 import { ExpeditionViewport } from '../../game/ExpeditionViewport';
 import { createSceneBridge } from '../../game/bridge';
 import { lookFor } from '../../game/actors';
@@ -67,7 +74,7 @@ import { TripMarks } from './TripMarks';
 import styles from './ExpeditionView.module.css';
 
 /** The timeline read, and (optionally) whether a trip's next slot was a Rest: without it the replay ends at the gate. */
-export type ExpeditionReads = Pick<GameGateway, 'timeline'> & Partial<Pick<GameGateway, 'restAfter'>>;
+export type ExpeditionReads = Pick<GameGateway, 'timeline'> & Partial<Pick<GameGateway, 'restAfter' | 'tripPets' | 'petWords' | 'command'>>;
 
 /** Fixture builds only (NEXT_PUBLIC_FIXTURE_ENABLED): browser tests read the view and hold its clock. */
 export type ExpeditionTestHook = {
@@ -310,7 +317,7 @@ export function ExpeditionUnavailable({ fixture, reason, overCamp = false, summa
 }
 
 export function ExpeditionView({ reads, activityId, fixture, startMinute = null, play = null, onPlay, revision, world, worldFailed = false, owner, ownerLoading = false, overCamp,
-  deep = false, onBackToDeep }: {
+  deep = false, onBackToDeep, canReport = false }: {
   reads: ExpeditionReads;
   activityId: string;
   /** Fixture preview: links keep mode=fixture. */
@@ -341,6 +348,8 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   ownerLoading?: boolean;
   /** Over the camp: Watch replay opens the replay scene (at an encounter's stage), and there is no Camp link. */
   overCamp?: { onWatch(stageId: string): void };
+  /** 2.0.7: a signed-in viewer, who may report somebody else's pet's words (a visitor reads and pets only). */
+  canReport?: boolean;
 }) {
   const encounterCount = deep ? 4 : 3;
   const [bridge] = useState(createSceneBridge);
@@ -425,6 +434,19 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
     key: gladiatorId ?? activityId, name: name ?? 'Gladiator',
     ...lookFor(appearance, gladiatorId ?? activityId, silhouettes ? silhouettes.split('|') : [], undefined, undefined, extras),
   }), [activityId, appearance, gladiatorId, name, silhouettes, extras]);
+
+  // 2.0.7: the pet this trip started with, only when its row says it came along; its trail reads where the gladiator is at any
+  // moment from the timeline as read (every viewer's the same). Its row is asked only once the trip's timeline is read: an unknown,
+  // malformed or unreadable trip reads nothing more.
+  const tripPets = useTripPets(reads, timeline ? [activityId] : []);
+  const trip = tripPets.get(activityId.toLowerCase()) ?? null;
+  const routeAt = useMemo(() => (timeline ? (ms: number) => expeditionRouteAt(timeline, ms, encounterCount) : null), [timeline, encounterCount]);
+  const petOwner = owner?.gladiatorId.toLowerCase() ?? null;
+  const pet = useMemo<ExpeditionPet | null>(() => (trip?.along && routeAt
+    ? { gladiatorId: trip.gladiatorId, pet: trip.pet, coat: trip.coat, ownerName: name ?? 'Gladiator', own: petOwner === trip.gladiatorId.toLowerCase(), routeAt }
+    : null), [name, petOwner, routeAt, trip]);
+  const petTalk = useMemo<TripPetTalk>(() => ({ words: petWordsFor(reads), canReport,
+    onReport: reads.command ? command => reads.command!(command) : undefined }), [canReport, reads]);
 
   // The next slot: the owner's own current Rest from the trip's end says it was a Rest (and its stamina, the owner's only, while
   // it runs); anyone else's view asks the public results once per activity and gladiator, after the first read of a complete
@@ -751,7 +773,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
       </header>
 
       {environment ? <ExpeditionViewport environment={environment} deepDepth={depthInfo?.level} state={sceneState} look={look} bridge={bridge} reducedMotion={reduced} banner={banner} wander={!frame}
-        vignette={tripMode ? vignetteNow : undefined}
+        vignette={tripMode ? vignetteNow : undefined} pet={pet} petTalk={petTalk}
         label={`Isometric view of the ${expedition}. The gladiator travels automatically; drag or use the arrow keys to look around, plus and minus to zoom, F to follow.`} />
         : <div className={styles.placeholder}>The scene appears once the departure is revealed.</div>}
 

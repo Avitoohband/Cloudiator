@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { WorldSnapshot } from '@contracts/reads';
 import type { DungeonSiteId } from '@contracts/commands';
 import type { Dungeon } from '@domain/types';
 import { createSceneBridge } from '../../game/bridge';
-import type { DungeonSceneDebug, DungeonSceneHandle } from '../../game/dungeon-scene';
+import type { DungeonPets, DungeonSceneDebug, DungeonSceneHandle } from '../../game/dungeon-scene';
+import { portHooks, TripPetControls, type TripPetActions, type TripPetPort, type TripPetTalk } from '../../game/TripPetControls';
 import type { DungeonSceneState } from '../../game/dungeon-stage';
 import { mapBackdropCss } from '../../game/map-backdrops';
 import { startGame } from '../../game/phaser-game';
@@ -27,6 +28,10 @@ type Props = {
   paused: boolean;
   snapshot?: LookMap;
   waitingForLooks?: boolean;
+  /** 2.0.7: the pets that came along on the run (each beside its owner's seat), and where the party is at any display time. */
+  pets?: DungeonPets | null;
+  /** 2.0.7: the pets' words, and whether this viewer may report them. */
+  petTalk?: TripPetTalk | null;
 };
 type Status = { kind: 'loading' | 'ready' } | { kind: 'unavailable'; message: string };
 
@@ -38,17 +43,22 @@ export type DungeonSceneTestHook = {
 };
 declare global { interface Window { __cloudiatorDungeonScene?: DungeonSceneTestHook } }
 
-/** The dungeon map and the camp replay chapters share one game and its atlases. */
-export function DungeonViewport({ dungeon, state, departure, world, vignette, replay, paused, snapshot, waitingForLooks }: Props) {
+/**
+ * The dungeon map and the camp replay chapters share one game and its atlases. 2.0.7: the members' pets walk beside their seats on the
+ * map, and the leader's walks behind it in the replay's camp chapters; their buttons and bubble are the camp's (src/game/TripPetControls.tsx).
+ */
+export function DungeonViewport({ dungeon, state, departure, world, vignette, replay, paused, snapshot, waitingForLooks, pets = null, petTalk = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [bridge] = useState(createSceneBridge);
   const reduced = useReducedMotion();
-  const current = useRef({ state, departure, world, vignette, replay, paused, reduced, snapshot });
+  const current = useRef({ state, departure, world, vignette, replay, paused, reduced, snapshot, pets });
+  const petPort = useRef<TripPetPort | null>(null);
+  const petScenes = useRef<{ map: TripPetActions | null; camp: TripPetActions | null }>({ map: null, camp: null });
   const [following, setFollowing] = useState(true);
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const statusId = useId();
-  useEffect(() => { current.current = { state, departure, world, vignette, replay, paused, reduced, snapshot }; },
-    [state, departure, world, vignette, replay, paused, reduced, snapshot]);
+  useEffect(() => { current.current = { state, departure, world, vignette, replay, paused, reduced, snapshot, pets }; },
+    [state, departure, world, vignette, replay, paused, reduced, snapshot, pets]);
   useEffect(() => bridge.on('follow-character', ({ gladiatorId }) => setFollowing(gladiatorId !== null)), [bridge]);
 
   useEffect(() => {
@@ -59,6 +69,7 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
     setStatus({ kind: 'loading' });
     setFollowing(true);
     const dispose = () => {
+      petScenes.current = { map: null, camp: null };
       sceneHandle?.dispose();
       campHandle?.dispose();
       game?.destroy();
@@ -83,10 +94,12 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
       const manifest = assets.loadAssetManifest();
       const created = module.createDungeonScene(P, { dungeon, bridge, manifest, atlasData: assets.ATLAS_DATA, assetBase: '/assets/',
         input: () => current.current,
+        petHooks: portHooks(petPort, 'map'),
         onReady: () => { if (!stopped && !failed) setStatus({ kind: 'ready' }); },
         onError: (reason, message) => fail(reason === 'assets' ? `The dungeon art could not load (${message}).` : `The animated dungeon map stopped (${message}).`),
       });
       sceneHandle = created.handle;
+      petScenes.current.map = created.handle.pets;
       game = startGame(P, {
         type: P.WEBGL, parent: host.current, smoothPixelArt: true, backgroundColor: mapBackdropCss(dungeon.map), banner: false,
         disableContextMenu: true, input: { keyboard: false }, scale: { mode: P.Scale.RESIZE, width: '100%', height: '100%' },
@@ -97,10 +110,15 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
       let campInput: typeof current.current | null = null;
       // 2.0.4: the leader's look is judged again when one of its dyes ends (at least hourly).
       let campRelookAt = Infinity;
+      /** 2.0.7: whose pet walks behind the leader in the camp chapters: the leader's own (its look's key is its gladiator id). */
+      let leaderKey = '', leaderName = '';
       const campLook = () => {
         const { departure, world, state, snapshot } = current.current, now = serverNowMs();
         campRelookAt = module.dungeonLeaderRelookAt(dungeon, departure, world, state.fight, snapshot, now) ?? Infinity;
-        return module.dungeonLeaderLook(dungeon, departure, world, state.fight, snapshot, manifest, now);
+        const look = module.dungeonLeaderLook(dungeon, departure, world, state.fight, snapshot, manifest, now);
+        leaderKey = look.key.toLowerCase();
+        leaderName = look.name;
+        return look;
       };
       const addCamp = () => {
         askedCamp = true;
@@ -109,8 +127,14 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
           const trip = camp.createTripCampScene(P, { manifest, atlasData: assets.ATLAS_DATA, assetBase: '/assets/',
             vignette: () => current.current.vignette, look: campLook(), reducedMotion: current.current.reduced,
             bridge, following: sceneHandle?.debug()?.following ?? true,
+            pet: () => {
+              const pet = current.current.pets?.looks.get(leaderKey);
+              return pet ? { ...pet, ownerName: leaderName } : null;
+            },
+            petHooks: portHooks(petPort, 'camp'),
           });
           campHandle = trip.handle;
+          petScenes.current.camp = trip.handle.pets;
           campScene = trip.scene;
           campInput = current.current;
           phaser.scene.add(camp.TRIP_CAMP_SCENE, campScene, true);
@@ -127,10 +151,11 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
           campInput = next;
         }
         if (campHandle && serverNowMs() >= campRelookAt) campHandle.setLook(campLook());
-        if (!campScene || !campHandle?.ready()) return;
+        if (!campScene || !campHandle?.ready()) { petPort.current?.setActive('map'); return; }
         const [active, idle] = next.vignette ? [campScene, created.scene] : [created.scene, campScene];
         if (idle.sys.isActive()) phaser.scene.sleep(idle);
         if (active.sys.isSleeping()) phaser.scene.wake(active);
+        petPort.current?.setActive(next.vignette ? 'camp' : 'map');
       });
       if (process.env.NEXT_PUBLIC_FIXTURE_ENABLED === 'true') {
         debug = { debug: () => sceneHandle?.debug() ?? null, camp: () => campHandle?.debug() ?? null,
@@ -144,7 +169,7 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
 
   const follow = () => bridge.emit('follow-character', { gladiatorId: following ? null : 'dungeon-party' });
   const zoom = (direction: 'in' | 'out' | 'reset') => bridge.emit('camera-zoom', { direction });
-  const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const keyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     switch (event.key) {
       case 'ArrowLeft': bridge.emit('camera-pan', { dx: 64, dy: 0 }); break;
@@ -160,12 +185,15 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
     event.preventDefault();
   };
 
+  const petActions = useCallback((source: string) => (source === 'camp' ? petScenes.current.camp : petScenes.current.map), []);
+
   const ready = status.kind === 'ready' && !waitingForLooks;
   return <div className={styles.viewport} style={{ background: mapBackdropCss(dungeon.map) }}>
     <div ref={host} className={styles.canvas} role={ready ? 'application' : undefined} tabIndex={ready ? 0 : -1}
       aria-label={ready ? `${dungeon.name} dungeon map` : undefined} aria-describedby={statusId}
       style={waitingForLooks ? { visibility: 'hidden' } : undefined}
       onKeyDown={ready ? keyDown : undefined} onPointerDown={ready ? () => host.current?.focus({ preventScroll: true }) : undefined} />
+    {ready && <TripPetControls port={petPort} actions={petActions} talk={petTalk} host={host} onKeyDown={keyDown} />}
     {ready && <div className={styles.controls} role="group" aria-label="Camera controls">
       <button type="button" onClick={() => zoom('in')} aria-label="Zoom in">+</button>
       <button type="button" onClick={() => zoom('out')} aria-label="Zoom out">−</button>

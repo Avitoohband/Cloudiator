@@ -8,6 +8,8 @@
 // Follow controls. A following camera keeps the gladiator in the middle; with Follow off, each chapter still opens in view (the gate
 // and the beds are about 29 tiles apart): the camera is placed once on the middle of the chapter's walk.
 // With reduced motion there is no fade at the gate and the props and torches hold still; the walks are still shown.
+// 2.0.7 (plan Task 11): in "Leaving camp" and "Back in camp" the pet that came along on the trip walks a step behind the gladiator
+// (src/game/pet-trail.ts) and fades with it at the gate; "Resting" draws none.
 import type * as PhaserNS from 'phaser';
 import type { AssetManifest, MapData } from './assets';
 import type { SceneBridge } from './bridge';
@@ -22,6 +24,10 @@ import { worldToScreen } from './iso';
 import { NAME_LABEL_DEPTH, NAME_LABEL_STYLE, WATER_BG, createMapCamera, createMapLayer, type MapCamera, type MapLayer } from './map-layer';
 import { vignettePose, type VignettePose } from './trip-vignette';
 import { SLEEP_NAME_LIFT, createZzz, destroyZzz, drawZzz, ensureZzzTexture, zzzDebug, type ZzzSprites } from './sleep-zzz';
+import type { GladiatorPose } from './expedition-path';
+import { gridFromMap } from './paths';
+import { PET_LAG_MS, trailPet } from './pet-trail';
+import { createTripPetLayer, type PlacedPet, type TripPetDebug, type TripPetHooks, type TripPetLayer, type TripPetLook } from './trip-pets';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -54,6 +60,8 @@ export type TripCampDebug = {
   following: boolean;
   zoom: number;
   worldView: { x: number; y: number; width: number; height: number };
+  /** 2.0.7: the pet drawn behind the gladiator (leaving and back only), with its place in the camp's tiles. */
+  pets: (TripPetDebug & { tileX: number; tileY: number })[];
 };
 export type TripCampHandle = {
   setLook(look: GladiatorLook): void;
@@ -63,6 +71,8 @@ export type TripCampHandle = {
   /** Drawn and able to draw, as `debug().ready`, without building the debug state (the viewport asks every frame). */
   ready(): boolean;
   debug(): TripCampDebug;
+  /** 2.0.7: the pet's keyboard button, its bubble's Pet and hold, and the scene asleep (no pet buttons then). */
+  pets: Pick<TripPetLayer, 'focus' | 'tap' | 'pet' | 'hold' | 'dismiss' | 'setBlocked'>;
 };
 export type TripCampSceneDeps = {
   manifest: AssetManifest;
@@ -76,6 +86,10 @@ export type TripCampSceneDeps = {
   bridge?: SceneBridge;
   /** Whether the camera starts following the gladiator: the viewport's Follow toggle when the scene is added (default true). */
   following?: boolean;
+  /** 2.0.7: read every frame: the pet that came along on the trip (null: none). */
+  pet?: () => TripPetLook | null;
+  /** 2.0.7: the pet's keyboard button and bubble on the page (as the camp's). */
+  petHooks?: TripPetHooks;
 };
 
 /** As the expedition scene: one actor fills more of the view than in the busy camp. */
@@ -111,6 +125,12 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
    * What the last frame drew; `snap` puts the camera on the gladiator at once (a new chapter, or the scene woke); `lightMs` is the
    * time the map was last lit at (the chapter's display time, on by its elapsed time).
    */
+  let pets: TripPetLayer | null = null;
+  const ground = gridFromMap(map).walkable;
+  /** The gladiator's pose through one chapter, by its elapsed time, kept while the chapter stays the same (for the pet's trail). */
+  let chapterPoses: { key: string; poseAt(ms: number): GladiatorPose } | null = null;
+  let trail: { x: number; y: number } | null = null;
+  let lastDelta = 16;
   let last: { kind: TripVignette['kind'] | null; pose: VignettePose | null; frames: string; flip: boolean; snap: boolean; lightMs: number } =
     { kind: null, pose: null, frames: '', flip: false, snap: true, lightMs: Number.NaN };
 
@@ -151,6 +171,7 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
           keepDyeDetails(deps.assetBase, details);
         }
         this.buildHero();
+        pets = createTripPetLayer(P, this, { manifest, atlasData: deps.atlasData, assetBase: deps.assetBase, live, hooks: deps.petHooks ?? null });
         camera.start(worldToScreen(gate.x + 0.5, gate.y + 0.5));
         ready = true;
         this.tick();
@@ -191,9 +212,10 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
         .then(() => { if (live() && look === target) this.buildHero(); });
     }
 
-    update() {
+    update(_time: number, delta: number) {
       // A hidden tab draws nothing; the first frame back reads the replay clock directly.
       if (!ready || failed || disposed || document.visibilityState === 'hidden') return;
+      lastDelta = delta;
       try {
         this.tick();
       } catch (error) {
@@ -242,8 +264,32 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
       } else {
         drawZzz(hero.zzz, false, { x: 0, y: 0 }, 0, false, reducedMotion);
       }
+      this.drawPet(vignette, pose);
       // Props fade only for a gladiator in view.
       layer?.occlude(pose && shown ? worldToScreen(pose.x, pose.y) : null);
+    }
+
+    /** 2.0.7: the pet that came along, a step behind on the gate road, fading with the gladiator; none while it rests. */
+    drawPet(vignette: TripVignette | null, pose: VignettePose | null) {
+      const pet = deps.pet?.() ?? null;
+      const placed: PlacedPet[] = [];
+      trail = null;
+      if (pet && vignette && pose && pose.alpha > 0 && vignette.kind !== 'resting') {
+        const key = `${vignette.kind}|${vignette.durationMs}|${look.key}`;
+        if (chapterPoses?.key !== key) {
+          const chapter = { kind: vignette.kind, durationMs: vignette.durationMs };
+          // Before the chapter the gladiator stands where it starts, so its pet waits beside it there (not on its feet).
+          chapterPoses = { key, poseAt: ms => {
+            const at = vignettePose(map, { ...chapter, elapsedMs: Math.max(0, ms) }, look.key, speed);
+            return ms < 0 ? { x: at.x, y: at.y, action: 'idle', facing: at.facing, walking: false }
+              : { x: at.x, y: at.y, action: at.action, facing: at.facing, walking: at.action === 'walk' };
+          } };
+        }
+        const at = trailPet(chapterPoses.poseAt, vignette.elapsedMs, { lagMs: PET_LAG_MS, fight: null, walkable: ground, reduced: reducedMotion, tilesPerSecond: speed });
+        trail = { x: at.x, y: at.y };
+        placed.push({ ...pet, feet: worldToScreen(at.x, at.y), facing: at.facing, action: at.action, hop: 0, alpha: pose.alpha });
+      }
+      pets?.update(placed, { reduced: reducedMotion, now: vignette?.elapsedMs ?? 0, delta: lastDelta, camera: this.cameras.main });
     }
   }
 
@@ -296,7 +342,16 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
         following: camera.following(),
         zoom: camera.view().zoom,
         worldView: worldView(),
+        pets: (pets?.debug().pets ?? []).map(pet => ({ ...pet, tileX: trail?.x ?? Number.NaN, tileY: trail?.y ?? Number.NaN })),
       };
+    },
+    pets: {
+      focus: (id, open) => pets?.focus(id, open),
+      tap: id => pets?.tap(id),
+      pet: id => pets?.pet(id),
+      hold: held => pets?.hold(held),
+      dismiss: () => pets?.dismiss() ?? false,
+      setBlocked: blocked => pets?.setBlocked(blocked),
     },
   };
   return { scene, handle };

@@ -105,9 +105,13 @@ export class CampLifeScene {
   private shownCrowd = 0;
   private blocked = false;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly manifest: AssetManifest, private readonly hooks: Hooks) {
+  /**
+   * `crowd` false (2.0.7, plan Task 11): only the pets' side, for a trip's scene (an expedition, the Deep, a dungeon and the whole-trip
+   * replay's camp chapters), where no evening crowd stands.
+   */
+  constructor(private readonly scene: Phaser.Scene, private readonly manifest: AssetManifest, private readonly hooks: Hooks, { crowd = true }: { crowd?: boolean } = {}) {
     const { campLife } = manifest;
-    this.crowd = campLife.crowdPosts.map((post, index) => {
+    this.crowd = !crowd ? [] : campLife.crowdPosts.map((post, index) => {
       const x = (post.x - post.y) * HALF_W, y = (post.x + post.y + 1) * HALF_H;
       const sprite = scene.add.sprite(x, y, 'npcs').setDepth(y).setVisible(false);
       return { id: `crowd-${index}`, sprite, facing: post.facing, x: post.x, y: post.y, npcId: '', animation: null,

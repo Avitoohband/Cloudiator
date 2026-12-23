@@ -52,7 +52,7 @@ function DungeonShell() {
         : reads && game.viewer !== 'loading' && game.session.status !== 'loading'
           ? <DungeonView key={`${fixture}|${activityId}|${minute}|${game.session.userId ?? 'visitor'}`} reads={reads} activityId={activityId}
               fixture={fixture} startMinute={minute} play={play} onPlay={recordPlay} revision={game.revision} world={game.world} rules={game.rules}
-              owner={game.viewer === 'player' ? game.owner : null} />
+              owner={game.viewer === 'player' ? game.owner : null} canReport={game.viewer === 'player' || game.viewer === 'no-gladiator'} />
           : <p role="status">Loading the dungeon…</p>}
     </main>
     <footer className="game-footer">CLOUDIATOR <span>Dungeon replays show recorded fights.</span></footer>

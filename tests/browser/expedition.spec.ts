@@ -6,18 +6,20 @@ import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, type Appearance } from '../../
 import { tintFor } from '../../src/game/actors';
 import { decodePng } from '../../assets/source/tools/png.mjs';
 import { EXPEDITION_FIXTURES, type ExpeditionFixtureKey } from '../fixtures/expedition-ids';
-import { renderExpeditionStage } from '../../src/game/expedition-stage';
-import { gladiatorPose, journeyMap } from '../../src/game/expedition-path';
+import { expeditionRouteAt, renderExpeditionStage } from '../../src/game/expedition-stage';
+import { gladiatorPose, journeyMap, type GladiatorPose } from '../../src/game/expedition-path';
+import { fightSide, petGround, PET_HOP_MS, PET_HOPS, PET_LAG_MS, trailPet, type TrailFight } from '../../src/game/pet-trail';
 import { frameIndex } from '../../src/game/battle-stage';
 import { worldToScreen } from '../../src/game/iso';
 import { drawSlices, hidesActor } from '../../src/game/depth';
 import type { MapData } from '../../src/game/assets';
 import { mapBackdrop } from '../../src/game/map-backdrops';
 import { cssRgb, expectOutside, lit, panToCorner } from './backdrop-pixels';
-import { emptyWorld, routeLiveReads } from './live-routes';
+import { emptyWorld, routeLiveReads, SUPABASE_URL } from './live-routes';
 import { openMenu } from './shell-helpers';
 import { reviewShot360 } from './review-shots';
 import { expectTimeOnOneLine, slotTime } from './slot-time';
+import { captureTaskShot } from './task-shots';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const MIN = 60_000;
@@ -1259,5 +1261,210 @@ test.describe('exported expedition route', () => {
     const origin = new URL(page.url()).origin;
     const local = (url: string) => url.startsWith(origin) || url.startsWith(`blob:${origin}/`);
     expect(requests.filter(r => !/^(GET|HEAD) /.test(r) || !local(r.slice(r.indexOf(' ') + 1)) || /functions\/v1|rest\/v1|auth\/v1|54321/.test(r))).toEqual([]);
+  });
+});
+
+// 2.0.7 (plan Task 11): the pet that came along (its `trip_pets` row; the fixture's Woodland trip: Aster's camp dog in its honey coat)
+// walks a step behind the gladiator on the trail, waits at the side of a fight and hops three times after a win. Where it is comes
+// from the timeline alone, so every viewer sees it at the same place at the same moment: the cases compute it with the same pure
+// trail and wait (after a frozen clock) until the scene draws it there.
+test.describe('2.0.7 › the pet that came along on the trail', () => {
+  test.skip(production, 'Uses the fixture timelines and routed reads, development only.');
+
+  const ASTER_ID = '0d5f8471-d919-428f-9ab7-058c95821757';
+  const pets = async (page: Page) => (await expeditionFlow.scene(page)).pets;
+  const petsAtlas = (url: string) => /\/assets\/actors\/(pets|owl)\.[0-9a-f]+\.png/.test(url);
+  /** Where the pure trail puts the pet of `timeline` at `ms` (the scene's own inputs: its map, the gladiator's speed, wander on). */
+  function expectedPet(timeline: RevealedTimeline, map: MapData, ms: number, { wander = true, reduced = false } = {}) {
+    const journey = journeyMap(map), ground = petGround(journey);
+    const poseAt = (t: number): GladiatorPose => {
+      const route = expeditionRouteAt(timeline, t);
+      const start = journey.points.start;
+      return route ? gladiatorPose(journey, route, SPEED, { wander }) : { x: start.x + 0.5, y: start.y + 0.5, action: 'idle', facing: 'se', walking: false };
+    };
+    const battle = renderExpeditionStage(timeline, ms).battle;
+    const spot = battle ? journey.encounters[battle.encounter - 1] : null;
+    const side = spot ? fightSide(spot.gladiator, spot.enemy, ground) : null;
+    const fight: TrailFight | null = battle && side ? { side, wonAtMs: battle.log.winnerId === battle.log.participants[0].id ? ms - battle.elapsedMs + battle.log.durationMs : null } : null;
+    return { ...trailPet(poseAt, ms, { lagMs: PET_LAG_MS, fight, walkable: ground, reduced, tilesPerSecond: SPEED }), side, journey, ground };
+  }
+  /** Waits until the scene draws its one pet where the trail puts it at the frozen time (a moving actor's first frame may be stale). */
+  async function petAt(page: Page, want: { x: number; y: number; hop: number; action: string }) {
+    await expect.poll(async () => {
+      const [pet] = await pets(page);
+      return pet ? [pet.tileX, pet.tileY, pet.hop, pet.action].map(v => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)) : null;
+    }, { timeout: 10_000 }).toEqual([want.x, want.y, want.hop, want.action].map(v => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)));
+    return (await pets(page))[0];
+  }
+
+  test('live: the camp dog walks a step behind Aster, waits at the side of a fight and hops three times after the win', async ({ page }, info) => {
+    const phone = info.project.name === 'mobile';
+    if (phone) await page.setViewportSize({ width: 360, height: 740 });
+    const timeline = TIMELINES.woodland, map = MAPS.woodland;
+    await expeditionFlow.openAtMinute(page, 8);
+    await expeditionFlow.sceneReady(page);
+
+    // On the trail: one pet, Aster's camp dog in its trip's honey coat from the `pets` atlas, a step behind on walkable ground.
+    const walking = startOf('woodland') + 8 * MIN + 20_000;
+    await expeditionFlow.holdAt(page, walking);
+    const trail = expectedPet(timeline, map, walking);
+    const pet = await petAt(page, trail);
+    expect(await pets(page)).toHaveLength(1);
+    expect(pet).toMatchObject({ pet: 'camp-dog', coat: 'honey', atlas: 'pets', visible: true, alpha: 1 });
+    expect(pet.frame).toContain('honey');
+    expect(trail.ground(Math.floor(pet.tileX), Math.floor(pet.tileY))).toBe(true);
+    const hero = (await expeditionFlow.scene(page)).gladiator!;
+    expect(Math.hypot(pet.tileX - hero.x, pet.tileY - hero.y)).toBeLessThanOrEqual(1.6);
+    await expeditionFlow.settle(page);
+    await captureTaskShot(page, phone ? 'task11-live-trail-360.png' : 'task11-live-trail-desktop.png');
+
+    // Its own button names whose it is; a hover (a tap on a phone) opens the camp's bubble, with Pet and no Report on your own pet.
+    const button = page.getByRole('button', { name: "Aster's camp dog", exact: true });
+    await expect(button).toBeAttached();
+    const control = (await expeditionFlow.scene(page)).petLife!.controls[0];
+    const canvas = (await page.locator('canvas').boundingBox())!;
+    if (phone) await page.touchscreen.tap(canvas.x + control.x, canvas.y + control.y);
+    else await page.mouse.move(canvas.x + control.x, canvas.y + control.y);
+    const bubble = page.getByTestId('pet-bubble');
+    await expect(bubble).toHaveAttribute('data-pet', ASTER_ID);
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Aster's camp dog");
+    await expect(page.getByTestId('pet-bubble-pet')).toBeVisible();
+    await expect(page.getByTestId('pet-report')).toHaveCount(0);
+    await page.getByTestId('pet-bubble-pet').click();
+    await expect(page.getByTestId('pet-bubble-reaction')).toBeVisible();
+    await captureTaskShot(page, phone ? 'task11-live-bubble-360.png' : 'task11-live-bubble-desktop.png');
+    if (!phone) await page.mouse.move(2, 2);
+    await page.keyboard.press('Escape');
+
+    // In the first fight (7.8 s) it goes two tiles to Aster's side, clear of both fighters' spots, and waits there.
+    const fight = encounterStages('woodland')[0];
+    const during = fight.startedAtMs + 6_000;
+    await expeditionFlow.holdAt(page, during);
+    const side = expectedPet(timeline, map, during);
+    expect(side.side).not.toBeNull();
+    const waiting = await petAt(page, side);
+    expect([waiting.tileX, waiting.tileY]).toEqual([side.side!.x, side.side!.y]);
+    const spot = side.journey.encounters[0];
+    for (const fighter of [spot.gladiator, spot.enemy]) {
+      expect(Math.max(Math.abs(Math.floor(waiting.tileX) - fighter.x), Math.abs(Math.floor(waiting.tileY) - fighter.y))).toBeGreaterThanOrEqual(2);
+    }
+    await expeditionFlow.settle(page);
+    await captureTaskShot(page, phone ? 'task11-live-fight-360.png' : 'task11-live-fight-desktop.png');
+
+    // The win: three hops, then still.
+    const won = fight.startedAtMs + fight.battleLog!.durationMs;
+    const hop = await petAt(page, await (async () => { await expeditionFlow.holdAt(page, won + PET_HOP_MS / 2); return expectedPet(timeline, map, won + PET_HOP_MS / 2); })());
+    expect(hop.hop).toBeGreaterThan(3);
+    await expeditionFlow.holdAt(page, won + PET_HOPS * PET_HOP_MS + 200);
+    const still = await petAt(page, expectedPet(timeline, map, won + PET_HOPS * PET_HOP_MS + 200));
+    expect(still.hop).toBe(0);
+  });
+
+  test('with reduced motion the pet holds still beside Aster and at the side of a fight: no walk, no hop, its first frame', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const timeline = TIMELINES.woodland, map = MAPS.woodland;
+    await expeditionFlow.openAtMinute(page, 8);
+    await expeditionFlow.sceneReady(page);
+    const fight = encounterStages('woodland')[0];
+    for (const ms of [startOf('woodland') + 8 * MIN + 20_000, fight.startedAtMs + 1_000, fight.startedAtMs + fight.battleLog!.durationMs + PET_HOP_MS / 2]) {
+      await expeditionFlow.holdAt(page, ms);
+      const pet = await petAt(page, expectedPet(timeline, map, ms, { wander: false, reduced: true }));
+      expect(pet.action).not.toBe('walk');
+      expect(pet.hop).toBe(0);
+      expect(pet.frame).toMatch(/\/0$/);
+    }
+  });
+
+  test('a trip without a row, and a row that stayed in camp, draw no pet and never load a pet atlas', async ({ page, context }) => {
+    const atlases: string[] = [];
+    page.on('request', request => { if (petsAtlas(request.url())) atlases.push(request.url()); });
+    // The fixture's failed Outpost run and Varro's spectated one have no row.
+    for (const key of ['outpost', 'spectator'] as const) {
+      await expeditionFlow.open(page, key, 30);
+      await expeditionFlow.sceneReady(page);
+      await page.waitForTimeout(800);
+      expect(await pets(page)).toEqual([]);
+      await expect(page.locator('[data-testid="pet-control"]')).toHaveCount(0);
+    }
+    // A live trip whose row says the pet stayed in camp.
+    const now = Date.now(), source = TIMELINES.woodland, delta = now - 9 * MIN - source.stages[0].startedAtMs;
+    const timeline: RevealedTimeline = { activityId: source.activityId, serverNowMs: now, visibleThroughMs: now,
+      stages: source.stages.map(s => ({ ...s, revealedAtMs: s.revealedAtMs + delta, startedAtMs: s.startedAtMs + delta, endsAtMs: s.endsAtMs + delta })) };
+    const live = await routeLiveReads(context, { world: { ...emptyWorld(now), revision: 'stays-1' }, timelines: { [timeline.activityId]: timeline },
+      tripPets: { [timeline.activityId]: { gladiatorId: ASTER_ID, pet: 'owl', coat: null, along: false } } });
+    await page.goto(`/expedition/?activity=${timeline.activityId}`);
+    await expeditionFlow.sceneReady(page);
+    await expect.poll(() => live.count('trip_pets'), { timeout: 5_000 }).toBe(1);
+    await page.waitForTimeout(800);
+    expect(await pets(page)).toEqual([]);
+    expect(atlases).toEqual([]);
+  });
+
+  test('the pet is drawn once, as its trip started, whatever its owner changes meanwhile, and a failed read draws none', async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    const now = Date.now();
+    const source = TIMELINES.woodland;
+    const delta = now - 9 * MIN - source.stages[0].startedAtMs;
+    const timeline: RevealedTimeline = { activityId: source.activityId, serverNowMs: now, visibleThroughMs: now,
+      stages: source.stages.map(s => ({ ...s, revealedAtMs: s.revealedAtMs + delta, startedAtMs: s.startedAtMs + delta, endsAtMs: s.endsAtMs + delta })) };
+    const LIVIA = '3f1e8c52-7d4b-4a96-b0c1-5e2d9a7f4c38';
+    const actor = (looks: PublicActor['looks']): PublicActor => ({
+      gladiatorId: LIVIA, name: 'Livia', classId: 'duelist', equipmentSilhouettes: [], appearance: null, looks,
+      league: 'bronze', level: 1, phase: 'morning', location: 'expedition:woodland', activityId: timeline.activityId, activityStatus: 'active',
+      startsAtMs: timeline.stages[0].startedAtMs, endsAtMs: timeline.stages[0].startedAtMs + 80 * MIN, visibleStage: null, resting: false,
+    });
+    // The trip started with the camp dog in its lagoon coat, coming along; the world already shows another pet, coat and choice.
+    const world = { ...emptyWorld(now), revision: 'pet-1', actors: [actor({ banner: null, pet: 'owl', petCoat: 'night', petInCamp: true })] };
+    const live = await routeLiveReads(context, { world, timelines: { [timeline.activityId]: timeline },
+      tripPets: { [timeline.activityId]: { gladiatorId: LIVIA, pet: 'camp-dog', coat: 'lagoon', along: true } } });
+    await page.goto(`/expedition/?activity=${timeline.activityId}`);
+    await page.waitForFunction(() => !!window.__cloudiatorExpedition?.state(), null, { timeout: 45_000 });
+    await expeditionFlow.sceneReady(page);
+    const drawnOnce = async () => {
+      await expect.poll(async () => (await pets(page)).map(pet => `${pet.pet}|${pet.coat}|${pet.atlas}|${pet.frame.split('/')[0]}`), { timeout: 10_000 })
+        .toEqual(['camp-dog|lagoon|pets|coat-camp-dog-lagoon']);
+    };
+    await drawnOnce();
+    // A visitor reads and pets it, and never reports.
+    const control = (await expeditionFlow.scene(page)).petLife!.controls[0];
+    const canvas = (await page.locator('canvas').boundingBox())!;
+    await page.mouse.click(canvas.x + control.x, canvas.y + control.y);
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Livia's camp dog");
+    await expect(page.getByTestId('pet-report')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Midway the owner stays the pet in camp, then the refund takes the dog and its coat away: the trip still draws its own, once.
+    for (const [revision, looks] of [['pet-2', { banner: null, pet: 'camp-dog', petCoat: null, petInCamp: true }], ['pet-3', { banner: null, pet: null }]] as const) {
+      live.setWorld({ ...world, revision, actors: [actor(looks)] });
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect.poll(() => live.count('world_revision'), { timeout: 5_000 }).toBeGreaterThan(1);
+      await page.waitForTimeout(600);
+      await drawnOnce();
+    }
+    // The row is read once: a trip's pet never changes.
+    expect(live.count('trip_pets')).toBe(1);
+    await page.screenshot({ path: info.outputPath('task11-trip-keeps-its-pet.png') });
+
+    // The whole trip's replay draws the same pet, in its leaving chapter too.
+    await page.goto(`/expedition/?activity=${timeline.activityId}&play=trip`);
+    await page.waitForFunction(() => !!window.__cloudiatorExpeditionScene?.camp()?.ready, null, { timeout: 45_000 });
+    await expect.poll(async () => (await page.evaluate(() => window.__cloudiatorExpeditionScene!.camp()!.pets)).map(pet => `${pet.pet}|${pet.coat}`), { timeout: 10_000 })
+      .toEqual(['camp-dog|lagoon']);
+
+    // A row naming a coat this client does not know reads as no coat: the dog in its own colors, never a broken sprite.
+    live.setTripPets({ [timeline.activityId]: { gladiatorId: LIVIA, pet: 'camp-dog', coat: 'gilded', along: true } });
+    await page.goto(`/expedition/?activity=${timeline.activityId}`);
+    await expeditionFlow.sceneReady(page);
+    await expect.poll(async () => (await pets(page)).map(pet => `${pet.pet}|${pet.coat}|${pet.frame.split('/')[0]}`), { timeout: 10_000 })
+      .toEqual(['camp-dog|null|pet-camp-dog']);
+
+    // A failed read draws no pet and says no error; the trip view works on.
+    await context.route(`${SUPABASE_URL}/rest/v1/trip_pets*`, route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }));
+    await page.goto(`/expedition/?activity=${timeline.activityId}`);
+    await expeditionFlow.sceneReady(page);
+    await page.waitForTimeout(800);
+    expect(await pets(page)).toEqual([]);
+    await expect(page.locator('main')).not.toContainText(/error|could not|failed/i);
+    await expect(phase(page)).toBeVisible();
   });
 });

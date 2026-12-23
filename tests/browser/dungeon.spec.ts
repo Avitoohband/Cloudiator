@@ -8,6 +8,11 @@ import { expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { openMenu, quietArrivals } from './shell-helpers';
 import { openMenuSection } from './section-helpers';
 import { reviewShot } from './review-shots';
+import { readFileSync } from 'node:fs';
+import type { MapData } from '../../src/game/assets';
+import { dungeonPetGround } from '../../src/game/dungeon-scene';
+import { journeyMap } from '../../src/game/expedition-path';
+import { captureTaskShot } from './task-shots';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const MINUTE = 60_000;
@@ -208,4 +213,112 @@ test.describe('Troll Hall\'s advice (2.0)', () => {
       await reviewShot(page, testInfo, 'troll-run');
     });
   }
+});
+
+// 2.0.7 (plan Task 11): each human member's own pet, as its member's trip started it (its `trip_pets` row), walks beside that
+// member's seat in the party's formation and waits two tiles to the side of a room's fight; its bubble is the camp's, with Report
+// only on somebody else's pet. A three-player Wolf Den run (Aster, signed in, with Varro and Cassia), read through the live routes.
+test.describe('2.0.7 › each member\'s pet beside its seat', () => {
+  test.beforeEach(() => { test.skip(production, 'Routed dungeons use development-only fixture transport.'); });
+
+  const KEY = 'full-victory' as const;
+  const RUN = DUNGEON_FIXTURES[KEY];
+  const VARRO = '5b0c3f8e-2d4a-4e61-9a7b-6c5d4e3f2a10', CASSIA = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
+  const TRIPS: Record<string, string> = { [VARRO]: 'd0700000-0000-4000-8000-0000000000b1', [CASSIA]: 'd0700000-0000-4000-8000-0000000000b2' };
+  const debug = (page: Page) => page.evaluate(() => window.__cloudiatorDungeonScene!.debug()!);
+
+  async function routeParty(context: BrowserContext, atMs: number) {
+    const user = await seedSession(context);
+    await quietArrivals(context);
+    const data = dungeonLiveData(KEY, { nowMs: atMs, owner: ownerFixture, ownerAccountId: user.id });
+    const aster = data.world.actors[0];
+    // The other members are on the same run now: each on its own activity, from the same start.
+    const others = RUN.fights[0].log.participants.filter(unit => unit.side === 0 && unit.gladiatorId && unit.gladiatorId !== RUN.gladiatorId)
+      .map(unit => ({ ...aster, gladiatorId: unit.gladiatorId!, name: unit.name, classId: unit.classId!, activityId: TRIPS[unit.gladiatorId!],
+        equipmentSilhouettes: [...unit.equipmentSilhouettes] as typeof aster.equipmentSilhouettes }));
+    return routeLiveReads(context, { ...data, world: { ...data.world, actors: [aster, ...others] },
+      tripPets: {
+        [RUN.activityId]: { gladiatorId: RUN.gladiatorId, pet: 'camp-dog', coat: 'honey', along: true },
+        [TRIPS[VARRO]]: { gladiatorId: VARRO, pet: 'owl', coat: 'snowy', along: true },
+        [TRIPS[CASSIA]]: { gladiatorId: CASSIA, pet: 'tabby-cat', coat: 'rose', along: true },
+      },
+      petWords: [{ gladiatorId: VARRO, pet: 'owl', name: 'Hoot', lines: ['Who goes there?'], coat: 'snowy' }] });
+  }
+
+  test('a three-player run: every member\'s own pet beside its seat, at the side of a room\'s fight, and the camp\'s bubble', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    if (phone) await page.setViewportSize({ width: 360, height: 740 });
+    const live = await routeParty(context, RUN.startsAtMs + 10 * MINUTE);
+    await page.goto(dungeonUrl(KEY));
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorDungeonScene?.debug()?.ready ?? false), { timeout: 45_000 }).toBe(true);
+    // Three pets, each its own owner's, from the atlas its record names (the owl's own).
+    await expect.poll(async () => (await debug(page)).pets.map(pet => `${pet.gladiatorId}|${pet.pet}|${pet.coat}|${pet.atlas}`).sort(), { timeout: 10_000 })
+      .toEqual([`${RUN.gladiatorId}|camp-dog|honey|pets`, `${CASSIA}|tabby-cat|rose|pets`, `${VARRO}|owl|snowy|owl`].sort());
+    expect(live.count('trip_pets')).toBeLessThanOrEqual(2);
+    // Each beside its own owner's seat: nearer its owner than any other member.
+    const d = await debug(page);
+    for (const pet of d.pets) {
+      const distances = d.party.map(unit => ({ id: unit.gladiatorId, distance: Math.hypot(unit.feet.x - pet.x, unit.feet.y - pet.y) }))
+        .sort((a, b) => a.distance - b.distance);
+      expect(distances[0].id, `${pet.pet} is beside its owner`).toBe(pet.gladiatorId);
+      expect(distances[0].distance).toBeLessThanOrEqual(56);
+    }
+    // Varro's owl says its words; Report is there for somebody else's pet, and not on Aster's own.
+    const control = (pets: Awaited<ReturnType<typeof debug>>, id: string) => pets.petLife!.controls.find(item => item.gladiatorId === id)!;
+    const canvas = (await page.locator('canvas').boundingBox())!;
+    const open = async (id: string) => {
+      await expect.poll(async () => !!control(await debug(page), id)).toBe(true);
+      const at = control(await debug(page), id);
+      if (phone) await page.touchscreen.tap(canvas.x + at.x, canvas.y + at.y);
+      else await page.mouse.move(canvas.x + at.x, canvas.y + at.y);
+      await expect(page.getByTestId('pet-bubble')).toHaveAttribute('data-pet', id);
+    };
+    await expect(page.getByRole('button', { name: "Varro's owl", exact: true })).toBeAttached();
+    await page.getByRole('button', { name: "Varro's owl", exact: true }).focus();
+    await expect(page.getByTestId('pet-bubble-name')).toHaveText('Hoot');
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Varro's owl");
+    await expect(page.getByTestId('pet-report')).toBeVisible();
+    await captureTaskShot(page, phone ? 'task11-dungeon-three-360.png' : 'task11-dungeon-three-desktop.png');
+    await page.keyboard.press('Escape');
+    await open(RUN.gladiatorId);
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Aster's camp dog");
+    await expect(page.getByTestId('pet-report')).toHaveCount(0);
+  });
+
+  test('in a room\'s fight every pet waits at the side, clear of the fighters, and the replay\'s camp chapter has the leader\'s', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    if (phone) await page.setViewportSize({ width: 360, height: 740 });
+    const room = RUN.timeline.stages.find(stage => stage.kind === 'room')!;
+    await routeParty(context, room.startedAtMs + 1_500);
+    await page.goto(dungeonUrl(KEY));
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorDungeonScene?.debug()?.ready ?? false), { timeout: 45_000 }).toBe(true);
+    const map = JSON.parse(readFileSync('public/assets/expeditions/woodland-map.json', 'utf8')) as MapData;
+    const journey = journeyMap(map);
+    const { sides } = dungeonPetGround(journey);
+    const side = sides[0]!;
+    // During the first room's fight the trail stands at the side, and each pet two tiles to its own owner's side.
+    await expect.poll(async () => {
+      const now = await debug(page);
+      return now.battle?.ordinal === 1 && now.pets.length === 3 && now.petTrail?.x === side.x && now.petTrail?.y === side.y;
+    }, { timeout: 15_000 }).toBe(true);
+    const d = await debug(page);
+    const spot = journey.encounters[0];
+    for (const fighter of [spot.gladiator, spot.enemy]) {
+      expect(Math.max(Math.abs(Math.floor(side.x) - fighter.x), Math.abs(Math.floor(side.y) - fighter.y))).toBeGreaterThanOrEqual(2);
+    }
+    for (const pet of d.pets) {
+      for (const enemy of d.enemies) expect(Math.hypot(enemy.feet.x - pet.x, enemy.feet.y - pet.y), `${pet.pet} clear of ${enemy.name}`).toBeGreaterThan(20);
+      expect(pet.action).toBe('idle');
+    }
+    await captureTaskShot(page, phone ? 'task11-dungeon-fight-360.png' : 'task11-dungeon-fight-desktop.png');
+
+    // The whole trip's replay opens on "Leaving camp": the leader (Aster) walks to the gate with its own pet.
+    await page.goto(dungeonUrl(KEY, true));
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorDungeonScene?.camp()?.pets.map(pet => `${pet.pet}|${pet.coat}`) ?? null), { timeout: 45_000 })
+      .toEqual(['camp-dog|honey']);
+    // At its start the dog waits beside the leader, not on its feet.
+    const camp = (await page.evaluate(() => window.__cloudiatorDungeonScene!.camp()))!;
+    expect(Math.hypot(camp.pets[0].tileX - camp.gladiator!.x, camp.pets[0].tileY - camp.gladiator!.y)).toBeGreaterThanOrEqual(0.5);
+    await captureTaskShot(page, phone ? 'task11-dungeon-replay-leaving-360.png' : 'task11-dungeon-replay-leaving-desktop.png');
+  });
 });

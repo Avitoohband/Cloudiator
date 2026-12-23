@@ -10,11 +10,14 @@
 // one plays; the camp scene and its art load when the replay starts, and each frame runs the camp scene while a camp chapter
 // plays and the expedition scene otherwise (the other one asleep). A camp scene that cannot load leaves the expedition scene
 // drawing the trail's start or end. Unmounting removes the scenes' bridge listeners and destroys the game.
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+// 2.0.7 (plan Task 11): the pet that came along (`pet`, as its trip started) walks behind the gladiator in both scenes; its keyboard
+// button and bubble are the camp's (src/game/TripPetControls.tsx), for the scene that runs.
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { SceneBridge } from './bridge';
 import type { DeepArtDepth } from './assets';
 import type { ExpeditionSceneState } from './expedition-stage';
-import type { ExpeditionDebugState, ExpeditionEnvironment, ExpeditionPropDebug, ExpeditionSceneHandle, GladiatorLook } from './expedition-scene';
+import type { ExpeditionDebugState, ExpeditionEnvironment, ExpeditionPet, ExpeditionPropDebug, ExpeditionSceneHandle, GladiatorLook } from './expedition-scene';
+import { portHooks, TripPetControls, type TripPetPort, type TripPetTalk } from './TripPetControls';
 import type { TripCampDebug, TripCampHandle } from './trip-camp-scene';
 import type { TripVignette } from './trip-replay';
 import { mapBackdropCss } from './map-backdrops';
@@ -40,7 +43,7 @@ declare global {
   interface Window { __cloudiatorExpeditionScene?: ExpeditionSceneTestHook }
 }
 
-export function ExpeditionViewport({ environment, deepDepth, state, look, bridge, reducedMotion, label, banner = null, wander = true, vignette }: {
+export function ExpeditionViewport({ environment, deepDepth, state, look, bridge, reducedMotion, label, banner = null, wander = true, vignette, pet = null, petTalk = null }: {
   environment: ExpeditionEnvironment;
   deepDepth?: DeepArtDepth;
   /** The stage state at the display clock; the scene reads it every frame. */
@@ -62,8 +65,14 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
    * chapters). Given, it adds the camp's scene to the game; while it names a chapter, the camp's map is drawn instead.
    */
   vignette?: () => TripVignette | null;
+  /** 2.0.7: the pet that came along on this trip, as its trip row started it (null: none, or its row is not read). */
+  pet?: ExpeditionPet | null;
+  /** 2.0.7: the pets' words, and whether this viewer may report them. */
+  petTalk?: TripPetTalk | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const petRef = useRef(pet);
+  const petPort = useRef<TripPetPort | null>(null);
   const handle = useRef<ExpeditionSceneHandle | null>(null);
   const campHandle = useRef<TripCampHandle | null>(null);
   const stateRef = useRef(state);
@@ -86,6 +95,7 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
   }, [reducedMotion]);
   useEffect(() => { wanderRef.current = wander; }, [wander]);
   useEffect(() => { vignetteRef.current = vignette ?? null; }, [vignette]);
+  useEffect(() => { petRef.current = pet; }, [pet]);
   useEffect(() => { followingRef.current = following; }, [following]);
   useEffect(() => bridge.on('follow-character', ({ gladiatorId }) => setFollowing(gladiatorId !== null)), [bridge]);
 
@@ -133,6 +143,8 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
         bridge,
         reducedMotion: reduced.current,
         wander: () => wanderRef.current,
+        pet: () => petRef.current,
+        petHooks: portHooks(petPort, 'trip'),
         onReady: () => { expeditionArt = true; if (!cancelled) setStatus({ kind: 'ready' }); },
         onReturned: next => { if (!cancelled) setReturned(next); },
         onError: (reason, message) => fail(reason, reason === 'assets'
@@ -168,6 +180,11 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
             reducedMotion: reduced.current,
             bridge,
             following: followingRef.current,
+            pet: () => {
+              const p = petRef.current;
+              return p && { gladiatorId: p.gladiatorId, pet: p.pet, coat: p.coat, ownerName: p.ownerName, own: p.own };
+            },
+            petHooks: portHooks(petPort, 'camp'),
           });
           campHandle.current = trip.handle;
           tripScene = trip.scene;
@@ -184,6 +201,7 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
         const [run, rest] = wanted ? [tripScene, created.scene] : [created.scene, tripScene];
         if (rest?.sys.isActive()) phaser.scene.sleep(rest);
         if (run?.sys.isSleeping()) phaser.scene.wake(run);
+        petPort.current?.setActive(wanted ? 'camp' : 'trip');
       };
       phaser.events.on(P.Core.Events.PRE_STEP, choose);
       if (process.env.NEXT_PUBLIC_FIXTURE_ENABLED === 'true') {
@@ -208,7 +226,9 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
     };
   }, [bridge, environment, deepDepth]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const petActions = useCallback((source: string) => (source === 'camp' ? campHandle.current?.pets : handle.current?.pets) ?? null, []);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return; // leave browser zoom and shortcuts alone
     const step = 64;
     const pan: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
@@ -235,6 +255,7 @@ export function ExpeditionViewport({ environment, deepDepth, state, look, bridge
         // Phaser cancels the default pointerdown, so focus the host ourselves for the arrow keys.
         onPointerDown={() => host.current?.focus({ preventScroll: true })}
       />
+      {!unavailable && <TripPetControls port={petPort} actions={petActions} talk={petTalk} host={host} onKeyDown={onKeyDown} />}
       {status.kind === 'ready' && (banner ?? (returned ? 'Returned to camp' : null)) !== null
         && <p key={banner ?? 'returned'} className={styles.returned} data-testid="scene-banner">{banner ?? 'Returned to camp'}</p>}
       {!unavailable && (

@@ -13,8 +13,10 @@ import type { DungeonFightOrdinal, DungeonSceneState } from './dungeon-stage';
 import type { GladiatorLook } from './expedition-scene';
 import { gladiatorPose, journeyMap, type JourneyMap } from './expedition-path';
 import { CREATURE_FADE_MS } from './expedition-creatures';
-import type { JourneyPoint } from './expedition-stage';
-import { tileCentre, worldToScreen, type Point } from './iso';
+import type { JourneyPoint, RouteProgress } from './expedition-stage';
+import { screenToWorld, tileCentre, worldToScreen, type Point } from './iso';
+import { fightSide, petGround, PET_LAG_MS, routePoses, trailPet, type TrailFight } from './pet-trail';
+import { createTripPetLayer, type PlacedPet, type TripPetDebug, type TripPetHooks, type TripPetLayer, type TripPetLook } from './trip-pets';
 import { mapBackdrop } from './map-backdrops';
 import { createMapCamera, createMapLayer, type MapLayer } from './map-layer';
 import { IMPACT_MS, partyAnimation, REACTION_MS } from './party-actions';
@@ -38,6 +40,11 @@ type Impact = { target: string; effect: EffectId; elapsedMs: number; sweep: bool
 type DungeonFrame = {
   routePoint: JourneyPoint | null; follow: Point; party: Unit[]; enemies: Unit[]; waiting: Enemy[];
   battle: { ordinal: DungeonFightOrdinal; elapsedMs: number; battleId: string } | null; impacts: Impact[];
+  /**
+   * 2.0.7: how the drawn party stands: its formation's origin and facing, whether in rows (standing or fighting, not walking), and each
+   * drawn member's place in it (by unit id).
+   */
+  formation?: { origin: Point; facing: Direction; rows: boolean; slots: Record<string, number> };
 };
 
 const HIRED = { 'a hired Guard': 'guard', 'a hired Striker': 'striker', 'a hired Skirmisher': 'skirmisher' } as const;
@@ -176,7 +183,9 @@ export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state:
       picture.impacts = (frame.group?.events ?? []).flatMap(event => event.kind === 'attack' ? [{ target: event.defenderId,
         effect: event.defend ? 'defend' : event.evade || !event.hit ? 'evade' : event.critical ? 'critical' : 'hit', elapsedMs: since, sweep: event.sweep }] : []);
     }
-    return { ...picture, follow, battle: { ordinal, elapsedMs, battleId: log.battleId } };
+    const slots = Object.fromEntries(log.participants.flatMap((unit, index) => unit.side === 0 ? [[unit.id, unit.seat ?? index]] : []));
+    return { ...picture, follow, battle: { ordinal, elapsedMs, battleId: log.battleId },
+      formation: { origin: partyAnchor, facing: partyFacing, rows: true, slots } };
   }
   if (!pose) return picture;
   const alpha = route?.then !== 'leave' ? 1 : options.reduced ? 0 : Math.max(0, 1 - route.walkedMs / CREATURE_FADE_MS);
@@ -203,6 +212,7 @@ export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state:
       feet: dungeonFormation(anchor, pose.facing, i, !pose.walking), scale: 1, tint: null, creature: null,
       hp: health?.hp ?? null, max: health?.max ?? null, alpha };
   });
+  picture.formation = { origin: anchor, facing: pose.facing, rows: !pose.walking, slots: Object.fromEntries(roster.map((unit, i) => [unit.id, i])) };
   return picture;
 }
 
@@ -242,13 +252,80 @@ export function dungeonArt(frame: DungeonFrame, manifest: AssetManifest, nowMs: 
 }
 
 export type DungeonSceneDebug = DungeonFrame & { ready: boolean; phase: DungeonSceneState['phase'] | null;
-  displayNowMs: number | null; following: boolean; camera: ReturnType<ReturnType<typeof createMapCamera>['view']> };
-type SceneInput = { state: DungeonSceneState; departure: string | null; world: WorldSnapshot | null; replay: boolean; paused: boolean; reduced: boolean; snapshot?: LookMap };
-export type DungeonSceneHandle = { dispose(): void; ready(): boolean; debug(): DungeonSceneDebug | null };
+  displayNowMs: number | null; following: boolean; camera: ReturnType<ReturnType<typeof createMapCamera>['view']>;
+  /** 2.0.7: the pets drawn beside their owners' seats, the leader's trail in map tiles, and the pet atlases that failed to load. */
+  pets: TripPetDebug[]; petTrail: { x: number; y: number } | null; petAtlasesFailed: string[]; petLife: ReturnType<TripPetLayer['debug']>['life'] };
+/**
+ * 2.0.7 (plan Task 11): the pets that came along on this run, by their owner's gladiator id (each as its owner's trip started it), and
+ * where the view says the party is at any display time (for the trail).
+ */
+export type DungeonPets = { /** By the owner's lowercase gladiator id. */ looks: ReadonlyMap<string, TripPetLook>; routeAt(displayMs: number): RouteProgress | null };
+type SceneInput = { state: DungeonSceneState; departure: string | null; world: WorldSnapshot | null; replay: boolean; paused: boolean; reduced: boolean; snapshot?: LookMap;
+  pets?: DungeonPets | null };
+export type DungeonSceneHandle = { dispose(): void; ready(): boolean; debug(): DungeonSceneDebug | null;
+  /** 2.0.7: the pets' keyboard buttons, their bubble's Pet and hold. */
+  pets: Pick<TripPetLayer, 'focus' | 'tap' | 'pet' | 'hold' | 'dismiss' | 'setBlocked'> };
 type SceneDeps = {
   manifest: AssetManifest; atlasData: Record<string, unknown>; assetBase: string; dungeon: ScenicDungeon; input: () => SceneInput; bridge: SceneBridge;
   onReady(): void; onError(reason: 'assets' | 'error', message: string): void;
+  /** 2.0.7: the pets' keyboard buttons and bubble on the page (as the camp's). */
+  petHooks?: TripPetHooks;
 };
+
+/**
+ * 2.0.7: a dungeon's ground for the pets (the map's walkable tiles less every room's fighters' spots; in an original dungeon also the
+ * major's own tile and the party's tile beside it, 72 px to its left: one tile back on each axis) and where they wait during each of
+ * its four fights (`fightSide`; null where no tile is clear).
+ */
+export function dungeonPetGround(journey: JourneyMap) {
+  const boss = journey.points['search-4'];
+  const bossParty = journey.encounters.length === 3 ? (() => { const d = screenToWorld(-72, 0); return { x: boss.x + Math.round(d.x), y: boss.y + Math.round(d.y) }; })() : null;
+  const base = petGround(journey);
+  const ground = (x: number, y: number) => base(x, y) && !(bossParty && ((x === boss.x && y === boss.y) || (x === bossParty.x && y === bossParty.y)));
+  const sides = [0, 1, 2, 3].map(i => {
+    const spot = journey.encounters[i];
+    return spot ? fightSide(spot.gladiator, spot.enemy, ground) : bossParty ? fightSide(bossParty, boss, ground) : null;
+  });
+  return { ground, sides };
+}
+
+/** 2.0.7: how far a member's pet is from its seat (screen px), across the party's column. */
+const BESIDE_PX = 28;
+/**
+ * 2.0.7: where a member's pet is beside its seat (screen px from the member's feet): across the formation's column (the way one seat
+ * follows the last), on the side nearer the viewer, so it is drawn in front of its owner and never on the next seat.
+ */
+function besideSeat(facing: Direction, rows: boolean): Point {
+  const step = dungeonFormation({ x: 0, y: 0 }, facing, 1, rows);
+  const length = Math.hypot(step.x, step.y) || 1;
+  const front = step.x >= 0 ? { x: -step.y, y: step.x } : { x: step.y, y: -step.x };
+  return { x: (front.x / length) * BESIDE_PX, y: (front.y / length) * BESIDE_PX };
+}
+
+/**
+ * 2.0.7: where each pet of the run is in a picture, only for an owner the picture draws. On the way each walks beside its own owner's
+ * seat in the party's formation (doing what the leader's trail does: walking, standing or sitting); in a room's fight the leader's
+ * trail (src/game/pet-trail.ts) goes to the side two tiles from the fighters, and each pet stands that far beside its own owner's place
+ * in the fight rows.
+ */
+export function dungeonPetsAt(frame: DungeonFrame, /** By the owner's lowercase gladiator id. */ pets: ReadonlyMap<string, TripPetLook>, trail: { x: number; y: number; facing: Direction; action: PlacedPet['action']; hop: number }): PlacedPet[] {
+  const formation = frame.formation;
+  if (!formation) return [];
+  const side = worldToScreen(trail.x, trail.y);
+  const beside = besideSeat(formation.facing, formation.rows);
+  return frame.party.flatMap(unit => {
+    const look = unit.gladiatorId ? pets.get(unit.gladiatorId.toLowerCase()) : undefined;
+    const slot = formation.slots[unit.id];
+    if (!look || slot === undefined) return [];
+    if (frame.battle) {
+      const seat = dungeonFormation(formation.origin, formation.facing, slot, true);
+      return [{ ...look, ownerName: unit.name, feet: { x: side.x + seat.x - formation.origin.x, y: side.y + seat.y - formation.origin.y },
+        facing: trail.facing, action: trail.action, hop: trail.hop, alpha: unit.alpha }];
+    }
+    return [{ ...look, ownerName: unit.name, feet: { x: unit.feet.x + beside.x, y: unit.feet.y + beside.y },
+      facing: unit.facing, action: trail.action, hop: trail.hop, alpha: unit.alpha }];
+  });
+}
 
 /** Renders only the view clock, with a shared map/camera layer and local atlas sprites. */
 export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserNS.Scene; handle: DungeonSceneHandle } {
@@ -259,6 +336,11 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
   // The party renderer's final approach was named search-4 when its boss used the final search spot.
   if (journey.encounters.length === 4) journey.points['search-4'] = journey.points['encounter-4'];
   const groups = dungeonEnemyGroups(dungeon, journey), gladiator = manifest.actors.gladiator;
+  const { ground, sides } = dungeonPetGround(journey);
+  const poses = routePoses(journey, gladiator.walk.tilesPerSecond);
+  let pets: TripPetLayer | null = null;
+  let placed: PlacedPet[] = [];
+  let petTrail: { x: number; y: number } | null = null;
   let ready = false, disposed = false, failed = false, snap = true;
   let layer: MapLayer | null = null, current: SceneInput | null = null, frame: DungeonFrame | null = null;
   class DungeonMapScene extends P.Scene {
@@ -301,6 +383,8 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
         this.cameras.main.setBackgroundColor(mapBackdrop(journey.map.id));
         layer = createMapLayer(P, this, manifest, journey.map);
         painter.adoptDetails();
+        pets = createTripPetLayer(P, this, { manifest, atlasData: deps.atlasData, assetBase: deps.assetBase, live: () => ready && !disposed && !failed,
+          hooks: deps.petHooks ?? null });
         camera.start(tileCentre(journey.points.start.x, journey.points.start.y));
         ready = true;
         this.tick();
@@ -308,9 +392,14 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
       } catch (error) { fail('error', error instanceof Error ? error.message : String(error)); }
     }
 
-    update() {
-      if (!ready || disposed || failed || document.visibilityState === 'hidden' || deps.input().paused) return;
-      try { this.tick(); } catch (error) { fail('error', error instanceof Error ? error.message : String(error)); }
+    update(_time: number, delta: number) {
+      if (!ready || disposed || failed || document.visibilityState === 'hidden') return;
+      try {
+        const input = deps.input();
+        if (!input.paused) this.tick();
+        // 2.0.7: a paused replay keeps its pets where they are, and their bubbles and hearts still answer.
+        pets?.update(placed, { reduced: input.reduced, now: input.state.displayNowMs, delta, camera: this.cameras.main });
+      } catch (error) { fail('error', error instanceof Error ? error.message : String(error)); }
     }
 
     tick() {
@@ -323,10 +412,28 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
           { groups, reduced: next.reduced, replay: next.replay, snapshot: next.snapshot });
         layer?.update(next.state.displayNowMs, next.reduced);
         this.paint(frame, next.state.displayNowMs, next.reduced);
+        this.placePets(next, frame);
       }
       if (camera.following()) camera.follow(frame.follow, snap);
       snap = false;
       layer?.occlude(frame.party[0]?.feet ?? null);
+    }
+
+    /** 2.0.7: where the run's pets are in this picture (none without a pet that came along, or before the run). */
+    placePets(input: SceneInput, frame: DungeonFrame) {
+      placed = [];
+      petTrail = null;
+      const run = input.pets;
+      if (!run?.looks.size || !input.state.route) return;
+      const now = input.state.displayNowMs;
+      const poseAt = poses(run.routeAt, !input.reduced && !input.replay);
+      const fight = input.state.fight;
+      const side = fight ? sides[fight.ordinal - 1] : null;
+      const trailFight: TrailFight | null = fight && side
+        ? { side, wonAtMs: fight.log.winnerSide === 0 ? now - fight.elapsedMs + fight.log.durationMs : null } : null;
+      const at = trailPet(poseAt, now, { lagMs: PET_LAG_MS, fight: trailFight, walkable: ground, reduced: input.reduced, tilesPerSecond: gladiator.walk.tilesPerSecond });
+      petTrail = { x: at.x, y: at.y };
+      placed = dungeonPetsAt(frame, run.looks, at);
     }
 
     paint(frame: DungeonFrame, now: number, reduced: boolean) {
@@ -358,6 +465,15 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
   return { scene, handle: {
     dispose, ready: () => ready && !disposed && !failed,
     debug: () => frame ? { ...frame, ready: ready && !disposed && !failed, phase: current?.state.phase ?? null,
-      displayNowMs: current?.state.displayNowMs ?? null, following: camera.following(), camera: camera.view() } : null,
+      displayNowMs: current?.state.displayNowMs ?? null, following: camera.following(), camera: camera.view(),
+      pets: pets?.debug().pets ?? [], petTrail, petAtlasesFailed: pets?.debug().failed ?? [], petLife: pets?.debug().life ?? null } : null,
+    pets: {
+      focus: (id, open) => pets?.focus(id, open),
+      tap: id => pets?.tap(id),
+      pet: id => pets?.pet(id),
+      hold: held => pets?.hold(held),
+      dismiss: () => pets?.dismiss() ?? false,
+      setBlocked: blocked => pets?.setBlocked(blocked),
+    },
   } };
 }

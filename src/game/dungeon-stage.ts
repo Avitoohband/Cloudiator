@@ -96,6 +96,29 @@ function routeAt(stage: RevealedStage, last: RevealedStage | undefined, safe: bo
   return leg ? { ...go(leg.from, leg.to, leg.atMs, leg.then), ...(leg.untilMs === undefined ? {} : { untilMs: leg.untilMs }) } : null;
 }
 
+/**
+ * 2.0.7 (plan Task 11): only where the party is at display time `displayNowMs`, as `renderDungeonStage(...).route` says it, without the
+ * rest of the state (health, the fight's frame): a pet on the trail asks it for many moments of the run.
+ */
+export function dungeonRouteAt(timeline: RevealedTimeline, displayNowMs: number, logs: ReadonlyMap<number, PartyBattleLog>): RouteProgress | null {
+  const revealed = dueStages(timeline, displayNowMs);
+  let latest: RevealedStage | undefined;
+  let safe = false;
+  revealed.forEach((stage, index) => {
+    if (isFight(stage)) {
+      latest = stage;
+      const ref = stage.fight ?? null;
+      const candidate = ref ? logs.get(ref.ordinal) : undefined;
+      const log = ref && candidate?.battleId === `${ref.runId}:fight:${ref.ordinal}` ? candidate : undefined;
+      const outcome = displayNowMs < stage.endsAtMs ? null : log ? (log.winnerSide === 0 ? 'victory' : 'defeat') : publishedOutcome(stage, revealed[index + 1]);
+      if (outcome === 'defeat') safe = true;
+    }
+    if (stage.kind === 'return' && !isFinal(stage)) safe = true;
+  });
+  const currentStage = revealed.at(-1);
+  return currentStage ? routeAt(currentStage, latest, safe, displayNowMs) : null;
+}
+
 /** A frame uses only stages that are due and logs that belong to those stages. */
 export function renderDungeonStage(timeline: RevealedTimeline, displayNowMs: number, logs: ReadonlyMap<number, PartyBattleLog>): DungeonSceneState {
   const revealed = dueStages(timeline, displayNowMs);

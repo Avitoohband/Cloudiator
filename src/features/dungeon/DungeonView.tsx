@@ -299,15 +299,16 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   }, [activityId, onRun, partyTrips, timeline]);
   const tripPets = useTripPets(reads, memberTrips);
   const petRouteAt = useMemo(() => (timeline ? (ms: number) => dungeonRouteAt(timeline, ms, logs) : null), [timeline, logs]);
+  const petStateAt = useMemo(() => (timeline ? (ms: number) => renderDungeonStage(timeline, ms, logs) : null), [timeline, logs]);
   const ownId = owner?.gladiatorId.toLowerCase() ?? null;
   const pets = useMemo<DungeonPets | null>(() => {
-    if (!petRouteAt) return null;
+    if (!petRouteAt || !petStateAt) return null;
     const looks = new Map<string, TripPetLook>();
     for (const trip of tripPets.values()) {
       if (trip.along) looks.set(trip.gladiatorId.toLowerCase(), { gladiatorId: trip.gladiatorId, pet: trip.pet, coat: trip.coat, ownerName: '', own: ownId === trip.gladiatorId.toLowerCase() });
     }
-    return looks.size ? { looks, routeAt: petRouteAt } : null;
-  }, [ownId, petRouteAt, tripPets]);
+    return looks.size ? { looks, routeAt: petRouteAt, stateAt: petStateAt } : null;
+  }, [ownId, petRouteAt, petStateAt, tripPets]);
   const petTalk = useMemo<TripPetTalk>(() => ({ words: petWordsFor(reads), canReport,
     onReport: reads.command ? command => reads.command!(command) : undefined }), [canReport, reads]);
 

@@ -297,18 +297,21 @@ test.describe('2.0.7 › each member\'s pet beside its seat', () => {
     const journey = journeyMap(map);
     const { sides } = dungeonPetGround(journey);
     const side = sides[0]!;
-    // During the first room's fight the trail stands at the side, and each pet two tiles to its own owner's side.
+    // During the first room's fight the first pet (by its owner's seat) stands at the side, and every pet walks to its own spot beside it
+    // and waits there.
     await expect.poll(async () => {
       const now = await debug(page);
-      return now.battle?.ordinal === 1 && now.pets.length === 3 && now.petTrail?.x === side.x && now.petTrail?.y === side.y;
+      return now.battle?.ordinal === 1 && now.pets.length === 3 && now.petTrail?.x === side.x && now.petTrail?.y === side.y
+        && now.pets.every(pet => pet.action === 'idle');
     }, { timeout: 15_000 }).toBe(true);
     const d = await debug(page);
     const spot = journey.encounters[0];
     for (const fighter of [spot.gladiator, spot.enemy]) {
       expect(Math.max(Math.abs(Math.floor(side.x) - fighter.x), Math.abs(Math.floor(side.y) - fighter.y))).toBeGreaterThanOrEqual(2);
     }
-    for (const pet of d.pets) {
-      for (const enemy of d.enemies) expect(Math.hypot(enemy.feet.x - pet.x, enemy.feet.y - pet.y), `${pet.pet} clear of ${enemy.name}`).toBeGreaterThan(20);
+    for (const [i, pet] of d.pets.entries()) {
+      for (const unit of [...d.party, ...d.enemies]) expect(Math.hypot(unit.feet.x - pet.x, unit.feet.y - pet.y), `${pet.pet} clear of ${unit.name}`).toBeGreaterThan(20);
+      for (const other of d.pets.slice(0, i)) expect(Math.hypot(other.x - pet.x, other.y - pet.y), `${pet.pet} apart from ${other.pet}`).toBeGreaterThanOrEqual(12);
       expect(pet.action).toBe('idle');
     }
     await captureTaskShot(page, phone ? 'task11-dungeon-fight-360.png' : 'task11-dungeon-fight-desktop.png');

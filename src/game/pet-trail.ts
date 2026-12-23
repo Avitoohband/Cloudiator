@@ -191,6 +191,11 @@ function groundWalk(ctx: Ctx, from: Point, to: Point): Point[] {
   const key = `${start.x},${start.y}>${end.x},${end.y}`;
   let tiles = ctx.memory.sides.get(key);
   if (tiles === undefined) { tiles = tilePath(start, end, ctx.opts.walkable); ctx.memory.sides.set(key, tiles); }
+  return tileWalk(from, to, tiles);
+}
+
+/** The polyline of a tile walk (`tiles`, from `from`'s tile to `to`'s; null: none, straight across). */
+function tileWalk(from: Point, to: Point, tiles: TilePoint[] | null): Point[] {
   if (!tiles) return [from, to];
   const middles = tiles.map(p => ({ x: p.x + 0.5, y: p.y + 0.5 }));
   const points = [from, ...middles, to];
@@ -439,6 +444,229 @@ export function routePoses(journey: JourneyMap, tilesPerSecond: number) {
     }
     return kept.poseAt;
   };
+}
+
+// --- A pet beside its owner's seat (2.0.7 fix round 1: a dungeon party's) ---
+//
+// A party walks in formation, each member at its own seat. Each member's pet keeps a place beside its owner (one of `places`, offsets
+// from its owner's feet: at a stop the first that stays on the map's ground while the party stands there; on the move the one it had,
+// while that stays on the ground), so within a phase it moves exactly as its owner does, never further. Between places, and to its own spot at the side of a fight (`fightAt`), it walks over
+// its ground at the walking speed; when the party sets off after a fight it walks to where the party's leader set off from and follows
+// the party's own track (the leader's) that far behind until the party next stops, then walks to its place. Where its place would leave
+// the ground while the party walks, it drops back onto the party's track the same way. The leader's poses decide the phases, probed on
+// the same 100 ms grid as the trail's, so every viewer sees the same pet at the same moment; what the pet did in each phase is
+// remembered with its `ownerAt`.
+
+/** Its owner at a moment: feet in map tiles, which way it faces, and what it does (as the pet does when at its place). */
+export type SeatOwner = { x: number; y: number; facing: Direction; action: TrailPet['action'] };
+export type SeatPetOptions = {
+  /**
+   * Its owner at display time `ms` (null when not drawn then). Keep the same function while it answers the same: what the pet did is
+   * remembered with it.
+   */
+  ownerAt(ms: number): SeatOwner | null;
+  /** Its places beside its owner (offsets from the owner's feet, map tiles), most wanted first; the last is taken where none fits. */
+  places: readonly Point[];
+  /** Whether a place (map tiles) is on the map's ground with room around it. */
+  fits(at: Point): boolean;
+  /** The pet's own spot in the fight its owner is in at `ms` (`side`: a tile's middle on the pet's ground) and when it was won; null: none. */
+  fightAt(ms: number): TrailFight | null;
+  /** The pet's ground (the map's walkable tiles less the fighters' spots), which it walks over. */
+  walkable(x: number, y: number): boolean;
+  /** The map's walkable tiles: a walk to a place off the pet's ground ends there, and where its ground has no way it takes the map's. */
+  ground(x: number, y: number): boolean;
+  /** At least how far behind the party's track it follows after a fight (`PET_LAG_MS`). */
+  lagMs: number;
+  reduced: boolean;
+  tilesPerSecond?: number;
+};
+/** A pet beside its seat: as on the trail, and whether it is at its place beside its owner (where it moves exactly as its owner does). */
+export type SeatPet = TrailPet & { seated: boolean };
+type Seated = SeatPet & { place: number | null };
+
+/**
+ * What the pet does in one phase of the leader's: at a place throughout (`place`, from `from`), or until `leave`; walks (`legs`, one
+ * after the other); then at `place` again (a stop) or on the party's track `lag` behind (on the move).
+ */
+type SeatPlan = { place: number | null; leave: number | null; legs: Walk[]; lag: number | null };
+type SeatCtx = Ctx & { seat: SeatPetOptions; plans: Map<string, SeatPlan> };
+const SEATED = new WeakMap<SeatPetOptions['ownerAt'], { poseAt: (ms: number) => Pose; memory: Memory; plans: Map<string, SeatPlan> }>();
+const restingAt = (at: Point): Phase => ({ tag: `r${at.x},${at.y}`, same: pose => !pose.walking && pose.action !== 'fight' && sameSpot(pose, at) });
+/** How far ahead a phase is looked at for a place that fits it (longer stops look the same throughout: the owner sits or sleeps). */
+const PLACE_LOOK_MS = 120_000;
+/** At most this many walks to an owner that moved while the pet walked to it (the formation turns at most every few seconds). */
+const RETARGETS = 8;
+/** At a stop, its owner is looked at every this many grid steps (500 ms). */
+const STOP_LOOK_EVERY = 5;
+/**
+ * Longer than any walk to its place at a stop (a few tiles, and again where its owner turned meanwhile): this long into a stop it is at
+ * its place whatever it did before, so what came before need not be looked at (a walk still under way then ends there).
+ */
+const SEAT_SETTLED_MS = 20_000;
+
+/** A pet beside its owner's seat at display time `nowMs` (feet in map tiles), from the party leader's poses (`poseAt`, as the trail's). */
+export function seatPet(poseAt: (ms: number) => GladiatorPose, nowMs: number, opts: SeatPetOptions): SeatPet {
+  const speed = (opts.tilesPerSecond ?? 1) / 1000;
+  let all = MEMORY.get(poseAt);
+  if (!all) MEMORY.set(poseAt, all = fresh());
+  let kept = SEATED.get(opts.ownerAt);
+  if (!kept || kept.poseAt !== poseAt) {
+    // The leader's probes are shared with the trail's; the walks and phases found are this pet's own.
+    kept = { poseAt, memory: { ...fresh(), grid: all.grid, exact: all.exact, starts: all.starts }, plans: new Map() };
+    SEATED.set(opts.ownerAt, kept);
+  }
+  const ctx: SeatCtx = { poseAt, memory: kept.memory, opts: { lagMs: opts.lagMs, fight: null, walkable: opts.walkable, reduced: opts.reduced, tilesPerSecond: opts.tilesPerSecond },
+    sign: 'seat', lag: opts.lagMs, speed, reach: opts.lagMs * speed, seat: opts, plans: kept.plans };
+  const { place: _place, ...pet } = opts.reduced ? seatStill(ctx, nowMs) : seatPetAt(ctx, nowMs, 0);
+  return pet;
+}
+
+/** Reduced motion: at its first place that fits now, or at its spot in a fight; no walk, no hop. */
+function seatStill(ctx: SeatCtx, t: number): Seated {
+  const pose = ctx.poseAt(t), fight = !pose.walking && pose.action === 'fight' ? ctx.seat.fightAt(t) : null;
+  if (fight) return { x: fight.side.x, y: fight.side.y, facing: facingFor(pose.x - fight.side.x, pose.y - fight.side.y, pose.facing), action: 'idle', hop: 0, seated: false, place: null };
+  return seatedAt(ctx, t, pose, placeFor(ctx, [t]));
+}
+
+/** At its place beside its owner, doing what its owner does (where its owner is not drawn, on the party's own track: never seen). */
+function seatedAt(ctx: SeatCtx, t: number, pose: Pose, place: number): Seated {
+  const owner = ctx.seat.ownerAt(t);
+  if (!owner) return { x: pose.x, y: pose.y, facing: pose.facing, action: pose.walking ? 'walk' : 'idle', hop: 0, seated: true, place };
+  const offset = ctx.seat.places[place];
+  return { x: owner.x + offset.x, y: owner.y + offset.y, facing: owner.facing, action: owner.action, hop: 0, seated: true, place };
+}
+
+/** Its place `place` at `ms` (its owner's feet with the offset), null when its owner is not drawn then. */
+function placeAt(ctx: SeatCtx, place: number, ms: number): Point | null {
+  const owner = ctx.seat.ownerAt(ms);
+  return owner ? { x: owner.x + ctx.seat.places[place].x, y: owner.y + ctx.seat.places[place].y } : null;
+}
+
+/** The first of its places that fits at every moment of `moments`; the last where none does. */
+function placeFor(ctx: SeatCtx, moments: readonly number[]): number {
+  const { places } = ctx.seat;
+  // At a stop its owner only changes between a few places (the formation turns, every few seconds at most): every 500 ms sees them all.
+  const owners = (moments.length > 1 && !ctx.poseAt(moments[0]).walking ? moments.filter((_, i) => i % STOP_LOOK_EVERY === 0) : moments).map(ms => ctx.seat.ownerAt(ms));
+  const fits = (i: number) => owners.every(owner => !owner || ctx.seat.fits({ x: owner.x + places[i].x, y: owner.y + places[i].y }));
+  const found = places.findIndex((_, i) => fits(i));
+  return found < 0 ? places.length - 1 : found;
+}
+
+/** The grid moments from `from` on while the leader stays in `phase` (at most `PLACE_LOOK_MS`). */
+function phaseMoments(ctx: SeatCtx, from: number, phase: Phase): number[] {
+  const moments = [from];
+  for (let g = (Math.floor(from / GRID_MS) + 1) * GRID_MS; g < from + PLACE_LOOK_MS && phase.same(probe(ctx, g)); g += GRID_MS) moments.push(g);
+  return moments;
+}
+
+function seatPlan(ctx: SeatCtx, key: string, make: () => SeatPlan): SeatPlan {
+  const known = ctx.plans.get(key);
+  if (known) return known;
+  const plan = make();
+  if (ctx.plans.size > MAX_REMEMBERED) ctx.plans.clear();
+  ctx.plans.set(key, plan);
+  return plan;
+}
+
+/** Along a walk (standing where it has nowhere to go). */
+function walkingOn(walk: Walk, t: number, facing: Direction): Seated {
+  return { ...along(walk, t, facing), action: walk.length > EPS ? 'walk' : 'idle', hop: 0, seated: false, place: null };
+}
+const walkEnd = (walk: Walk) => walk.startMs + walk.durationMs;
+
+function seatPetAt(ctx: SeatCtx, t: number, depth: number): Seated {
+  const pose = ctx.poseAt(t);
+  const here = { x: pose.x, y: pose.y };
+  if (!pose.walking && pose.action === 'fight') {
+    const fight = ctx.seat.fightAt(t);
+    // With no spot of its own it stays at a place beside its owner.
+    return fight ? seatFighting(ctx, t, pose, here, fight, depth) : seatedAt(ctx, t, pose, placeFor(ctx, [t]));
+  }
+  if (pose.walking) {
+    const a = phaseStart(ctx, t, moving);
+    if (a === null || depth > MAX_DEPTH) return seatedAt(ctx, t, pose, placeFor(ctx, [t]));
+    const plan = seatPlan(ctx, `m${a}`, () => {
+      const prior = seatPetAt(ctx, a - JUST, depth + 1);
+      let leave = a, from: Point = prior;
+      if (prior.place !== null) {
+        // At its place while the party walks, as long as that place stays on the ground; else it drops back onto the party's track.
+        const moments = phaseMoments(ctx, a, moving);
+        const off = moments.findIndex(ms => { const at = placeAt(ctx, prior.place!, ms); return !!at && !ctx.seat.fits(at); });
+        if (off < 0) return { place: prior.place, leave: null, legs: [], lag: null };
+        leave = off === 0 ? a : moments[off - 1];
+        from = off === 0 ? prior : placeAt(ctx, prior.place, leave) ?? prior;
+      }
+      // Over its ground to where the leader was then, and on the party's track that far behind.
+      const to = probe(ctx, leave - JUST);
+      const walk = makeWalk(seatWalk(ctx, from, { x: to.x, y: to.y }), leave, 0);
+      const lag = Math.max(ctx.lag, walk.length / ctx.speed);
+      walk.durationMs = lag;
+      return { place: prior.place, leave, legs: [walk], lag };
+    });
+    if (plan.place !== null && (plan.leave === null || t < plan.leave)) return seatedAt(ctx, t, pose, plan.place);
+    if (t < walkEnd(plan.legs[0])) return walkingOn(plan.legs[0], t, pose.facing);
+    const behind = ctx.poseAt(t - plan.lag!);
+    return { x: behind.x, y: behind.y, facing: behind.facing, action: 'walk', hop: 0, seated: false, place: null };
+  }
+  const b = phaseStart(ctx, t, restingAt(here));
+  if (b === null || depth > MAX_DEPTH) return seatedAt(ctx, t, pose, placeFor(ctx, [t]));
+  // The party stopped: its place here is the first that stays on the ground while the party stands here, whatever it did before.
+  const key = `r${b}|${here.x},${here.y}`;
+  const place = seatPlan(ctx, `${key}|place`, () => ({ place: placeFor(ctx, phaseMoments(ctx, b, restingAt(here))), leave: null, legs: [], lag: null })).place!;
+  if (t >= b + SEAT_SETTLED_MS) return seatedAt(ctx, t, pose, place);
+  const plan = seatPlan(ctx, key, () => {
+    const prior = seatPetAt(ctx, b - JUST, depth + 1);
+    if (prior.place === place) return { place, leave: null, legs: [], lag: null };
+    // Over its ground to that place, and again where its owner moved meanwhile.
+    const legs: Walk[] = [];
+    let from: Point = prior, at = b;
+    for (let i = 0; i < RETARGETS && at < b + SEAT_SETTLED_MS; i += 1) {
+      const to = placeAt(ctx, place, at);
+      if (!to || (legs.length && dist(to, from) < EPS)) break;
+      const walk = makeWalk(seatWalk(ctx, from, to), at, 0);
+      walk.durationMs = walk.length / ctx.speed;
+      legs.push(walk);
+      from = to;
+      at = walkEnd(walk);
+    }
+    return { place, leave: b, legs, lag: null };
+  });
+  const leg = plan.legs.find(walk => t < walkEnd(walk));
+  if (leg) return walkingOn(leg, t, pose.facing);
+  return seatedAt(ctx, t, pose, place);
+}
+
+/** In a fight: over its ground from where it was when the fight began to its own spot, waiting there facing the fight, hopping after a win. */
+function seatFighting(ctx: SeatCtx, t: number, pose: Pose, here: Point, fight: TrailFight, depth: number): Seated {
+  const { side: spot, wonAtMs } = fight;
+  const hop = wonAtMs !== null && t >= wonAtMs && t < wonAtMs + PET_HOPS * PET_HOP_MS
+    ? Math.abs(Math.sin(Math.PI * (t - wonAtMs) / PET_HOP_MS)) * PET_HOP_PX : 0;
+  const waiting: Seated = { x: spot.x, y: spot.y, facing: facingFor(here.x - spot.x, here.y - spot.y, pose.facing), action: 'idle', hop, seated: false, place: null };
+  const f = phaseStart(ctx, t, fightingAt(here));
+  if (f === null || depth > MAX_DEPTH) return waiting;
+  const plan = seatPlan(ctx, `f${f}|${spot.x},${spot.y}`, () => {
+    const prior = seatPetAt(ctx, f - JUST, depth + 1);
+    const walk = makeWalk(seatWalk(ctx, prior, spot), f, 0);
+    walk.durationMs = walk.length / ctx.speed;
+    return { place: null, leave: f, legs: [walk], lag: null };
+  });
+  if (t < walkEnd(plan.legs[0])) return walkingOn(plan.legs[0], t, pose.facing);
+  return waiting;
+}
+
+/**
+ * A walk from `from` to `to` over the pet's ground, its last tile (`to`'s: its place, the leader's spot) allowed off it; where its ground
+ * has no way, over the map's.
+ */
+function seatWalk(ctx: SeatCtx, from: Point, to: Point): Point[] {
+  const start = { x: Math.floor(from.x), y: Math.floor(from.y) }, end = { x: Math.floor(to.x), y: Math.floor(to.y) };
+  const key = `seat:${start.x},${start.y}>${end.x},${end.y}`;
+  let tiles = ctx.memory.sides.get(key);
+  if (tiles === undefined) {
+    tiles = tilePath(start, end, (x, y) => (x === end.x && y === end.y) || ctx.opts.walkable(x, y)) ?? tilePath(start, end, ctx.seat.ground);
+    ctx.memory.sides.set(key, tiles);
+  }
+  return tileWalk(from, to, tiles);
 }
 
 /** The pet's ground on a trip's map: its walkable tiles, less every encounter's two fighters' spots. */

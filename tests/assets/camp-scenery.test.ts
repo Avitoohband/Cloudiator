@@ -57,7 +57,7 @@ describe('generated camp scenery', () => {
     expect(keys).not.toContain('camp-animals');
     expect(assets.atlases['camp-animals']).toBeUndefined();
     expect(Object.keys(assets.animations).filter(name => name.startsWith('camp-animal-'))).toEqual([]);
-    expect(Object.keys(assets.campLife).sort()).toEqual(['crowdNpcIds', 'crowdPosts']);
+    expect(Object.keys(assets.campLife).sort()).toEqual(['crowdNpcIds', 'crowdPosts', 'foxTrees']);
     expect(keys).not.toContain(assets.campSeasonal.christmas.atlas);
     // The owl has its own sheet, fetched only when an owl is drawn (R3); the other pets' sheet is in from the start.
     expect(keys).not.toContain('owl');

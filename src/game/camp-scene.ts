@@ -38,10 +38,10 @@ import { LABEL_BASE, NPC_CLOTH, fighterLook, planStage, stageAt, type LabelPose,
 import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, npcWalkAt, planNpcPosition, stillNpc, heldNpcTime, holdNpc, releaseNpc, NO_HOLD, type NpcHold, type NpcRoutine } from './npcs';
 import { touchTalkTarget, TOUCH_REACH_CSS_PX } from './touch-target';
 import { CLICK_TRAVEL_PX, clampView, panBy, stepZoom, zoomAround, type ViewState } from './camera';
-import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
+import { cameraBounds, mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
 import { findPath, gridFromMap, pathFrom, pathLength, pointAlong, type Grid } from './paths';
 import { STROLL_PACE, STROLL_TILES_PER_SECOND, strollJoin, strollRoutine } from './stroll';
-import { SLOT_MS, lightingAt } from './lighting';
+import { SLOT_MS, lightingAt, phaseBlend } from './lighting';
 import { decalStamps } from './ground-decals';
 import { WATER_BG } from './map-layer';
 import { createWaterLayer, type WaterLayer, type WaterLayerDebug } from './water-layer';
@@ -52,6 +52,7 @@ import { DEFAULT_LABEL_PREFS, FADED_LABEL_ALPHA, labelScale, labelsShown as name
 import { NPC_LINES, TALK_FADE_MS, TalkLines, merchantOf, talkHoldMs, type Merchant } from './npc-talk';
 import { SLEEP_BODY_CENTRE, SLEEP_NAME_LIFT, createZzz, destroyZzz, drawZzz, ensureZzzTexture, zzzDebug, type ZzzSprites } from './sleep-zzz';
 import { CampLifeScene, type CampLifeDebug, type DrawnPet, type PetControl } from './camp-life-scene';
+import { FOX_DART, FOX_DART_FRAME_MS, foxBackAt, foxDay, foxFrame, foxSpot, foxTapArea, foxTree, type FoxFrame, type FoxSpot } from './fox';
 import type { PetId } from '@domain/pets';
 import { createOptionalCampLayer } from './optional-camp-layer';
 import { YOU_GOLD, YOU_RING, YOU_TAG_STYLE } from './you-mark';
@@ -79,6 +80,10 @@ export type CampSceneDeps = {
   onPetControls?(controls: readonly PetControl[]): void;
   /** Patch 2.0.7: the open pet bubble's frame while it changes, then null once (a separate bubble from an NPC's: one shows at a time). */
   onPetTalk?: (frame: TalkFrame | null) => void;
+  /** Patch 2.0.7 Task 13: a tap on the fox's tail (the page decides what it does: `createFoxFinder` in src/game/fox.ts). */
+  onFoxTap?(): void;
+  /** Its keyboard button's place every frame while the tail is out on screen (canvas CSS px, the tap area's centre and side), else null. */
+  onFoxControl?(control: FoxControl | null): void;
   /** Gladiator to centre on when the first world arrives (the owner); the arena otherwise. */
   focusId?: () => string | null;
   reducedMotion?: boolean;
@@ -106,6 +111,11 @@ export type TalkFrame = {
   pet?: { gladiatorId: string; pet: PetId; ownerName: string; own: boolean; petted: boolean };
 };
 
+/** Task 13: where the fox's keyboard button goes (canvas CSS px): the tap area's centre and its side. */
+export type FoxControl = { x: number; y: number; size: number };
+/** The speech bubble's talker id while the fox's words show (no NPC view has it). */
+const FOX_TALK = 'fox';
+
 export type CampSceneHandle = {
   setWorld(world: WorldSnapshot): void;
   /** Revealed timelines of Arena entrants by activity id; only stages revealed by the display time are used. */
@@ -131,6 +141,12 @@ export type CampSceneHandle = {
   tapPet(gladiatorId: string): void;
   /** The pointer or the keyboard is on the open pet bubble: it stays open. */
   holdPet(held: boolean): void;
+  /** Task 13: a find is on its way, so the fox's tail stays out (true) until its answer (false). */
+  holdFox(held: boolean): void;
+  /** The fox darts away (its tail pulls back and stays in at least 20 s), saying `words` in the speech bubble when it was found. */
+  dartFox(words: string | null): void;
+  /** Keyboard focus on the fox's button: its tail stays out with a ring under it. */
+  focusFox(focused: boolean): void;
   /** Closes the speech bubble or a pet's (Escape); true when one was open. */
   endTalk(): boolean;
   /** Drop the combat sampling position when a scene covers camp. */
@@ -194,6 +210,11 @@ export type CampDebugState = {
    */
   pets: (PetPose & { ownerId: string; pet: PetId; coat: string | null; stays: boolean; atlas: string; frame: string; visible: boolean })[];
   campLife: CampLifeDebug;
+  /**
+   * Task 13: the fox's tail today: its tree, the frame drawn (null while in), its image box and tap area (world px), the tap area on the
+   * canvas (CSS px), whether it answers a tap now, and the dart, hold and keyboard focus. Null before the scene builds it.
+   */
+  fox: { tree: string; frame: string | null; tail: Rect; area: Rect; screenArea: Rect; shown: boolean; darting: boolean; held: boolean; focused: boolean; depth: number } | null;
   seasonal: { theme: string | null; visible: string[] };
   /** The moving water under the island (2.0.6): what it draws now and at which depths. */
   water: WaterLayerDebug | null;
@@ -269,6 +290,14 @@ const MARK_FADE_MS = 700;
 const STAND_HIT = { x: 0, y: -23, width: 26, height: 46 };
 const SLEEP_HIT = { x: -1, y: 6, width: 48, height: 27 };
 const HIT_ORIGIN = { x: 13, y: 23 };
+/** 2.0.7 Task 13: the same boxes relative to the feet (world px), lying either way, for what must keep clear of people (the fox's tail). */
+export const ACTOR_BOXES: { stand: Rect; sleep: Rect[] } = {
+  stand: { x: STAND_HIT.x - HIT_ORIGIN.x, y: STAND_HIT.y - HIT_ORIGIN.y, width: STAND_HIT.width, height: STAND_HIT.height },
+  sleep: [1, -1].map(side => {
+    const left = SLEEP_HIT.x - HIT_ORIGIN.x;
+    return { x: side > 0 ? left : -(left + SLEEP_HIT.width), y: SLEEP_HIT.y - HIT_ORIGIN.y, width: SLEEP_HIT.width, height: SLEEP_HIT.height };
+  }),
+};
 /** The title's own lettering: one size under the name (patch 1.7). */
 const TITLE_STYLE = { fontFamily: 'monospace', fontSize: '9px', fontStyle: 'italic', color: '#f2c66b', stroke: '#1a1423', strokeThickness: 3 };
 /** Fight damage labels keep this gap over their target's nameplate or NPC tag. */
@@ -386,7 +415,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   const map = manifest.maps.find(m => m.id === 'camp') as MapData;
   const grid: Grid = gridFromMap(map);
   const tileBounds = mapScreenBounds(map.width, map.height);
-  const bounds: Rect = { x: tileBounds.x, y: tileBounds.y - 96, width: tileBounds.width, height: tileBounds.height + 96 };
+  const bounds: Rect = cameraBounds(map.width, map.height);
   const gladiator = manifest.actors.gladiator;
   const walkTilesPerSecond = gladiator.walk.tilesPerSecond;
   const WALK_SPEED = walkTilesPerSecond / 1000; // tiles per ms
@@ -430,6 +459,14 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   /** A pet atlas outside the bootstrap (the owl's) while it loads, or after it failed: its pets are not drawn until it is in. */
   const petAtlasLoads = new Map<string, 'loading' | 'failed'>();
   let campLife: CampLifeScene | null = null;
+  /**
+   * Task 13: the fox's tail behind today's tree (src/game/fox.ts): the day it was placed for, its spot, image and focus ring, the frame
+   * drawn and in which light, the dart (begun at real time `dartAt`; in until display time `backAt`), and what holds it out.
+   */
+  const foxTrees = manifest.campLife.foxTrees ?? [];
+  let fox: { day: number; spot: FoxSpot; image: Image; ring: PhaserNS.GameObjects.Ellipse; frame: string | null; dartAt: number | null; backAt: number;
+    held: boolean; focused: boolean; shown: boolean } | null = null;
+  const foxControl: FoxControl = { x: 0, y: 0, size: 0 };
   let compact = !!deps.compact;
   let ambientBlocked = !!deps.ambientBlocked;
   let seasonalTheme = deps.seasonalTheme ?? null;
@@ -1100,15 +1137,19 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
             // A finger is wider than a 26 art px body: a tap just beside an NPC talks to the nearest one.
             const cam = this.cameras.main, world = cam.getWorldPoint(pointer.x, pointer.y);
             const boxes = [...views.values()].filter(v => v.kind === 'npc' && v.container.visible).map(v => ({ id: v.id, ...hitBox(v) }));
-            const near = touchTalkTarget(world, boxes, TOUCH_REACH_CSS_PX / cam.zoom, campLife?.petAt(pointer, true) != null);
+            const near = touchTalkTarget(world, boxes, TOUCH_REACH_CSS_PX / cam.zoom, campLife?.petAt(pointer, true) != null || this.foxAt(pointer));
             if (near) { this.talkTo(near); talkClicked = false; return; }
           }
           if (!talkClicked) endTalk();
           // 2.0.7: a gladiator's or camp person's own box comes first; otherwise the nearest pet whose area holds the press opens its
           // bubble (a tap keeps it until a tap elsewhere), or says its next line when it is open. A press anywhere else closes it.
+          // Task 13: then the fox's tail, while it is out.
           const petId = over.length ? null : campLife?.petAt(pointer, pointer.wasTouch) ?? null;
           if (petId) campLife?.tap(petId, pointer.wasTouch);
-          else campLife?.dismiss();
+          else {
+            campLife?.dismiss();
+            if (!over.length && this.foxAt(pointer)) deps.onFoxTap?.();
+          }
         }
         talkClicked = false;
       });
@@ -1263,6 +1304,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       }
       this.drawCovers();
       this.updatePets(now);
+      this.updateFox(now);
       this.pollHover();
       this.tidyNames(cam.zoom);
       this.updateHoverRing();
@@ -1304,6 +1346,66 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       ambientOptions.pointer = pointerInGame && pointer?.event?.target === this.game.canvas && !pointer.wasTouch && !pointer.isDown && !hovered() ? pointer : null;
       campLife?.update(cam, ambientOptions, sceneryOccupied, sceneryOccluded, drawnPets);
       updateSeasonalVisibility();
+    }
+
+    /**
+     * Task 13: the fox's tail. Today's tree (a new one when the UTC day turns while the camp is open), the peek's frame (the rest pose,
+     * still, under reduced motion; held out while a find is on its way or its button has the keyboard), the dart after a tap and the
+     * evening art in the evening. It answers a tap, and its button shows, only while it is out on screen and not darting.
+     */
+    updateFox(now: number) {
+      if (foxTrees.length === 0) return;
+      const day = foxDay(now);
+      if (!fox || fox.day !== day) this.placeFox(day);
+      const f = fox;
+      if (!f) return;
+      let frame: FoxFrame | null;
+      if (f.dartAt !== null) {
+        const step = reducedMotion ? FOX_DART.length : Math.floor((performance.now() - f.dartAt) / FOX_DART_FRAME_MS);
+        if (step < FOX_DART.length) frame = FOX_DART[step];
+        else if (now >= f.backAt) { f.dartAt = null; frame = foxFrame(now, day, reducedMotion); }
+        else frame = null;
+      } else frame = f.held || f.focused ? 2 : foxFrame(now, day, reducedMotion);
+      const name = frame === null ? null : `${phaseBlend(now).phase === 'evening' ? 'fox-tail-evening' : 'fox-tail'}/${frame}`;
+      if (name !== f.frame) {
+        f.frame = name;
+        if (name) f.image.setFrame(name);
+        f.image.setVisible(name !== null);
+      }
+      const cam = this.cameras.main, seen = cam.worldView, tail = f.spot.rect;
+      const onScreen = tail.x < seen.right && tail.x + tail.width > seen.x && tail.y < seen.bottom && tail.y + tail.height > seen.y;
+      f.shown = name !== null && f.dartAt === null && onScreen && !ambientBlocked && !document.hidden;
+      if (!f.shown) f.focused = false;
+      if (f.ring.visible !== (f.shown && f.focused)) f.ring.setVisible(f.shown && f.focused);
+      if (!f.shown) { deps.onFoxControl?.(null); return; }
+      const area = foxTapArea(f.spot, cam.zoom);
+      foxControl.x = (area.x + area.width / 2 - seen.x) * cam.zoom;
+      foxControl.y = (area.y + area.height / 2 - seen.y) * cam.zoom;
+      foxControl.size = area.width * cam.zoom;
+      deps.onFoxControl?.(foxControl);
+    }
+
+    /** The fox behind the day's tree: its tail on the trunk's edge, read from the tree's own art (src/game/fox.ts `foxSpot`). */
+    placeFox(day: number) {
+      const tree = map.props.find(p => p.id === foxTree(foxTrees, day));
+      const frames = manifest.atlases[map.propsAtlas].frames;
+      const tail = frames['fox-tail/2'];
+      if (!tree || !tail) { fox?.image.setVisible(false); fox = null; return; }
+      const mask = this.alphaMask(tree.frame);
+      const spot = foxSpot(map, tree, frames[tree.frame], tail, (x, y) => mask.alpha[y * mask.width + x]);
+      const image = fox?.image ?? this.add.image(0, 0, map.propsAtlas, 'fox-tail/2');
+      image.setPosition(spot.x, spot.y).setFlipX(spot.flip).setDepth(spot.depth).setVisible(false)
+        .setOrigin(spot.flip ? 1 - tail.anchorX / tail.w : tail.anchorX / tail.w, tail.anchorY / tail.h);
+      const ring = fox?.ring ?? this.add.ellipse(0, 0, 1, 1).setStrokeStyle(2, 0xf2c66b).setAlpha(0.95);
+      ring.setPosition(spot.rect.x + spot.rect.width / 2, spot.y + 4).setSize(spot.rect.width + 8, 10).setDepth(spot.depth - 0.005).setVisible(false);
+      fox = { day, spot, image, ring, frame: null, dartAt: null, backAt: 0, held: false, focused: false, shown: false };
+    }
+
+    /** Whether a press at canvas point `pointer` falls in the fox's tap area while its tail is out. */
+    foxAt(pointer: Point): boolean {
+      if (!fox?.shown) return false;
+      const cam = this.cameras.main, at = cam.getWorldPoint(pointer.x, pointer.y), area = foxTapArea(fox.spot, cam.zoom);
+      return at.x >= area.x && at.x < area.x + area.width && at.y >= area.y && at.y < area.y + area.height;
     }
 
     /**
@@ -1498,6 +1600,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
      */
     updateTalk(now: number) {
       if (!talk) return;
+      if (talk.id === FOX_TALK) { this.updateFoxTalk(now); return; }
       const v = views.get(talk.id);
       if (!v) { endTalk(); return; }
       // A clock that moved back (a resync) starts the line's time again rather than holding it longer.
@@ -1511,6 +1614,21 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         seq: talk.seq, npcId: talk.npcId, name: talk.name, line: talk.line, index: talk.index, count: NPC_LINES[talk.npcId]?.length ?? 4, merchant: merchantOf(talk.npcId),
         x: (s.x - cam.worldView.x) * cam.zoom, top: (top - cam.worldView.y) * cam.zoom, feet: (s.y - cam.worldView.y) * cam.zoom,
         visible: v.container.visible, fading: elapsed >= talk.holdMs,
+      });
+    }
+
+    /** Task 13: the fox's words, over the spot its tail was (no name, no line count); they hold and fade as an NPC's line does. */
+    updateFoxTalk(now: number) {
+      if (!talk || !fox) { endTalk(); return; }
+      if (now < talk.at) talk.at = now;
+      const elapsed = now - talk.at;
+      if (elapsed >= talk.holdMs + TALK_FADE_MS) { endTalk(); return; }
+      const cam = this.cameras.main, seen = cam.worldView, tail = fox.spot.rect;
+      deps.onTalk?.({
+        seq: talk.seq, npcId: talk.npcId, name: '', line: talk.line, index: 0, count: 0, merchant: null,
+        x: (tail.x + tail.width / 2 - seen.x) * cam.zoom, top: (tail.y - seen.y) * cam.zoom, feet: (fox.spot.y - seen.y) * cam.zoom,
+        visible: tail.x < seen.right && tail.x + tail.width > seen.x && tail.y < seen.bottom && tail.y + tail.height > seen.y,
+        fading: elapsed >= talk.holdMs,
       });
     }
 
@@ -2122,6 +2240,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     water?.destroy();
     for (const pet of pets.values()) pet.sprite.destroy();
     pets.clear();
+    fox?.image.destroy();
+    fox?.ring.destroy();
+    fox = null;
+    deps.onFoxControl?.(null);
     talk = null;
   }
 
@@ -2179,6 +2301,23 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     petPet(id) { campLife?.pet(id, performance.now()); },
     tapPet(id) { campLife?.tap(id, true); },
     holdPet(held) { campLife?.hold(held); },
+    holdFox(held) { if (fox) fox.held = held; },
+    dartFox(words) {
+      if (!fox) return;
+      const now = deps.now();
+      fox.held = false;
+      fox.focused = false;
+      fox.dartAt = performance.now();
+      fox.backAt = foxBackAt(now, foxDay(now));
+      if (!words) return;
+      // The words in the camp's speech bubble (one bubble at a time: a pet's closes).
+      campLife?.dismiss();
+      const previous = talk ? views.get(talk.id) : undefined;
+      if (previous?.npcRoutine) previous.npcHold = releaseNpc(previous.npcHold, now);
+      talkSeq += 1;
+      talk = { id: FOX_TALK, npcId: FOX_TALK, name: '', index: 0, line: words, at: now, holdMs: talkHoldMs(words), seq: talkSeq };
+    },
+    focusFox(focused) { if (fox) fox.focused = focused && fox.shown; },
     endTalk() {
       return campLife?.dismiss() || endTalk();
     },
@@ -2217,6 +2356,12 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         pets: [...pets].map(([ownerId, pet]) => ({ ownerId, ...pet.pose, pet: pet.pet, coat: pet.coat, stays: pet.stays, atlas: pet.sprite.texture.key,
           frame: pet.sprite.frame.name, visible: pet.sprite.visible })),
         campLife: campLife?.debug(performance.now()) ?? { crowd: [], ring: null, talk: null, reacting: null, hearts: 0, controls: [] },
+        fox: fox && cam ? (() => {
+          const { spot } = fox, area = foxTapArea(spot, cam.zoom), seen = cam.worldView;
+          return { tree: spot.tree, frame: fox.frame, tail: { ...spot.rect }, area,
+            screenArea: { x: (area.x - seen.x) * cam.zoom, y: (area.y - seen.y) * cam.zoom, width: area.width * cam.zoom, height: area.height * cam.zoom },
+            shown: fox.shown, darting: fox.dartAt !== null, held: fox.held, focused: fox.focused, depth: fox.image.depth };
+        })() : null,
         seasonal: { theme: shownTheme, visible: seasonalProps.filter(({ group }) => group.images[0].visible).map(({ group }) => group.id) },
         water: water?.debug() ?? null,
         selected,

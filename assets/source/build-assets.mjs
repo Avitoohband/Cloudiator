@@ -186,6 +186,10 @@ const camp = buildCamp(meta(campProps), {
 });
 // A tree, cypress or bush the layout leaves out (no free tile near its preview point) ships no frame (final review, dead frames).
 const placedGreenery = new Set(camp.props.map(p => p.frame));
+// 2.0.7 Task 13: each tree the fox hides behind is a placed broad tree of the camp (a moved tree stops the build, not the camp).
+for (const id of CAMP_LIFE_LAYOUT.foxTrees) {
+  if (!camp.props.some(p => p.id === id && p.frame.startsWith('meadow-tree/'))) throw new Error(`fox tree ${id} is not a broad tree of the camp`);
+}
 for (let i = campProps.length - 1; i >= 0; i -= 1) {
   if (/^meadow-(tree|cypress|bush)\//.test(campProps[i].name) && !placedGreenery.has(campProps[i].name)) campProps.splice(i, 1);
 }

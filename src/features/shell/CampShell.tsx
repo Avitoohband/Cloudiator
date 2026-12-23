@@ -57,7 +57,7 @@
 // has one "Game menus" at a time. In the chooser layout (no hover, or 700 px or less) there is no rail: ☰ (and an open menu's "☰ Menu")
 // opens the Menu chooser, and the menus are sheets.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import type { DailyRewardValue, Phase, ReportPetCommand, ReportPetValue, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
+import type { CommandResult, DailyRewardValue, FindFoxCommand, FindFoxValue, Phase, ReportPetCommand, ReportPetValue, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
 import { petWordsFor } from '../../lib/api/pets';
 import type { DailyRewardActions, GiftSeasonRequest } from '../daily-reward/DailyRewardButton';
 import { usePresentOwnerLevel } from '../audio/use-owner-sound';
@@ -364,6 +364,13 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // One sync controller, display clock and owner state for the camp and every menu (the fixture gateway once loaded).
   const game = useGameState(reads, { fixture, previewAs });
   const { owner, world: publicWorld, clock, viewer } = game;
+  // 2.0.7 Task 13: a signed-in player's find of the fox (the camp sends it once a day); a found prize shows in the owner's gold and bag.
+  const { refreshOwner: refreshFoxOwner } = game;
+  const findFox = useCallback(async (command: FindFoxCommand) => {
+    const result: CommandResult<FindFoxValue> = reads ? await reads.command<FindFoxValue>(command) : { ok: false, code: 'unavailable' };
+    if (result.ok) void refreshFoxOwner();
+    return result;
+  }, [reads, refreshFoxOwner]);
   const seasonalEnabled = useSeasonalDecorations();
   const [seasonalTheme, setSeasonalTheme] = useState<SeasonalTheme | null>(null);
   useEffect(() => watchSeasonalTheme(SEASONAL_CALENDAR, clock, document, setSeasonalTheme), [clock]);
@@ -1418,7 +1425,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         <GameViewport chrome="none" world={world} bridge={bridge} focusGladiatorId={ownerId} clock={clock} timelines={reads} tournaments={reads}
           compact={compact} seasonalTheme={seasonalEnabled ? seasonalTheme?.id ?? null : null} ambientBlocked={open !== null || !!card || modal || summaryOpen}
           onStatus={game.setSceneStatus} paused={!viewingCamp} labels={labels} talkInsets={talkInsets}
-          petWords={reads ? petWordsFor(reads) : null} canReport={viewer === 'player' || viewer === 'no-gladiator'} onReportPet={reportPet} />
+          petWords={reads ? petWordsFor(reads) : null} canReport={viewer === 'player' || viewer === 'no-gladiator'} onReportPet={reportPet}
+          onFindFox={viewer === 'player' ? findFox : undefined} />
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
         onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName}

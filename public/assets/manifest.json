@@ -19416,6 +19416,25 @@
    "cook",
    "porter",
    "armorer"
+  ],
+  "foxTrees": [
+   "meadow-tree-1-0.9@2,7",
+   "meadow-tree-1-0.8@2,16",
+   "meadow-tree-5-0.9@2,38",
+   "meadow-tree-1-0.8@8,2",
+   "meadow-tree-0-0.8@31,2",
+   "meadow-tree-1-0.8@42,1",
+   "meadow-tree-0-0.8@44,8",
+   "meadow-tree-4-0.9@44,14",
+   "meadow-tree-5-0.9@43,31",
+   "meadow-tree-1-1.0@43,34",
+   "meadow-tree-4-0.9@43,40",
+   "meadow-tree-1-0.8@3,44",
+   "meadow-tree-1-0.9@6,44",
+   "meadow-tree-5-0.9@12,44",
+   "meadow-tree-1-0.9@31,43",
+   "meadow-tree-0-1.1@38,44",
+   "meadow-tree-5-0.9@42,44"
   ]
  },
  "equipmentLayers": {

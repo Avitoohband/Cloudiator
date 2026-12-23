@@ -23,6 +23,12 @@ export function mapScreenBounds(width: number, height: number): Rect {
   return { x: -height * HALF_W, y: 0, width: (width + height) * HALF_W, height: (width + height) * HALF_H };
 }
 
+/** The camera's room over a map (the camp's): its tile diamond, and 96 px above it for the tall art on the far rows. */
+export function cameraBounds(width: number, height: number): Rect {
+  const tiles = mapScreenBounds(width, height);
+  return { x: tiles.x, y: tiles.y - 96, width: tiles.width, height: tiles.height + 96 };
+}
+
 /** Screen position of a tile centre. */
 export function tileCentre(x: number, y: number): Point {
   return worldToScreen(x + 0.5, y + 0.5);

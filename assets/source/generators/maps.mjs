@@ -611,6 +611,15 @@ export const CAMP_LIFE_LAYOUT = {
   // spectators' wider band takes (29, 15), which moved one tile to (28, 14).
   crowdPosts: [[14, 26], [11, 19], [14, 13], [28, 14]].map(([x, y]) => ({ x, y, facing: faceToward([x, y], CAMP.arenaCentre) })),
   crowdNpcIds: ['water-carrier', 'healer', 'cook', 'porter', 'armorer'],
+  // 2.0.7 Task 13: the broad trees outside the fence the fox hides behind, one a game day (src/game/fox.ts): each with its tail on the
+  // side away from the camp, on screen at the farthest zoom out, under no other art, and its tap area clear of everyone's walk
+  // (tests/domain/fox.test.ts). Never named in anything a player reads.
+  foxTrees: [
+    'meadow-tree-1-0.9@2,7', 'meadow-tree-1-0.8@2,16', 'meadow-tree-5-0.9@2,38', 'meadow-tree-1-0.8@8,2', 'meadow-tree-0-0.8@31,2',
+    'meadow-tree-1-0.8@42,1', 'meadow-tree-0-0.8@44,8', 'meadow-tree-4-0.9@44,14', 'meadow-tree-5-0.9@43,31', 'meadow-tree-1-1.0@43,34',
+    'meadow-tree-4-0.9@43,40', 'meadow-tree-1-0.8@3,44', 'meadow-tree-1-0.9@6,44', 'meadow-tree-5-0.9@12,44', 'meadow-tree-1-0.9@31,43',
+    'meadow-tree-0-1.1@38,44', 'meadow-tree-5-0.9@42,44',
+  ],
 };
 
 // The original dungeons use searches 1–3 between fights, and search 4

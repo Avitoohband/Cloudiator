@@ -128,6 +128,8 @@ export type CampCrowdPost = TilePoint & { facing: Direction };
 export type CampLifeArt = {
   crowdPosts: CampCrowdPost[];
   crowdNpcIds: string[];
+  /** 2.0.7 Task 13: the trees the fox hides behind, one a day (src/game/fox.ts). */
+  foxTrees: string[];
 };
 export type CampSeasonalArt = { atlas: string; props: MapProp[] };
 export type HomeSpotArt = TilePoint & { spot: number; standX: number; standY: number };

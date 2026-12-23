@@ -3,7 +3,7 @@ import type { RevealedTimeline } from '@contracts/events';
 import { DYE_MS, isDyeId, type DyeId } from '@domain/dyes';
 import type { WeaponSkinId } from '@domain/weapon-skins';
 import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState, PaidLooks, PublicActor, SeasonView, DyeOn, DyeStock } from '@contracts/reads';
-import type { PetWords } from '@domain/pets';
+import { foxGold, type PetWords } from '@domain/pets';
 import { validAppearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -231,6 +231,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
   const dyeStock: DyeStock = { unused: { gold: 2, silver: 1 }, running: {} };
   /** 2.0.7: the pets reported in this preview (by `petKey`), as `report_pet` (SQL74 C4) keeps them: once each, five a day. */
   const reportedPets = new Set<string>();
+  /** 2.0.7 Task 13: the (real) UTC days the preview's fox was found on. */
+  const foxDays = new Set<number>();
   const wornExtras: { weaponSkin?: WeaponSkinId | null; armorDye?: DyeOn | null; weaponDye?: DyeOn | null; showWeapon?: boolean; showShield?: boolean } = {};
   const unavailable = async (): Promise<never> => {
     throw Object.assign(new Error('This read is unavailable in the fixture preview.'), { code: 'unavailable' as const });
@@ -285,6 +287,13 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         if (reportedPets.size >= 5) return { ok: false, code: 'daily-limit' };
         reportedPets.add(key);
         return { ok: true, receiptId: crypto.randomUUID(), value: { reported: true } as T };
+      }
+      if (input.kind === 'find-fox') {
+        // The preview's fox: the first find of a day drops Aster's level gold (as `find_fox`'s gold prize); later that day, already-found.
+        const day = Math.floor(Date.now() / DAY_MS);
+        if (foxDays.has(day)) return { ok: false, code: 'already-found' };
+        foxDays.add(day);
+        return { ok: true, receiptId: crypto.randomUUID(), value: { prize: 'gold', gold: foxGold(ARENA_OWNER.progression.level), soldFor: 0 } as T };
       }
       if (!away || input.kind !== 'see-notifications') return { ok: false, code: 'unavailable' };
       if (!Number.isSafeInteger(input.upToMs) || input.upToMs < 0) return { ok: false, code: 'invalid' };

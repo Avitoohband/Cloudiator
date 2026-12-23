@@ -33,12 +33,13 @@ import type { GameGateway } from '../lib/api/gateway';
 import { playSound } from '../features/audio/sound';
 import type { Point } from './iso';
 import type { ArenaFightSummary, SceneBridge, SceneEventName, SceneEvents } from './bridge';
-import type { CampDebugState, CampSceneHandle, PropDebug, TalkFrame } from './camp-scene';
+import type { CampDebugState, CampSceneHandle, FoxControl, PropDebug, TalkFrame } from './camp-scene';
 import type { PetControl } from './camp-life-scene';
 import { petOwnerLine } from './camp-life';
 import { DEFAULT_LABEL_PREFS, type LabelPrefs } from './labels';
 import { PetBubble, TalkBubble, type TalkInsets } from './TalkBubble';
-import type { CommandResult, ReportPetCommand, ReportPetValue } from '@contracts/commands';
+import type { CommandResult, FindFoxCommand, FindFoxValue, ReportPetCommand, ReportPetValue } from '@contracts/commands';
+import { createFoxFinder, foxDay } from './fox';
 import type { PetId } from '@domain/pets';
 import { petKey, type PetRef, type PetWordsMemory } from '../lib/api/pets';
 import { arenaFightButton, arenaPartnersShown, arenaReadsDue, type ArenaRead } from './arena-layout';
@@ -137,7 +138,7 @@ declare global {
 }
 
 export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sharedClock, timelines = null, tournaments = null, onStatus, chrome = 'framed', paused = false,
-  labels = DEFAULT_LABEL_PREFS, talkInsets, seasonalTheme = null, compact = false, ambientBlocked = false, petWords = null, canReport = false, onReportPet }: {
+  labels = DEFAULT_LABEL_PREFS, talkInsets, seasonalTheme = null, compact = false, ambientBlocked = false, petWords = null, canReport = false, onReportPet, onFindFox }: {
   world: WorldSnapshot | null;
   bridge: SceneBridge;
   focusGladiatorId?: string | null;
@@ -179,6 +180,8 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
   canReport?: boolean;
   /** 2.0.7: sends `report-pet` for a pet (the bubble asks first, and says what the answer means). */
   onReportPet?: (command: ReportPetCommand) => Promise<CommandResult<ReportPetValue>>;
+  /** 2.0.7 Task 13: sends `find-fox` for a signed-in player; without it (a visitor) a tap on the fox's tail only makes it dart away. */
+  onFindFox?: (command: FindFoxCommand) => Promise<CommandResult<FindFoxValue>>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<CampSceneHandle | null>(null);
@@ -190,6 +193,19 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
   /** A pet button that takes the focus back from its closed bubble (Escape) does not open the bubble again. */
   const quietFocus = useRef<string | null>(null);
   const petSink = useRef<((frame: TalkFrame | null) => void) | null>(null);
+  // 2.0.7 Task 13: the fox. Its hidden button exists only while its tail is out on screen; a tap or the button goes to one finder,
+  // which sends `find-fox` once a day for a signed-in player (src/game/fox.ts).
+  const [foxShown, setFoxShown] = useState(false);
+  const foxShownNow = useRef(false);
+  const foxEl = useRef<HTMLButtonElement | null>(null);
+  const findFox = useRef(onFindFox);
+  useEffect(() => { findFox.current = onFindFox; }, [onFindFox]);
+  const [foxFinder] = useState(() => createFoxFinder({
+    send: command => findFox.current?.(command) ?? null,
+    hold: held => handle.current?.holdFox(held),
+    dart: words => handle.current?.dartFox(words),
+    newOperationId: () => crypto.randomUUID(),
+  }));
   const latestWorld = useRef(world);
   const focus = useRef(focusGladiatorId);
   const [ownClock] = useState(() => createDisplayClock());
@@ -457,6 +473,24 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
         petButtonKey.current = key;
         setPetButtons(shown.map(control => ({ gladiatorId: control.gladiatorId, pet: control.pet, label: petOwnerLine(control.ownerName, control.pet) })));
       };
+      const updateFoxControl = (control: FoxControl | null) => {
+        const shown = control !== null;
+        if (shown !== foxShownNow.current) {
+          foxShownNow.current = shown;
+          if (!shown && document.activeElement === foxEl.current) host.current?.focus({ preventScroll: true });
+          setFoxShown(shown);
+        }
+        const button = foxEl.current;
+        if (!button || !control) return;
+        const size = Math.round(control.size), x = Math.round(control.x - size / 2), y = Math.round(control.y - size / 2);
+        if (button.dataset.x === String(x) && button.dataset.y === String(y) && button.dataset.size === String(size)) return;
+        button.dataset.x = String(x);
+        button.dataset.y = String(y);
+        button.dataset.size = String(size);
+        button.style.transform = `translate(${x}px, ${y}px)`;
+        button.style.width = `${size}px`;
+        button.style.height = `${size}px`;
+      };
       const created = campScene.createCampScene(P, {
         manifest: assets.loadAssetManifest(),
         atlasData: assets.ATLAS_DATA,
@@ -471,6 +505,8 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
         ambientBlocked: blocked.current || document.hidden,
         onPetControls: updatePetControls,
         onPetTalk: frame => petSink.current?.(frame),
+        onFoxTap: () => foxFinder.tap(foxDay(clock.current.now())),
+        onFoxControl: updateFoxControl,
         onTalk: frame => talkSink.current?.(frame),
         onCombatSound: playSound,
         now: () => clock.current.now(),
@@ -539,12 +575,14 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
       petSink.current?.(null);
       petButtonKey.current = '';
       setPetButtons([]);
+      foxShownNow.current = false;
+      setFoxShown(false);
       game?.destroy();
       game = null;
       running.current = null;
       if (window.__cloudiatorCamp) delete window.__cloudiatorCamp;
     };
-  }, [bridge, attempt]);
+  }, [bridge, attempt, foxFinder]);
 
   // Covered by an opaque scene, the ready camp's loop stops updating and drawing; uncovered, it goes on from its display
   // clock's time (C8). A camp opened under a scene (a shared link) gets ready first, then pauses.
@@ -618,6 +656,11 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
             <span ref={element => { if (element) petSlots.current.set(id, element); else petSlots.current.delete(id); }} data-pet-slot={id} />
           </Fragment>
         ))}
+        {!unavailable && foxShown && (
+          <button type="button" className={styles.petControl} data-testid="fox-control" aria-label="Something red moves behind a tree"
+            ref={foxEl} onFocus={() => handle.current?.focusFox(true)} onBlur={() => handle.current?.focusFox(false)}
+            onClick={() => foxFinder.tap(foxDay(clock.current.now()))} onKeyDown={onKeyDown} />
+        )}
         {framed && !unavailable && (
           <div className={styles.controls} role="group" aria-label="Camera controls">
             <button type="button" onClick={() => bridge.emit('camera-zoom', { direction: 'in' })} aria-label="Zoom in">+</button>

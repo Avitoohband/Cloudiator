@@ -449,8 +449,9 @@ export function routePoses(journey: JourneyMap, tilesPerSecond: number) {
 // --- A pet beside its owner's seat (2.0.7 fix round 1: a dungeon party's) ---
 //
 // A party walks in formation, each member at its own seat. Each member's pet keeps a place beside its owner (one of `places`, offsets
-// from its owner's feet: at a stop the first that stays on the map's ground while the party stands there; on the move the one it had,
-// while that stays on the ground), so within a phase it moves exactly as its owner does, never further. Between places, and to its own spot at the side of a fight (`fightAt`), it walks over
+// from its owner's feet: at a stop the first that stays on the map's ground while the party stands there, and fitted the half minute
+// before too where one does; on the move the one it had, while that stays on the ground), so within a phase it moves exactly as its
+// owner does, never further. Between places, and to its own spot at the side of a fight (`fightAt`), it walks over
 // its ground at the walking speed; when the party sets off after a fight it walks to where the party's leader set off from and follows
 // the party's own track (the leader's) that far behind until the party next stops, then walks to its place. Where its place would leave
 // the ground while the party walks, it drops back onto the party's track the same way. The leader's poses decide the phases, probed on
@@ -499,6 +500,13 @@ const RETARGETS = 8;
 /** At a stop, its owner is looked at every this many grid steps (500 ms). */
 const STOP_LOOK_EVERY = 5;
 /**
+ * At a stop it keeps to a place that also fitted this long before (outside fights), where one fits the stop too: a party searching
+ * around one spot stops again and again, and a pet that changed places at each stop would walk round its owner all the time.
+ */
+const PLACE_BACK_MS = 30_000;
+/** Only its first this many places are kept so (beside its owner); the others (nearer its owner's feet) are for a stop where none fits. */
+const PLACES_KEPT = 4;
+/**
  * Longer than any walk to its place at a stop (a few tiles, and again where its owner turned meanwhile): this long into a stop it is at
  * its place whatever it did before, so what came before need not be looked at (a walk still under way then ends there).
  */
@@ -542,14 +550,31 @@ function placeAt(ctx: SeatCtx, place: number, ms: number): Point | null {
   return owner ? { x: owner.x + ctx.seat.places[place].x, y: owner.y + ctx.seat.places[place].y } : null;
 }
 
-/** The first of its places that fits at every moment of `moments`; the last where none does. */
-function placeFor(ctx: SeatCtx, moments: readonly number[]): number {
+/**
+ * The first of its places that fits at every moment of `moments` (and of `before` too, where one of its first `PLACES_KEPT` fits both);
+ * the last where none does.
+ */
+function placeFor(ctx: SeatCtx, moments: readonly number[], before: readonly number[] = []): number {
   const { places } = ctx.seat;
   // At a stop its owner only changes between a few places (the formation turns, every few seconds at most): every 500 ms sees them all.
   const owners = (moments.length > 1 && !ctx.poseAt(moments[0]).walking ? moments.filter((_, i) => i % STOP_LOOK_EVERY === 0) : moments).map(ms => ctx.seat.ownerAt(ms));
-  const fits = (i: number) => owners.every(owner => !owner || ctx.seat.fits({ x: owner.x + places[i].x, y: owner.y + places[i].y }));
-  const found = places.findIndex((_, i) => fits(i));
+  const earlier = before.map(ms => ctx.seat.ownerAt(ms));
+  const fitsAll = (i: number, at: readonly (SeatOwner | null)[]) => at.every(owner => !owner || ctx.seat.fits({ x: owner.x + places[i].x, y: owner.y + places[i].y }));
+  const kept = earlier.length ? places.findIndex((_, i) => i < PLACES_KEPT && fitsAll(i, owners) && fitsAll(i, earlier)) : -1;
+  if (kept >= 0) return kept;
+  const found = places.findIndex((_, i) => fitsAll(i, owners));
   return found < 0 ? places.length - 1 : found;
+}
+
+/** Every 500 ms of the `PLACE_BACK_MS` before `from` when the leader was not fighting (its owner then stood at its place, or walked). */
+function backMoments(ctx: SeatCtx, from: number): number[] {
+  const step = GRID_MS * STOP_LOOK_EVERY, moments: number[] = [];
+  for (let g = (Math.ceil(from / step) - 1) * step; g >= from - PLACE_BACK_MS; g -= step) {
+    const pose = probe(ctx, g);
+    if (!pose.walking && pose.action === 'fight') break;
+    moments.push(g);
+  }
+  return moments;
 }
 
 /** The grid moments from `from` on while the leader stays in `phase` (at most `PLACE_LOOK_MS`). */
@@ -612,7 +637,7 @@ function seatPetAt(ctx: SeatCtx, t: number, depth: number): Seated {
   if (b === null || depth > MAX_DEPTH) return seatedAt(ctx, t, pose, placeFor(ctx, [t]));
   // The party stopped: its place here is the first that stays on the ground while the party stands here, whatever it did before.
   const key = `r${b}|${here.x},${here.y}`;
-  const place = seatPlan(ctx, `${key}|place`, () => ({ place: placeFor(ctx, phaseMoments(ctx, b, restingAt(here))), leave: null, legs: [], lag: null })).place!;
+  const place = seatPlan(ctx, `${key}|place`, () => ({ place: placeFor(ctx, phaseMoments(ctx, b, restingAt(here)), backMoments(ctx, b)), leave: null, legs: [], lag: null })).place!;
   if (t >= b + SEAT_SETTLED_MS) return seatedAt(ctx, t, pose, place);
   const plan = seatPlan(ctx, key, () => {
     const prior = seatPetAt(ctx, b - JUST, depth + 1);

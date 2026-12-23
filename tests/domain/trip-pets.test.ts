@@ -67,6 +67,25 @@ describe('a dungeon run\'s pets (2.0.7)', () => {
     expect(away).toBeLessThan(seated / 10);
   });
 
+  it('a pet keeps to its side of its owner while the party stops again and again around one spot, rather than walking round it', () => {
+    // A search stops every few seconds, and its owner's front is off the ground at some of those stops: each pet stays behind then.
+    const side = new Map<string, number>(), switches = new Map<string, number>();
+    for (let ms = run.startsAtMs; ms < run.startsAtMs + 80 * MIN; ms += 100) {
+      const { frame, placed } = picture(ms);
+      if (frame.battle) continue;
+      for (const pet of placed) {
+        const owner = frame.party.find(unit => unit.gladiatorId === pet.gladiatorId)!;
+        const place = SEAT_PET_PLACES.find(item => Math.abs(pet.feet.x - owner.feet.x - item.x) < 1e-6 && Math.abs(pet.feet.y - owner.feet.y - item.y) < 1e-6);
+        if (!place || place.y === 0) continue;
+        if (side.has(pet.pet) && side.get(pet.pet) !== Math.sign(place.y)) switches.set(pet.pet, (switches.get(pet.pet) ?? 0) + 1);
+        side.set(pet.pet, Math.sign(place.y));
+      }
+    }
+    expect(side.size).toBe(3);
+    // In front of or behind its owner, it changes over only where the ground makes it (at most a few times in the 80 minutes).
+    for (const pet of PETS) expect(switches.get(pet) ?? 0, pet).toBeLessThanOrEqual(8);
+  });
+
   it('its first place is in front of its owner, then behind; nearer where the ground needs it; on its owner\'s feet last', () => {
     expect(SEAT_PET_PLACES).toEqual([18, 12, -18, -12, 6, -6, 0].map(y => ({ x: 0, y })));
   });

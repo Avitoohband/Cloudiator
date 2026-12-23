@@ -9,7 +9,7 @@ import type { ResultRow } from '../../supabase/functions/_shared/contracts/reads
 import { ownerFixture } from '../fixtures/domain';
 import { SLOT_MS, emptyWorld, routeLiveReads, seedSession } from './live-routes';
 import { reviewShot, reviewShot360 } from './review-shots';
-import { cornerChip, everyoneResults, openChipMenu, openMenu } from './shell-helpers';
+import { cornerChip, everyoneResults, menuDialog, openChipMenu, openMenu } from './shell-helpers';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const KEY = 'cloudiator.clock.v1';
@@ -61,6 +61,11 @@ test.describe('the clock setting in a live camp', () => {
   /** The account menu's Clock group, and one of its two buttons. */
   const clockGroup = (menu: Locator) => menu.getByRole('group', { name: 'Clock', exact: true });
   const clockButton = (menu: Locator, label: '12-hour' | '24-hour') => clockGroup(menu).getByRole('button', { name: label, exact: true });
+  /** A press on the Schedule beside the account menu closes that menu: on a phone it lies over a full-height sheet and its × (2.0.6). */
+  async function pressBesideMenu(page: Page, menu: Locator) {
+    await menuDialog(page, 'Schedule').getByRole('heading', { name: 'morning', exact: true }).click();
+    await expect(menu).toHaveCount(0);
+  }
   const expectStarts = async (page: Page, form: 'twelve' | 'twenty-four') => {
     for (const index of [0, 1, 2]) {
       if (form === 'twelve') await expect(starts(page).nth(index)).toHaveText(TWELVE);
@@ -87,7 +92,8 @@ test.describe('the clock setting in a live camp', () => {
     await expect(menu).toBeVisible();
     await reviewShot(page, testInfo, 'clockmenu-24');
     await reviewShot360(page, testInfo, 'clockmenu-24');
-    // The Results list follows too (opening it closes the menu, which a press elsewhere does).
+    // The Results list follows too (once a press elsewhere has closed the account menu).
+    await pressBesideMenu(page, menu);
     expect(await resultTimes(page)).toEqual(RESULTS_24);
     await expect.poll(() => page.evaluate(key => localStorage.getItem(key), KEY)).toBe('24');
 
@@ -103,6 +109,7 @@ test.describe('the clock setting in a live camp', () => {
     await expectStarts(page, 'twelve');
     await expect(clockButton(menu, '12-hour')).toHaveAttribute('aria-pressed', 'true');
     expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toBe('12');
+    await pressBesideMenu(page, menu);
     expect(await resultTimes(page)).toEqual(RESULTS_12);
   });
 

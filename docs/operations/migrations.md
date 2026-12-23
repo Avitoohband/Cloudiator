@@ -1,5 +1,86 @@
 # Local identity backend and migrations
 
+## Pets, coats, pet reports and the fox (M64, patch 2.0.7), verified locally only
+
+**Not yet applied to production.** Each release step needs Avi's go.
+
+`20261223115039_pets_fox.sql` follows M63. It is generated from the whole of `supabase/sql/74-pets-fox.sql` (SHA-256
+`4cbe640d3118aafe3390c120e8a25b22162f8b700599c614217c842289c265e9`) (Avi, 2026-12-22: the design "Approve it (Recommended)", the
+mockup "Looks good, build it (Recommended)" and the owl "2.0.7, $3.99 (Recommended)"; design:
+`docs/superpowers/specs/2026-12-22-2-0-7-pets-design.md`). The sealed migration SHA-256 is
+`d9e8ae5a15fc799a0c204a8b2e09d150128fec5988e96fc0b9d152ff277f6605`. Evidence: parent `logs/pets-m64-20261223/`.
+
+- **What changes.** Section A: `private.pet_coats` (the six pets and their five coats each) and `private.valid_pet_lines` (the line
+  rule), each EXECUTE for `service_role` only and created before the CHECK that calls the second; the six pets in
+  `gladiators_look_pet_check` and the column `gladiators.look_pet_stays` (false); `public.pet_words` (each pet's name, lines and coat;
+  its five checks, `pet_words_lines_check` calling `private.valid_pet_lines`) and `public.trip_pets` (the pet each published trip took,
+  its owned coat and whether it went along), both with row security, a `player_read` policy and SELECT for `anon` and
+  `authenticated`, written only by the backend (SELECT, INSERT and, on `pet_words`, UPDATE for `service_role`); `guard_frozen` on
+  `trip_pets`; `private.record_trip_pet` and `private.drop_trip_pet` with their triggers on `public.activities`; `public.set_pet`.
+  Section B: product types `shop-pet` and `pet-coat` in `entitlement_products_check` and their prices in
+  `paid_catalog_product_check` (both restated); 33 `private.entitlement_products` and 33 `public.paid_catalog` rows (the two cats and
+  the owl at 3.99, the 30 coats at 1.99, one each, PayPal only; sort 70-102; `on conflict (sku) do nothing`);
+  `private.clear_revoked_pet` and its trigger on `public.entitlements`; `public.supporter_shop_v3` (now hides the new items and their
+  orders from the 2.0.6 client, its ACL restated) and the new `public.supporter_shop_v4` (EXECUTE for `service_role` only). Section C:
+  `private.pet_reports` and `private.fox_finds`, backend only (row security, a `backend_only` policy for `service_role`; SELECT, INSERT
+  and the four close columns' UPDATE on reports, SELECT, INSERT on finds; the reports' identity sequence revoked from every API role;
+  never readable by `anon` or `authenticated`); `private.game_info_audit` gains `gladiator_id` and `pet`, its action and tab checks
+  widen, `game_info_audit_answer_version_check` is dropped and `game_info_audit_version_check` added (the same rule for the three old
+  actions), and three pet checks are new; `public.report_pet`, `public.owner_pets` and `public.find_fox`, each EXECUTE for
+  `service_role` only. The replay block restates, each with a change and its ACL as the source states it,
+  `private.project_character`, `public.set_looks`, `public.owner_state` (create or replace, its grants kept),
+  `public.reserve_payment_order`, `public.begin_payment_capture`, `public.redeem_coupon`, `public.supporter_shop_v2` and, last,
+  `private.receipted_command_kinds` (`set-pet`, `report-pet`, `find-fox`). Last, the deferred constraint trigger
+  `project_pet_words`. No function is SECURITY DEFINER.
+- **Generation.** The labelled stack was reset to M63; fingerprint (3,212 lines), audit (1,259 rows), history (63), registry (13) and
+  the gift row matched M63's replay byte for byte, and the price list (82 rows) M61's final capture (`source-reset`). SQL74 applied
+  once through the psql fallback (exit 0); the source-applied state (`source-clean`: fingerprint 3,313, audit 1,289) added exactly
+  30 audit rows (EXECUTE for `service_role` on `pet_coats`, `valid_pet_lines`, `set_pet`, `report_pet`, `owner_pets`, `find_fox` and
+  `supporter_shop_v4`; the six policy rows; SELECT on `pet_words` and `trip_pets` for `anon` and `authenticated`; INSERT, SELECT and
+  UPDATE on `pet_words`, INSERT and SELECT on `trip_pets`, `pet_reports` and `fox_finds` and UPDATE on the four `pet_reports` close
+  columns for `service_role`) and 66 price-list rows; the functions changed are exactly ten new and eight restated with a change;
+  registry, history and the gift row did not change; source lint passed; advisors were M63's plus three INFO `unused_index`
+  (`trip_pets_gladiator`, `pet_reports_pet`, `pet_reports_reporter`). A `catalog.txt` capture (every `paid_catalog` and
+  `entitlement_products` row) was added to M63's capture, because the fingerprint holds no data. CLI 2.120.0 ran `db pull pets_fox
+  --local --schema public,private --diff-engine pg-delta --yes` (11:50:38 to 11:50:46 UTC, image list unchanged from M63's). The
+  draft (1,617 lines, 133 statements) dropped `owner_state` and re-created it with its grants restated; dropped six CHECKs first
+  (the five restated ones and `game_info_audit_answer_version_check`) and added the restated and new ones after the functions;
+  created `pet_words` **without** `pet_words_lines_check` and added it as its last statement; re-created the two public tables'
+  ACLs from Supabase's default privileges and only granted on the two private ones (no revoke, no sequence revoke); emitted the
+  eighteen function bodies (character for character the source's) with ACL statements only for the ten new ones; and had no
+  price-list rows (the generator emits no data) and no reload.
+- **Completion** (`complete-m64.mjs`, hashed before its one run, which passed every check): a provenance header,
+  `SET local check_function_bodies = off;`, SQL74's sections A1-A7, B1-B4, C1-C7 (with the replay block) and A8 verbatim, its 33 +
+  33 price-list rows included, in place of the generated statements (checked to cover them one for one; against the clean M63
+  fingerprint no function is re-emitted unchanged; the five generated triggers equal the source's; `private.valid_pet_lines` comes
+  before `pet_words_lines_check`, the only CHECK that calls a function; each restated price-list CHECK comes before its rows and each
+  trigger after its function; the 36 dollar-quote delimiters intact), then the schema reload last. 1,393 lines, LF.
+- **Replay.** A clean M01-M64 reset matched the source-applied fingerprint, audit, registry, gift row and price list byte for byte
+  and added exactly M64 to history (64 entries). Lint passed; advisors equal the source-applied state's byte for byte (136 INFO, no
+  WARN or ERROR); the new tables raise no `rls_enabled_no_policy` (each has its policy).
+- **Tests.** Tasks 3-5 ran the source red and green (`pets`, `pet-reports`, `fox` and the affected files). "Ships M64"
+  (`tests/db/pets.test.ts`) failed on the as-generated draft (`ships-as-generated.log`) and passed on the completion
+  (`ships-completed.log`). On the clean M64 replay, the full `npm run test:db` passed 1,295 with 23 skipped in 82 files (919 s;
+  the skipped file is the fake-PayPal Edge payments file, as in M63), with the Edge runtime settled and its start time unchanged
+  (`full-db.log`). Vitest 5,513/5,513 (413 files); typecheck passed (`tsc-m64.log`).
+- **Release order** (not executed here; each step needs Avi's go). 1. DB: M64 to production with `--db-url`, `--skip-vault` and
+  `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate` false, exactly the M64 filename and empty
+  `seeds` and `roles`; then `db push`, and read M64 back from linked history. 2. Edge, only after M64 is verified in linked history:
+  `game-command` (`set-pet`, `report-pet`, `find-fox`, the shop read version 4 from `supporter_shop_v4`, and the three kinds in
+  `RECEIPTED_KINDS`), `game-info` (the pets tab) and the three payment functions, `payment-checkout`, `payment-webhook` and
+  `payment-reconcile`, which bundle `_shared/contracts/payments.ts` (it now knows the cats, the owl and the coats; M61's lesson: a
+  payment function left on the older bundle answers `invalid` at checkout). 3. Client: Pages, with the deployment proof. Create cat,
+  owl or coat codes only after the 2.0.7 client is live. The 2.0.6 client keeps working on M64: `supporter_shop_v2` and `v3` hide the
+  new items, `set_looks` answers its pets as before, and its look readers ignore `petCoat` and `petInCamp`. Locks (not measured for
+  M64; from PostgreSQL's lock rules and M60's measurement), each held until the commit: ACCESS EXCLUSIVE on `public.gladiators` (the
+  column and the restated pet check, which reads every row once), `private.entitlement_products`, `public.paid_catalog` and
+  `private.game_info_audit` (each restated check reads every row once; all small), `public.activities` and `public.entitlements`
+  (`drop trigger if exists` before each new trigger, as M60 measured on `item_instances`) and `public.owner_state` (the restated
+  view); SHARE ROW EXCLUSIVE on the tables the new foreign keys reference (`public.operation_receipts`, `auth.users`). While held,
+  every owner read, trip publication and payment step waits. Push 20-60 minutes after a slot cutoff, with no open boundary; right
+  before it, M28's `pg_stat_activity` query. After the push, the hosted access audit (`scripts/access-audit.sql`) must equal M63's
+  plus exactly the 30 rows above, and `public.paid_catalog` must list the 33 new rows at sort 70-102.
+
 ## Gifts and notices in Admin messages (M63, patch 2.0.5), applied to production 2026-12-21
 
 **Applied to production 2026-12-21 (21:01 Israel, 19:01 UTC; Avi's go: "Go, database at 21:00 (Recommended)").** The dry run named

@@ -345,7 +345,8 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
   it('no_installed_list_names_hound_without_deer: every installed definition that lists the Ember hound also lists the deer, and every pet list all six pets', async () => {
     // Would catch: a function, CHECK or view that admits the Ember hound but not the Christmas deer (a new category's live lists).
     // 2.0.7 (SQL74 A): the restated look rules (project_character, set_looks, set_pet, the trip trigger) read the one list of pets,
-    // private.pet_coats(); the CHECKs and the owner read (a signed-in reader cannot call a private function) name all six.
+    // private.pet_coats(); the CHECKs and the owner read (a signed-in reader cannot call a private function) name all six. SQL74 C: the
+    // pet reports and the audit line of a Clear or Keep name all six in their CHECKs; report-pet and the owner's tab read the one list.
     const definitions = await sql<{ name: string; definition: string }[]>`
       select 'function '||n.nspname||'.'||p.proname as name, pg_get_functiondef(p.oid) as definition
         from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind in ('f','p')
@@ -359,6 +360,8 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     const hound = definitions.filter(row => row.definition.includes('ember-hound'));
     expect(hound.map(row => row.name).sort()).toEqual([
       'constraint private.entitlement_products.entitlement_products_check',
+      'constraint private.game_info_audit.game_info_audit_pet_check',
+      'constraint private.pet_reports.pet_reports_pet_check',
       'constraint private.season_pass_milestones.season_pass_milestones_check',
       'constraint public.entitlements.entitlements_season_origin_check',
       'constraint public.gladiators.gladiators_look_pet_check',
@@ -377,6 +380,7 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     // Every list of pets (not of season rewards) names all six. 2.0.7 (SQL74 B): the price list's products name them all too, the coats
     // of all six among them.
     const petLists = ['constraint private.entitlement_products.entitlement_products_check',
+      'constraint private.game_info_audit.game_info_audit_pet_check', 'constraint private.pet_reports.pet_reports_pet_check',
       'constraint public.gladiators.gladiators_look_pet_check', 'constraint public.pet_words.pet_words_coat_check',
       'constraint public.pet_words.pet_words_pet_check', 'constraint public.trip_pets.trip_pets_coat_check',
       'constraint public.trip_pets.trip_pets_pet_check', 'function private.pet_coats', 'view public.owner_state'];
@@ -384,8 +388,9 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
       const { definition } = hound.find(row => row.name === name)!;
       expect(PET_IDS.filter(pet => !definition.includes(pet)), name).toEqual([]);
     }
-    // The look rules read that one list.
-    for (const name of ['private.project_character', 'public.set_looks', 'public.set_pet', 'private.record_trip_pet']) {
+    // The look rules read that one list, and so do report-pet and the owner's pets tab (SQL74 C).
+    for (const name of ['private.project_character', 'public.set_looks', 'public.set_pet', 'private.record_trip_pet', 'public.report_pet',
+      'public.owner_pets']) {
       expect(definitions.find(row => row.name === `function ${name}`)?.definition, name).toContain('private.pet_coats()');
     }
   });

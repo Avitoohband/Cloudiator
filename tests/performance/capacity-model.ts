@@ -179,6 +179,10 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // the player; and the pet each published trip took or left in camp (one row per expedition, Deep, dungeon or raid), removed with the
   // trip's replay by the seven-day retention pass (its activity's 90-day deletion cascades to any left).
   'public.pet_words': { retention: 'player' }, 'public.trip_pets': { retention: 'detail' },
+  // 2.0.7 (SQL74 C): pet reports, at most five sent per account a game day by hand and closed by an editor by hand, kept with the
+  // reporter and the reported gladiator; and one fox find per gladiator and UTC day it found the fox, kept with the gladiator (as
+  // private.season_pass_days).
+  'private.pet_reports': { retention: 'player' }, 'private.fox_finds': { retention: 'player' },
   // SQL36 section 7: verified PayPal events are kept 180 days. Refund/reversal markers stay permanently to block late grants.
   'private.payment_events': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
   'private.payment_reversals': { retention: 'permanent' },

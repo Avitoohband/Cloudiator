@@ -495,6 +495,36 @@ describe('the cats, the owl and the coats in the shop, and what a refund takes o
       { sku: 'winged-cat', provider: true }]);
   });
 
+  it('cancels an unpaid coat order once its pet is gone: the next reserve answers pet-needed and the capture step cancelled (SQL74 C)', async () => {
+    const owner = await fighter();
+    const status = async (id: string) => (await sql`select status from public.payment_orders where id=${id}`)[0].status;
+    await grant(sql, owner, 'winged-cat');
+    await grant(sql, owner, 'tabby-cat');
+    // An order still being made (no PayPal order yet), and one the buyer is approving at PayPal (open).
+    const made = await store.reserve(owner.id, 'coat:winged-cat:ink');
+    const approving = await store.reserve(owner.id, 'coat:tabby-cat:rose');
+    if (!made.ok || !approving.ok) throw Error('coat reservations refused');
+    expect(made.order.status).toBe('created');
+    const providerOrderId = randomUUID();
+    expect(await store.attach(approving.order.id, providerOrderId, `http://127.0.0.1:54399/checkoutnow?token=${providerOrderId}`)).toEqual({ ok: true });
+    expect(await status(approving.order.id)).toBe('open');
+    // Both pets go (the operator's revocation, as a refund): neither coat may be bought now.
+    await revoke(sql, owner, 'winged-cat');
+    await revoke(sql, owner, 'tabby-cat');
+    // Reserving again cancels the order being made and refuses, writing no new order.
+    expect(await store.reserve(owner.id, 'coat:winged-cat:ink')).toEqual({ ok: false, code: 'pet-needed' });
+    expect(await status(made.order.id)).toBe('cancelled');
+    // The capture step, the buyer's or the server's, cancels the open order instead of capturing it.
+    expect(await store.beginCapture(approving.order.id, owner.id)).toEqual({ status: 'cancelled' });
+    expect(await status(approving.order.id)).toBe('cancelled');
+    expect(await store.beginCapture(approving.order.id, null)).toEqual({ status: 'cancelled' });
+    expect(await store.reserve(owner.id, 'coat:tabby-cat:rose')).toEqual({ ok: false, code: 'pet-needed' });
+    // Nothing granted, and no other order written.
+    expect(await entitled(sql, owner)).toEqual([{ sku: 'tabby-cat', status: 'revoked' }, { sku: 'winged-cat', status: 'revoked' }]);
+    expect(await sql`select sku, status from public.payment_orders where owner_id=${owner.id} order by sku collate "C"`).toEqual([
+      { sku: 'coat:tabby-cat:rose', status: 'cancelled' }, { sku: 'coat:winged-cat:ink', status: 'cancelled' }]);
+  });
+
   it('a refunded cat comes off the gladiator and keeps its words and coats; the trip it took keeps its row; bought again, all come back', async () => {
     const owner = await fighter();
     const cat = await buy(owner, 'winged-cat');

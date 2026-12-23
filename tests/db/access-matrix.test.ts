@@ -203,6 +203,11 @@ const SERVICE_ROLE = [
   'column private.payment_events.audit_at_ms: UPDATE',
   'column private.payment_events.outcome_kind: UPDATE',
   'column private.payment_events.received_at_ms: UPDATE',
+  // 2.0.7 (SQL74 C): owner_pets closes a pet's open reports (when, how, and the words the editor saw); nothing else of a report changes.
+  'column private.pet_reports.closed_at_ms: UPDATE',
+  'column private.pet_reports.closed_lines: UPDATE',
+  'column private.pet_reports.closed_name: UPDATE',
+  'column private.pet_reports.outcome: UPDATE',
   'column private.raid_bookings.status: UPDATE',
   'column private.raid_bookings.version: UPDATE',
   'column private.raid_quest_progress.accepted_at_ms: UPDATE',
@@ -534,6 +539,8 @@ const SERVICE_ROLE = [
   'function public.edit_schedule(uuid, uuid, jsonb): EXECUTE',
   'function public.expedition_settlement_input(uuid, uuid): EXECUTE',
   'function public.fail_job(uuid, uuid, text): EXECUTE',
+  // 2.0.7 (SQL74 C): the command find-fox, backend only like claim_daily_reward.
+  'function public.find_fox(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command forge-upgrade, backend only like drink_stamina_potion.
   'function public.forge_upgrade(uuid, uuid, jsonb): EXECUTE',
   'function public.friend_spar_replay(uuid, uuid): EXECUTE',
@@ -551,6 +558,9 @@ const SERVICE_ROLE = [
   // (the allowlist is SQL's check); the MCP credential never.
   'function public.owner_codes(uuid, boolean, jsonb): EXECUTE',
   'function public.owner_notices(uuid, boolean, jsonb): EXECUTE',
+  // 2.0.7 (SQL74 C): the reported pets behind the game-info Edge function: a Game Info editor's list, clear and keep; the MCP
+  // credential never.
+  'function public.owner_pets(uuid, boolean, jsonb): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
   'function public.payment_orders_due(integer): EXECUTE',
   'function public.pve_roles_command(uuid, uuid, jsonb): EXECUTE',
@@ -565,6 +575,8 @@ const SERVICE_ROLE = [
   'function public.redeem_coupon(uuid, uuid, jsonb): EXECUTE',
   'function public.refresh_projections(): EXECUTE',
   'function public.renew_job(uuid, uuid): EXECUTE',
+  // 2.0.7 (SQL74 C): the command report-pet, backend only like send_feedback.
+  'function public.report_pet(uuid, uuid, jsonb): EXECUTE',
   'function public.reserve_payment_order(uuid, text): EXECUTE',
   // Patch 1.9 (M34, M36): the feedback actions behind the game-info Edge function: an editor's (the allowlist is SQL's check) or the
   // MCP credential's (list, mark read, suggest; never answer). M36 replaced M34's (uuid, jsonb) with the caller kind, as edit_game_info.
@@ -627,6 +639,8 @@ const SERVICE_ROLE = [
   'relation private.dungeon_runs: DELETE,INSERT,SELECT',
   'relation private.event_title_days: INSERT,SELECT',
   'relation private.expedition_plans: DELETE,INSERT,SELECT',
+  // 2.0.7 (SQL74 C): one fox find per gladiator and UTC day, inserted by find_fox and read back for its last prize.
+  'relation private.fox_finds: INSERT,SELECT',
   // S-01 (2.0, M38): each account's free-change budget (game day and count), upserted by private.charge_free_change.
   'relation private.free_changes: INSERT,SELECT,UPDATE',
   'relation private.friend_blocks: DELETE,INSERT,SELECT',
@@ -665,6 +679,8 @@ const SERVICE_ROLE = [
   'relation private.payment_provider_orders: INSERT,SELECT,UPDATE',
   'relation private.payment_reversals: INSERT,SELECT',
   'relation private.pending_build_preparations: DELETE,INSERT,SELECT,UPDATE',
+  // 2.0.7 (SQL74 C): the pet reports, inserted by report_pet and read and closed (the four columns above) by owner_pets.
+  'relation private.pet_reports: INSERT,SELECT',
   'relation private.pioneer_launch: SELECT',
   'relation private.pve_role_presets: INSERT,SELECT,UPDATE',
   'relation private.pve_role_progress: INSERT,SELECT,UPDATE',
@@ -1606,7 +1622,9 @@ describe('release access matrix', () => {
   it('keeps the 2.0.7 shop read backend-only and the pet refund trigger owner-only (2.0.7, SQL74 B)', async () => {
     const rows = await audit();
     for (const [fn, volatility] of [['public.supporter_shop_v4(uuid)', 's'], ['public.supporter_shop_v3(uuid)', 's'],
-      ['public.reserve_payment_order(uuid,text)', 'v'], ['public.redeem_coupon(uuid,uuid,jsonb)', 'v']] as const) {
+      ['public.reserve_payment_order(uuid,text)', 'v'], ['public.redeem_coupon(uuid,uuid,jsonb)', 'v'],
+      // SQL74 C: the capture step cancels an open coat order whose pet the account no longer owns.
+      ['public.begin_payment_capture(uuid,uuid)', 'v']] as const) {
       expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
         has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
         from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility, config: ['search_path=""'],
@@ -1615,6 +1633,34 @@ describe('release access matrix', () => {
     expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
       where p.oid=to_regprocedure('private.clear_revoked_pet()')`).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
     expect(rows.filter(r => r.section === 'function' && r.object === 'private.clear_revoked_pet()')).toEqual([]);
+  });
+
+  it('keeps the pet reports and the fox finds backend-only, read by no client, and the two commands and the owner tab backend-only (2.0.7, SQL74 C)', async () => {
+    const rows = await audit();
+    // Each table: row security on, one backend_only policy; the backend inserts and reads (and closes a report's four columns); no
+    // client role and no PUBLIC hold anything (pet_words and trip_pets are the readable ones).
+    for (const [table, privileges, updates] of [['private.pet_reports', ['INSERT', 'SELECT'], ['closed_at_ms', 'closed_lines', 'closed_name', 'outcome']],
+      ['private.fox_finds', ['INSERT', 'SELECT'], []]] as const) {
+      expect(lines(rows.filter(r => relationOf(r.object) === table)).map(l => l.split(' md5:')[0]), table).toEqual([
+        ...updates.map(column => `column ${table}.${column} service_role UPDATE`), `policy ${table}.backend_only service_role ALL permissive`,
+        ...privileges.map(p => `relation ${table} service_role ${p}`)]);
+      expect(await sql`select p.polname as name, p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using,
+        pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
+        where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
+      expect(OPEN, table).not.toContain(table.slice('private.'.length));
+    }
+    // A report's identity sequence is the owner's alone.
+    expect(rows.filter(r => r.section === 'sequence' && r.object.startsWith('private.pet_reports'))).toEqual([]);
+    // The commands and the owner tab: invoker, volatile (they read the clock), an empty search path, executable by the backend alone.
+    for (const fn of ['public.report_pet(uuid,uuid,jsonb)', 'public.find_fox(uuid,uuid,jsonb)', 'public.owner_pets(uuid,boolean,jsonb)']) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility: 'v', config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    }
+    // The Game Info audit trail still takes the backend's INSERT alone (Clear and Keep write their lines through it).
+    expect(lines(rows.filter(r => relationOf(r.object) === 'private.game_info_audit')).map(l => l.split(' md5:')[0])).toEqual([
+      'policy private.game_info_audit.backend_insert service_role INSERT permissive', 'relation private.game_info_audit service_role INSERT']);
   });
 
   it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {

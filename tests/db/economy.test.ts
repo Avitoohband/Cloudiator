@@ -118,8 +118,9 @@ async function reapply(source: string) {
  * drop, so its block closes the chain. SQL74 (M64, 2.0.7 pets) restates project_character, set_looks and owner_state (the six pets,
  * the pet's coat, the pet in camp, the pets' words), which SQL70's block rolls back; its section B restates reserve_payment_order
  * (pet-needed), which SQL57's block rolls back, and redeem_coupon (pet-needed) and supporter_shop_v2 (the new items hidden), which
- * SQL70's block rolls back; and receipted_command_kinds with set-pet, which the SQL64, SQL70 and SQL72 closes drop: the end of its
- * block closes the chain last. New tables, rollout metadata,
+ * SQL70's block rolls back; its section C restates begin_payment_capture (a coat order whose pet is gone is cancelled), which SQL49's
+ * block rolls back; and receipted_command_kinds with set-pet, report-pet and find-fox, which the SQL64, SQL70 and SQL72 closes drop:
+ * the end of its block closes the chain last. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -190,11 +191,12 @@ async function reapplyEconomy() {
     throw Error('SQL72 does not end its replay block with private.receipted_command_kinds and its ACL');
   }
   await reapply(giftKinds);
-  // SQL74 (M64, 2.0.7 pets) restates it with set-pet, which the SQL64, SQL70 and SQL72 closes above drop: the end of its replay block
-  // (the function and its ACL, nothing else) closes the chain last.
+  // SQL74 (M64, 2.0.7 pets) restates it with set-pet, report-pet and find-fox, which the SQL64, SQL70 and SQL72 closes above drop: the
+  // end of its replay block (the function and its ACL, nothing else) closes the chain last.
   const pets = readFileSync(new URL('74-pets-fox.sql', folder), 'utf8');
   const petKinds = pets.match(/\n(create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+?\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;)\r?\n-- END SQL74 RESTATEMENTS/)?.[1];
-  if (!petKinds || !petKinds.includes("'set-pet'") || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(petKinds)) {
+  if (!petKinds || !['set-pet', 'report-pet', 'find-fox'].every(kind => petKinds.includes(`'${kind}'`))
+    || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(petKinds)) {
     throw Error('SQL74 does not end its replay block with private.receipted_command_kinds and its ACL');
   }
   await reapply(petKinds);

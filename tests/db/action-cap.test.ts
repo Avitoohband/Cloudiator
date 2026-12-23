@@ -74,6 +74,8 @@ describe('the daily action cap (S-01 residual, SQL34 A1)', () => {
   it('lists exactly the receipted command kinds the Edge function serves (action cap)', async () => {
     const [{ kinds }] = await sql`select private.receipted_command_kinds() as kinds`;
     expect(kinds).toEqual([...RECEIPTED_KINDS].sort());
+    // 2.0.7 (SQL74): set-pet, report-pet and find-fox are charged like every receipted command.
+    for (const kind of ['set-pet', 'report-pet', 'find-fox']) expect(kinds, kind).toContain(kind);
     // The three receipt-less commands are never charged; every other served kind is.
     for (const kind of ['presence', 'read-message', 'see-notifications']) expect(kinds, kind).not.toContain(kind);
   });

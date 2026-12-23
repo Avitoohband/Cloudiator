@@ -526,11 +526,12 @@ describe('Game Info audit trail (S-06)', () => {
       and not t.tgisinternal`).toEqual([{ definition:
       'CREATE TRIGGER guard_frozen BEFORE DELETE OR UPDATE ON private.game_info_audit FOR EACH ROW EXECUTE FUNCTION private.guard_frozen()' }]);
     // Its columns: who, how, what and when, and a 32-byte digest; no column can hold a document or an answer. No foreign key: the trail
-    // outlives the accounts and the feedback it names.
+    // outlives the accounts and the feedback it names. 2.0.7 (SQL74 C): the gladiator and the pet a Clear or a Keep of reported pet words
+    // names (tests/db/pet-reports.test.ts), never the words.
     expect(await sql`select a.attname as name, format_type(a.atttypid, a.atttypmod) as type from pg_attribute a
       where a.attrelid='private.game_info_audit'::regclass and a.attnum>0 and not a.attisdropped order by a.attnum`).toEqual([['id', 'bigint'],
       ['at_ms', 'bigint'], ['actor', 'uuid'], ['mcp', 'boolean'], ['action', 'text'], ['tab', 'text'], ['version', 'integer'], ['feedback_id', 'bigint'],
-      ['digest', 'bytea']].map(([name, type]) => ({ name, type })));
+      ['digest', 'bytea'], ['gladiator_id', 'uuid'], ['pet', 'text']].map(([name, type]) => ({ name, type })));
     expect(await sql`select conname from pg_constraint where conrelid='private.game_info_audit'::regclass and contype='f'`).toEqual([]);
     // Its checks refuse a row that mixes the caller kinds, a save without its version, an answer without its item or on a document tab,
     // and a digest that is not 32 bytes (as the operator, rolled back).

@@ -1,6 +1,6 @@
 -- Cloudiator 2.0.7, SQL74 (M64): pets. Section A: each pet's own name, lines and coat, the pet that stays in camp, the pet each trip
 -- took, and the six pets in every look rule. Section B: the two cats, the owl and the 30 coats in the shop, and what a refund takes
--- off. Section C (pet reports and the fox) follows in Task 5 of the plan.
+-- off. Section C: pet reports for the owner, and the secret fox's daily prize.
 -- Reapplicable source. Committed M01-M63 are immutable; deploy only the separately generated migration M64.
 --
 -- Decisions. Design: docs/superpowers/specs/2026-12-22-2-0-7-pets-design.md (Avi, 22 Dec 2026); plan
@@ -51,6 +51,26 @@
 --     before any order, provider order, redemption or miss is written; public.supporter_shop_v2 hides the new items from the 2.0.3
 --     client as v3 does.
 --
+-- What (section C; plan Task 5, with the controller's rulings of 22 Dec: reports and finds are never readable by a client; one fox
+-- prize per gladiator and UTC day, read after the lock; a coat order whose pet is gone is cancelled before capture).
+-- C1. private.pet_reports: one row per report (reporter, gladiator, pet, the name and lines then, created), closed by an editor as
+--     cleared or kept with the words shown then; one open report per reporter, gladiator and pet. Backend only.
+-- C2. private.fox_finds: one row per gladiator and UTC day it found the fox (prize, the gold credited, receipt). Backend only.
+-- C3. private.game_info_audit gains the gladiator and the pet a Clear or a Keep names (tab pets, actions clear and keep), never the
+--     words.
+-- C4. public.report_pet(actor_id, operation_id, input): the command report-pet, {kind, operationId, gladiatorId, pet}. Refusals:
+--     invalid, not-found (no such gladiator), own-pet, nothing-to-report (no words, or the words an editor kept), already-reported (an
+--     open report of the same pet), daily-limit (5 a game day of 4 hours, as feedback), conflict. One report and one receipt.
+-- C5. public.owner_pets(actor_id, mcp, input): a Game Info editor only (never the MCP credential), as owner_notices: list (open pets,
+--     most reports first, with the words now, the owner's name and the count), clear and keep (close the open reports and write one
+--     audit line; clear also empties the name and lines and posts the owner the crew message). Conflict when already closed.
+-- C6. public.find_fox(actor_id, operation_id, input): the command find-fox, {kind, operationId}. One prize a UTC day (already-found),
+--     the day read after the account, gladiator, wallet and item locks; evenly among the kinds the last find was not; gold 20 x (1 +
+--     level / 10) rounded half up (wallets.money, counted toward no title), a potion placed or sold at its sale price, as the daily
+--     reward's supplies; one receipt, one find, and one ledger row (reason fox) when gold comes in.
+-- C7. In the replay block: public.begin_payment_capture and public.reserve_payment_order cancel an unpaid coat order whose pet the
+--     account no longer owns (the reserve then answers pet-needed); private.receipted_command_kinds gains report-pet and find-fox.
+--
 -- The public actor gains only two keys, both absent unless set: petCoat (an owned coat shown) and petInCamp (true while the shown
 -- trip's row says the pet stayed). Absent reads as the pet's own colors and "not in camp" (contracts/reads.ts PaidLooks), so a 2.0.6
 -- client ignores them and a world snapshot grows only where a pet wears a coat or stays home. Names and lines are read from
@@ -58,13 +78,18 @@
 --
 -- Release order: this database change first, then the Edge (game-command) that sends set-pet and serves read-supporter-shop version 4
 -- from supporter_shop_v4, then the client. The 2.0.6 client keeps working: its look readers ignore unknown keys, set_looks still
--- answers its pets as before, and its shop read (v3) shows none of the new items.
+-- answers its pets as before, and its shop read (v3) shows none of the new items. Section C adds two commands and an owner tab that
+-- only the 2.0.7 Edge functions call (report-pet and find-fox in game-command, the pets tab in game-info); nothing an older client
+-- reads changes.
 -- Relies on: 01-identity.sql (gladiators, operation_receipts), 02-build-schedule.sql (private.planning_now_ms), 03-activities-jobs.sql
 -- (public.activities), 14/15/24 (private.cleanup_history, the replay flip), 32-security-fixes.sql (private.charge_free_change),
 -- 40-season-pass.sql (private.owns_payment_look), 70-weapon-skins-dyes.sql (project_character, set_looks, owner_state: the latest
 -- sources) and 72-gifts.sql (receipted_command_kinds: the latest source), each restated in the replay block. Section B: 36-payments.sql
 -- (entitlements, paid_catalog, the payment outcome), 57-christmas-skins.sql (reserve_payment_order) and 70-weapon-skins-dyes.sql
--- (the two price-list CHECKs, redeem_coupon, supporter_shop_v2 and v3: the latest sources).
+-- (the two price-list CHECKs, redeem_coupon, supporter_shop_v2 and v3: the latest sources). Section C: 26-game-info.sql
+-- (private.game_info_editors), 28-feedback-buyback.sql (team replies in public.game_messages), 32-security-fixes.sql
+-- (private.game_info_audit), 34-items.sql (the action cap's receipt trigger), 49-crossovers.sql (begin_payment_capture: the latest
+-- source), 60-potion-stack.sql (private.place_daily_units), 73-notice-messages.sql (private.guard_team_reply).
 -- New tables: classed in tests/performance/capacity-model.ts; emptied by tests/fixtures/db.ts resetIdentity(); the replay block joins
 -- tests/db/economy.test.ts reapplyEconomy() and closes its chain last.
 -- Locks: ADD COLUMN on public.gladiators takes ACCESS EXCLUSIVE briefly (a constant default, no rewrite); the restated
@@ -72,6 +97,10 @@
 -- the account's advisory lock, then its gladiator (for no key update), and reads the clock after both. Section B: the two restated
 -- CHECKs read every row of private.entitlement_products and public.paid_catalog once; the trigger on public.entitlements takes
 -- SHARE ROW EXCLUSIVE briefly; the refund trigger runs inside the payment outcome's and the revocation's account and gladiator locks.
+-- Section C: the restated CHECKs on private.game_info_audit read its rows once (a few hundred). report-pet takes the reporter's advisory
+-- lock, then the pet's words row for share; owner_pets takes its one-editor advisory lock, then the words row for update, so a report
+-- and a Clear or Keep of the same pet run one after the other. find-fox takes the account's advisory lock, then the gladiator, its
+-- wallet and its items for update, and reads the clock after all of them.
 
 begin;
 
@@ -428,6 +457,281 @@ language sql stable security invoker set search_path='' as $$
 $$;
 revoke all on function public.supporter_shop_v4(uuid) from public,anon,authenticated;
 grant execute on function public.supporter_shop_v4(uuid) to service_role;
+
+-- C1. Pet reports: one row per report, with the words as they were then (name and lines; the coat is not words). An editor closes a
+-- pet's open reports through public.owner_pets as cleared or kept, keeping the words shown then (closed_name, closed_lines): words
+-- kept stay unreportable until they change. One open report per reporter, gladiator and pet. Backend only.
+create table if not exists private.pet_reports (
+  id bigint generated always as identity primary key,
+  reporter_id uuid not null references auth.users(id) on delete cascade,
+  gladiator_id uuid not null references public.gladiators(id) on delete cascade,
+  pet text not null,
+  name text,
+  lines jsonb not null,
+  created_at_ms bigint not null,
+  closed_at_ms bigint,
+  outcome text,
+  closed_name text,
+  closed_lines jsonb
+);
+create unique index if not exists pet_reports_one_open on private.pet_reports(reporter_id,gladiator_id,pet) where closed_at_ms is null;
+create index if not exists pet_reports_pet on private.pet_reports(gladiator_id,pet);
+create index if not exists pet_reports_reporter on private.pet_reports(reporter_id,created_at_ms);
+alter table private.pet_reports drop constraint if exists pet_reports_pet_check,
+  add constraint pet_reports_pet_check check (pet in ('camp-dog','ember-hound','christmas-deer','winged-cat','tabby-cat','owl'));
+alter table private.pet_reports drop constraint if exists pet_reports_words_check,
+  add constraint pet_reports_words_check check (jsonb_typeof(lines)='array' and (name is not null or lines<>'[]'::jsonb)
+    and (closed_lines is null or jsonb_typeof(closed_lines)='array'));
+alter table private.pet_reports drop constraint if exists pet_reports_created_at_ms_check,
+  add constraint pet_reports_created_at_ms_check check (created_at_ms>=0);
+alter table private.pet_reports drop constraint if exists pet_reports_closed_check,
+  add constraint pet_reports_closed_check check ((closed_at_ms is null)=(outcome is null) and (closed_at_ms is null)=(closed_lines is null)
+    and (closed_at_ms is not null or closed_name is null) and (closed_at_ms is null or closed_at_ms>=created_at_ms));
+alter table private.pet_reports drop constraint if exists pet_reports_outcome_check,
+  add constraint pet_reports_outcome_check check (outcome is null or outcome in ('cleared','kept'));
+alter table private.pet_reports enable row level security;
+revoke all on private.pet_reports from public,anon,authenticated,service_role;
+revoke all on sequence private.pet_reports_id_seq from public,anon,authenticated,service_role;
+grant select,insert on private.pet_reports to service_role;
+grant update(closed_at_ms,outcome,closed_name,closed_lines) on private.pet_reports to service_role;
+drop policy if exists backend_only on private.pet_reports;
+create policy backend_only on private.pet_reports for all to service_role using (true) with check (true);
+
+-- C2. The fox finds: one row per gladiator and UTC day it found the fox (game_day = floor(planning time / 86,400,000)), its prize, the
+-- gold it credited (the prize's gold, or a potion's sale price when the bag had no room; 0 for a potion placed) and its receipt.
+-- Backend only.
+create table if not exists private.fox_finds (
+  gladiator_id uuid not null references public.gladiators(id) on delete cascade,
+  game_day bigint not null,
+  prize text not null,
+  gold bigint not null,
+  receipt_id uuid not null unique references public.operation_receipts(receipt_id),
+  primary key (gladiator_id,game_day)
+);
+alter table private.fox_finds drop constraint if exists fox_finds_game_day_check,
+  add constraint fox_finds_game_day_check check (game_day>=0);
+alter table private.fox_finds drop constraint if exists fox_finds_prize_check,
+  add constraint fox_finds_prize_check check (prize in ('gold','stamina-potion','health-potion'));
+alter table private.fox_finds drop constraint if exists fox_finds_gold_check,
+  add constraint fox_finds_gold_check check (gold between 0 and 9007199254740991);
+alter table private.fox_finds enable row level security;
+revoke all on private.fox_finds from public,anon,authenticated,service_role;
+grant select,insert on private.fox_finds to service_role;
+drop policy if exists backend_only on private.fox_finds;
+create policy backend_only on private.fox_finds for all to service_role using (true) with check (true);
+
+-- C3. The Game Info audit trail (32-security-fixes.sql, S-06) also takes a line for each Clear and Keep of reported pet words: the tab
+-- pets, the gladiator and the pet it names (no foreign key, as the trail's other references) and a digest of the words then, never
+-- the words. The version check is restated for the two new actions (only a save and a publish carry a version, as before).
+alter table private.game_info_audit add column if not exists gladiator_id uuid;
+alter table private.game_info_audit add column if not exists pet text;
+alter table private.game_info_audit drop constraint if exists game_info_audit_action_check,
+  add constraint game_info_audit_action_check check (action in ('save','publish','answer','clear','keep'));
+alter table private.game_info_audit drop constraint if exists game_info_audit_tab_check,
+  add constraint game_info_audit_tab_check check (tab in ('wiki','future','feedback','pets'));
+alter table private.game_info_audit drop constraint if exists game_info_audit_answer_version_check,
+  drop constraint if exists game_info_audit_version_check,
+  add constraint game_info_audit_version_check check ((action in ('save','publish'))=(version is not null));
+alter table private.game_info_audit drop constraint if exists game_info_audit_pet_tab_check,
+  add constraint game_info_audit_pet_tab_check check ((action in ('clear','keep'))=(tab='pets'));
+alter table private.game_info_audit drop constraint if exists game_info_audit_pet_item_check,
+  add constraint game_info_audit_pet_item_check check ((action in ('clear','keep'))=(gladiator_id is not null)
+    and (gladiator_id is null)=(pet is null));
+alter table private.game_info_audit drop constraint if exists game_info_audit_pet_check,
+  add constraint game_info_audit_pet_check check (pet is null or pet in ('camp-dog','ember-hound','christmas-deer','winged-cat','tabby-cat','owl'));
+
+-- C4. report-pet: another player's pet words as they are now. Order: the receipt replay, the shape, the pet's gladiator, its owner,
+-- the words (held for share, so a Clear or Keep in progress finishes first), kept words, an open report of the same pet, then the
+-- reporter's five a game day (4 hours, as send_feedback), read after the locks. An account without a gladiator may report, as it may
+-- send feedback. A refusal writes nothing.
+create or replace function public.report_pet(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prior public.operation_receipts%rowtype; target public.gladiators%rowtype;
+  stored public.pet_words%rowtype; reporter_gladiator uuid; now_ms bigint; day_start bigint; receipt uuid:=gen_random_uuid(); result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=report_pet.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  -- Each term is true or false, never null (a null term would let the OR chain fall through).
+  if (select array_agg(k order by k collate "C") from jsonb_object_keys(c) k) is distinct from array['gladiatorId','kind','operationId','pet']
+    or c->>'kind' is distinct from 'report-pet' or c->>'operationId' is distinct from operation_id::text
+    or jsonb_typeof(c->'gladiatorId') is distinct from 'string'
+    or coalesce((c->>'gladiatorId') collate "C" !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',true)
+    or jsonb_typeof(c->'pet') is distinct from 'string' or not coalesce(private.pet_coats() ? (c->>'pet'),false) then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  select * into target from public.gladiators x where x.id=(c->>'gladiatorId')::uuid;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  if target.owner_id=actor_id then return jsonb_build_object('ok',false,'code','own-pet'); end if;
+  select * into stored from public.pet_words x where x.gladiator_id=target.id and x.pet=c->>'pet' for share;
+  if not found or (stored.name is null and stored.lines='[]'::jsonb) then
+    return jsonb_build_object('ok',false,'code','nothing-to-report');
+  end if;
+  if exists(select 1 from private.pet_reports r where r.gladiator_id=target.id and r.pet=stored.pet and r.outcome='kept'
+      and r.closed_name is not distinct from stored.name and r.closed_lines=stored.lines) then
+    return jsonb_build_object('ok',false,'code','nothing-to-report');
+  end if;
+  if exists(select 1 from private.pet_reports r where r.reporter_id=actor_id and r.gladiator_id=target.id and r.pet=stored.pet
+      and r.closed_at_ms is null) then
+    return jsonb_build_object('ok',false,'code','already-reported');
+  end if;
+  now_ms:=private.planning_now_ms();
+  day_start:=now_ms-now_ms%14400000;
+  if (select count(*) from private.pet_reports r where r.reporter_id=actor_id and r.created_at_ms>=day_start
+      and r.created_at_ms<day_start+14400000)>=5 then
+    return jsonb_build_object('ok',false,'code','daily-limit');
+  end if;
+  select x.id into reporter_gladiator from public.gladiators x where x.owner_id=actor_id;
+  insert into private.pet_reports(reporter_id,gladiator_id,pet,name,lines,created_at_ms)
+    values(actor_id,target.id,stored.pet,stored.name,stored.lines,now_ms);
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,'value',jsonb_build_object('reported',true));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,reporter_gladiator,c,sha256(convert_to(c::text,'UTF8')),result);
+  return result;
+end $$;
+revoke all on function public.report_pet(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.report_pet(uuid,uuid,jsonb) to service_role;
+
+-- C5. The owner's reported pets, behind the game-info Edge function: a Game Info editor, never the MCP credential, for every action
+-- (as public.owner_notices).
+--   {tab:'pets', action:'list'}: the pets with open reports, most reports first (then the pet reported first), at most 100, each with
+--     the words now, the owner's (gladiator's) name and the count. A listing writes no audit line.
+--   {tab:'pets', action:'clear'|'keep', gladiatorId, pet}: one editor at a time; the pet's words held for update; no open report is
+--     conflict when the pet was reported before, else not-found. Both close the open reports (cleared or kept, with the words shown now)
+--     and write one audit line (C3). Clear also empties the name and the lines (the coat stays) and, when there were words to remove,
+--     posts the owner one crew message (a team reply at planning time, which private.guard_team_reply admits). Clearing twice is a
+--     conflict and posts nothing.
+create or replace function public.owner_pets(actor_id uuid, mcp boolean, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare act text; target uuid; chosen text; stored public.pet_words%rowtype; had_words boolean; closed integer; now_ms bigint;
+  notice text:='The crew removed your pet''s name and lines because they don''t fit the camp. You can write new ones.';
+begin
+  if mcp is distinct from false or actor_id is null
+    or not exists(select 1 from private.game_info_editors e where e.user_id=actor_id) then
+    return '{"ok":false,"code":"forbidden"}'::jsonb;
+  end if;
+  if jsonb_typeof(input) is distinct from 'object' or input->'tab' is distinct from '"pets"'::jsonb
+    or jsonb_typeof(input->'action') is distinct from 'string' then
+    return '{"ok":false,"code":"invalid"}'::jsonb;
+  end if;
+  act:=input->>'action';
+
+  if act='list' then
+    if input-array['tab','action']<>'{}'::jsonb then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+    return jsonb_build_object('ok',true,'pets',coalesce((select jsonb_agg(jsonb_build_object('gladiatorId',o.gladiator_id,'pet',o.pet,
+        'ownerName',owner_row.name,'name',words.name,'lines',coalesce(words.lines,'[]'::jsonb),'reports',o.reports)
+        order by o.reports desc,o.first_id)
+      from (select r.gladiator_id,r.pet,count(*)::integer as reports,min(r.id) as first_id from private.pet_reports r
+        where r.closed_at_ms is null group by r.gladiator_id,r.pet order by count(*) desc,min(r.id) limit 100) o
+      join public.gladiators owner_row on owner_row.id=o.gladiator_id
+      left join public.pet_words words on words.gladiator_id=o.gladiator_id and words.pet=o.pet),'[]'::jsonb));
+  end if;
+
+  if act in ('clear','keep') then
+    if input-array['tab','action','gladiatorId','pet']<>'{}'::jsonb
+      or jsonb_typeof(input->'gladiatorId') is distinct from 'string'
+      or coalesce((input->>'gladiatorId') collate "C" !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',true)
+      or jsonb_typeof(input->'pet') is distinct from 'string' or not coalesce(private.pet_coats() ? (input->>'pet'),false) then
+      return '{"ok":false,"code":"invalid"}'::jsonb;
+    end if;
+    target:=(input->>'gladiatorId')::uuid;
+    chosen:=input->>'pet';
+    perform pg_advisory_xact_lock(hashtextextended('owner-pets',0));
+    select * into stored from public.pet_words x where x.gladiator_id=target and x.pet=chosen for update;
+    if not exists(select 1 from private.pet_reports r where r.gladiator_id=target and r.pet=chosen and r.closed_at_ms is null) then
+      if exists(select 1 from private.pet_reports r where r.gladiator_id=target and r.pet=chosen) then
+        return '{"ok":false,"code":"conflict"}'::jsonb;
+      end if;
+      return '{"ok":false,"code":"not-found"}'::jsonb;
+    end if;
+    now_ms:=private.planning_now_ms();
+    had_words:=stored.gladiator_id is not null and (stored.name is not null or stored.lines<>'[]'::jsonb);
+    update private.pet_reports r set closed_at_ms=greatest(r.created_at_ms,now_ms),
+      outcome=case act when 'clear' then 'cleared' else 'kept' end,closed_name=stored.name,closed_lines=coalesce(stored.lines,'[]'::jsonb)
+      where r.gladiator_id=target and r.pet=chosen and r.closed_at_ms is null;
+    get diagnostics closed=row_count;
+    if act='clear' and had_words then
+      update public.pet_words x set name=null,lines='[]'::jsonb,updated_at_ms=greatest(x.updated_at_ms,now_ms)
+        where x.gladiator_id=target and x.pet=chosen;
+      insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
+        select 'team-reply','Your pet''s name and lines',notice,jsonb_build_array(jsonb_build_object('p',notice)),now_ms,owner_row.owner_id
+        from public.gladiators owner_row where owner_row.id=target;
+    end if;
+    insert into private.game_info_audit(at_ms,actor,mcp,action,tab,gladiator_id,pet,digest)
+      values(floor(extract(epoch from clock_timestamp())*1000)::bigint,actor_id,false,act,'pets',target,chosen,
+        sha256(convert_to(jsonb_build_object('name',stored.name,'lines',coalesce(stored.lines,'[]'::jsonb))::text,'UTF8')));
+    return jsonb_build_object('ok',true,'outcome',case act when 'clear' then 'cleared' else 'kept' end,'reports',closed);
+  end if;
+
+  return '{"ok":false,"code":"invalid"}'::jsonb;
+end $$;
+revoke all on function public.owner_pets(uuid,boolean,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.owner_pets(uuid,boolean,jsonb) to service_role;
+
+-- C6. find-fox: the day's prize, as public.claim_daily_reward (58-winter-pass-daily-reward.sql) decides its day: the account's lock,
+-- the receipt replay, the shape, then the gladiator, its wallet and its items locked, and only then the clock (a find that waited
+-- across 00:00 UTC counts for the new day). One prize per gladiator and UTC day (already-found); the prize evenly among the kinds the
+-- last find was not (all three for the first find ever). Gold: the daily reward's fifth day at the gladiator's level, 20 x (1 + level
+-- / 10) rounded half up, as the domain's foxGold; reason fox counts toward no title. A potion: one unit on an open stack or in a free
+-- slot (private.place_daily_units), else sold at its sale price (stamina 8, health 6). One receipt and one find; one ledger row when
+-- gold comes in. A refusal writes nothing.
+create or replace function public.find_fox(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prior public.operation_receipts%rowtype; g public.gladiators%rowtype; w public.wallets%rowtype;
+  receipt uuid:=gen_random_uuid(); now_ms bigint; today bigint; last_prize text; candidates text[]; chosen text; level_gold bigint;
+  gold_paid bigint:=0; sold_for bigint:=0; result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=find_fox.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  if (select array_agg(k order by k collate "C") from jsonb_object_keys(c) k) is distinct from array['kind','operationId']
+    or c->>'kind' is distinct from 'find-fox' or c->>'operationId' is distinct from operation_id::text then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  select * into g from public.gladiators where owner_id=actor_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  select * into w from public.wallets where gladiator_id=g.id for update;
+  perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  now_ms:=private.planning_now_ms();
+  if g.processed_slot_index<now_ms/4800000 then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  today:=now_ms/86400000;
+  if exists(select 1 from private.fox_finds f where f.gladiator_id=g.id and f.game_day=today) then
+    return jsonb_build_object('ok',false,'code','already-found');
+  end if;
+  level_gold:=(20*(10+g.level)+5)/10;
+  -- The most a find can add (the gold, or the dearer potion sold) must fit under the largest safe integer.
+  if w.money::numeric+greatest(level_gold,8)>9007199254740991 then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  select f.prize into last_prize from private.fox_finds f where f.gladiator_id=g.id order by f.game_day desc limit 1;
+  candidates:=array(select k.prize from unnest(array['gold','stamina-potion','health-potion']) with ordinality k(prize,n)
+    where k.prize is distinct from last_prize order by k.n);
+  chosen:=candidates[1+floor(random()*cardinality(candidates))::integer];
+  if chosen='gold' then
+    gold_paid:=level_gold;
+  elsif private.place_daily_units(g.id,chosen,1)=1 then
+    sold_for:=case chosen when 'stamina-potion' then 8 else 6 end;
+  end if;
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,'value',jsonb_build_object('prize',chosen,'gold',gold_paid,'soldFor',sold_for));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  if gold_paid+sold_for>0 then
+    update public.wallets set money=money+gold_paid+sold_for where gladiator_id=g.id;
+    insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason) values(g.id,receipt,gold_paid+sold_for,0,'fox');
+  end if;
+  insert into private.fox_finds(gladiator_id,game_day,prize,gold,receipt_id) values(g.id,today,chosen,gold_paid+sold_for,receipt);
+  return result;
+end $$;
+revoke all on function public.find_fox(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.find_fox(uuid,uuid,jsonb) to service_role;
 
 -- BEGIN SQL74 RESTATEMENTS
 -- Latest source: 70-weapon-skins-dyes.sql (private.project_character). The public look's pet is one of the six (private.pet_coats)
@@ -804,7 +1108,8 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
   ) dyed;
 
 -- Latest source: 57-christmas-skins.sql (public.reserve_payment_order). 2.0.7: a coat without its pet is refused (pet-needed) before
--- any order or provider order is written. ACL as 36-payments.sql states it.
+-- any order or provider order is written; an unpaid coat order (created or open) whose pet the account no longer owns is cancelled
+-- first, so the reserve answers pet-needed instead of resuming it (section C). ACL as 36-payments.sql states it.
 create or replace function public.reserve_payment_order(actor_id uuid, sku text) returns jsonb
 language plpgsql volatile security invoker set search_path='' as $$
 declare c public.paid_catalog%rowtype; s public.payment_settings%rowtype; o public.payment_orders%rowtype; now_ms bigint;
@@ -849,7 +1154,8 @@ begin
   end if;
   if existing_order then
     if o.status in ('created','open') and (now_ms - o.created_at_ms > 10800000 or o.environment <> s.environment
-        or ((seasonal or timed_skin) and (o.amount_minor,o.currency) is distinct from (c.amount_minor,c.currency))) then
+        or ((seasonal or timed_skin) and (o.amount_minor,o.currency) is distinct from (c.amount_minor,c.currency))
+        or (starts_with(c.sku,'coat:') and not private.owns_payment_look(reserve_payment_order.actor_id,split_part(c.sku,':',2)))) then
       update public.payment_orders x set status='cancelled', updated_at_ms=greatest(x.updated_at_ms,now_ms),
         closed_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
     else
@@ -894,6 +1200,96 @@ begin
 end $$;
 revoke all on function public.reserve_payment_order(uuid,text) from public,anon,authenticated;
 grant execute on function public.reserve_payment_order(uuid,text) to service_role;
+
+-- Latest source: 49-crossovers.sql (public.begin_payment_capture), unchanged but for one more reason to cancel an open order before
+-- capture (section C): a coat whose pet the account no longer owns (refunded or revoked since the order was made), as
+-- reserve_payment_order refuses a new one (pet-needed). An order already capturing is left to settle. ACL as 36-payments.sql states it.
+create or replace function public.begin_payment_capture(order_id uuid, actor_id uuid default null) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare account uuid; o public.payment_orders%rowtype; p private.payment_provider_orders%rowtype; now_ms bigint; seasonal boolean; guard_end timestamptz;
+  timed_skin boolean; sale_at timestamptz; refusal text;
+begin
+  select x.owner_id into account from public.payment_orders x where x.id=begin_payment_capture.order_id;
+  if not found or (begin_payment_capture.actor_id is not null and account <> begin_payment_capture.actor_id) then
+    return jsonb_build_object('ok',false,'code','not-found');
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(account::text,0));
+  select * into o from public.payment_orders x where x.id=begin_payment_capture.order_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  seasonal:=left(o.sku,12)='season-pass-';
+  timed_skin:=private.is_event_skin_sku(o.sku);
+  if o.environment is distinct from (select s.environment from public.payment_settings s where s.singleton)
+    or (o.status <> 'open' and not ((seasonal or timed_skin) and o.status='capturing' and begin_payment_capture.actor_id is null)) then
+    return jsonb_build_object('status',o.status);
+  end if;
+  -- A coupon can grant while capture is in progress. If PayPal reopens the order, check ownership again before another capture.
+  -- bag_slots_committed counts capturing and pending orders, so this open order is not included.
+  if o.status='open' and ((case when o.sku='bag-slots' then private.bag_slots_committed(account)>=(
+      select catalog.max_per_account from public.paid_catalog catalog where catalog.sku=o.sku)
+    else exists(select 1 from public.entitlements e where e.owner_id=account and e.sku=o.sku and e.status='active') end)
+    or ((seasonal or timed_skin) and (
+      not exists(select 1 from public.paid_catalog catalog_row where catalog_row.sku=o.sku
+        and catalog_row.amount_minor=o.amount_minor and catalog_row.currency=o.currency)
+      or exists(select 1 from public.payment_orders related_order where related_order.owner_id=account
+        and related_order.sku=o.sku and related_order.environment=o.environment and related_order.status='review')))
+    or (starts_with(o.sku,'coat:') and not private.owns_payment_look(account,split_part(o.sku,':',2)))) then
+    now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+    update public.payment_orders x set status='cancelled',updated_at_ms=greatest(x.updated_at_ms,now_ms),
+      closed_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
+    return jsonb_build_object('status','cancelled');
+  end if;
+  select * into p from private.payment_provider_orders x where x.order_id=o.id for update;
+  if p.provider_order_id is null then raise exception 'payable order % has no provider order', o.id; end if;
+  if timed_skin then
+    perform pg_advisory_xact_lock_shared(hashtextextended('cloudiator-cosmetic-events',0));
+    sale_at:=private.cosmetic_event_now();
+    refusal:=private.event_sale_refusal(p.cosmetic_event_id,sale_at);
+    if refusal<>'allowed' then
+      if o.status='capturing' then return jsonb_build_object('status','capturing'); end if;
+      if refusal='expired' then
+        now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+        update private.payment_provider_orders x set event_expired=true where x.order_id=o.id;
+        update public.payment_orders x set status='cancelled',updated_at_ms=greatest(x.updated_at_ms,now_ms),
+          closed_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
+        return jsonb_build_object('status','cancelled');
+      end if;
+      return jsonb_build_object('ok',false,'code',refusal);
+    end if;
+    if o.status='capturing' and p.event_capture_authorized_at_ms is null then
+      return jsonb_build_object('status','capturing');
+    end if;
+    if p.event_capture_authorized_at_ms is null then
+      update private.payment_provider_orders x
+        set event_capture_authorized_at_ms=floor(extract(epoch from sale_at)*1000)::bigint where x.order_id=o.id;
+    end if;
+    if o.status='capturing' then
+      return jsonb_build_object('status','capturing','providerOrderId',p.provider_order_id,'captureKey',p.capture_key,
+        'amountMinor',o.amount_minor,'currency',o.currency);
+    end if;
+  end if;
+  if seasonal then
+    select season.claims_end_at into guard_end from private.season_passes season where season.access_sku=o.sku and season.status<>'draft';
+    if guard_end is null or private.season_pass_now()>=guard_end then
+      if o.status='open' then
+        now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+        update public.payment_orders x set status='cancelled',updated_at_ms=greatest(x.updated_at_ms,now_ms),
+          closed_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
+        return jsonb_build_object('status','cancelled');
+      end if;
+      return jsonb_build_object('status',o.status);
+    end if;
+    if o.status='capturing' then
+      return jsonb_build_object('status','capturing','providerOrderId',p.provider_order_id,'captureKey',p.capture_key,
+        'amountMinor',o.amount_minor,'currency',o.currency);
+    end if;
+  end if;
+  now_ms := floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  update public.payment_orders x set status='capturing', updated_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
+  return jsonb_build_object('providerOrderId',p.provider_order_id,'captureKey',p.capture_key,'amountMinor',o.amount_minor,
+    'currency',o.currency);
+end $$;
+revoke all on function public.begin_payment_capture(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.begin_payment_capture(uuid,uuid) to service_role;
 
 -- Latest source: 70-weapon-skins-dyes.sql (public.redeem_coupon). 2.0.7: a coat code without its pet is refused (pet-needed), using
 -- nothing. ACL as 65-codes-season-rewards.sql states it.
@@ -1034,17 +1430,18 @@ language sql stable security invoker set search_path='' as $$
     where $1 is not null
 $$;
 
--- The daily action cap counts set-pet (SQL34 A1: tests/db/action-cap.test.ts keeps this list equal to the Edge function's
--- RECEIPTED_KINDS). Restated from its latest source, 72-gifts.sql, with set-pet added in its sorted place; nothing else changes. Its ACL
--- is restated as 34-items.sql and 36-payments.sql grant it.
+-- The daily action cap counts set-pet, report-pet and find-fox (SQL34 A1: tests/db/action-cap.test.ts keeps this list equal to the Edge
+-- function's RECEIPTED_KINDS). Restated from its latest source, 72-gifts.sql, with the three added in their sorted places; nothing else
+-- changes. Its ACL is restated as 34-items.sql and 36-payments.sql grant it.
 create or replace function private.receipted_command_kinds() returns text[]
 language sql immutable security invoker set search_path='' as $$
   select array['accept-quest','answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-dye','buy-listing','buy-shop',
     'cancel-build','cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-raid','cancel-spar-invite',
     'change-appearance','claim-daily-reward','claim-gift','claim-season-day','claim-season-reward','claim-welcome-gift',
     'create-character','create-dungeon-party','create-listing','decline-home-invite',
-    'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','finish-quest','forge-upgrade',
-    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','plan-solo-raid','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
+    'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','find-fox','finish-quest','forge-upgrade',
+    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','plan-solo-raid','queue-build','redeem-coupon','remove-friend','report-pet',
+    'respond-to-friend-request',
     'respond-to-spar-invite','revoke-home-invite','salvage-item','save-pve-role','save-rotation','sell-item','send-feedback','send-friend-request','send-home-invite',
     'send-spar-invite','set-auto-stamina-potions','set-day-override','set-home-invitations','set-looks','set-pet','set-rotation-enabled','set-tournament-opt-in','unblock-player','upgrade-home','use-dye','wear-title']::text[]
 $$;

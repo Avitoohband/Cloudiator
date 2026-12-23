@@ -148,10 +148,40 @@ export function petRefusal(kind: PetCommand['kind'], code: string): string {
   if (code === 'invalid') return 'Its name or a line was not accepted. Change it and try again.';
   return PET_NOT_SAVED;
 }
+/** A pet's kind as a sentence says it, after "your" or "the": "camp dog", "owl", but "Christmas deer" (a proper noun keeps its capital). */
+const PROPER: ReadonlySet<PetId> = new Set<PetId>(['christmas-deer']);
+export const petKind = (pet: PetId): string => PROPER.has(pet) ? PET_NAMES[pet] : PET_NAMES[pet].toLowerCase();
+
 /** When `set-looks` went through and `set-pet` did not: the pet is worn, its words are not saved (and why, when the server said). */
 export function wornNotSaved(pet: PetId, code: string): string {
   const reason = petRefusal('set-pet', code);
-  return `Your ${PET_NAMES[pet].toLowerCase()} is worn, but its name and lines were not saved. ${reason === PET_NOT_SAVED ? 'Try again.' : reason}`;
+  return `Your ${petKind(pet)} is worn, but its name and lines were not saved. ${reason === PET_NOT_SAVED ? 'Try again.' : reason}`;
+}
+
+/** The preview: the mockup's 96 x 84 box of grass, each pet at twice its 64 px frames with its feet (every pet's anchor, 32,58) at 48,76. */
+export const PREVIEW_BOX = { width: 96, height: 84 } as const;
+const PREVIEW_FEET = { x: 48, y: 76 }, PET_ANCHOR = { x: 32, y: 58 }, PREVIEW_SCALE = 2;
+type Bounds = readonly [x0: number, y0: number, x1: number, y1: number];
+/**
+ * Each pet's drawn bounds in its 64 x 64 frames, [x0, x1) by [y0, y1), over every frame the preview shows (idle, sit and walk to the
+ * south-east, in every coat). tests/features/pet-editor.test.ts measures them in the atlases, so art that grows a pet fails there first.
+ */
+export const PET_BOUNDS: Readonly<Record<PetId, Bounds>> = {
+  'camp-dog': [9, 33, 51, 59], 'ember-hound': [13, 33, 51, 59], 'christmas-deer': [11, 8, 53, 59],
+  'winged-cat': [6, 23, 51, 59], 'tabby-cat': [6, 27, 51, 59], owl: [15, 21, 47, 59],
+};
+/**
+ * Where the preview draws a pet's frame (its top-left corner in the box, whole px) and at what size: twice size with the feet at the
+ * mockup's place; a pet that would reach past an edge moves in just enough (the cats' tails), and one too big for the box at twice size
+ * is drawn smaller, in half steps (the Christmas deer's antlers: 1.5).
+ */
+export function previewFit([x0, y0, x1, y1]: Bounds): { scale: number; left: number; top: number } {
+  const { width, height } = PREVIEW_BOX;
+  const scale = Math.min(PREVIEW_SCALE, Math.floor(Math.min(width / (x1 - x0), height / (y1 - y0)) * 2) / 2);
+  const within = (want: number, low: number, high: number) => Math.min(Math.max(want, Math.ceil(low)), Math.floor(high));
+  const feetX = within(PREVIEW_FEET.x, (PET_ANCHOR.x - x0) * scale, width - (x1 - PET_ANCHOR.x) * scale);
+  const feetY = within(PREVIEW_FEET.y, (PET_ANCHOR.y - y0) * scale, height - (y1 - PET_ANCHOR.y) * scale);
+  return { scale, left: feetX - PET_ANCHOR.x * scale, top: feetY - PET_ANCHOR.y * scale };
 }
 /** What the fixture preview says: it takes no commands. */
 export const PET_PREVIEW = 'Pet changes are unavailable in this preview. Your pet is unchanged.';

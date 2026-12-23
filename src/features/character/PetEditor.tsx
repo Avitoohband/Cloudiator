@@ -15,8 +15,8 @@ import type { ShopTab } from '../supporter/shop-tabs';
 import { useReducedMotion } from './LookPreview';
 import { looksFor } from './looks';
 import {
-  characters, checkDraft, COAT_PRICE, coatChoices, coatLine, defaultPet, draftOf, LINE_MAX, NAME_MAX, ownsCoat, ownsPet, petCards, petRefusal, petSave,
-  PET_PREVIEW, PET_PRICE, pruneEdits, refreshPetWords, savedWords, withAttempt, wornNotSaved,
+  characters, checkDraft, COAT_PRICE, coatChoices, coatLine, defaultPet, draftOf, LINE_MAX, NAME_MAX, ownsCoat, ownsPet, PET_BOUNDS, petCards, petKind,
+  petRefusal, petSave, PET_PREVIEW, PET_PRICE, previewFit, pruneEdits, refreshPetWords, savedWords, withAttempt, wornNotSaved,
   type PetCommand, type PetDraft, type PetSave, type PetWordsMemory,
 } from './pet-editor';
 import styles from './PetEditor.module.css';
@@ -27,7 +27,10 @@ const ACTIONS = ['idle', 'sit', 'walk'] as const;
 /** How long the preview shows each of the three actions, as the mockup. */
 const PHASE_MS = 2600;
 
-/** The pet as the camp draws it, on a patch of grass: idle, sitting, then walking, each for 2.6 s; one still frame under reduced motion. */
+/**
+ * The pet as the camp draws it, on a patch of grass: idle, sitting, then walking, each for 2.6 s; one still frame under reduced motion. Each
+ * pet is drawn whole (`previewFit`): the Christmas deer smaller, the cats a little to the right.
+ */
 function PetPreview({ pet, coat }: { pet: PetId; coat: string | null }) {
   const reduced = useReducedMotion();
   const [at, setAt] = useState<{ action: (typeof ACTIONS)[number]; frame: number }>({ action: 'idle', frame: 0 });
@@ -49,8 +52,11 @@ function PetPreview({ pet, coat }: { pet: PetId; coat: string | null }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [pet, coat, reduced]);
-  return <div className={styles.preview} data-pet-preview={pet} data-motion={reduced ? 'still' : 'animated'} aria-hidden="true">
-    <PetSprite pet={pet} coat={coat} action={at.action} frame={at.frame} scale={2} className={styles.previewSprite} />
+  const fit = previewFit(PET_BOUNDS[pet]);
+  return <div className={styles.preview} data-pet-preview={pet} data-scale={fit.scale} data-motion={reduced ? 'still' : 'animated'} aria-hidden="true">
+    <span className={styles.previewSprite} style={{ left: fit.left, top: fit.top }}>
+      <PetSprite pet={pet} coat={coat} action={at.action} frame={at.frame} scale={fit.scale} className={styles.previewFrame} />
+    </span>
   </div>;
 }
 
@@ -95,7 +101,7 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
   }
 
   const owned = owner.looks?.owned ?? [];
-  const name = PET_NAMES[chosen], kind = name.toLowerCase();
+  const name = PET_NAMES[chosen], kind = petKind(chosen);
   const saved = owner.looks?.pets?.[chosen];
   const draft = edits[chosen] ?? draftOf(saved);
   const savedStays = owner.looks?.petStays === true, stays = staysEdit ?? savedStays;
@@ -112,7 +118,7 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
   const choose = (pet: PetId) => {
     setChosen(pet); setStatus(''); setError(''); setShown(count => count + 1);
     // Nothing is worn until Save: the words say so (the cards and the heading are not live regions).
-    const shownKind = PET_NAMES[pet].toLowerCase();
+    const shownKind = petKind(pet);
     setAnnounce(pet === wornPet ? `Showing your ${shownKind}.` : ownsPet(pet, owned) ? `Showing the ${shownKind}. Save to wear it.`
       : `Showing the ${shownKind}. You are only trying it on.`);
   };

@@ -226,12 +226,23 @@ test.describe('My gladiator › Cosmetics › Pets', () => {
     const editor = await openPets(page);
     await expect(editor.locator('[data-pet-card="owl"]')).toContainText('New · $3.99');
     const dialog = editor.locator('xpath=ancestor::*[@role="dialog"][1]');
+    // A proper noun keeps its capital (fix round 1); the deer is drawn smaller so its antlers stay in the box.
+    await editor.getByRole('button', { name: 'Try it on, Christmas deer', exact: true }).click();
+    await expect(editor.getByRole('heading', { name: 'Your Christmas deer', exact: true })).toBeFocused();
+    await expect(editor.locator('[data-pet-announce]')).toHaveText('Showing the Christmas deer. You are only trying it on.');
+    await expect(editor.locator('[data-pet-preview="christmas-deer"]')).toHaveAttribute('data-scale', '1.5');
     if (info.project.name !== 'mobile' && process.env.TASK_SHOTS) {
-      // For review: the tallest pet, the deer, in the same preview (the mockup's 96 x 84 box at twice size).
-      await editor.getByRole('button', { name: 'Try it on, Christmas deer', exact: true }).click();
-      await expect(editor.locator('[data-pet-preview="christmas-deer"]')).toBeVisible();
+      // For review: every pet in the preview (each whole), and the deer and a cat in the whole screen.
       await editor.evaluate(el => el.scrollIntoView({ block: 'start' }));
       await captureTaskShot(dialog, 'pets-deer-desktop.png');
+      for (const pet of ['camp-dog', 'ember-hound', 'christmas-deer', 'winged-cat', 'tabby-cat', 'owl']) {
+        const card = editor.locator(`[data-pet-card="${pet}"]`);
+        if (await card.getByRole('button').count()) await card.getByRole('button').click();
+        const preview = editor.locator(`[data-pet-preview="${pet}"]`);
+        await expect(preview.locator('[data-pet-art]')).toHaveCSS('background-image', /url/);
+        await captureTaskShot(preview, `preview-${pet}.png`);
+        if (pet === 'winged-cat') { await editor.evaluate(el => el.scrollIntoView({ block: 'start' })); await captureTaskShot(dialog, 'pets-cat-desktop.png'); }
+      }
     }
     await editor.getByRole('button', { name: 'Try it on, Owl', exact: true }).click();
     await expect(editor.getByRole('heading', { name: 'Your owl' })).toBeFocused();

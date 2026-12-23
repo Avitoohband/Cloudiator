@@ -18,7 +18,9 @@
 .head { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; }
 .preview { position: relative; width: 96px; height: 84px; overflow: hidden; border-radius: 8px; background: #6d9a4b; image-rendering: pixelated; }
 /* The pet at twice its art, its feet (the frame's anchor 32, 58) at 48, 76 of the patch. */
-.previewSprite { position: absolute; left: -16px; top: -40px; background-repeat: no-repeat; image-rendering: pixelated; }
+/* The frame's corner, placed per pet by `previewFit` (twice size at -16,-40 when the pet fits there, as the mockup). */
+.previewSprite { position: absolute; display: block; line-height: 0; }
+.previewFrame { display: block; background-repeat: no-repeat; image-rendering: pixelated; }
 
 .field { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .label { margin: 0 0 6px; padding: 0; color: #f1e7d3; font-size: 13.5px; font-weight: 700; }

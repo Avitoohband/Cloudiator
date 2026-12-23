@@ -1,14 +1,20 @@
 // Patch 2.0.7 Task 9: the Pets screen (My gladiator › Cosmetics › Pets) and its save order. The approved mockup's screen 1
 // (logs/pets-20261222/pet-mockup.html, outside the repo) gives the copy.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { OwnerState } from '@contracts/reads';
-import type { PetWords } from '@domain/pets';
+import { PET_COATS, PET_IDS, type PetWords } from '@domain/pets';
+import { decodePng } from '../../assets/source/tools/png.mjs';
+import manifest from '../../public/assets/manifest.json';
+import owlAtlas from '../../public/assets/actors/owl.json';
+import petsAtlas from '../../public/assets/actors/pets.json';
 import { createPetWords, type PetRef } from '../../src/lib/api/pets';
 import {
-  checkDraft, coatChoices, coatLine, defaultPet, draftOf, petCards, petRefusal, petSave, pruneEdits, refreshPetWords, savedWords, withAttempt,
-  wornNotSaved, type PetSave,
+  checkDraft, coatChoices, coatLine, defaultPet, draftOf, PET_BOUNDS, petCards, petKind, petRefusal, petSave, PREVIEW_BOX, previewFit, pruneEdits,
+  refreshPetWords, savedWords, withAttempt, wornNotSaved, type PetSave,
 } from '../../src/features/character/pet-editor';
 import { PetEditor } from '../../src/features/character/PetEditor';
 import { CosmeticsTab } from '../../src/features/character/CosmeticsTab';
@@ -16,7 +22,7 @@ import { CodeArt } from '../../src/features/game-info/CodesTab';
 import { codeEntry } from '../../src/features/game-info/owner-codes';
 import { ShowoffCard, showoffLooksOf } from '../../src/features/showoff/ShowoffCard';
 import { looksText } from '../../src/features/showoff/showoff-text';
-import { PetArt } from '../../src/features/shops/ShopArt';
+import { PetArt, petLoopFor } from '../../src/features/shops/ShopArt';
 import { checkoutError, couponError, pendingText } from '../../src/features/supporter/supporter-text';
 import type { ProfileRead } from '../../src/lib/api/reads';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
@@ -61,6 +67,11 @@ describe('a refused save, in player words', () => {
     expect(wornNotSaved('winged-cat', 'unavailable')).toBe('Your winged cat is worn, but its name and lines were not saved. Try again.');
     expect(wornNotSaved('owl', 'daily-limit')).toBe('Your owl is worn, but its name and lines were not saved. Too many changes today. Try again tomorrow.');
     expect(wornNotSaved('tabby-cat', 'not-owned')).toBe('Your tabby cat is worn, but its name and lines were not saved. This pet or coat is no longer yours.');
+    // A proper noun keeps its capital (fix round 1).
+    expect(wornNotSaved('christmas-deer', 'unavailable')).toBe('Your Christmas deer is worn, but its name and lines were not saved. Try again.');
+  });
+  it('writes a pet\'s kind as in a sentence: common nouns in lower case, Christmas with its capital (fix round 1)', () => {
+    expect(PET_IDS.map(petKind)).toEqual(['camp dog', 'ember hound', 'Christmas deer', 'winged cat', 'tabby cat', 'owl']);
   });
   it('names each refusal', () => {
     expect(petRefusal('set-looks', 'invalid')).toBe('This pet is no longer yours. Choose another pet.');
@@ -198,10 +209,56 @@ describe('the Pets screen (approved mockup, screen 1)', () => {
     // The worn pet when it is the one shown: the mark only.
     expect(render({ owner: owner({ owned: ['camp-dog'], pet: 'camp-dog' }) })).not.toContain('Wearing, Camp dog: show it');
   });
+  it('names a Christmas deer with its capital in the heading (fix round 1)', () => {
+    const html = render({ owner: owner({ owned: ['camp-dog'], pet: 'camp-dog' }), initialPet: 'christmas-deer' });
+    expect(html).toMatch(/<h5[^>]*>Your Christmas deer<\/h5>/);
+  });
   it('is the Pets chip of Cosmetics', () => {
     const html = renderToStaticMarkup(createElement(CosmeticsTab, { owner: mine, send: async () => ({ ok: true as const, value: null }), openShop() {}, initialFilter: 'pet' }));
     expect(html).toContain('data-pet-editor=""');
     expect(renderToStaticMarkup(createElement(CosmeticsTab, { owner: mine, send: async () => ({ ok: true as const, value: null }), openShop() {} }))).not.toContain('data-pet-editor=""');
+  });
+});
+
+describe('the preview shows every pet whole (fix round 1)', () => {
+  // The drawn bounds of every frame the preview can show (idle, sit and walk to the south-east, in every coat), measured in the atlases.
+  const atlases = { pets: petsAtlas, owl: owlAtlas } as Record<string, { frames: Record<string, { frame: { x: number; y: number; w: number; h: number } }> }>;
+  const images = new Map<string, { width: number; rgba: Uint8Array }>();
+  const image = (name: string) => {
+    if (!images.has(name)) images.set(name, decodePng(readFileSync(join(process.cwd(), 'public/assets', (manifest.atlases as Record<string, { image: string }>)[name].image))));
+    return images.get(name)!;
+  };
+  const drawn = (pet: (typeof PET_IDS)[number]) => {
+    const box = [64, 64, 0, 0];
+    for (const coat of [null, ...Object.keys(PET_COATS[pet])]) for (const action of ['idle', 'sit', 'walk'] as const) {
+      const loop = petLoopFor(pet, coat, action)!;
+      const { width, rgba } = image(loop.atlas);
+      for (const name of new Set(loop.frames)) {
+        const rect = atlases[loop.atlas].frames[name].frame;
+        for (let y = 0; y < rect.h; y++) for (let x = 0; x < rect.w; x++) {
+          if (rgba[((rect.y + y) * width + rect.x + x) * 4 + 3] === 0) continue;
+          box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x + 1); box[3] = Math.max(box[3], y + 1);
+        }
+      }
+    }
+    return box;
+  };
+  it('knows each pet\'s drawn bounds as the atlases have them', () => {
+    for (const pet of PET_IDS) expect([pet, drawn(pet)]).toEqual([pet, [...PET_BOUNDS[pet]]]);
+    // The fit places every pet by the one anchor its record gives.
+    expect(manifest.pets.map(pet => [pet.id, pet.anchor])).toEqual(PET_IDS.map(pet => [pet, { x: 32, y: 58 }]));
+  });
+  it('keeps every pet inside the 96 x 84 box, at twice size and the mockup\'s place when it fits there', () => {
+    for (const pet of PET_IDS) {
+      const [x0, y0, x1, y1] = PET_BOUNDS[pet], { scale, left, top } = previewFit(PET_BOUNDS[pet]);
+      expect([pet, left + x0 * scale >= 0, left + x1 * scale <= PREVIEW_BOX.width, top + y0 * scale >= 0, top + y1 * scale <= PREVIEW_BOX.height])
+        .toEqual([pet, true, true, true, true]);
+      expect(Number.isInteger(left) && Number.isInteger(top)).toBe(true);
+    }
+    for (const pet of ['camp-dog', 'ember-hound', 'owl'] as const) expect(previewFit(PET_BOUNDS[pet])).toEqual({ scale: 2, left: -16, top: -40 });
+    // The cats move 4 px right at twice size; the deer's antlers need a smaller size.
+    expect(previewFit(PET_BOUNDS['winged-cat'])).toEqual({ scale: 2, left: -12, top: -40 });
+    expect(previewFit(PET_BOUNDS['christmas-deer'])).toEqual({ scale: 1.5, left: 0, top: -11 });
   });
 });
 

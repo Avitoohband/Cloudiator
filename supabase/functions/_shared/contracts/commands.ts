@@ -58,12 +58,19 @@ export type Equipment = Record<EquipmentSlot, string | null>;
  * refusal too; a replay, presence, a read mark and a free change that changes nothing do not). Nothing is written, so the same
  * operation may be sent again on the next game day. Any receipted command may answer it; the free changes keep their own 200 a game
  * day (`daily-limit`).
+ *
+ * 2.0.7 (SQL74, M64), each HTTP 409 with nothing written: `not-owned` (set-pet: the pet or the coat is not the account's), `pet-needed`
+ * (a coat whose pet the account does not own: a checkout or a code for it; the coat is not sold), `own-pet` (report-pet: the reporter's
+ * own pet), `nothing-to-report` (report-pet: the pet has no words, or an editor kept these words), `already-reported` (report-pet: the
+ * reporter's report of that pet is still open) and `already-found` (find-fox: the gladiator found the fox in this UTC day). set-pet is a
+ * free change (`daily-limit` over the day's 200); report-pet allows 5 reports a game day (`daily-limit`).
  */
 export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'processing' | 'insufficient-funds' | 'inventory-full' | 'sold' | 'expired' | 'not-found' | 'rate-limited' | 'unavailable' | 'daily-limit'
   | 'level-required' | 'action-limit' | 'owned' | 'redeemed' | 'paused' | 'coupon-wrong-code-limit'
   | 'player-unavailable' | 'friends-full' | 'requests-full' | 'replay-expired'
   | 'already-in-party' | 'afternoon-started' | 'tournament-conflict' | 'raid-cleared' | 'raid-attempts-used'
-  | 'trophy-unavailable' | 'invite-limit' | 'invite-pair-limit' | 'invite-open-limit' | 'disabled';
+  | 'trophy-unavailable' | 'invite-limit' | 'invite-pair-limit' | 'invite-open-limit' | 'disabled'
+  | 'not-owned' | 'pet-needed' | 'own-pet' | 'nothing-to-report' | 'already-reported' | 'already-found';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 /**
  * The answer to a free change (wear-title, change-appearance, set-tournament-opt-in, set-looks; S-01, 2.0): a command result, or, when the
@@ -215,6 +222,7 @@ export type BuyBagSlotsCommand = Extract<GameCommand, { kind: 'buy-bag-slots' }>
 export type RedeemCouponCommand = Extract<GameCommand, { kind: 'redeem-coupon' }>;
 export type BuyDyeCommand = Extract<GameCommand, { kind: 'buy-dye' }>;
 export type UseDyeCommand = Extract<GameCommand, { kind: 'use-dye' }>;
+/** 2.0.7: a free change, as set-looks (`FreeChangeResult<SetPetValue>`): unchanged words, coat and choice answer with no receipt. */
 export type SetPetCommand = Extract<GameCommand, { kind: 'set-pet' }>;
 export type ReportPetCommand = Extract<GameCommand, { kind: 'report-pet' }>;
 export type FindFoxCommand = Extract<GameCommand, { kind: 'find-fox' }>;

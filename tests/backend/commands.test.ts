@@ -3,7 +3,9 @@ import { createClient } from '@supabase/supabase-js';
 import { COMMAND_KINDS, RECEIPTED_KINDS, handleCommand, parseCommand, type CommandDependencies } from '../../supabase/functions/_shared/backend/commands.ts';
 import { ACTION_CAP_SQLSTATE, createDatabase, prepareBuild, prepareBuyBack, prepareItemSale } from '../../supabase/functions/_shared/backend/database.ts';
 import { statusFor } from '../../supabase/functions/_shared/backend/http.ts';
-import { PET_LOOKS, SEASON_REWARDS } from '../../supabase/functions/_shared/contracts/commands.ts';
+import { PET_LOOKS, SEASON_REWARDS, type ApiErrorCode } from '../../supabase/functions/_shared/contracts/commands.ts';
+import { PET_COATS, PET_IDS } from '../../supabase/functions/_shared/domain/pets.ts';
+import { marketErrorText } from '../../src/features/market/market-text';
 import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { POTION_BUY_LIMIT, POTION_STACK } from '../../supabase/functions/_shared/domain/potions.ts';
@@ -1544,6 +1546,9 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     buyBagSlots: () => database.buyBagSlots(actor, { kind: 'buy-bag-slots', operationId: OPERATION }),
     redeemCoupon: () => database.redeemCoupon(actor, { kind: 'redeem-coupon', operationId: OPERATION, code: 'camp test' }),
     setLooks: () => database.setLooks(actor, { kind: 'set-looks', operationId: OPERATION, banner: 'none', pet: 'none' }),
+    setPet: () => database.setPet(actor, { kind: 'set-pet', operationId: OPERATION, pet: 'camp-dog', name: 'Biscuit', lines: [], coat: null, stays: false }),
+    reportPet: () => database.reportPet(actor, { kind: 'report-pet', operationId: OPERATION, gladiatorId: LISTING, pet: 'camp-dog' }),
+    findFox: () => database.findFox(actor, { kind: 'find-fox', operationId: OPERATION }),
     buyDye: () => database.buyDye(actor, { kind: 'buy-dye', operationId: OPERATION, color: 'bronze' }),
     useDye: () => database.useDye(actor, { kind: 'use-dye', operationId: OPERATION, color: 'bronze' }),
     friendsCommand: () => database.friendsCommand(actor, { kind: 'send-friend-request', operationId: OPERATION, targetGladiatorId: LISTING }),
@@ -1610,19 +1615,25 @@ it('parses buy-dye and use-dye with a known color only', () => {
     expect(parseCommand({ ...command, price: 1 }), kind).toBeNull();
   }
 });
-it('serves read-supporter-shop version 3 from supporter_shop_v3 and the bare read from v2, and refuses another version', async () => {
+// 2.0.7 (SQL74 B, M64): version 4 is the shop with the cats, the owl and the coats (public.supporter_shop_v4); v2 and v3 now hide them, so a
+// 2.0.6 client that asks for version 3 keeps working.
+it('serves read-supporter-shop version 4 from supporter_shop_v4, version 3 from v3 and the bare read from v2, and refuses another version', async () => {
   const requests: string[] = [];
   const client = createClient('http://local.supabase.test', 'service-role-test-only', { auth: { persistSession: false },
     global: { fetch: async (input) => { const name = new URL(String(input)).pathname.split('/').at(-1)!; requests.push(name);
       return Response.json(name === 'consume_command_rate' ? null : { from: name }); } } });
   const routed = { ...deps, database: createDatabase(client) };
+  const v4 = await handleCommand(req({ kind: 'read-supporter-shop', version: 4 }), routed);
+  expect([v4.status, await v4.json()]).toEqual([200, { ok: true, value: { from: 'supporter_shop_v4' } }]);
   const v3 = await handleCommand(req({ kind: 'read-supporter-shop', version: 3 }), routed);
   expect([v3.status, await v3.json()]).toEqual([200, { ok: true, value: { from: 'supporter_shop_v3' } }]);
   const v2 = await handleCommand(req({ kind: 'read-supporter-shop' }), routed);
   expect(await v2.json()).toEqual({ ok: true, value: { from: 'supporter_shop_v2' } });
-  expect(requests.filter(name => name !== 'consume_command_rate')).toEqual(['supporter_shop_v3', 'supporter_shop_v2']);
-  for (const bad of [{ version: 4 }, { version: 2 }, { version: '3' }, { version: 3, extra: 1 }])
+  expect(requests.filter(name => name !== 'consume_command_rate')).toEqual(['supporter_shop_v4', 'supporter_shop_v3', 'supporter_shop_v2']);
+  for (const bad of [{ version: 5 }, { version: 2 }, { version: 1 }, { version: '4' }, { version: '3' }, { version: 4.5 }, { version: null },
+    { version: 4, extra: 1 }, { version: 3, extra: 1 }])
     expect((await handleCommand(req({ kind: 'read-supporter-shop', ...bad }), routed)).status, JSON.stringify(bad)).toBe(400);
+  expect(requests.filter(name => name !== 'consume_command_rate')).toHaveLength(3);
 });
 it('routes buy-dye and use-dye to their own database methods, not the planner', async () => {
   const seen: string[] = [];
@@ -1635,4 +1646,169 @@ it('routes buy-dye and use-dye to their own database methods, not the planner', 
   expect([bought.status, used.status]).toEqual([200, 200]);
   expect(await used.json()).toEqual({ ok: true, receiptId: operationId, value: { color: 'jade', endsAtMs: 5, unused: 0 } });
   expect(seen).toEqual(['buy:gold', 'use:jade']);
+});
+
+// Patch 2.0.7 (SQL74, M64; plan docs/superpowers/plans/2026-12-22-2-0-7-pets.md, Task 7): pets at the edge. set-pet saves the words and
+// the coat of one of the caller's own pets and the gladiator's choice to leave its pet in camp (a free change, as set-looks); report-pet
+// reports another player's pet words as they are now; find-fox takes the fox's prize of the UTC day. Each is parsed with exactly its
+// keys (the name and the lines already trimmed, as petNameOf and petLineOf give them), routed to its own database call after the
+// command budget, and each database refusal passes through with its code.
+const PET_OWNER = '5b1d7c2e-9a4f-4e3b-8c6d-2f1a0b9c8d7e';
+const HEBREW = '\u05e9\u05dc\u05d5\u05dd \u05d7\u05d1\u05e8\u05d9\u05dd', CAT_FACE = '\u{1F63A}';
+const petCommand = { kind: 'set-pet' as const, operationId, pet: 'winged-cat' as const, name: 'Mochi', lines: ['Mrrow.', HEBREW, `Nap time ${CAT_FACE}`],
+  coat: 'ink', stays: true };
+const reportCommand = { kind: 'report-pet' as const, operationId, gladiatorId: PET_OWNER, pet: 'camp-dog' as const };
+const foxCommand = { kind: 'find-fox' as const, operationId };
+const answerOf = async (response: Response) => [response.status, await response.json()];
+
+it('accepts set-pet with exactly its keys, a known pet, trimmed words and a coat of that pet (2.0.7)', () => {
+  expect(parseCommand(petCommand)).toEqual(petCommand);
+  // No words yet, the pet's own colors and the choice to go along, for each of the six pets; and each pet's own five coats.
+  for (const pet of PET_IDS) {
+    const bare = { ...petCommand, pet, name: null, lines: [], coat: null, stays: false };
+    expect(parseCommand(bare), pet).toEqual(bare);
+    for (const coat of Object.keys(PET_COATS[pet])) expect(parseCommand({ ...bare, coat }), `${pet} ${coat}`).toEqual({ ...bare, coat });
+  }
+  // The gladiator name rule (3 to 20 letters, digits, spaces, _ and -), and a line of 1 to 60 code points in any language.
+  for (const name of ['Rex', 'a'.repeat(20), 'Mr Whiskers_2-b']) expect(parseCommand({ ...petCommand, name }), name).not.toBeNull();
+  for (const line of ['a', 'x'.repeat(60), CAT_FACE.repeat(60), 'a\u200Bb', '\u0645\u0631\u062d\u0628\u0627\u061C'])
+    expect(parseCommand({ ...petCommand, lines: [line] }), line).not.toBeNull();
+});
+
+it('refuses set-pet with an extra or a missing key, a wrong pet, an untrimmed or unsafe word or another pet\'s coat (2.0.7)', () => {
+  for (const extra of [{ gladiatorId: PET_OWNER }, { ownerId: PET_OWNER }, { price: 199 }, { pets: {} }, { petInCamp: true }, { petCoat: 'ink' }])
+    expect(parseCommand({ ...petCommand, ...extra }), JSON.stringify(extra)).toBeNull();
+  for (const key of ['pet', 'name', 'lines', 'coat', 'stays'] as const) {
+    const { [key]: _gone, ...missing } = petCommand;
+    expect(parseCommand(missing), key).toBeNull();
+  }
+  for (const pet of ['none', 'fox', 'Owl', 'cat', '', null, 3]) expect(parseCommand({ ...petCommand, pet, coat: null }), String(pet)).toBeNull();
+  // A name is sent trimmed: an untrimmed name is invalid, as is one outside the rule.
+  for (const name of [' Mochi', 'Mochi ', 'Mochi\t', '\u00A0Mochi', 'Mochi\uFEFF', 'Mo', 'a'.repeat(21), 'Mo!chi', 'M\u00f6chi', '', '   ', 5, ['Mochi']])
+    expect(parseCommand({ ...petCommand, name }), JSON.stringify(name)).toBeNull();
+  // At most three lines, each sent trimmed, 1 to 60 code points, with no control, separator or text-direction character.
+  for (const lines of [['a', 'b', 'c', 'd'], [' Mrrow.'], ['Mrrow. '], ['Mrrow.\n'], [''], ['   '], ['x'.repeat(61)], [CAT_FACE.repeat(61)],
+    ['a\u202Eb'], ['a\u200Fb'], ['a\u2028b'], ['a\u0000b'], ['\ud800'], [5], [null], 'Mrrow.', null, {}])
+    expect(parseCommand({ ...petCommand, lines }), JSON.stringify(lines)).toBeNull();
+  // The winged cat's coats only: another pet's coat, a coat sku or a coat name is invalid.
+  for (const coat of ['pearl', 'snowy', 'Ink', 'ink ', '', 'coat:winged-cat:ink', 5, true])
+    expect(parseCommand({ ...petCommand, coat }), JSON.stringify(coat)).toBeNull();
+  expect(parseCommand({ ...petCommand, pet: 'camp-dog', coat: 'rose' })).toBeNull();
+  for (const stays of ['true', 1, 0, null]) expect(parseCommand({ ...petCommand, stays }), JSON.stringify(stays)).toBeNull();
+  expect(parseCommand({ ...petCommand, operationId: 'bad' })).toBeNull();
+});
+
+it('accepts report-pet and find-fox with exactly their keys (2.0.7)', () => {
+  expect(parseCommand(reportCommand)).toEqual(reportCommand);
+  for (const pet of PET_IDS) expect(parseCommand({ ...reportCommand, pet }), pet).not.toBeNull();
+  for (const extra of [{ name: 'Mochi' }, { lines: [] }, { reporterId: PET_OWNER }, { reason: 'rude' }])
+    expect(parseCommand({ ...reportCommand, ...extra }), JSON.stringify(extra)).toBeNull();
+  for (const bad of [{ pet: 'fox' }, { pet: 'none' }, { pet: null }, { gladiatorId: 'not-a-uuid' }, { gladiatorId: null }, { gladiatorId: 7 }])
+    expect(parseCommand({ ...reportCommand, ...bad }), JSON.stringify(bad)).toBeNull();
+  for (const key of ['gladiatorId', 'pet'] as const) {
+    const { [key]: _gone, ...missing } = reportCommand;
+    expect(parseCommand(missing), key).toBeNull();
+  }
+  expect(parseCommand(foxCommand)).toEqual(foxCommand);
+  for (const extra of [{ gold: 22 }, { prize: 'gold' }, { day: 20_000 }, { gladiatorId: PET_OWNER }, { tree: 'oak-3' }])
+    expect(parseCommand({ ...foxCommand, ...extra }), JSON.stringify(extra)).toBeNull();
+  for (const command of [reportCommand, foxCommand]) expect(parseCommand({ ...command, operationId: 'bad' }), command.kind).toBeNull();
+});
+
+it('keeps the older set-looks shapes working, takes the cats and the owl, and refuses the read-only pet fields (2.0.7)', () => {
+  // A 2.0.3 or 2.0.4 client's set-looks is unchanged: the coat and the stays choice are set-pet's, petCoat and petInCamp only reads.
+  for (const one of [{ banner: 'none' }, { pet: 'camp-dog' }, { pet: 'none' }, { skin: null }, { banner: 'supporter', pet: 'camp-dog', skin: null },
+    { weaponSkin: 'wildthorn-bow', armorDye: 'jade', weaponDye: null, showWeapon: true, showShield: false }]) {
+    const command = { kind: 'set-looks', operationId, ...one };
+    expect(parseCommand(command), JSON.stringify(one)).toEqual(command);
+  }
+  for (const pet of ['winged-cat', 'tabby-cat', 'owl']) {
+    const command = { kind: 'set-looks', operationId, pet };
+    expect(parseCommand(command), pet).toEqual(command);
+  }
+  for (const extra of [{ petCoat: 'ink' }, { petCoat: null }, { petInCamp: true }, { coat: 'ink' }, { stays: true }, { petStays: true }])
+    expect(parseCommand({ kind: 'set-looks', operationId, pet: 'winged-cat', ...extra }), JSON.stringify(extra)).toBeNull();
+});
+
+it('routes set-pet, report-pet and find-fox to their own database calls after the budget, and passes each refusal through (2.0.7)', async () => {
+  const calls: unknown[] = [];
+  const petValue = { pet: 'winged-cat', name: 'Mochi', lines: petCommand.lines, coat: 'ink', stays: true };
+  const refusal = (code: ApiErrorCode, extra: object = {}) => ({ ok: false, code, ...extra });
+  // Each database answer and the HTTP status it goes out with.
+  const answers: Record<'setPet' | 'reportPet' | 'findFox', [unknown, number][]> = {
+    setPet: [[{ ok: true, receiptId: operationId, value: petValue }, 200], [{ ok: true, value: petValue }, 200], [refusal('not-owned'), 409],
+      [refusal('daily-limit'), 409], [refusal('not-found'), 404], [refusal('conflict'), 409], [refusal('invalid'), 400], [refusal('action-limit'), 409]],
+    reportPet: [[{ ok: true, receiptId: operationId, value: { reported: true } }, 200], [refusal('own-pet'), 409], [refusal('nothing-to-report'), 409],
+      [refusal('already-reported'), 409], [refusal('daily-limit'), 409], [refusal('not-found'), 404], [refusal('conflict'), 409]],
+    findFox: [[{ ok: true, receiptId: operationId, value: { prize: 'gold', gold: 22, soldFor: 0 } }, 200], [refusal('already-found'), 409],
+      [refusal('processing', { retryAfterMs: 1000 }), 409], [refusal('not-found'), 404], [refusal('conflict'), 409]],
+  };
+  const pending = structuredClone(answers);
+  const record = (method: keyof typeof answers) => async (actor: unknown, command: unknown) => {
+    calls.push({ method, actor, command });
+    return pending[method].shift()![0];
+  };
+  const never = async () => { throw new Error('a pet command must not reach another transaction'); };
+  const routed = { ...deps, database: { ...deps.database, plan: never, inventory: never, market: never, setLooks: never, redeemCoupon: never,
+    consumeRateLimit: async (actor: unknown, creation: boolean) => { calls.push({ rate: { actor, creation } }); return null; },
+    setPet: record('setPet'), reportPet: record('reportPet'), findFox: record('findFox') } } as CommandDependencies;
+  const commands = { setPet: petCommand, reportPet: reportCommand, findFox: foxCommand };
+  for (const method of ['setPet', 'reportPet', 'findFox'] as const) {
+    for (const [answer, status] of answers[method]) {
+      const response = await handleCommand(req(commands[method]), routed);
+      expect([response.status, await response.json()], `${method} ${JSON.stringify(answer)}`).toEqual([status, answer]);
+    }
+  }
+  const actor = { userId: operationId };
+  expect(calls).toEqual((['setPet', 'reportPet', 'findFox'] as const).flatMap(method => answers[method].flatMap(() => [
+    { rate: { actor, creation: false } }, { method, actor, command: commands[method] }])));
+  // A malformed body is charged the budget and answered invalid; it never reaches the database.
+  calls.length = 0;
+  for (const bad of [{ ...petCommand, name: ' Mochi' }, { ...petCommand, coat: 'snowy' }, { ...reportCommand, pet: 'fox' }, { ...foxCommand, gold: 99 }])
+    expect(await answerOf(await handleCommand(req(bad), routed)), JSON.stringify(bad)).toEqual([400, { ok: false, code: 'invalid' }]);
+  expect(calls).toEqual(Array(4).fill({ rate: { actor, creation: false } }));
+  // A database without the pet calls answers unavailable.
+  const { setPet: _a, reportPet: _b, findFox: _c, ...without } = routed.database;
+  for (const command of Object.values(commands))
+    expect(await answerOf(await handleCommand(req(command), { ...routed, database: without })), command.kind).toEqual([503, { ok: false, code: 'unavailable' }]);
+});
+
+it('answers each new pet refusal as 409, and passes a coat code\'s pet-needed through (2.0.7)', async () => {
+  const codes: ApiErrorCode[] = ['not-owned', 'pet-needed', 'own-pet', 'nothing-to-report', 'already-reported', 'already-found'];
+  for (const code of codes) expect(statusFor(code), code).toBe(409);
+  // The exhaustive Marketplace formatter keeps them on its generic fallback: a market command never answers them.
+  for (const code of codes) expect(marketErrorText(code, 'buy-listing'), code).toBe(marketErrorText('unavailable', 'buy-listing'));
+  // A coat code without its pet (SQL74 B): redeem_coupon writes nothing and answers pet-needed.
+  const routed: CommandDependencies = { ...deps, database: { ...deps.database, redeemCoupon: async () => ({ ok: false, code: 'pet-needed' }) } };
+  const response = await handleCommand(req({ kind: 'redeem-coupon', operationId, code: 'COAT-OWL-1234' }), routed);
+  expect(await answerOf(response)).toEqual([409, { ok: false, code: 'pet-needed' }]);
+});
+
+it('sends set_pet, report_pet and find_fox the canonical command only, with lowercase ids, and maps aborts to processing (2.0.7)', async () => {
+  const sent: Sent[] = [];
+  const stored = { ok: true, receiptId: operationId, value: { reported: true } };
+  let error: string | null = null;
+  const database = createDatabase(backend(() => error ? json({ code: error, message: 'private detail' }, 500) : json(stored), sent));
+  const actor = { userId: ACTOR };
+  const set = { ...petCommand, operationId: OPERATION };
+  const report = { ...reportCommand, operationId: OPERATION, gladiatorId: PET_OWNER.toUpperCase() };
+  const fox = { ...foxCommand, operationId: OPERATION };
+  expect(await database.setPet(actor, set)).toEqual(stored);
+  expect(await database.reportPet(actor, report)).toEqual(stored);
+  expect(await database.findFox(actor, fox)).toEqual(stored);
+  const lower = OPERATION.toLowerCase();
+  const rpc = (name: string, command: object) => ({ method: 'POST', path: `/rest/v1/rpc/${name}`, search: '',
+    body: { actor_id: ACTOR, operation_id: lower, input: { command } } });
+  // The words travel exactly as parsed (trimmed already), and the reported gladiator in canonical lowercase, as SQL compares receipts.
+  expect(sent).toEqual([rpc('set_pet', { ...set, operationId: lower }),
+    rpc('report_pet', { ...report, operationId: lower, gladiatorId: PET_OWNER }), rpc('find_fox', { ...fox, operationId: lower })]);
+  for (error of ['40P01', '40001']) {
+    expect(await database.setPet(actor, set), error).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+    expect(await database.reportPet(actor, report), error).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+    expect(await database.findFox(actor, fox), error).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+  }
+  error = 'XX000';
+  await expect(database.setPet(actor, set)).rejects.toThrow('pet-unavailable');
+  await expect(database.reportPet(actor, report)).rejects.toThrow('pet-report-unavailable');
+  await expect(database.findFox(actor, fox)).rejects.toThrow('fox-unavailable');
 });

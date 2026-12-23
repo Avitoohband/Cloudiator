@@ -248,6 +248,8 @@ export function marketErrorText(code: ApiErrorCode, kind: MarketKind): string {
     case 'player-unavailable': case 'friends-full': case 'requests-full': case 'replay-expired':
     case 'already-in-party': case 'afternoon-started': case 'trophy-unavailable': case 'invite-limit':
     case 'invite-pair-limit': case 'invite-open-limit': case 'disabled':
+    // 2.0.7 (SQL74): the pet, report, fox and coat refusals; a market command never answers them.
+    case 'not-owned': case 'pet-needed': case 'own-pet': case 'nothing-to-report': case 'already-reported': case 'already-found':
     case 'tournament-conflict': case 'raid-cleared': case 'raid-attempts-used': return 'This request could not be confirmed. Retry the same request.';
     case 'rate-limited': return 'Too many requests right now. Wait a moment, then retry the same request.';
     case 'unauthenticated': return 'Your session has ended. Sign in again to trade.';

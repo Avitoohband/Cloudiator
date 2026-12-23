@@ -10,6 +10,7 @@ import { validAppearance } from '../domain/appearance.ts';
 import { isSkinId } from '../domain/skins.ts';
 import { isWeaponSkinId } from '../domain/weapon-skins.ts';
 import { DYE_IDS, isDyeId } from '../domain/dyes.ts';
+import { isPetId, PET_COATS, petLineOf, petNameOf } from '../domain/pets.ts';
 import { titleById } from '../domain/titles.ts';
 import { HEALTH_POTION_SHARES, POTION_BUY_LIMIT, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
@@ -145,6 +146,21 @@ export function parseCommand(value: unknown): GameCommand | null {
     }
     // 2.0.4: one dye color; the server decides the price, the stock and the 30-day run.
     case 'buy-dye': case 'use-dye': valid = shape('color') && oneOf(value.color, DYE_IDS); break;
+    // 2.0.7 (SQL74 A): one of the six pets, its name (null for none) and at most three lines, each sent already trimmed and within the
+    // rule (petNameOf, petLineOf: an untrimmed word is invalid, never trimmed here), one of that pet's own coats or null, and the
+    // gladiator's choice to leave its pet in camp. Whether the account owns the pet and the coat is SQL's check (`not-owned`).
+    case 'set-pet': {
+      const pet = value.pet, lines = value.lines;
+      valid = shape('pet', 'name', 'lines', 'coat', 'stays') && isPetId(pet)
+        && (value.name === null || typeof value.name === 'string' && petNameOf(value.name) === value.name)
+        && Array.isArray(lines) && lines.length <= 3 && lines.every(line => typeof line === 'string' && petLineOf(line) === line)
+        && (value.coat === null || typeof value.coat === 'string' && Object.hasOwn(PET_COATS[pet], value.coat))
+        && typeof value.stays === 'boolean'; break;
+    }
+    // 2.0.7 (SQL74 C): another player's pet by its gladiator and pet id; SQL reads the words as they are now.
+    case 'report-pet': valid = shape('gladiatorId', 'pet') && uuid(value.gladiatorId) && isPetId(value.pet); break;
+    // 2.0.7 (SQL74 C): no other field; the server decides the UTC day and the prize.
+    case 'find-fox': valid = shape(); break;
     case 'send-friend-request': case 'remove-friend': case 'block-player': case 'unblock-player': case 'send-spar-invite':
       valid = shape('targetGladiatorId') && uuid(value.targetGladiatorId); break;
     case 'respond-to-friend-request':
@@ -272,7 +288,8 @@ export type CommandDependencies = {
     | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'claimWelcomeGift' | 'claimGift' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
     & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead' | 'consumeReadRate'
-      | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand' | 'setAutoStaminaPotions' | 'buyDye' | 'useDye'>>;
+      | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand' | 'setAutoStaminaPotions' | 'buyDye' | 'useDye'
+      | 'setPet' | 'reportPet' | 'findFox'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -349,9 +366,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
         : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     }
-    // The bare read is the 2.0.3 shop (v2); the 2.0.4 client sends exactly `version: 3` for the shop with weapon skins and dyes.
-    if ((exact(body, ['kind']) || exact(body, ['kind', 'version']) && body.version === 3) && body.kind === 'read-supporter-shop') {
-      const result = await deps.database.supporterShopRead(actor, body.version === 3 ? 3 : 2);
+    // The bare read is the 2.0.3 shop (v2); the 2.0.4 client sends exactly `version: 3` for the shop with weapon skins and dyes, and the
+    // 2.0.7 client `version: 4` for the shop with the cats, the owl and the coats (v2 and v3 hide them, so an older client keeps working).
+    if ((exact(body, ['kind']) || exact(body, ['kind', 'version']) && (body.version === 3 || body.version === 4))
+      && body.kind === 'read-supporter-shop') {
+      const result = await deps.database.supporterShopRead(actor, body.version === 4 ? 4 : body.version === 3 ? 3 : 2);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     const command = parseCommand(body);
@@ -422,6 +441,10 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
             : command.kind === 'set-looks' ? await deps.database.setLooks(actor, command)
             : command.kind === 'buy-dye' ? await (deps.database.buyDye?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
             : command.kind === 'use-dye' ? await (deps.database.useDye?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
+            // 2.0.7 (SQL74): the pet's words, a report and the fox.
+            : command.kind === 'set-pet' ? await (deps.database.setPet?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
+            : command.kind === 'report-pet' ? await (deps.database.reportPet?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
+            : command.kind === 'find-fox' ? await (deps.database.findFox?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
               : INVENTORY_KINDS.includes(command.kind) ? await deps.database.inventory(actor, command as InventoryCommand)
                 : MARKET_KINDS.includes(command.kind) ? await deps.database.market(actor, command as MarketCommand)
                   : await deps.database.plan(actor, command as PlanningCommand);

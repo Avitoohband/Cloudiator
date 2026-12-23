@@ -3,6 +3,7 @@ import { jsonResponse, preflightResponse, readCommandBody } from './http.ts';
 import { validFeedbackAnswer, validFeedbackSuggestion } from '../domain/feedback.ts';
 import { CODES_REFUSAL_REASONS, OWNER_CODE_LIMITS, type CodesRequest, type OwnerCode, type OwnerCodeItem } from '../contracts/owner-codes.ts';
 import { NOTICES_REFUSAL_REASONS, parseNoticesRequest, rebuildNoticesAnswer, type NoticesRequest } from '../contracts/owner-notices.ts';
+import { parsePetsRequest, rebuildPetsAnswer, type PetsRequest } from '../contracts/owner-pets.ts';
 
 type Tab = 'wiki' | 'future';
 type RequestBody = { action: 'read'; tab: Tab } | { action: 'publish'; tab: Tab; expectedVersion: number } |
@@ -31,6 +32,8 @@ type Dependencies = {
   codes(actorId: string, input: CodesRequest): Promise<unknown>;
   /** 2.0.3 (SQL66): the owner Notices tab, public.owner_notices(actorId, false, input), for the verified editor only (never the MCP credential). */
   notices(actorId: string, input: NoticesRequest): Promise<unknown>;
+  /** 2.0.7 (SQL74 C): the owner's Reported pets, public.owner_pets(actorId, false, input), for the verified editor only (never the MCP credential). */
+  pets(actorId: string, input: PetsRequest): Promise<unknown>;
   /**
    * S-03 (2.0): the verified account's shared command budget, public.consume_command_rate(actorId, false): the same 60 a rolling minute as
    * game-command, shared with it. Null admits, -1 is a system identity, and a positive result is the retry delay in milliseconds.
@@ -85,10 +88,11 @@ function parseCodes(input: Record<string, unknown>): CodesRequest | null {
   return null;
 }
 
-function parse(input: unknown): RequestBody | FeedbackRequest | CodesRequest | NoticesRequest | null {
+function parse(input: unknown): RequestBody | FeedbackRequest | CodesRequest | NoticesRequest | PetsRequest | null {
   if (object(input) && input.tab === 'feedback') return parseFeedback(input);
   if (object(input) && input.tab === 'codes') return parseCodes(input);
   if (object(input) && input.tab === 'notices') return parseNoticesRequest(input);
+  if (object(input) && input.tab === 'pets') return parsePetsRequest(input);
   if (!object(input) || (input.tab !== 'wiki' && input.tab !== 'future')) return null;
   const { action, tab, expectedVersion, document } = input;
   const size = Object.keys(input).length;
@@ -167,7 +171,7 @@ export function createGameInfoHandler(deps: Dependencies) {
     if (request.method === 'OPTIONS') return preflightResponse(origin);
     if (request.method !== 'POST') return jsonResponse({ ok: false, code: 'invalid' }, 405, origin);
 
-    let input: RequestBody | FeedbackRequest | CodesRequest | NoticesRequest | null;
+    let input: RequestBody | FeedbackRequest | CodesRequest | NoticesRequest | PetsRequest | null;
     try { input = parse(await readCommandBody(request, GAME_INFO_BODY_LIMIT)); } catch { return fail('invalid'); }
     if (!input) return fail('invalid');
     const authorization = request.headers.get('Authorization');
@@ -179,8 +183,9 @@ export function createGameInfoHandler(deps: Dependencies) {
     // The editor never suggests. SQL checks the same again.
     if (mcp && (input.action === 'publish' || (input.tab === 'feedback' && input.action === 'answer'))) return fail('forbidden');
     if (!mcp && input.tab === 'feedback' && input.action === 'suggest') return fail('forbidden');
-    // 2.0.3 (SQL62, SQL66): codes and notices are the editor's alone; the MCP credential is refused before any budget or store call.
-    if (mcp && (input.tab === 'codes' || input.tab === 'notices')) return fail('forbidden');
+    // 2.0.3 (SQL62, SQL66), 2.0.7 (SQL74 C): codes, notices and reported pets are the editor's alone; the MCP credential is refused before
+    // any budget or store call.
+    if (mcp && (input.tab === 'codes' || input.tab === 'notices' || input.tab === 'pets')) return fail('forbidden');
     let actorId: string | null = null;
     if (!mcp) {
       try { actorId = (await deps.verifyOwner(request)).userId; } catch { return fail('forbidden'); }
@@ -215,6 +220,13 @@ export function createGameInfoHandler(deps: Dependencies) {
         const result = await deps.notices(actorId, input);
         const answer = rebuildNoticesAnswer(input.action, result);
         return answer ? jsonResponse(answer, 200, origin) : refusal(result, NOTICES_REFUSAL_REASONS);
+      }
+      // 2.0.7: a refusal names no field or cap (conflict: the words changed since the list, or the reports are already closed).
+      if (input.tab === 'pets') {
+        if (actorId === null) return fail('forbidden');
+        const result = await deps.pets(actorId, input);
+        const answer = rebuildPetsAnswer(input.action, result);
+        return answer ? jsonResponse(answer, 200, origin) : refusal(result, []);
       }
       if (input.tab === 'feedback') {
         const result = await deps.feedback(actorId, mcp, input);

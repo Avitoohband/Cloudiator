@@ -125,3 +125,35 @@ Deno.test('Edge runtime returns a receipt-free set-looks success for an unchange
   if (response.status !== 200 || calls !== 1 || result.ok !== true || 'receiptId' in result
     || result.value?.banner !== 'none' || result.value?.pet !== 'none') throw new Error('Receipt-free Looks response failed');
 });
+
+// 2.0.7 (SQL74 A): the runtime's own Unicode regex decides a pet's words. A Hebrew and an emoji line pass to set_pet unchanged as a
+// free change; an untrimmed name or a text-direction override is invalid and never reaches the database.
+Deno.test('Edge runtime passes a set-pet in any language and refuses untrimmed or unsafe pet words', async () => {
+  const operationId = '8d2f0216-c41a-4056-89aa-8f0c1da612e0';
+  const lines = ['\u05e9\u05dc\u05d5\u05dd \u05d7\u05d1\u05e8\u05d9\u05dd', 'Nap time \u{1F63A}'];
+  const command = { kind: 'set-pet', operationId, pet: 'winged-cat', name: 'Mochi', lines, coat: 'ink', stays: true };
+  const sent: unknown[] = [];
+  const refuse = async () => { throw new Error('A pet change reached another transaction'); };
+  const database = {
+    plan: refuse, inventory: refuse, market: refuse, createGladiator: refuse, setTournamentOptIn: refuse,
+    changeAppearance: refuse, wearTitle: refuse, readMessage: refuse, seeNotifications: refuse, sendFeedback: refuse,
+    buyBack: refuse, claimDailyReward: refuse, claimWelcomeGift: refuse, claimGift: refuse, seasonPassCommand: refuse, drinkStaminaPotion: refuse, salvageItem: refuse, forgeUpgrade: refuse,
+    buyBagSlots: refuse, redeemCoupon: refuse, setLooks: refuse, supporterShopRead: refuse,
+    friendsCommand: refuse, friendsRead: refuse, dungeonPartyCommand: refuse, dungeonPartiesRead: refuse, reportPet: refuse, findFox: refuse,
+    consumeRateLimit: async () => null,
+    setPet: async (_actor, input) => {
+      sent.push(input);
+      return { ok: true, value: { pet: input.pet, name: input.name, lines: input.lines, coat: input.coat, stays: input.stays } };
+    },
+  } satisfies Parameters<typeof handleCommand>[1]['database'];
+  const send = (body: unknown) => handleCommand(new Request('http://local', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body) }), { allowedOrigins: [], verifyActor: async () => ({ userId: operationId }), database });
+  const saved = await send(command);
+  const result = await saved.json();
+  if (saved.status !== 200 || 'receiptId' in result || JSON.stringify(sent) !== JSON.stringify([command])) throw new Error('set-pet pass-through failed');
+  for (const bad of [{ ...command, name: ' Mochi' }, { ...command, lines: ['a\u202Eb'] }, { ...command, lines: [' Mrrow.'] }, { ...command, coat: 'snowy' }]) {
+    const response = await send(bad);
+    if (response.status !== 400 || (await response.json()).code !== 'invalid') throw new Error('An invalid set-pet was not refused');
+  }
+  if (sent.length !== 1) throw new Error('An invalid set-pet reached the database');
+});

@@ -8,6 +8,7 @@ import type { RaidOwnerRead, RaidReadResult, RaidRunRead, RaidsCommand } from '.
 import type { RotationCommand, RotationMutationValue, ScheduleRotationsReadResult } from '../contracts/rotations.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, BuyDyeCommand, BuyDyeValue, UseDyeCommand, UseDyeValue, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
+import type { FindFoxCommand, FindFoxValue, ReportPetCommand, ReportPetValue, SetPetCommand, SetPetValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, ClaimWelcomeGiftCommand, ClaimGiftCommand, DailyRewardValue, WelcomeGiftValue, GiftValue, DayScheduleValue, DeepCommand, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { DeepBookingReceipt, DeepReadResult, ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
@@ -281,9 +282,13 @@ export function createDatabase(client: SupabaseClient) {
       if (error) throw new Error('home-read-unavailable');
       return data as HomeReadResult;
     },
-    /** Version 2 is the 2.0.3 shop; version 3 adds the weapon skins, dyes and packs (SQL70). */
-    async supporterShopRead(actor: Actor, version: 2 | 3 = 2): Promise<SupporterShopReadResult> {
-      const { data, error } = await client.rpc(version === 3 ? 'supporter_shop_v3' : 'supporter_shop_v2', { actor_id: actor.userId });
+    /**
+     * Version 2 is the 2.0.3 shop; version 3 adds the weapon skins, dyes and packs (SQL70); version 4 adds the cats, the owl and the coats
+     * (SQL74 B), which versions 2 and 3 hide.
+     */
+    async supporterShopRead(actor: Actor, version: 2 | 3 | 4 = 2): Promise<SupporterShopReadResult> {
+      const rpc = version === 4 ? 'supporter_shop_v4' : version === 3 ? 'supporter_shop_v3' : 'supporter_shop_v2';
+      const { data, error } = await client.rpc(rpc, { actor_id: actor.userId });
       if (error?.code === 'PGRST202') return { ok: false, code: 'not-found' };
       if (error || data === null) throw Error('supporter-shop-unavailable');
       return { ok: true, value: data };
@@ -652,6 +657,42 @@ export function createDatabase(client: SupabaseClient) {
         throw Error('looks-unavailable');
       }
       return data as FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet' | 'skin' | 'weaponSkin' | 'armorDye' | 'weaponDye' | 'showWeapon' | 'showShield'>>;
+    },
+    /**
+     * 2.0.7 (SQL74 A): the words and the coat of one of the caller's own pets and the gladiator's choice to leave its pet in camp, a free
+     * change as set-looks: the same words, coat and choice answer `{ ok: true, value }` with no receipt. The words go as parsed (trimmed).
+     */
+    async setPet(actor: Actor, original: SetPetCommand): Promise<FreeChangeResult<SetPetValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('set_pet', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('pet-unavailable');
+      }
+      return data as FreeChangeResult<SetPetValue>;
+    },
+    /** 2.0.7 (SQL74 C): another player's pet words as they are now; the gladiator id in canonical lowercase, as SQL compares receipts. */
+    async reportPet(actor: Actor, original: ReportPetCommand): Promise<CommandResult<ReportPetValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase(), gladiatorId: original.gladiatorId.toLowerCase() };
+      const { data, error } = await client.rpc('report_pet', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('pet-report-unavailable');
+      }
+      return data as CommandResult<ReportPetValue>;
+    },
+    /** 2.0.7 (SQL74 C): the fox's prize; the server decides the UTC day and the prize under the account's locks. */
+    async findFox(actor: Actor, original: FindFoxCommand): Promise<CommandResult<FindFoxValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('find_fox', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('fox-unavailable');
+      }
+      return data as CommandResult<FindFoxValue>;
     },
     /** Future build commands must use this actor-scoped inventory, never a player-supplied owned list. */
     async loadOwnedInventory(actor: Actor): Promise<ItemInstance[]> {

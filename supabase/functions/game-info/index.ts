@@ -44,6 +44,12 @@ Deno.serve(createGameInfoHandler({
     if (error) throw Error('Notices store unavailable');
     return data;
   },
+  // Patch 2.0.7 (SQL74 C, M64): the owner's Reported pets, for a verified editor only (the handler refuses the MCP credential first).
+  async pets(actorId, input) {
+    const { data, error } = await database.rpc('owner_pets', { actor_id: actorId, mcp: false, input });
+    if (error) throw Error('Pets store unavailable');
+    return data;
+  },
   // S-03 (2.0): the verified account's shared command budget (60 a rolling minute with game-command) and the MCP credential's own (60 a
   // rolling minute). An error throws: the handler answers unavailable and calls no store.
   async consumeRate(actorId) {

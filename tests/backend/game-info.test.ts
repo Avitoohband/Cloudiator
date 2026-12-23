@@ -36,14 +36,22 @@ async function setup() {
     return input.action === 'list' ? { ok: true, live: [liveNotice], ended: [endedNotice], postedToday: 2 }
       : input.action === 'post' ? { ok: true, notice: liveNotice } : { ok: true, notice: { ...liveNotice, endedAtMs: 1_796_401_000_000 } };
   });
+  // 2.0.7 (SQL74 C): the owner's Reported pets store, public.owner_pets(actor, false, input).
+  const pets = vi.fn(async (_actorId: string, input: { action: string }): Promise<unknown> => {
+    order.push('pets');
+    return input.action === 'list' ? { ok: true, pets: [reportedPet] } : { ok: true, outcome: input.action === 'clear' ? 'cleared' : 'kept', reports: 2 };
+  });
   const handle = createGameInfoHandler({ allowedOrigins: [origin], verifyOwner, verifyMcp: await createMcpVerifier(mcpToken), edit, feedback,
-    codes, notices, consumeRate, consumeMcpRate });
+    codes, notices, pets, consumeRate, consumeMcpRate });
   const send = (body: unknown, token?: string, from?: string) => handle(new Request('https://api.example/functions/v1/game-info', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(from ? { Origin: from } : {}) }, body: JSON.stringify(body),
   }));
-  return { edit, feedback, codes, notices, handle, send, verifyOwner, consumeRate, consumeMcpRate, order };
+  return { edit, feedback, codes, notices, pets, handle, send, verifyOwner, consumeRate, consumeMcpRate, order };
 }
+/** 2.0.7 (SQL74 C): a reported pet as public.owner_pets lists it (the words now, their version, the owner's name and the count). */
+const reportedPet = { gladiatorId: '55555555-5555-4555-8555-555555555555', pet: 'winged-cat', ownerName: 'Talia', name: 'Mochi',
+  lines: ['Mrrow.', 'I could fly. I choose to nap.'], version: '0123456789abcdef'.repeat(4), reports: 3 };
 /** 2.0.3 (SQL62): a shop item and a code as public.owner_codes answers them, and a synthetic code (never a real one). */
 const campDog = { sku: 'camp-dog', onSale: true, pickable: true, passEndsAtMs: null };
 const winterPass = { sku: 'season-pass-winter', onSale: false, pickable: true, passEndsAtMs: 1_801_440_000_000 };
@@ -512,6 +520,115 @@ describe('Game Info notices actions', () => {
       expect(await answerOf(await send(post, 'owner-session', origin)), JSON.stringify(refusal)).toEqual(answer);
     }
     notices.mockRejectedValueOnce(Error('database detail'));
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([503, { ok: false, code: 'unavailable' }]);
+  });
+});
+
+// Patch 2.0.7 (SQL74 C, M64; plan docs/superpowers/plans/2026-12-22-2-0-7-pets.md, Task 7): the owner's Reported pets. A verified Game Info
+// editor (the SQL allowlist decides) lists the pets with open reports and clears or keeps one pet's words; the MCP credential never, refused
+// before any budget or store call. Clear and Keep name the words the editor saw by the `version` the list gave (64 lowercase hex characters;
+// the store answers conflict when the words changed since). Each action is parsed with exactly its keys, charged the account's shared
+// command budget before the store, and answered from its expected keys only; a store refusal keeps its status.
+describe('Game Info pets actions', () => {
+  const list = { tab: 'pets', action: 'list' };
+  const clear = { tab: 'pets', action: 'clear', gladiatorId: reportedPet.gladiatorId, pet: 'winged-cat', version: reportedPet.version };
+  const keep = { ...clear, action: 'keep' };
+
+  it('parses each pets action with exactly its keys, Clear and Keep with the version the list gave', async () => {
+    const { pets, send } = await setup();
+    const upper = { ...clear, gladiatorId: reportedPet.gladiatorId.toUpperCase() };
+    const owl = { ...keep, pet: 'owl', version: 'f'.repeat(64) };
+    for (const body of [list, clear, keep, upper, owl]) {
+      expect((await send(body, 'owner-session', origin)).status, JSON.stringify(body).slice(0, 80)).toBe(200);
+    }
+    expect(pets.mock.calls).toEqual([[ownerId, list], [ownerId, clear], [ownerId, keep], [ownerId, upper], [ownerId, owl]]);
+    const { version: _version, ...noVersion } = clear;
+    const { pet: _pet, ...noPet } = keep;
+    const { gladiatorId: _gladiator, ...noGladiator } = clear;
+    for (const bad of [{ ...list, extra: 1 }, { ...list, gladiatorId: reportedPet.gladiatorId }, { ...list, version: reportedPet.version }, { tab: 'pets' },
+      { ...clear, action: 'report' }, { ...clear, action: 'delete' }, { ...clear, action: 'publish' }, noVersion, noPet, noGladiator,
+      { ...clear, version: null }, { ...clear, version: 5 }, { ...clear, version: 'f'.repeat(63) }, { ...clear, version: 'f'.repeat(65) },
+      { ...clear, version: 'F'.repeat(64) }, { ...clear, version: 'g'.repeat(64) }, { ...clear, version: ` ${'f'.repeat(63)}` },
+      { ...clear, gladiatorId: 'not-a-uuid' }, { ...clear, gladiatorId: 7 }, { ...clear, gladiatorId: null },
+      { ...clear, pet: 'fox' }, { ...clear, pet: 'none' }, { ...clear, pet: null }, { ...clear, extra: true }, { ...keep, name: 'Mochi' },
+      { ...keep, actorId: ownerId }]) {
+      expect((await send(bad, 'owner-session', origin)).status, JSON.stringify(bad).slice(0, 80)).toBe(400);
+    }
+    expect(pets).toHaveBeenCalledTimes(5);
+  });
+
+  it('forbids the MCP credential every pets action before the budget or the store', async () => {
+    const { pets, send, consumeRate, consumeMcpRate, verifyOwner, order } = await setup();
+    for (const body of [list, clear, keep]) {
+      expect(await answerOf(await send(body, mcpToken)), body.action).toEqual([403, { ok: false, code: 'forbidden' }]);
+    }
+    expect(order).toEqual([]);
+    expect(pets).not.toHaveBeenCalled();
+    expect(consumeMcpRate).not.toHaveBeenCalled();
+    expect(consumeRate).not.toHaveBeenCalled();
+    expect(verifyOwner).not.toHaveBeenCalled();
+  });
+
+  it("spends the account's command budget before the store, and a 429 budget stops it", async () => {
+    const { pets, send, consumeRate, order } = await setup();
+    expect((await send(clear, 'owner-session', origin)).status).toBe(200);
+    expect(order).toEqual(['verifyOwner', 'consumeRate', 'pets']);
+    expect(consumeRate.mock.calls).toEqual([[ownerId]]);
+    consumeRate.mockResolvedValueOnce(30_000);
+    expect(await answerOf(await send(keep, 'owner-session', origin))).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 }]);
+    consumeRate.mockRejectedValueOnce(Error('database detail'));
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([503, { ok: false, code: 'unavailable' }]);
+    expect(pets).toHaveBeenCalledTimes(1);
+    expect((await send(list, 'stranger-session', origin)).status).toBe(403);
+    expect(consumeRate).toHaveBeenCalledTimes(3);
+  });
+
+  it('rebuilds list, clear and keep answers from their expected keys only', async () => {
+    const { pets, send } = await setup();
+    const leaky = { ...reportedPet, reporterIds: [ownerId], digest: '\\x00', coat: 'ink', updatedAtMs: 1 };
+    const silent = { ...reportedPet, gladiatorId: '66666666-6666-4666-8666-666666666666', pet: 'owl', name: null, lines: [], reports: 1 };
+    pets.mockResolvedValueOnce({ ok: true, pets: [leaky, silent], audit: 'x' });
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([200, { ok: true, pets: [reportedPet, silent] }]);
+    pets.mockResolvedValueOnce({ ok: true, pets: [] });
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([200, { ok: true, pets: [] }]);
+    pets.mockResolvedValueOnce({ ok: true, outcome: 'cleared', reports: 2, words: reportedPet.lines });
+    expect(await answerOf(await send(clear, 'owner-session', origin))).toEqual([200, { ok: true, outcome: 'cleared', reports: 2 }]);
+    pets.mockResolvedValueOnce({ ok: true, outcome: 'kept', reports: 1, messageId: 9 });
+    expect(await answerOf(await send(keep, 'owner-session', origin))).toEqual([200, { ok: true, outcome: 'kept', reports: 1 }]);
+    // A malformed success, or one of another action, is unavailable, never passed on.
+    const malformed: [object, unknown][] = [[list, { ok: true, pets: 'many' }], [list, { ok: true }],
+      [list, { ok: true, pets: [{ ...reportedPet, pet: 'fox' }] }], [list, { ok: true, pets: [{ ...reportedPet, gladiatorId: 'x' }] }],
+      [list, { ok: true, pets: [{ ...reportedPet, version: 'F'.repeat(64) }] }], [list, { ok: true, pets: [{ ...reportedPet, version: 'f'.repeat(63) }] }],
+      [list, { ok: true, pets: [{ ...reportedPet, lines: 'Mrrow.' }] }], [list, { ok: true, pets: [{ ...reportedPet, lines: [5] }] }],
+      [list, { ok: true, pets: [{ ...reportedPet, name: 5 }] }], [list, { ok: true, pets: [{ ...reportedPet, ownerName: null }] }],
+      [list, { ok: true, pets: [{ ...reportedPet, reports: 0 }] }], [list, { ok: true, pets: [{ ...reportedPet, reports: '3' }] }],
+      [list, { ok: true, pets: [null] }], [list, { ok: true, outcome: 'cleared', reports: 1 }],
+      [clear, { ok: true, pets: [] }], [clear, { ok: true, outcome: 'kept', reports: 1 }], [keep, { ok: true, outcome: 'cleared', reports: 1 }],
+      [clear, { ok: true, outcome: 'cleared', reports: 0 }], [clear, { ok: true, outcome: 'cleared', reports: 1.5 }], [keep, { ok: true, outcome: 'kept' }],
+      [keep, { ok: true }]];
+    for (const [body, bad] of malformed) {
+      pets.mockResolvedValueOnce(bad);
+      expect(await answerOf(await send(body, 'owner-session', origin)), JSON.stringify(bad).slice(0, 80)).toEqual([503, { ok: false, code: 'unavailable' }]);
+    }
+  });
+
+  it('passes a store refusal through with its status, and never a reason', async () => {
+    const { pets, send } = await setup();
+    const refusals: [unknown, unknown][] = [
+      [{ ok: false, code: 'conflict' }, [409, { ok: false, code: 'conflict' }]],
+      [{ ok: false, code: 'not-found' }, [404, { ok: false, code: 'not-found' }]],
+      [{ ok: false, code: 'forbidden' }, [403, { ok: false, code: 'forbidden' }]],
+      [{ ok: false, code: 'invalid' }, [400, { ok: false, code: 'invalid' }]],
+      [{ ok: false, code: 'conflict', reason: 'live-cap' }, [409, { ok: false, code: 'conflict' }]],
+      [{ ok: false, code: 'secret' }, [503, { ok: false, code: 'unavailable' }]],
+      [{ ok: false }, [503, { ok: false, code: 'unavailable' }]],
+      [null, [503, { ok: false, code: 'unavailable' }]],
+    ];
+    for (const [refusal, answer] of refusals) {
+      pets.mockResolvedValueOnce(refusal);
+      expect(await answerOf(await send(clear, 'owner-session', origin)), JSON.stringify(refusal)).toEqual(answer);
+    }
+    pets.mockRejectedValueOnce(Error('database detail'));
     expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([503, { ok: false, code: 'unavailable' }]);
   });
 });

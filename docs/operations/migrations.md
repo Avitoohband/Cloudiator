@@ -67,19 +67,33 @@ mockup "Looks good, build it (Recommended)" and the owl "2.0.7, $3.99 (Recommend
   `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate` false, exactly the M64 filename and empty
   `seeds` and `roles`; then `db push`, and read M64 back from linked history. 2. Edge, only after M64 is verified in linked history:
   `game-command` (`set-pet`, `report-pet`, `find-fox`, the shop read version 4 from `supporter_shop_v4`, and the three kinds in
-  `RECEIPTED_KINDS`), `game-info` (the pets tab) and the three payment functions, `payment-checkout`, `payment-webhook` and
-  `payment-reconcile`, which bundle `_shared/contracts/payments.ts` (it now knows the cats, the owl and the coats; M61's lesson: a
-  payment function left on the older bundle answers `invalid` at checkout). 3. Client: Pages, with the deployment proof. Create cat,
-  owl or coat codes only after the 2.0.7 client is live. The 2.0.6 client keeps working on M64: `supporter_shop_v2` and `v3` hide the
-  new items, `set_looks` answers its pets as before, and its look readers ignore `petCoat` and `petInCamp`. Locks (not measured for
+  `RECEIPTED_KINDS`), `game-info` (the pets tab), `game-worker` (it bundles the changed `_shared/backend/database.ts`) and the three
+  payment functions, `payment-checkout`, `payment-webhook` and `payment-reconcile`, which bundle `_shared/contracts/payments.ts` (it
+  now knows the cats, the owl and the coats; M61's lesson: a payment function left on the older bundle answers `invalid` at
+  checkout). `crossovers` and `season-pass` also bundle the changed contracts but use none of the changed parts (crossovers reads only
+  `isPaymentUuid`), so they stay as they are. 3. Client: Pages, with the deployment proof. Create cat, owl or coat codes only after
+  the 2.0.7 client is live. The 2.0.6 client keeps working on M64: `supporter_shop_v2` and `v3` hide the
+  new items, `set_looks` answers its pets as before, and its look readers ignore `petCoat` and `petInCamp`. `public.owner_state`'s
+  `looks` gains `petStays` and `pets` (each pet's name, lines and coat); the 2.0.6 client's owner reader (`ownerLooksOf`) keeps only
+  the keys it knows, so both are ignored there. Locks (not measured for
   M64; from PostgreSQL's lock rules and M60's measurement), each held until the commit: ACCESS EXCLUSIVE on `public.gladiators` (the
   column and the restated pet check, which reads every row once), `private.entitlement_products`, `public.paid_catalog` and
   `private.game_info_audit` (each restated check reads every row once; all small), `public.activities` and `public.entitlements`
   (`drop trigger if exists` before each new trigger, as M60 measured on `item_instances`) and `public.owner_state` (the restated
-  view); SHARE ROW EXCLUSIVE on the tables the new foreign keys reference (`public.operation_receipts`, `auth.users`). While held,
-  every owner read, trip publication and payment step waits. Push 20-60 minutes after a slot cutoff, with no open boundary; right
-  before it, M28's `pg_stat_activity` query. After the push, the hosted access audit (`scripts/access-audit.sql`) must equal M63's
-  plus exactly the 30 rows above, and `public.paid_catalog` must list the 33 new rows at sort 70-102.
+  view); SHARE ROW EXCLUSIVE on the tables the new foreign keys reference (`public.operation_receipts`, `auth.users`). This list
+  supersedes the "Locks:" note in SQL74's header (`supabase/sql/74-pets-fox.sql` lines 96-100), which gives the triggers on
+  `public.activities` and `public.entitlements` SHARE ROW EXCLUSIVE: that is `create trigger` alone, and the `drop trigger if exists`
+  before it takes ACCESS EXCLUSIVE. While held, every owner read, trip publication and payment step waits, and so do every receipted
+  command (its receipt row in `public.operation_receipts`), sign-ups and sign-in writes (`auth.users`) and every world and visitor read
+  (`public.gladiators` and `public.activities` are ACCESS EXCLUSIVE). M64 was not timed on a populated database, so push at a quiet
+  minute: 20-60 minutes after a slot cutoff, with no open boundary; right before it, M28's `pg_stat_activity` query. After the push,
+  the hosted access audit (`scripts/access-audit.sql`) must equal M63's plus exactly the 30 rows above, and `public.paid_catalog`
+  must list the 33 new rows at sort 70-102.
+- **Release notes for later** (Task 14). Under All pets on the Pets page, the cats' and the owl's cards say "New · $3.99" until the
+  player owns them (`petCards` in `src/features/character/pet-editor.ts`); after a while that "New" reads stale, so drop it in a later
+  patch. The Wiki text and the Future Updates marks wait
+  in `docs/game-info/wiki-2.0.7-pending.md`, to apply after the 2.0.7 client is live. Phone picture memory of a trip with a pet:
+  [release evidence](release-evidence.md#patch-207-picture-memory-of-a-trip-with-a-pet-at-360-px-2026-12-24).
 
 ## Gifts and notices in Admin messages (M63, patch 2.0.5), applied to production 2026-12-21
 

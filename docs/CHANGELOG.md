@@ -36,6 +36,21 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
+## 2.0.7 — Your pets, and something with a red tail (in progress, not yet released)
+
+### Built
+
+- Name your pet and write up to three lines it says, in My gladiator › Cosmetics › Pets. Renaming is free, and each pet keeps its own name, lines and coat.
+- Every animal in camp now belongs to a player: the camp's own cats, dogs, rabbits and birds have left. Hover a pet, or tap it on a phone, to see its name, whose it is and one of its lines. Press Pet to make it react.
+- When you leave camp, your pet comes along or stays in camp: choose on the Pets page. A pet that stays wanders by the campfire and the tents, where others can still read and pet it.
+- A pet that comes along walks beside you on expeditions, in The Deep and in dungeons, live and in replays. In a fight it waits at the side and hops when you win. In a party, every member's own pet comes.
+- A trip keeps the pet and coat it started with: a change counts from your next trip. Raids show no pets yet.
+- New in the Supporter shop: the winged cat, the tabby cat and the owl, $3.99 each and yours to keep. The owl flies where the others walk and lands when you stop.
+- Coats: five colors for each of the six pets, $1.99 each and yours to keep. A coat needs its pet. Try any pet or coat on the Pets page before you buy. Looks only, like every paid item.
+- Report, on another player's pet, sends its name and lines to the crew. Words that don't fit the camp are removed, and the owner can write new ones.
+- Something with a red tail hides near the camp.
+- Fix: The Deep's live view no longer says 'Travelling the The Deep'.
+
 ## 2.0.6 — A livelier camp, new maps and clearer party plans (2026-12-23)
 
 - A new camp bar at the bottom of the screen says what your gladiator is doing and what comes next. Find shows it with a gold ring and the word You, which also appear for a moment when the game opens.

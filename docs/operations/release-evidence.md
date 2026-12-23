@@ -2187,3 +2187,40 @@ change. Candidate `29306501` (claude/2.0.6: the 23 tasks, their reviews and two 
   `game-info.spec.ts:40` once) and passed for `84f3f551` and `73c5d227`; it passes in every local gate. A CI-only timeout older
   than 2.0.6, on the GPU-less runner; not a product failure. Open: find why that case is slow there.
 - **Next:** the clips session was told 2.0.6 is live, for the film covering 2.0.5 and 2.0.6. 2.0.7 (pets) builds from here.
+
+## Patch 2.0.7: picture memory of a trip with a pet at 360 px (2026-12-24)
+
+Measured locally at Task 14 on `claude/2.0.7` at `9d495352` (built, not released), for the controller's ruling on the pets
+atlas. Nothing was split or changed. Evidence: parent `logs/pets-20261222/task14-logs/memory/` (the probe `zz-pet-memory.spec.ts`, the
+per-scenario JSON lists and screenshots, `summarize.cjs` and `summary-head.txt`).
+
+**Method.** A temporary Playwright probe (not committed) ran on the development server, mobile project (Pixel 7) at a 360×740
+viewport, one fresh browser context per scenario, so nothing came from a cache. It recorded every image response of the page,
+read each PNG's width and height from its IHDR chunk, and counted each distinct image once (the camp fetches a PNG and then
+shows the same bytes from a `blob:` URL; that is one picture). Decoded bytes = width × height × 4 per image, summed. The scenes
+were read through their debug hooks after they were ready and had run 4 s more. The trips are the Woodland Path sample at
+minute 9 of a live route (a look that draws nothing from the `pets` atlas); the dungeon is the three-player Wolf Den run of
+`dungeon.spec.ts` (a camp dog, a tabby cat and an owl), read the same way; the camp is the fixture camp (two pets drawn).
+
+**Before (2.0.6, `d22d34e0`).** Not run: a second worktree would need its own `node_modules`, and none may be installed. Taken
+from the code and the art at `d22d34e0` instead. The trip scene's preload is the same at both commits (`lookAtlasKeys` of the
+look, `creatures`, `effects`, the map's tiles and props); 2.0.6 draws no pet on a trip, and the five files the 2.0.7 trip loads
+without a pet have the same hashed names at `d22d34e0` (`git show d22d34e0:public/assets/manifest.json` and each PNG's IHDR read
+by `git show`). So a 2.0.6 trip decodes the measured 2.0.7 no-pet set. The 2.0.6 camp is `campAtlasKeys` at `d22d34e0` (it also
+loaded `pets`, then 3584×3584, and the camp's own animals, 512×512) plus the icons the page shows, from the same IHDRs. At 2.0.6
+a look with a weapon skin or dye from the `pets` atlas also loaded it on a trip: 114.56 + 51.38 = 165.94 MB.
+
+| Page at 360 px | 2.0.6 (from the files) | 2.0.7 (measured) | Change |
+|---|---|---|---|
+| Trip, no pet row, or the pet stayed in camp | 114.56 MB | 114.56 MB | none |
+| Trip with an owl along | 114.56 MB | 116.92 MB | +2.36 MB (`owl` 1024×576) |
+| Trip with a camp dog along (any pet but the owl) | 114.56 MB | 171.45 MB | +56.89 MB (+49.7 %; `pets` 3584×3968) |
+| Dungeon, three members' pets (dog, cat, owl) | 114.56 MB | 173.81 MB | +59.24 MB (+51.7 %; both) |
+| Camp (fixture, two pets drawn) | 163.05 MB | 167.52 MB | +4.47 MB (`pets` grew from 3584×3584; the animals' atlas left) |
+
+The five pictures every trip loads: `looks` 3520×3520 (49.56 MB), `gladiators` 3072×3328 (40.89 MB), `creatures` 1536×3520
+(21.63 MB), `woodland` 1022×534 (2.18 MB), `effects` 384×192 (0.29 MB); the dungeon sample uses the same five. A trip with a
+pet that is not the owl now decodes about what the camp does: 171.45 MB against 163.05 MB for the 2.0.6 camp phones run today
+(+8.40 MB, +5.2 %) and 167.52 MB for the 2.0.7 camp; the heaviest page measured, the three-pet dungeon, is 173.81 MB (+10.76 MB
+over the 2.0.6 camp). Not measured: a real phone (memory, reloads, frame rate), the GPU copies of these textures, The Deep and
+replays (same trip scene), and a trip page reached from the camp without a reload.

@@ -3,6 +3,7 @@ import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
 import { isPetId, PET_IDS, type PetId } from '@domain/pets';
 import { isSkinId, SKINS, type SkinId } from '@domain/skins';
 import { isWeaponSkinId, isWeaponSkinSku, weaponSkinOf, type WeaponSkinId } from '@domain/weapon-skins';
+import { locationKind } from '@/game/actors';
 import { isSeasonBanner } from '@/lib/api/season-pass';
 
 type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin' | 'weaponSkin' | 'armorDye' | 'weaponDye' | 'showWeapon' | 'showShield'>;
@@ -51,16 +52,22 @@ export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): Pa
 /**
  * The next owner read can revoke a look before the public world catches up. Only equipped public fields cross. 2.0.7: the worn pet keeps
  * its coat (the owner's saved coat for that pet, else the public one while it is the same pet) and, while it is the same pet, its place in camp.
+ * While the owner is away on a trip, the camp shows the pet, its coat and whether it stayed as the trip started (SQL74's projection, the same
+ * for every viewer): the owner's own camp keeps the world's, dropping only a pet or coat the account no longer owns.
  */
 export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | null): WorldSnapshot | null {
   if (!world || !owner?.looks) return world;
   const equipped = looksFor(owner);
-  const banner = equipped.banner === 'none' ? null : equipped.banner, pet = equipped.pet === 'none' ? null : equipped.pet;
   const own = world.actors.find(actor => actor.gladiatorId === owner.gladiatorId);
   if (!own) return world;
+  const onTrip = !own.resting && locationKind(own.location) === 'away';
+  const tripPet = own.looks?.pet ?? null;
+  const banner = equipped.banner === 'none' ? null : equipped.banner;
+  const pet = onTrip ? tripPet !== null && equipped.pets.includes(tripPet) ? tripPet : null : equipped.pet === 'none' ? null : equipped.pet;
   const skin = owner.looks.skin === undefined ? own.looks?.skin : equipped.skin;
   const samePet = pet !== null && own.looks?.pet === pet;
-  const petCoat = pet === null ? undefined : owner.looks.pets ? owner.looks.pets[pet]?.coat ?? undefined : samePet ? own.looks?.petCoat : undefined;
+  const tripCoat = samePet && own.looks?.petCoat && (owner.looks.owned as readonly string[]).includes(`coat:${pet}:${own.looks.petCoat}`) ? own.looks.petCoat : undefined;
+  const petCoat = pet === null ? undefined : onTrip ? tripCoat : owner.looks.pets ? owner.looks.pets[pet]?.coat ?? undefined : samePet ? own.looks?.petCoat : undefined;
   const petInCamp = samePet && own.looks?.petInCamp === true ? true : undefined;
   if (own.looks?.banner === banner && own.looks?.pet === pet && own.looks?.skin === skin && (own.looks?.petCoat ?? undefined) === petCoat
     && (own.looks?.petInCamp === true) === (petInCamp === true)) return world;

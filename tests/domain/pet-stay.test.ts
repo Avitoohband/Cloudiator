@@ -5,7 +5,12 @@ import type { PublicActor } from '@contracts/reads';
 import type { PetId } from '@domain/pets';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
 import { keepClearTiles, npcPostTiles, planNpcPosition } from '@/game/npcs';
-import { CAMP_PET_CAP, campPets, petStayPose, petStayRoutine, petStays } from '@/game/pet-stay';
+import type { Placement } from '@/game/actors';
+import { CAMP_PET_CAP, campPets, petStayPose, petStayRoutine, petStays, stayingSlot } from '@/game/pet-stay';
+import { petPose } from '@/game/pets';
+import { withOwnerLooks } from '@/features/character/looks';
+import { ownerLooksOf } from '@/lib/api/looks';
+import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { STROLL_TILES_PER_SECOND } from '@/game/stroll';
 import { SLOT_MS } from '@/game/lighting';
 
@@ -116,16 +121,50 @@ describe('a pet that stays in camp (2.0.7)', () => {
 describe('the pets a camp draws (2.0.7)', () => {
   const placed = (ids: readonly string[]) => (gladiatorId: string) => ids.includes(gladiatorId);
 
-  it('draws at most 40 pets, your own first', () => {
+  it('draws at most 40 pets, your own always among them, and places them in owner id order whoever is watching', () => {
     const actors = Array.from({ length: 60 }, (_, i) => actor(i, 'training', pet(i % 2 ? 'owl' : 'camp-dog')));
-    const own = id(59);
-    const drawn = campPets(actors, placed(actors.map(a => a.gladiatorId)), own);
+    const own = id(59), all = placed(actors.map(a => a.gladiatorId));
+    const drawn = campPets(actors, all, own);
     expect(CAMP_PET_CAP).toBe(40);
     expect(drawn).toHaveLength(40);
-    expect(drawn[0]).toMatchObject({ gladiatorId: own, ownerName: 'G59', pet: 'owl', stays: false });
-    expect(drawn.slice(1).map(p => p.gladiatorId)).toEqual(actors.slice(0, 39).map(a => a.gladiatorId));
+    // Chosen with your own first (the last id here), then in id order: the pets every viewer draws are placed in the same order.
+    expect(drawn.map(p => p.gladiatorId)).toEqual([...actors.slice(0, 39).map(a => a.gladiatorId), own]);
+    expect(drawn.at(-1)).toMatchObject({ gladiatorId: own, ownerName: 'G59', pet: 'owl', stays: false });
     // A visitor (no own gladiator) sees the first 40 by id.
-    expect(campPets(actors, placed(actors.map(a => a.gladiatorId)), null).map(p => p.gladiatorId)).toEqual(actors.slice(0, 40).map(a => a.gladiatorId));
+    expect(campPets(actors, all, null).map(p => p.gladiatorId)).toEqual(actors.slice(0, 40).map(a => a.gladiatorId));
+    // Two viewers whose pets are both among the 40 get the same pets in the same order.
+    const few = actors.slice(0, 30);
+    expect(campPets(few, all, id(20))).toEqual(campPets(few, all, id(3)));
+    expect(campPets(few, all, id(20))).toEqual(campPets(few, all, null));
+  });
+
+  it('puts two pets that want the same tile in the same places for every viewer (fix round 1, finding 4)', () => {
+    // Two owners two tiles apart face each other: each one's pet wants the tile between them. The scene places the pets one by one in
+    // campPets' order, each avoiding the people and the pets placed before it (camp-scene.ts updatePets); this follows the same steps.
+    const field = { ...camp, width: 8, height: 6, walkable: Array(6).fill('11111111'), props: [] };
+    const owner = (gladiatorId: string, x: number, facing: 'se' | 'nw'): Placement => ({ gladiatorId, x, y: 2, facing, action: 'idle', zone: 'merchants',
+      stationId: null, routine: { gladiatorId, slotIndex: 0, kind: 'idle', zone: 'merchants', variant: 'browse', offsetMs: 0, tint: { skin: 0, cloth: 0, hair: 0 },
+        layers: [], sleepLayers: [], dyes: {}, idle: 'stalls' } });
+    const owners = new Map([[id(1), owner(id(1), 2, 'nw')], [id(2), owner(id(2), 4, 'se')]]);
+    const actors = [actor(1, 'camp', pet('camp-dog')), actor(2, 'camp', pet('tabby-cat'))];
+    const tiles = (viewer: string | null) => {
+      const occupiedPets: TilePoint[] = [], shown: Record<string, string> = {};
+      for (const drawn of campPets(actors, () => true, viewer)) {
+        const self = owners.get(drawn.gladiatorId)!;
+        const people = [...owners.values()].filter(other => other !== self).map(other => ({ x: other.x + 0.5, y: other.y + 0.5 }));
+        const pose = petPose({ ...self, position: { x: self.x + 0.5, y: self.y + 0.5 }, occupied: people.concat(occupiedPets) }, field, 0);
+        if (!pose) continue;
+        occupiedPets.push(pose);
+        shown[drawn.gladiatorId] = `${pose.x},${pose.y}`;
+      }
+      return shown;
+    };
+    // Each alone would stand between them.
+    const tileOf = (point: TilePoint) => key({ x: Math.floor(point.x), y: Math.floor(point.y) });
+    for (const [gid, self] of owners) expect(tileOf(petPose({ ...self, occupied: [] }, field, 0)!), gid).toBe('3,2');
+    expect(tiles(null)[id(1)]).toBe('3.5,2.5');
+    expect(tiles(id(2))).toEqual(tiles(null));
+    expect(tiles(id(1))).toEqual(tiles(null));
   });
 
   it('draws an away owner\'s pet only when it stayed in camp, in its coat; none for an owner resting at home', () => {
@@ -149,15 +188,62 @@ describe('the pets a camp draws (2.0.7)', () => {
     // choice of Comes along, another coat or another pet reaches only its own read, never the camp.
     const started = actor(1, 'expedition:woodland', pet('tabby-cat', { petCoat: 'sorrel', petInCamp: true }), { startsAtMs: slot * SLOT_MS });
     const later = { ...started, level: 2 };
-    const taken = npcPostTiles();
     const before = campPets([started], () => false, null), after = campPets([later], () => false, null);
     expect(after).toEqual(before);
     expect(before).toHaveLength(1);
-    expect(petStays(camp, [{ gladiatorId: id(1), slotIndex: slot }], taken)).toEqual(petStays(camp, [{ gladiatorId: id(1), slotIndex: slot }], taken));
     // A world that has the owner back in camp (placed) while it still says the pet stayed draws the pet once, beside its owner.
     const back = campPets([{ ...started, location: 'training' }], () => true, null);
     expect(back).toEqual([{ gladiatorId: id(1), ownerName: 'G1', pet: 'tabby-cat', coat: 'sorrel', stays: false }]);
     // A pet that came along is on the trail (Task 11), not in camp.
     expect(campPets([actor(1, 'expedition:woodland', pet('tabby-cat', { petCoat: 'sorrel' }))], () => false, null)).toEqual([]);
+  });
+
+  it('shows the owner\'s own camp the pet, coat and stop the trip started with, while the owner changes them mid-trip (Review Focus 1)', () => {
+    // Dara (id 1) left Pepper, a sorrel tabby, in camp; two later owners left theirs too. Mid-trip Dara gives Pepper the ink coat, then
+    // wears the owl. Dara's own camp lays its owner's current looks over the public world (withOwnerLooks): while Dara is away it must
+    // draw what everyone else draws, the trip's pet in the trip's coat at the trip's stops, and every other staying pet where it was.
+    const raw = { banner: 'none', pet: 'tabby-cat', owned: ['tabby-cat', 'owl', 'coat:tabby-cat:sorrel', 'coat:tabby-cat:ink'], bagSlotsBought: 0,
+      pets: { 'tabby-cat': { name: 'Pepper', lines: [], coat: 'sorrel' } } };
+    const startsAtMs = slot * SLOT_MS;
+    const world = { ...worldFixture, actors: [
+      actor(1, 'expedition:woodland', pet('tabby-cat', { petCoat: 'sorrel', petInCamp: true }), { startsAtMs }),
+      actor(2, 'dungeon:ashvault-foundry', pet('owl', { petInCamp: true }), { startsAtMs }),
+      actor(3, 'raid', pet('camp-dog', { petInCamp: true }), { startsAtMs }),
+    ] };
+    const owner = (looks: Record<string, unknown>) => ({ ...ownerFixture, gladiatorId: id(1), name: 'G1', looks: ownerLooksOf({ ...raw, ...looks }) });
+    const taken = npcPostTiles();
+    /** What a camp draws for a viewer, as the scene does it: the pets (own first) and the staying pets' rounds (planStays). */
+    const drawn = (shown: typeof world, ownId: string | null) => {
+      const staying = campPets(shown.actors, () => false, null, Infinity).filter(p => p.stays);
+      const slots = staying.map(p => ({ gladiatorId: p.gladiatorId, slotIndex: stayingSlot(shown.actors.find(a => a.gladiatorId === p.gladiatorId)!, slot) }));
+      const rounds = petStays(camp, slots, taken);
+      return { pets: campPets(shown.actors, () => false, ownId).sort((a, b) => (a.gladiatorId < b.gladiatorId ? -1 : 1)),
+        stops: Object.fromEntries([...rounds].map(([gid, routine]) => [gid, stopsOf(routine)])) };
+    };
+    const everyone = drawn(world, id(2));
+    expect(everyone.pets.map(p => [p.pet, p.coat, p.stays])).toEqual([['tabby-cat', 'sorrel', true], ['owl', null, true], ['camp-dog', null, true]]);
+    expect(Object.keys(everyone.stops)).toHaveLength(3);
+    const ink = owner({ pets: { 'tabby-cat': { name: 'Pepper', lines: [], coat: 'ink' } } });
+    const owl = owner({ pet: 'owl' });
+    const comesAlong = owner({ petStays: false, pets: { 'tabby-cat': { name: 'Pepper', lines: [], coat: null } } });
+    for (const [why, changed] of [['another coat', ink], ['another pet', owl], ['Comes along, in its own colors', comesAlong]] as const) {
+      const shown = withOwnerLooks(world, changed)!;
+      expect.soft(shown.actors[0].looks, why).toEqual(world.actors[0].looks);
+      expect.soft(drawn(shown, id(1)), why).toEqual(everyone);
+    }
+    // A pet or coat the account no longer owns goes at once, as the next public read will have it.
+    expect(withOwnerLooks(world, owner({ owned: ['tabby-cat', 'owl'] }))!.actors[0].looks).toEqual({ banner: null, pet: 'tabby-cat', petInCamp: true });
+    expect(withOwnerLooks(world, owner({ pet: 'owl', owned: ['owl'] }))!.actors[0].looks).toEqual({ banner: null, pet: null });
+    // The banner and skin still show at once mid-trip: only the pet waits for the trip to end.
+    const bannered = { ...ownerFixture, gladiatorId: id(1), looks: ownerLooksOf({ ...raw, banner: 'supporter', owned: [...raw.owned, 'supporter-banner'] }) };
+    expect(withOwnerLooks(world, bannered)!.actors[0].looks).toEqual({ ...world.actors[0].looks, banner: 'supporter' });
+    // Back in camp, the owner's camp shows the new choices at once (Task 9's save), before the public world catches up.
+    const home = { ...world, actors: [{ ...world.actors[0], location: 'training' as const, startsAtMs: null, looks: pet('tabby-cat', { petCoat: 'sorrel' }) },
+      ...world.actors.slice(1)] };
+    expect(withOwnerLooks(home, ink)!.actors[0].looks).toEqual({ banner: null, pet: 'tabby-cat', petCoat: 'ink' });
+    expect(withOwnerLooks(home, owl)!.actors[0].looks).toEqual({ banner: null, pet: 'owl' });
+    // Resting at home is not a trip: the owner's own choices show.
+    const resting = { ...world, actors: [{ ...world.actors[0], resting: true }, ...world.actors.slice(1)] };
+    expect(withOwnerLooks(resting, owl)!.actors[0].looks).toEqual({ banner: null, pet: 'owl' });
   });
 });

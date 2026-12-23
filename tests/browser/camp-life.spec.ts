@@ -104,3 +104,33 @@ test.describe('the evening crowd in camp', () => {
     });
   }
 });
+
+// 2.0.7 Task 10 fix round 1: the development art gallery (public/assets/gallery.html, refused in the export) still plays every section
+// after the camp's own animals left the manifest: no script error, and no section left empty.
+test.describe('the development art gallery', () => {
+  test.skip(production, 'The art gallery is development-only: the export refuses it (scripts/verify-static.mjs).');
+  test('renders every section and the camp map with no error', async ({ page }) => {
+    test.setTimeout(90_000);
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(`pageerror: ${error.message}`));
+    // A missing file is named by its address (Chrome's console line does not say which).
+    page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(`console: ${message.text()}`); });
+    page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()}: ${new URL(response.url()).pathname}`); });
+    await page.goto('/assets/gallery.html');
+    await expect(page.locator('#status')).toContainText('atlases', { timeout: 60_000 });
+    // The script runs to its last grid (the icons) or stops at an error.
+    await expect.poll(async () => errors.length > 0 || (await page.locator('#icon-grid .card').count()) > 0, { timeout: 30_000 }).toBe(true);
+    expect(errors).toEqual([]);
+    const empty = await page.locator('section .row').evaluateAll(rows => rows.filter(row => row.childElementCount === 0)
+      .map(row => row.closest('section')?.querySelector('h2')?.textContent ?? row.id));
+    expect(empty, 'sections with nothing in them').toEqual([]);
+    for (const grid of ['#npc-grid', '#seasonal-grid', '#creature-grid', '#effect-grid', '#icon-grid']) {
+      expect(await page.locator(`${grid} .card`).count(), grid).toBeGreaterThan(0);
+    }
+    await page.locator('#map-select').selectOption('camp');
+    await expect(page.locator('#map-life')).toBeChecked();
+    await page.evaluate(() => new Promise(resolve => { let n = 0; const tick = () => (++n < 10 ? requestAnimationFrame(tick) : resolve(n)); requestAnimationFrame(tick); }));
+    expect(await page.locator('#map-canvas').evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+});

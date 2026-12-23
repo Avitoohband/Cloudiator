@@ -94,18 +94,20 @@ describe('the pets in camp (2.0.7)', () => {
   const setup = (compact = true) => {
     const controls = new Map<string, PetControl>();
     const frames: (TalkFrame | null)[] = [];
-    let opened = 0;
+    let opened = 0, npcTalking = false;
     const life = new CampLifeScene(fakeScene(), loadAssetManifest(), {
       onControls: list => { for (const c of list) controls.set(c.gladiatorId, { ...c }); },
       onTalk: frame => frames.push(frame && { ...frame, pet: frame.pet && { ...frame.pet } }),
-      onOpen: () => { opened += 1; },
+      // The scene closes an NPC's bubble when a pet's opens.
+      onOpen: () => { opened += 1; npcTalking = false; },
+      talking: () => npcTalking,
     });
     const talia: DrawnPet = { gladiatorId: 'talia', pet: 'winged-cat', ownerName: 'Talia', own: false, x: 0, y: 300, sprite: sprite(0, 300) as never };
     const dara: DrawnPet = { gladiatorId: 'dara', pet: 'tabby-cat', ownerName: 'Dara', own: false, x: 40, y: 300, sprite: sprite(40, 300) as never };
     const options = { compact, reduced: false, synced: true, blocked: false, pointer: null as { x: number; y: number } | null, now: slot * 2, elapsed: 1_000, delta: 16 };
     const step = (elapsed: number, more: Partial<typeof options> = {}, occluded = () => false, cam = camera()) =>
       life.update(cam, { ...options, ...more, elapsed }, () => false, occluded, [talia, dara]);
-    return { life, controls, frames, talia, dara, step, opened: () => opened };
+    return { life, controls, frames, talia, dara, step, opened: () => opened, talk: (on: boolean) => { npcTalking = on; }, talking: () => npcTalking };
   };
 
   it('keeps the evening crowd within the device limits, and has no animals of its own', () => {
@@ -130,6 +132,43 @@ describe('the pets in camp (2.0.7)', () => {
     step(1_100, {}, () => true);
     expect(controls.get('talia')!.visible).toBe(false);
     expect(life.petAt({ x: talia.x, y: talia.y }, true)).toBeNull();
+  });
+
+  it('while an NPC talks, a pet under the pointer only gets its ring and leaves the NPC\'s bubble open; a click or the keyboard opens the pet\'s in its place (fix round 1, finding 5)', () => {
+    const { life, controls, frames, step, opened, talk, talking } = setup(false);
+    step(1_000);
+    const at = { x: controls.get('talia')!.x, y: controls.get('talia')!.y };
+    // A merchant's bubble is open (it stays until dismissed). The pointer rests on Talia's cat, leaves and comes back.
+    talk(true);
+    for (const [elapsed, pointer] of [[1_016, at], [1_500, at], [1_600, null], [2_000, at], [9_000, at]] as const) {
+      step(elapsed, { pointer });
+      expect(talking(), `${elapsed}`).toBe(true);
+      expect(opened(), `${elapsed}`).toBe(0);
+      expect(life.debug(elapsed).talk, `${elapsed}`).toBeNull();
+      expect(life.debug(elapsed).ring, `${elapsed}`).toBe(pointer ? 'talia' : null);
+    }
+    expect(frames.filter(Boolean)).toHaveLength(0);
+    // A click or tap on the cat answers instead: its bubble opens and the merchant's closes, as a click on another NPC replaces it.
+    expect(life.tap('talia', false)).toBe(true);
+    step(9_016, { pointer: at });
+    expect(opened()).toBe(1);
+    expect(talking()).toBe(false);
+    expect(frames.at(-1)?.pet?.gladiatorId).toBe('talia');
+    // So does the keyboard on a pet's button.
+    life.dismiss();
+    talk(true);
+    life.focus('dara');
+    step(9_100, { pointer: null });
+    expect(opened()).toBe(2);
+    expect(talking()).toBe(false);
+    expect(frames.at(-1)?.pet?.gladiatorId).toBe('dara');
+    // With no NPC talking, the pointer opens a pet's bubble as before.
+    life.focus(null);
+    life.dismiss();
+    step(9_500, { pointer: null });
+    step(9_600, { pointer: at });
+    expect(opened()).toBe(3);
+    expect(frames.at(-1)?.pet?.gladiatorId).toBe('talia');
   });
 
   it('opens a pet\'s bubble on hover, closes it 260 ms after the pointer leaves unless the bubble holds it, and says the next line each time', () => {

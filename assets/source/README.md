@@ -106,13 +106,12 @@ Decoded stereo RMS in dBFS (100 ms before, 100 ms centered on, 100 ms after the 
 - `generators/owl.mjs`: the Owl (patch 2.0.7), ported pixel for pixel from the approved study, with its own poses, timing and coats. It flies where the other pets walk. `pets.mjs` packs it into its own `owl` atlas (1,024 × 576), because the `pets` atlas is near 4,096 px; the client loads it only when an owl is drawn.
 - `generators/fox-tail.mjs`: the secret fox's tail, ten frames in `camp-props` read from the byte copies of the Camp Life reels' PNGs in `fox-tail/` (24 × 17, anchor pixel (0, 12)), and the inks those add to the manifest palette.
 - `generators/season-looks.mjs`: Season pass reward icons, equipped Showoff banners and manifest look IDs. Oak uses leaf-green cloth and an oak emblem, Pine uses teal cloth and a conifer, and Ember uses red cloth and a flame. The Christmas deer's icon is its face, like the dog's, with antlers, a red nose and the scarf and bell.
-- `generators/camp-animals.mjs`: original camp wildlife poses and the plain-coated dog rig variant.
 - `generators/christmas.mjs`: static Christmas tree, ground snow, palisade lights and wreaths.
 - `generators/tiles.mjs`: corner-based 64×32 isometric autotiles. There are 16 masks per environment.
 - `generators/props.mjs`: camp and expedition props, and the 16 arena wall segments.
 - `generators/homes.mjs`: 352×192 home cutaways, plinths, trophy sprites and the shared camp doorway. The room atlas is loaded by Home only. Generated spot and actor coordinates keep arrangements stable across upgrades.
 - `generators/maps.mjs`: camp and expedition map assembly, covering zones, stations, walkability, path
-  graphs, lights and routes. The camp's manifest carries a separate optional placement table for Christmas, short animal routes and rear crowd posts.
+  graphs, lights and routes. The camp's manifest carries a separate optional placement table for Christmas and the rear crowd posts (2.0.7: the camp's own animals and their routes left; every animal in camp is a player's pet).
 - `generators/pve30-maps.mjs` and `pve30-props.mjs`: authored routes, encounter clearings and terrain
   boundaries for the eight high-level destinations, with their isometric landmarks. The Deep's four
   chambers use local ground tile families packed together in its existing environment atlas.

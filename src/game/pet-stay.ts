@@ -23,7 +23,9 @@ export type CampPet = { gladiatorId: string; ownerName: string; pet: PetId; coat
 /**
  * The pets a camp draws, at most `cap`: the pet of each owner placed in camp (`placed`), and that of each owner away on a trip whose public
  * actor says the pet stayed (`petInCamp`, written from the trip's own record as it started, so a change of mind mid-trip never moves it).
- * An owner resting at home is neither, and draws none. The viewer's own pet (`ownId`) comes first, then the rest by owner id.
+ * An owner resting at home is neither, and draws none. The `cap` are chosen with the viewer's own pet (`ownId`) first, then by owner id,
+ * and come back in owner id order: the scene places them in this order, each avoiding the pets before it, so two pets that want the same
+ * tile stand the same way on every screen.
  */
 export function campPets(actors: readonly PublicActor[], placed: (gladiatorId: string) => boolean, ownId: string | null, cap = CAMP_PET_CAP): CampPet[] {
   const pets: CampPet[] = [];
@@ -36,8 +38,9 @@ export function campPets(actors: readonly PublicActor[], placed: (gladiatorId: s
       pets.push({ gladiatorId: actor.gladiatorId, ownerName: actor.name, pet, coat, stays: true });
     }
   }
+  const byId = (a: CampPet, b: CampPet) => (a.gladiatorId < b.gladiatorId ? -1 : a.gladiatorId > b.gladiatorId ? 1 : 0);
   const rank = (p: CampPet) => (p.gladiatorId === ownId ? 0 : 1);
-  return pets.sort((a, b) => rank(a) - rank(b) || (a.gladiatorId < b.gladiatorId ? -1 : a.gladiatorId > b.gladiatorId ? 1 : 0)).slice(0, cap);
+  return pets.sort((a, b) => rank(a) - rank(b) || byId(a, b)).slice(0, cap).sort(byId);
 }
 
 /** The slot a staying pet's walk is planned for: the trip's first, so its walk goes on unbroken for the whole trip. */

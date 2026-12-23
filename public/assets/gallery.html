@@ -38,12 +38,11 @@
 </section>
 <section id="actions"><h2>Every gladiator animation (current loadout, 3x)</h2><div class="row" id="action-grid"></div></section>
 <section id="npcs"><h2>Camp NPCs</h2><div class="row" id="npc-grid"></div></section>
-<section><h2>More life in camp</h2><div class="row" id="camp-life-grid"></div></section>
 <section><h2>Seasonal decorations</h2><div class="row" id="seasonal-grid"></div></section>
 <section id="creatures"><h2>Expedition creatures</h2><div class="row" id="creature-grid"></div></section>
 <section id="effects"><h2>Combat effects</h2><div class="row" id="effect-grid"></div></section>
 <section id="icons"><h2>Interface icons (3x)</h2><div class="row" id="icon-grid"></div></section>
-<section id="maps"><h2>Maps</h2><div class="controls"><label>Map <select id="map-select"></select></label><label><input type="checkbox" id="map-actors" checked> sample actors</label><label><input type="checkbox" id="map-life" checked> More life in camp</label><label><input type="checkbox" id="map-seasonal" checked> Seasonal decorations</label><label>Scale <select id="map-scale"><option>0.5</option><option selected>1</option><option>2</option></select></label></div><div class="map-wrap"><canvas id="map-canvas"></canvas></div></section>
+<section id="maps"><h2>Maps</h2><div class="controls"><label>Map <select id="map-select"></select></label><label><input type="checkbox" id="map-actors" checked> sample actors</label><label><input type="checkbox" id="map-life" checked> Evening crowd</label><label><input type="checkbox" id="map-seasonal" checked> Seasonal decorations</label><label>Scale <select id="map-scale"><option>0.5</option><option selected>1</option><option>2</option></select></label></div><div class="map-wrap"><canvas id="map-canvas"></canvas></div></section>
 
 <script>
 (async () => {
@@ -180,12 +179,8 @@
   for (const npc of manifest.actors.npcs) for (const [action, dirs] of Object.entries(npc.animations)) for (const dir of Object.keys(dirs)) {
     animCard(document.getElementById('npc-grid'), `${npc.name} · ${action} ${dir}`, manifest.animations[dirs[dir]], npc.atlas, 3);
   }
+  // 2.0.7: the camp's own animals left (every animal in camp is a player's pet); the evening crowd's posts show on the camp map.
   const life = manifest.campLife;
-  for (const animal of life.animals) for (const [action, dirs] of Object.entries(animal.animations)) {
-    for (const [dir, { source, flipX }] of Object.entries(manifest.directions)) {
-      animCard(document.getElementById('camp-life-grid'), `${animal.id} · ${action} ${dir}`, manifest.animations[dirs[source]], life.atlas, 2, flipX);
-    }
-  }
   const christmas = manifest.campSeasonal.christmas;
   for (const frame of new Set(christmas.props.map(p => p.frame))) {
     animCard(document.getElementById('seasonal-grid'), frame, { frames: [frame], durationsMs: [1000], loop: true }, christmas.atlas, 3);
@@ -242,7 +237,6 @@
         const [sx, sy] = S(x + 0.5, y + 0.5);
         items.push({ depth: sy, draw: () => blitFrame(g, key, anim.frames[frameAt(anim, t)], sx, sy, scale, { flip: flipX }) });
       };
-      for (const route of life.routes) idleAt(life.atlas, life.animals.find(a => a.id === route.id).animations.idle, route.points[0]);
       life.crowdPosts.forEach((post, i) => {
         const npc = manifest.actors.npcs.find(n => n.id === life.crowdNpcIds[i]);
         idleAt(npc.atlas, npc.animations.idle, post);

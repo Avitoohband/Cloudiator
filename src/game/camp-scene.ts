@@ -567,8 +567,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         campLife = new CampLifeScene(this, manifest, {
           onControls: controls => deps.onPetControls?.(controls),
           onTalk: frame => deps.onPetTalk?.(frame),
-          // One bubble at a time: a pet's closes an NPC's.
+          // One bubble at a time: a pet's closes an NPC's; a pet under the pointer does not open one while an NPC talks.
           onOpen: () => { endTalk(); },
+          talking: () => talk !== null,
         });
         this.setupInput();
         this.scale.on(P.Scale.Events.RESIZE, () => this.syncCamera());
@@ -1306,9 +1307,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     /**
-     * Draw the pets after all actor positions are current (2.0.7): at most 40 (`campPets`), the viewer's own first. A pet whose owner is
-     * placed walks beside it (tile occupancy includes the pets before it); one that stayed in camp while its owner is out strolls its
-     * round (`stays`, planned in `applyWorld`). Each in its coat, frame by frame on the manifest's own times; frame 0 under reduced motion.
+     * Draw the pets after all actor positions are current (2.0.7): at most 40 (`campPets`: the viewer's own always among them), in owner
+     * id order, the same for every viewer. A pet whose owner is placed walks beside it (tile occupancy includes the pets before it); one
+     * that stayed in camp while its owner is out strolls its round (`stays`, planned in `applyWorld`). Each in its coat, frame by frame on
+     * the manifest's own times; frame 0 under reduced motion.
      */
     updatePets(now: number) {
       drawnPets.length = 0;

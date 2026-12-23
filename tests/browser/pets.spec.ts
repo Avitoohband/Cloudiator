@@ -3,7 +3,7 @@
 // answers checked as SQL74 checks them.
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
-import type { PublicActor, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
+import type { OwnerState, PublicActor, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { isPetId, petLineOf, petNameOf, PET_COATS, PET_IDS, type PetId, type PetWords } from '../../supabase/functions/_shared/domain/pets';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { supporterFlow, openShopTab } from './supporter-helpers';
@@ -358,22 +358,32 @@ function campActor(gladiatorId: string, name: string, location: PublicActor['loc
     endsAtMs: null, visibleStage: null, resting: false, looks, ...extra };
 }
 
-/** The camp above, for a visitor or for Aster signed in; `pet_words` and `report-pet` answered here, as SQL74 answers them. */
-async function petCamp(page: Page, context: BrowserContext, { signedIn = false } = {}) {
+const ASTER = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f00';
+
+/**
+ * The camp above, for a visitor or for Aster signed in; `pet_words` and `report-pet` answered here, as SQL74 answers them. `aster`: Aster's
+ * gladiator is in a visitor's camp too; `crowd`: more gladiators after the four above; `asDara`: signed in as Dara (out on her trip,
+ * Pepper left in camp), with these looks of her own.
+ */
+async function petCamp(page: Page, context: BrowserContext,
+  options: { signedIn?: boolean; aster?: boolean; crowd?: PublicActor[]; asDara?: NonNullable<OwnerState['looks']> } = {}) {
+  const { signedIn = !!options.asDara, aster = signedIn && !options.asDara, crowd = [] } = options;
   await quietArrivals(context);
   const owner = signedIn ? structuredClone(ownerFixture) : null;
   if (owner) {
     await seedSession(context);
-    owner.gladiatorId = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f00';
-    owner.looks = { banner: null, pet: 'camp-dog', owned: ['camp-dog'], bagSlotsBought: 0 };
+    owner.gladiatorId = options.asDara ? DARA : ASTER;
+    if (options.asDara) owner.name = 'Dara';
+    owner.looks = options.asDara ?? { banner: null, pet: 'camp-dog', owned: ['camp-dog'], bagSlotsBought: 0 };
   }
   const world: WorldSnapshot = { revision: 'pets-1', serverNowMs: PET_NOW, slotIndex: Math.floor(PET_NOW / 4_800_000), actors: [
-    ...(owner ? [campActor(owner.gladiatorId, owner.name, 'camp', { banner: null, pet: 'camp-dog' })] : []),
+    ...(aster ? [campActor(ASTER, ownerFixture.name, 'camp', { banner: null, pet: 'camp-dog' })] : []),
     campActor(TALIA, 'Talia', 'training', { banner: null, pet: 'winged-cat' }),
     campActor(DARA, 'Dara', 'expedition:woodland', { banner: null, pet: 'tabby-cat', petCoat: 'sorrel', petInCamp: true },
       { activityId: '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1faa', activityStatus: 'active', startsAtMs: PET_NOW - 1_200_000, endsAtMs: PET_NOW + 3_600_000 }),
     campActor(NOOR, 'Noor', 'training', { banner: null, pet: 'owl' }),
     campActor(VALE, 'Vale', 'training', { banner: null, pet: 'ember-hound' }),
+    ...crowd,
   ] };
   const live = await routeLiveReads(context, { owner, world, serverNowMs: () => PET_NOW });
   const wordReads: string[][] = [];
@@ -648,5 +658,119 @@ test.describe('Camp › every animal is somebody\'s pet', () => {
         ? { ...actor, location: 'training' as const, activityId: null, activityStatus: 'idle' as const, startsAtMs: null, endsAtMs: null } : actor) });
     }, DARA);
     await expect.poll(async () => (await staying(page)).map(pet => pet.stays)).toEqual([false]);
+  });
+
+  // Fix round 1 (Review Focus 1, the owner's own view): Dara left Pepper, a sorrel tabby, in camp. Mid-trip she gives Pepper the ink coat,
+  // then wears the owl. Her own camp draws Pepper as the trip started, in sorrel, at the stop everyone else sees.
+  test('your pet left in camp stays as your trip started in your own camp too, whatever you change mid-trip (Review Focus 1)', async ({ page, context, browser }, info) => {
+    const owned = ['tabby-cat', 'owl', 'coat:tabby-cat:sorrel', 'coat:tabby-cat:ink'] as NonNullable<OwnerState['looks']>['owned'];
+    const pepper = (coat: string) => ({ 'tabby-cat': { name: 'Pepper', lines: [], coat } });
+    const drawn = async (target: Page) => (await camp(target)).pets.filter(pet => pet.ownerId === DARA).map(({ pet, coat, stays, x, y }) => ({ pet, coat, stays, x, y }));
+    // What a visitor sees.
+    const otherContext = await browser.newContext({ ...info.project.use, baseURL: info.project.use.baseURL });
+    let seen: Awaited<ReturnType<typeof drawn>>;
+    try {
+      const other = await otherContext.newPage();
+      if (info.project.name === 'mobile') await other.setViewportSize({ width: 360, height: 740 });
+      await petCamp(other, otherContext);
+      await expect.poll(async () => (await drawn(other)).length).toBe(1);
+      seen = await drawn(other);
+    } finally { await otherContext.close(); }
+    expect(seen).toEqual([expect.objectContaining({ pet: 'tabby-cat', coat: 'sorrel', stays: true })]);
+    // Dara, signed in, after giving Pepper the ink coat: the same Pepper at the same stop.
+    const { live } = await petCamp(page, context, { asDara: { banner: null, pet: 'tabby-cat', owned, bagSlotsBought: 0, petStays: true, pets: pepper('ink') } });
+    await expect.poll(async () => drawn(page)).toEqual(seen);
+    // Then wearing the owl (and Pepper to come along next time): still Pepper, in sorrel, where her trip left it.
+    live.setOwner({ ...structuredClone(ownerFixture), gladiatorId: DARA, name: 'Dara',
+      looks: { banner: null, pet: 'owl', owned, bagSlotsBought: 0, petStays: false, pets: pepper('ink') } });
+    await page.reload();
+    await campReady(page);
+    await page.waitForFunction(() => window.__cloudiatorShell?.clock.synced() === true && !!window.__cloudiatorCamp?.world());
+    await page.evaluate(at => window.__cloudiatorCamp!.freezeClock(at), PET_NOW);
+    await expect.poll(async () => drawn(page)).toEqual(seen);
+    // Her Pets screen shows her own current choice: the owl is worn.
+    const editor = await openPets(page);
+    await expect(editor.getByRole('heading', { name: 'Your owl' })).toBeVisible();
+  });
+
+  // Fix round 1 (controller finding 4): the 40 pets drawn are chosen with your own first, then placed in owner id order, so two pets that
+  // walk beside their owners stand on the same tiles on every screen, whoever is signed in.
+  test('pets beside their owners stand on the same tiles for every viewer, whoever is signed in', async ({ page, context, browser }, info) => {
+    const kinds: PetId[] = ['camp-dog', 'ember-hound', 'winged-cat', 'tabby-cat'];
+    // Thirty-five idle gladiators whose ids come before Aster's, gathered about the camp with Aster.
+    const crowd = Array.from({ length: 35 }, (_, i) => campActor(`0a000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      `Guest${String.fromCharCode(65 + i)}`, 'camp', { banner: null, pet: kinds[i % kinds.length] }));
+    await petCamp(page, context, { signedIn: true, crowd });
+    const following = async (target: Page) => (await camp(target)).pets.filter(pet => !pet.stays)
+      .map(({ ownerId, x, y }) => `${ownerId} ${x.toFixed(3)},${y.toFixed(3)}`).sort();
+    // Every placed owner's pet is drawn (Aster, the crowd, Talia, Noor and Vale), the owl too once its atlas is in.
+    await expect.poll(async () => (await following(page)).length, { timeout: 20_000 }).toBe(39);
+    const signedIn = await following(page);
+    const otherContext = await browser.newContext({ ...info.project.use, baseURL: info.project.use.baseURL });
+    try {
+      const other = await otherContext.newPage();
+      if (info.project.name === 'mobile') await other.setViewportSize({ width: 360, height: 740 });
+      await petCamp(other, otherContext, { aster: true, crowd });
+      await expect.poll(async () => following(other), { timeout: 20_000 }).toEqual(signedIn);
+    } finally { await otherContext.close(); }
+  });
+
+  // Fix round 1 (controller finding 5): a merchant's bubble stays until it is dismissed (2.0.2). A pet under the pointer only rings, as an
+  // NPC under the pointer does; a click or tap on the pet opens its bubble in place of the merchant's, as one on another NPC does.
+  test('a pet under the pointer leaves a merchant\'s bubble open; a click or tap on the pet answers in its place', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    // Signed in: a merchant's bubble has its Shop button.
+    await petCamp(page, context, { signedIn: true });
+    const state = await camp(page);
+    const merchants = state.actors.filter(actor => ['npc:smith', 'npc:armorer', 'npc:healer'].includes(actor.id));
+    const drawnPets = state.pets.filter(pet => pet.ownerId !== NOOR && pet.ownerId !== ASTER);
+    expect(merchants.length).toBeGreaterThan(0);
+    expect(drawnPets.length).toBeGreaterThan(0);
+    // The nearest merchant and pet at least three tiles apart, both in view at a zoom that fits them, the merchant clear of every pet's area.
+    const pairs = merchants.flatMap(merchant => drawnPets.map(pet => ({ merchant, pet, gap: Math.hypot(merchant.x - pet.x, merchant.y - pet.y) })))
+      .filter(pair => pair.gap >= 3).sort((a, b) => a.gap - b.gap);
+    const view = page.viewportSize()!, canvas = (await page.locator('canvas').boundingBox())!;
+    let chosen: { merchant: (typeof merchants)[number]; pet: (typeof drawnPets)[number]; body: { x: number; y: number } } | null = null;
+    for (const { merchant, pet } of pairs) {
+      const across = Math.abs((merchant.x - merchant.y) - (pet.x - pet.y)) * 32 + 120, down = Math.abs((merchant.x + merchant.y) - (pet.x + pet.y)) * 16 + 160;
+      const zoom = Math.min(2, view.width / across, view.height / down);
+      await page.evaluate(([x, y, z]) => window.__cloudiatorCamp!.centerOn(x, y, z), [(merchant.x + pet.x) / 2, (merchant.y + pet.y) / 2, zoom] as const);
+      await frames(page);
+      const body = (await page.evaluate(id => window.__cloudiatorCamp!.screenOf(id), merchant.id))!;
+      const controls = (await camp(page)).campLife.controls;
+      const clear = controls.every(control => Math.abs(control.x - body.x) > control.size / 2 + 4 || Math.abs(control.y - (body.y - 6)) > control.size / 2 + 4);
+      if (clear && controls.some(control => control.gladiatorId === pet.ownerId)) { chosen = { merchant, pet, body }; break; }
+    }
+    expect(chosen, 'a merchant and a pet both in view, apart').not.toBeNull();
+    const { merchant, pet, body } = chosen!;
+    if (phone) await page.touchscreen.tap(canvas.x + body.x, canvas.y + body.y - 6);
+    else await page.mouse.click(canvas.x + body.x, canvas.y + body.y - 6);
+    const shop = page.getByTestId('npc-bubble').getByTestId('npc-bubble-shop');
+    await expect(shop).toBeVisible();
+    await expect.poll(async () => (await camp(page)).campLife.controls.some(control => control.gladiatorId === pet.ownerId)).toBe(true);
+    const control = (await camp(page)).campLife.controls.find(candidate => candidate.gladiatorId === pet.ownerId)!;
+    const at = { x: canvas.x + control.x, y: canvas.y + control.y };
+    if (!phone) {
+      // The pointer rests on the pet: the gold ring marks it, and the merchant's bubble stays, alone.
+      await page.mouse.move(at.x, at.y);
+      await expect.poll(async () => (await camp(page)).campLife.ring).toBe(pet.ownerId);
+      await frames(page);
+      await expect(shop).toBeVisible();
+      expect((await camp(page)).talk?.npcId).toBe(merchant.id.replace(/^npc:/, ''));
+      await expect(petBubble(page)).toHaveCount(0);
+      // It moves off the pet and back: still the merchant's.
+      await page.mouse.move(at.x + 200, at.y + 200);
+      await frames(page);
+      await page.mouse.move(at.x, at.y);
+      await frames(page);
+      await expect(shop).toBeVisible();
+      await expect(petBubble(page)).toHaveCount(0);
+    }
+    // A click or tap on the pet: its bubble opens and the merchant's closes, as a click on another NPC replaces it.
+    if (phone) await page.touchscreen.tap(at.x, at.y);
+    else await page.mouse.click(at.x, at.y);
+    await expect(petBubble(page)).toHaveAttribute('data-pet', pet.ownerId);
+    await expect(page.getByTestId('npc-bubble')).toHaveCount(0);
+    expect((await camp(page)).talk).toBeNull();
   });
 });

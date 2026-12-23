@@ -22,6 +22,11 @@ type Hooks = {
   onTalk(frame: TalkFrame | null): void;
   /** A pet's bubble opened: an NPC's bubble closes (one bubble at a time). */
   onOpen(): void;
+  /**
+   * Whether an NPC's bubble is open. A pet under the pointer then only gets its ring, as an NPC under the pointer does, and never closes
+   * it (a merchant's stays until dismissed, 2.0.2); a click, a tap or the keyboard on the pet opens the pet's bubble in its place.
+   */
+  talking(): boolean;
 };
 
 type Sprite = Phaser.GameObjects.Sprite;
@@ -176,7 +181,7 @@ export class CampLifeScene {
     if (this.focusId !== null && !shown(this.focusId)) this.focusId = null;
     this.hover = options.pointer && !this.blocked ? this.petAt(options.pointer, false) : null;
     if (this.hover !== this.hushed) this.hushed = null;
-    if (this.hover && this.hover !== this.hushed && this.open?.id !== this.hover) this.openPet(this.hover, false);
+    if (this.hover && this.hover !== this.hushed && this.open?.id !== this.hover && !this.hooks.talking()) this.openPet(this.hover, false);
     const open = this.open;
     if (open) {
       if (!shown(open.id)) this.close();

@@ -12,9 +12,10 @@ import { PET_IDS } from '../../supabase/functions/_shared/domain/pets.ts';
 // own pet (own-pet), a pet without words or with words an editor kept (nothing-to-report), an open report of the same pet
 // (already-reported) and an unknown gladiator (not-found). public.owner_pets(actor_id, mcp, input), behind the game-info Edge function
 // like owner_notices: a Game Info editor only (never the MCP credential) lists the open reports by pet (most reports first, with the
-// words now, the owner's name and the count), and clears or keeps a pet: both close its open reports and write one Game Info audit line;
-// Clear also empties the name and the lines (the coat stays) and posts the owner one crew message (a team reply) when there were words
-// to remove. No client reads a report. Every call here runs as the backend (service_role), as the Edge functions make it.
+// words now, their version, the owner's name and the count), and clears or keeps a pet: both act only on the words the editor saw (the
+// version listed; changed words are a conflict), close its open reports and write one Game Info audit line; Clear also empties the name
+// and the lines (the coat stays) and posts the owner one crew message (a team reply) when there were words to remove. No client reads a
+// report. Every call here runs as the backend (service_role), as the Edge functions make it.
 beforeEach(async () => { await resetWorld(299); });
 afterAll(() => sql.end());
 
@@ -31,8 +32,8 @@ const already = { ok: false, code: 'already-reported' }, ownPet = { ok: false, c
 const reported = { ok: true, receiptId: expect.any(String), value: { reported: true } };
 const reportOf = (gladiatorId: unknown, pet: unknown, operationId: string = randomUUID()) => ({ kind: 'report-pet', operationId, gladiatorId, pet });
 const list = { tab: 'pets', action: 'list' };
-const clear = (gladiatorId: unknown, pet: unknown) => ({ tab: 'pets', action: 'clear', gladiatorId, pet });
-const keep = (gladiatorId: unknown, pet: unknown) => ({ tab: 'pets', action: 'keep', gladiatorId, pet });
+const clear = (gladiatorId: unknown, pet: unknown, version: unknown) => ({ tab: 'pets', action: 'clear', gladiatorId, pet, version });
+const keep = (gladiatorId: unknown, pet: unknown, version: unknown) => ({ tab: 'pets', action: 'keep', gladiatorId, pet, version });
 
 const ROLLBACK = new Error('rollback-only');
 async function rolledBack(run: (tx: TransactionSql) => Promise<void>) {
@@ -79,6 +80,13 @@ const auditSince = async (mark: number) => (await sql`select actor::text as acto
 /** The digest an audit line keeps of a pet's words: the JSON {name, lines} as PostgreSQL prints it. */
 const wordsDigest = async (name: string | null, lines: string[]) => (await sql`select sha256(convert_to(jsonb_build_object('name',${name}::text,
   'lines',${sql.json(lines as never)}::jsonb)::text,'UTF8')) as digest`)[0].digest as Buffer;
+
+/** The words' version owner_pets lists: the same digest as hex (it changes whenever the name or the lines change; the coat is not words). */
+const versionOf = async (name: string | null, lines: string[]) => (await wordsDigest(name, lines)).toString('hex');
+/** The version the editor's list shows for a pet (undefined when the pet is not listed). */
+async function shown(editorId: string, owner: Owner, pet: string): Promise<string | undefined> {
+  return (await pets(editorId, list)).pets.find((p: Answer) => p.gladiatorId === owner.gid && p.pet === pet)?.version;
+}
 
 /** Editors this file allowlisted; removed after each case (other rows of the local allowlist are left alone). */
 const editors: string[] = [];
@@ -188,16 +196,16 @@ describe('pet reports (SQL74 C)', () => {
     // The words now, not the words then.
     await setWords(sql, first, 'camp-dog', 'Mochi', ['Woof!']);
     const mark = await auditMark();
-    const entry = (owner: Owner, ownerName: string, pet: string, name: string | null, lines: string[], reports: number) =>
-      ({ gladiatorId: owner.gid, pet, ownerName, name, lines, reports });
+    const entry = async (owner: Owner, ownerName: string, pet: string, name: string | null, lines: string[], reports: number) =>
+      ({ gladiatorId: owner.gid, pet, ownerName, name, lines, version: await versionOf(name, lines), reports });
     expect(await pets(boss.id, list)).toEqual({ ok: true, pets: [
-      entry(second, `Beta ${tag}`, 'camp-dog', 'Rex', ['Grr.', 'Bones?'], 3),
+      await entry(second, `Beta ${tag}`, 'camp-dog', 'Rex', ['Grr.', 'Bones?'], 3),
       // A tie: the pet reported first comes first.
-      entry(first, `Alpha ${tag}`, 'camp-dog', 'Mochi', ['Woof!'], 2),
-      entry(second, `Beta ${tag}`, 'tabby-cat', null, ['Mrrow.'], 2),
-      entry(first, `Alpha ${tag}`, 'owl', 'Hoot', [], 1)] });
+      await entry(first, `Alpha ${tag}`, 'camp-dog', 'Mochi', ['Woof!'], 2),
+      await entry(second, `Beta ${tag}`, 'tabby-cat', null, ['Mrrow.'], 2),
+      await entry(first, `Alpha ${tag}`, 'owl', 'Hoot', [], 1)] });
     // Closed reports leave the list; a listing writes no audit line.
-    expect(await pets(boss.id, keep(second.gid, 'camp-dog'))).toMatchObject({ ok: true });
+    expect(await pets(boss.id, keep(second.gid, 'camp-dog', await versionOf('Rex', ['Grr.', 'Bones?'])))).toMatchObject({ ok: true });
     expect((await pets(boss.id, list)).pets.map((p: Answer) => [p.gladiatorId, p.pet])).toEqual([[first.gid, 'camp-dog'],
       [second.gid, 'tabby-cat'], [first.gid, 'owl']]);
     expect((await auditSince(mark)).map(a => a.action)).toEqual(['keep']);
@@ -209,7 +217,7 @@ describe('pet reports (SQL74 C)', () => {
     expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
     expect(await report(b.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
     const mark = await auditMark();
-    expect(await pets(boss.id, clear(owner.gid, 'camp-dog'))).toEqual({ ok: true, outcome: 'cleared', reports: 2 });
+    expect(await pets(boss.id, clear(owner.gid, 'camp-dog', await shown(boss.id, owner, 'camp-dog')))).toEqual({ ok: true, outcome: 'cleared', reports: 2 });
     expect(await wordsOf(sql, owner)).toEqual([{ pet: 'camp-dog', name: null, lines: [], coat: 'honey' }]);
     expect(await reportRows(sql, owner)).toEqual([a, b].map(r => ({ reporter: r.id, pet: 'camp-dog', name: 'Mochi', lines: ['Woof.', 'Ball?'],
       closed: true, outcome: 'cleared', closed_name: 'Mochi', closed_lines: ['Woof.', 'Ball?'] })));
@@ -221,25 +229,27 @@ describe('pet reports (SQL74 C)', () => {
     // One audit line: the editor, the pet and a digest of the words removed, never the words.
     expect(await auditSince(mark)).toEqual([{ actor: boss.id, mcp: false, action: 'clear', tab: 'pets', version: null, feedback_id: null,
       gladiator: owner.gid, pet: 'camp-dog', digest: await wordsDigest('Mochi', ['Woof.', 'Ball?']) }]);
-    // Clearing twice (or keeping after it) changes nothing: no second message, no second audit line.
-    expect(await pets(boss.id, clear(owner.gid, 'camp-dog'))).toEqual(conflict);
-    expect(await pets(boss.id, keep(owner.gid, 'camp-dog'))).toEqual(conflict);
+    // Clearing twice (or keeping after it) changes nothing, even with the version of the words now: no second message, no second audit line.
+    const emptied = await versionOf(null, []);
+    expect(await pets(boss.id, clear(owner.gid, 'camp-dog', emptied))).toEqual(conflict);
+    expect(await pets(boss.id, keep(owner.gid, 'camp-dog', emptied))).toEqual(conflict);
     expect(await crewMessages(owner)).toEqual([message]);
     expect(await auditSince(mark)).toHaveLength(1);
     // The words are gone, so there is nothing to report; a pet never reported is not found.
     expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(nothing);
-    expect(await pets(boss.id, clear(owner.gid, 'owl'))).toEqual(notFound);
-    expect(await pets(boss.id, keep(randomUUID(), 'camp-dog'))).toEqual(notFound);
+    expect(await pets(boss.id, clear(owner.gid, 'owl', emptied))).toEqual(notFound);
+    expect(await pets(boss.id, keep(randomUUID(), 'camp-dog', emptied))).toEqual(notFound);
     // The owner may write again at once; reported again, the editor clears again: a second message.
     await setWords(sql, owner, 'camp-dog', 'Mochi', ['Still here.'], 'honey');
     expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
-    expect(await pets(boss.id, clear(owner.gid, 'camp-dog'))).toEqual({ ok: true, outcome: 'cleared', reports: 1 });
+    expect(await pets(boss.id, clear(owner.gid, 'camp-dog', await shown(boss.id, owner, 'camp-dog')))).toEqual({ ok: true, outcome: 'cleared', reports: 1 });
     expect(await crewMessages(owner)).toEqual([message, message]);
-    // Words the owner removed before the editor acted: Clear closes the report and posts no message.
+    // Words the owner removed before the editor listed them: Clear closes the report and posts no message.
     await setWords(sql, owner, 'owl', 'Hoot', ['Hoo.']);
     expect(await report(b.id, reportOf(owner.gid, 'owl'))).toEqual(reported);
     await setWords(sql, owner, 'owl', null, []);
-    expect(await pets(boss.id, clear(owner.gid, 'owl'))).toEqual({ ok: true, outcome: 'cleared', reports: 1 });
+    expect(await shown(boss.id, owner, 'owl')).toBe(emptied);
+    expect(await pets(boss.id, clear(owner.gid, 'owl', emptied))).toEqual({ ok: true, outcome: 'cleared', reports: 1 });
     expect(await crewMessages(owner)).toEqual([message, message]);
     expect((await auditSince(mark)).map(a => [a.action, a.pet])).toEqual([['clear', 'camp-dog'], ['clear', 'camp-dog'], ['clear', 'owl']]);
   });
@@ -249,14 +259,15 @@ describe('pet reports (SQL74 C)', () => {
     await setWords(sql, owner, 'camp-dog', 'Mochi', ['Woof.']);
     expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
     const mark = await auditMark();
-    expect(await pets(boss.id, keep(owner.gid, 'camp-dog'))).toEqual({ ok: true, outcome: 'kept', reports: 1 });
+    const seen = await shown(boss.id, owner, 'camp-dog');
+    expect(await pets(boss.id, keep(owner.gid, 'camp-dog', seen))).toEqual({ ok: true, outcome: 'kept', reports: 1 });
     expect(await wordsOf(sql, owner)).toEqual([{ pet: 'camp-dog', name: 'Mochi', lines: ['Woof.'], coat: null }]);
     expect(await reportRows(sql, owner)).toEqual([{ reporter: a.id, pet: 'camp-dog', name: 'Mochi', lines: ['Woof.'], closed: true,
       outcome: 'kept', closed_name: 'Mochi', closed_lines: ['Woof.'] }]);
     expect(await auditSince(mark)).toEqual([{ actor: boss.id, mcp: false, action: 'keep', tab: 'pets', version: null, feedback_id: null,
       gladiator: owner.gid, pet: 'camp-dog', digest: await wordsDigest('Mochi', ['Woof.']) }]);
     expect(await crewMessages(owner)).toEqual([]);
-    expect(await pets(boss.id, keep(owner.gid, 'camp-dog'))).toEqual(conflict);
+    expect(await pets(boss.id, keep(owner.gid, 'camp-dog', seen))).toEqual(conflict);
     // Kept words: nothing to report, for anyone.
     expect(await report(b.id, reportOf(owner.gid, 'camp-dog'))).toEqual(nothing);
     expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(nothing);
@@ -266,10 +277,50 @@ describe('pet reports (SQL74 C)', () => {
     await setWords(sql, owner, 'camp-dog', 'Mochi', ['Woof.']);
     expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(nothing);
     // The editor keeps the words shown now (the kept ones), not the words that open report saved: so the words it saved can be reported.
-    expect(await pets(boss.id, keep(owner.gid, 'camp-dog'))).toEqual({ ok: true, outcome: 'kept', reports: 1 });
+    expect(await pets(boss.id, keep(owner.gid, 'camp-dog', await shown(boss.id, owner, 'camp-dog')))).toEqual({ ok: true, outcome: 'kept', reports: 1 });
     expect((await reportRows(sql, owner)).at(-1)).toMatchObject({ reporter: b.id, lines: ['Woof!'], outcome: 'kept', closed_lines: ['Woof.'] });
     await setWords(sql, owner, 'camp-dog', 'Mochi', ['Woof!']);
     expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
+  });
+
+  it('acts only on the words the editor saw: words changed since the list are a conflict, with no change, no audit line and no message', async () => {
+    const owner = await fighter(), a = await fighter(), boss = await editor();
+    await setWords(sql, owner, 'camp-dog', 'Mochi', ['Woof.'], 'honey');
+    expect(await report(a.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
+    const seen = await shown(boss.id, owner, 'camp-dog');
+    expect(seen).toBe(await versionOf('Mochi', ['Woof.']));
+    // The coat is not words: changing it leaves the version.
+    await setWords(sql, owner, 'camp-dog', 'Mochi', ['Woof.'], 'pearl');
+    expect(await shown(boss.id, owner, 'camp-dog')).toBe(seen);
+    // The owner changes the lines after the editor's list: Keep and Clear of the words seen are refused and change nothing.
+    await setWords(sql, owner, 'camp-dog', 'Mochi', ['Something rude.'], 'pearl');
+    const mark = await auditMark();
+    expect(await pets(boss.id, keep(owner.gid, 'camp-dog', seen))).toEqual(conflict);
+    expect(await pets(boss.id, clear(owner.gid, 'camp-dog', seen))).toEqual(conflict);
+    expect(await wordsOf(sql, owner)).toEqual([{ pet: 'camp-dog', name: 'Mochi', lines: ['Something rude.'], coat: 'pearl' }]);
+    expect(await reportRows(sql, owner)).toEqual([{ reporter: a.id, pet: 'camp-dog', name: 'Mochi', lines: ['Woof.'], closed: false,
+      outcome: null, closed_name: null, closed_lines: null }]);
+    expect(await auditSince(mark)).toEqual([]);
+    expect(await crewMessages(owner)).toEqual([]);
+    // The new words were never kept, so they can still be reported (the open report blocks only its own reporter).
+    const b = await fighter();
+    expect(await report(b.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
+    // A name change alone is a change too.
+    const rude = await shown(boss.id, owner, 'camp-dog');
+    expect(rude).toBe(await versionOf('Mochi', ['Something rude.']));
+    await setWords(sql, owner, 'camp-dog', 'Rude', ['Something rude.'], 'pearl');
+    expect(await pets(boss.id, clear(owner.gid, 'camp-dog', rude))).toEqual(conflict);
+    expect(await wordsOf(sql, owner)).toEqual([{ pet: 'camp-dog', name: 'Rude', lines: ['Something rude.'], coat: 'pearl' }]);
+    expect(await auditSince(mark)).toEqual([]);
+    expect(await crewMessages(owner)).toEqual([]);
+    // Words changed and changed back are the words the editor saw: the Clear of that version goes ahead.
+    await setWords(sql, owner, 'camp-dog', 'Mochi', ['Something rude.'], 'pearl');
+    expect(await pets(boss.id, clear(owner.gid, 'camp-dog', rude))).toEqual({ ok: true, outcome: 'cleared', reports: 2 });
+    expect(await wordsOf(sql, owner)).toEqual([{ pet: 'camp-dog', name: null, lines: [], coat: 'pearl' }]);
+    expect((await reportRows(sql, owner)).map(r => [r.outcome, r.closed_name, r.closed_lines])).toEqual([
+      ['cleared', 'Mochi', ['Something rude.']], ['cleared', 'Mochi', ['Something rude.']]]);
+    expect((await auditSince(mark)).map(row => [row.action, row.digest])).toEqual([['clear', await wordsDigest('Mochi', ['Something rude.'])]]);
+    expect(await crewMessages(owner)).toHaveLength(1);
   });
 
   it('lets only an editor list, clear and keep: another account, the MCP credential and no account are forbidden; malformed input is invalid', async () => {
@@ -277,7 +328,8 @@ describe('pet reports (SQL74 C)', () => {
     await setWords(sql, owner, 'camp-dog', 'Mochi', ['Woof.']);
     expect(await report(player.id, reportOf(owner.gid, 'camp-dog'))).toEqual(reported);
     const mark = await auditMark();
-    for (const input of [list, clear(owner.gid, 'camp-dog'), keep(owner.gid, 'camp-dog')]) {
+    const seen = await versionOf('Mochi', ['Woof.']);
+    for (const input of [list, clear(owner.gid, 'camp-dog', seen), keep(owner.gid, 'camp-dog', seen)]) {
       expect(await pets(player.id, input), `player ${input.action}`).toEqual(forbidden);
       expect(await pets(boss.id, input, true), `MCP ${input.action}`).toEqual(forbidden);
       expect(await pets(boss.id, input, null), `no caller kind ${input.action}`).toEqual(forbidden);
@@ -291,8 +343,10 @@ describe('pet reports (SQL74 C)', () => {
     }
     for (const input of [{ tab: 'notices', action: 'list' }, { tab: 'pets' }, { tab: 'pets', action: 1 }, { ...list, extra: 1 },
       { tab: 'pets', action: 'erase', gladiatorId: owner.gid, pet: 'camp-dog' }, { tab: 'pets', action: 'clear', gladiatorId: owner.gid },
-      clear(owner.gid, 'fox'), clear('not-a-gladiator', 'camp-dog'), clear(7, 'camp-dog'), { ...keep(owner.gid, 'camp-dog'), extra: 1 },
-      [], 'list', null]) {
+      clear(owner.gid, 'fox', seen), clear('not-a-gladiator', 'camp-dog', seen), clear(7, 'camp-dog', seen),
+      { ...keep(owner.gid, 'camp-dog', seen), extra: 1 }, { tab: 'pets', action: 'keep', gladiatorId: owner.gid, pet: 'camp-dog' },
+      keep(owner.gid, 'camp-dog', null), keep(owner.gid, 'camp-dog', 7), keep(owner.gid, 'camp-dog', seen.slice(1)),
+      keep(owner.gid, 'camp-dog', seen.toUpperCase()), clear(owner.gid, 'camp-dog', `${seen}0`), [], 'list', null]) {
       expect(await pets(boss.id, input), JSON.stringify(input)).toEqual(invalid);
     }
     // Nothing changed.

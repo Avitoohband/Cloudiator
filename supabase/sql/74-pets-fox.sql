@@ -62,8 +62,9 @@
 --     invalid, not-found (no such gladiator), own-pet, nothing-to-report (no words, or the words an editor kept), already-reported (an
 --     open report of the same pet), daily-limit (5 a game day of 4 hours, as feedback), conflict. One report and one receipt.
 -- C5. public.owner_pets(actor_id, mcp, input): a Game Info editor only (never the MCP credential), as owner_notices: list (open pets,
---     most reports first, with the words now, the owner's name and the count), clear and keep (close the open reports and write one
---     audit line; clear also empties the name and lines and posts the owner the crew message). Conflict when already closed.
+--     most reports first, with the words now, their version, the owner's name and the count), clear and keep of the version listed
+--     (close the open reports and write one audit line; clear also empties the name and lines and posts the owner the crew message).
+--     Conflict when already closed, or when the words changed since the list.
 -- C6. public.find_fox(actor_id, operation_id, input): the command find-fox, {kind, operationId}. One prize a UTC day (already-found),
 --     the day read after the account, gladiator, wallet and item locks; evenly among the kinds the last find was not; gold 20 x (1 +
 --     level / 10) rounded half up (wallets.money, counted toward no title), a potion placed or sold at its sale price, as the daily
@@ -600,15 +601,18 @@ grant execute on function public.report_pet(uuid,uuid,jsonb) to service_role;
 -- C5. The owner's reported pets, behind the game-info Edge function: a Game Info editor, never the MCP credential, for every action
 -- (as public.owner_notices).
 --   {tab:'pets', action:'list'}: the pets with open reports, most reports first (then the pet reported first), at most 100, each with
---     the words now, the owner's (gladiator's) name and the count. A listing writes no audit line.
---   {tab:'pets', action:'clear'|'keep', gladiatorId, pet}: one editor at a time; the pet's words held for update; no open report is
---     conflict when the pet was reported before, else not-found. Both close the open reports (cleared or kept, with the words shown now)
---     and write one audit line (C3). Clear also empties the name and the lines (the coat stays) and, when there were words to remove,
---     posts the owner one crew message (a team reply at planning time, which private.guard_team_reply admits). Clearing twice is a
---     conflict and posts nothing.
+--     the words now, their version, the owner's (gladiator's) name and the count. A listing writes no audit line. The version is the
+--     words' digest as hex (sha256 of {name, lines}, the audit line's digest): it changes whenever the name or the lines change (the coat
+--     is not words), and words changed back are the words the editor saw.
+--   {tab:'pets', action:'clear'|'keep', gladiatorId, pet, version}: one editor at a time; the pet's words held for update; no open
+--     report is conflict when the pet was reported before, else not-found; words whose version is not the one listed (changed since the
+--     editor's list) are conflict, so Keep never keeps, nor Clear wipes, words the editor did not see. Both close the open reports
+--     (cleared or kept, with the words seen) and write one audit line (C3). Clear also empties the name and the lines (the coat stays)
+--     and, when there were words to remove, posts the owner one crew message (a team reply at planning time, which
+--     private.guard_team_reply admits). Clearing twice is a conflict and posts nothing. A refusal writes nothing.
 create or replace function public.owner_pets(actor_id uuid, mcp boolean, input jsonb) returns jsonb
 language plpgsql volatile security invoker set search_path='' as $$
-declare act text; target uuid; chosen text; stored public.pet_words%rowtype; had_words boolean; closed integer; now_ms bigint;
+declare act text; target uuid; chosen text; stored public.pet_words%rowtype; seen bytea; had_words boolean; closed integer; now_ms bigint;
   notice text:='The crew removed your pet''s name and lines because they don''t fit the camp. You can write new ones.';
 begin
   if mcp is distinct from false or actor_id is null
@@ -624,7 +628,9 @@ begin
   if act='list' then
     if input-array['tab','action']<>'{}'::jsonb then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
     return jsonb_build_object('ok',true,'pets',coalesce((select jsonb_agg(jsonb_build_object('gladiatorId',o.gladiator_id,'pet',o.pet,
-        'ownerName',owner_row.name,'name',words.name,'lines',coalesce(words.lines,'[]'::jsonb),'reports',o.reports)
+        'ownerName',owner_row.name,'name',words.name,'lines',coalesce(words.lines,'[]'::jsonb),
+        'version',encode(sha256(convert_to(jsonb_build_object('name',words.name,'lines',coalesce(words.lines,'[]'::jsonb))::text,'UTF8')),'hex'),
+        'reports',o.reports)
         order by o.reports desc,o.first_id)
       from (select r.gladiator_id,r.pet,count(*)::integer as reports,min(r.id) as first_id from private.pet_reports r
         where r.closed_at_ms is null group by r.gladiator_id,r.pet order by count(*) desc,min(r.id) limit 100) o
@@ -633,7 +639,8 @@ begin
   end if;
 
   if act in ('clear','keep') then
-    if input-array['tab','action','gladiatorId','pet']<>'{}'::jsonb
+    if input-array['tab','action','gladiatorId','pet','version']<>'{}'::jsonb
+      or jsonb_typeof(input->'version') is distinct from 'string' or coalesce((input->>'version') collate "C" !~ '^[0-9a-f]{64}$',true)
       or jsonb_typeof(input->'gladiatorId') is distinct from 'string'
       or coalesce((input->>'gladiatorId') collate "C" !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',true)
       or jsonb_typeof(input->'pet') is distinct from 'string' or not coalesce(private.pet_coats() ? (input->>'pet'),false) then
@@ -649,6 +656,8 @@ begin
       end if;
       return '{"ok":false,"code":"not-found"}'::jsonb;
     end if;
+    seen:=sha256(convert_to(jsonb_build_object('name',stored.name,'lines',coalesce(stored.lines,'[]'::jsonb))::text,'UTF8'));
+    if encode(seen,'hex') is distinct from input->>'version' then return '{"ok":false,"code":"conflict"}'::jsonb; end if;
     now_ms:=private.planning_now_ms();
     had_words:=stored.gladiator_id is not null and (stored.name is not null or stored.lines<>'[]'::jsonb);
     update private.pet_reports r set closed_at_ms=greatest(r.created_at_ms,now_ms),
@@ -663,8 +672,7 @@ begin
         from public.gladiators owner_row where owner_row.id=target;
     end if;
     insert into private.game_info_audit(at_ms,actor,mcp,action,tab,gladiator_id,pet,digest)
-      values(floor(extract(epoch from clock_timestamp())*1000)::bigint,actor_id,false,act,'pets',target,chosen,
-        sha256(convert_to(jsonb_build_object('name',stored.name,'lines',coalesce(stored.lines,'[]'::jsonb))::text,'UTF8')));
+      values(floor(extract(epoch from clock_timestamp())*1000)::bigint,actor_id,false,act,'pets',target,chosen,seen);
     return jsonb_build_object('ok',true,'outcome',case act when 'clear' then 'cleared' else 'kept' end,'reports',closed);
   end if;
 

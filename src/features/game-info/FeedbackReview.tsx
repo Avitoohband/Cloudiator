@@ -19,12 +19,15 @@
 // the list.
 // S-03 (2.0): the owner's Game Info requests are charged the account's shared command budget (60 a rolling minute with game-command). A
 // rate-limited read, mark or send says to wait a minute; an open box keeps its draft, and the same send works after the wait.
+// 2.0.7 (SQL74 C): Reported pets (PetReports) sit at the top of the tab, shown only when some pet's words are reported. When the last of
+// them leaves the list from its own row, the focus goes on to the Show choice.
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { OwnerFeedbackItem } from '@contracts/reads';
 import { useClockMode } from '../../lib/clock-setting';
 import { categoryLabel, feedbackDate, ownerDetails, ownerStatus } from '../messages/feedback';
 import feedbackStyles from '../messages/feedback.module.css';
 import { answerFeedback, listFeedback, markFeedbackRead, type FeedbackFilter } from './feedback-review';
+import { PetReports } from './PetReports';
 import { Pager } from '../paging/Pager';
 import { PanelFooter } from '../paging/PanelFooter';
 import { usePagedList } from '../paging/usePagedList';
@@ -76,6 +79,7 @@ export function FeedbackReview({ onCount }: {
     return null;
   }, [onCount]);
   const openBox = (id: number | null) => { answeringNow.current = id; setAnswering(id); };
+  const afterReportedPets = useCallback(() => { filters.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus(); }, []);
   useEffect(() => { void load(filter); }, [filter, load]);
   useEffect(() => () => { ticket.current++; }, []);
   useEffect(() => { if (answering !== null) box.current?.focus(); }, [answering]);
@@ -130,6 +134,7 @@ export function FeedbackReview({ onCount }: {
 
   const now = Date.now();
   return <div className={styles.feedback}>
+    <PetReports onEmptied={afterReportedPets} />
     <div className={styles.feedbackBar}>
       <div ref={filters} className={styles.fseg} role="group" aria-label="Show">
         {FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => choose(option.id)}>{option.label}</button>)}

@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import type { ReportedPet } from '../../supabase/functions/_shared/contracts/owner-pets';
+import type { OwnerFeedbackItem } from '../../supabase/functions/_shared/contracts/reads';
 import { PATCH } from '../../src/lib/patch';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
+import { contrastIssues, noHorizontalScroll } from './a11y-helpers';
 import { expect, test, type Locator, type Page } from './fixtures';
 import { routeLiveReads, seedSession, SUPABASE_URL } from './live-routes';
 import { cornerChip, expectOwnerShown, pageTo, quietArrivals } from './shell-helpers';
@@ -668,5 +671,228 @@ test.describe('Game Info by the page', () => {
     const panel = page.getByRole('dialog', { name: 'Game Info' });
     await expect(panel.getByRole('article', { name: 'Combat' })).toContainText('Precision');
     await expect(panel.getByText('Loading Game Info…')).toHaveCount(0);
+  });
+});
+
+// Patch 2.0.7 (SQL74 C, M64; spec "Keeping pet words clean"): a Game Info editor sees Reported pets at the top of the Feedback tab: the
+// words, whose pet and how many players reported it, most reports first, with Clear words (empties the name and lines and tells the
+// owner) and Keep (closes the reports). One press each: the row leaves on success and stays with a reason on a refusal. Nothing shows when
+// nothing is reported, the read fails or is refused. Live mode: the development-only intercepted transport stands in for `game-info`.
+test.describe('Reported pets', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The game-info function is the development-only intercepted transport.');
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 360, height: 740 });
+  });
+
+  type Refusal = { status: number; json: Record<string, unknown> };
+  type Stored = ReportedPet & { firstReport: number };
+  type Server = { pets: Stored[]; posts: Record<string, unknown>[]; presses: Record<string, unknown>[];
+    list: 'ok' | 'fail' | 'forbidden'; refuse: Refusal | null; hold: Promise<void> | null };
+  const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const version = (digit: string) => digit.repeat(64);
+  const WIDE = '\uFF37'.repeat(60);
+  const XSS = '<img src=x onerror="window.__petWords=1">';
+  /** Stored in the order of their first report; the server lists them by most reports, then by first report. */
+  const REPORTED: Stored[] = [
+    { gladiatorId: uuid(1), pet: 'camp-dog', ownerName: 'Varro', name: 'Biscuit', lines: ['Woof.', 'שלום לכולם'], version: version('1'), reports: 1, firstReport: 1 },
+    { gladiatorId: uuid(2), pet: 'winged-cat', ownerName: 'Talia', name: 'Mochi', lines: ['Mrrow.', XSS, WIDE], version: version('2'), reports: 3, firstReport: 2 },
+    { gladiatorId: uuid(3), pet: 'owl', ownerName: 'Cassia', name: null, lines: [], version: version('3'), reports: 2, firstReport: 3 },
+  ];
+  const FEEDBACK: OwnerFeedbackItem = { id: 1, category: 'idea', text: 'More pets in the camp, please.', details: null, status: 'new',
+    createdAtMs: Date.now() - 5 * 60_000, gladiatorName: 'Varro', answer: null, answeredAtMs: null, answeredVia: null, suggestion: null, suggestedAtMs: null };
+
+  /** A signed-in account (an editor or not) with Game Info open; the server keeps the reported pets and every game-info post. */
+  async function owner(page: Page, { editor = true } = {}) {
+    const context = page.context();
+    await seedSession(context);
+    await quietArrivals(context);
+    await routeLiveReads(context, { world: worldFixture, owner: ownerFixture });
+    const server: Server = { pets: REPORTED.map(pet => ({ ...pet, lines: [...pet.lines] })), posts: [], presses: [], list: 'ok', refuse: null, hold: null };
+    const published = { version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } };
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
+    await context.route(`${SUPABASE_URL}/rest/v1/game_info_reads?**`, route => route.fulfill({ json: [{ tab: 'wiki', ...published }], headers: cors }));
+    await context.route(`${SUPABASE_URL}/functions/v1/game-info`, async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST' } });
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      server.posts.push(body);
+      const answer = (status: number, json: unknown) => route.fulfill({ status, json, headers: cors });
+      if (!editor) return answer(403, { ok: false, code: 'forbidden' });
+      if (body.tab === 'feedback') return answer(200, { ok: true, items: body.filter === 'answered' ? [] : [FEEDBACK], newCount: 1 });
+      if (body.tab !== 'pets') return answer(200, { ok: true, ...published });
+      if (body.action === 'list') {
+        if (server.list === 'fail') return answer(503, { ok: false, code: 'unavailable' });
+        if (server.list === 'forbidden') return answer(403, { ok: false, code: 'forbidden' });
+        const listed = [...server.pets].sort((a, b) => b.reports - a.reports || a.firstReport - b.firstReport);
+        return answer(200, { ok: true, pets: listed.map(({ firstReport: _first, ...pet }) => pet) });
+      }
+      server.presses.push(body);
+      if (server.hold) await server.hold;
+      if (server.refuse) { const { status, json } = server.refuse; server.refuse = null; return answer(status, json); }
+      const index = server.pets.findIndex(pet => pet.gladiatorId === body.gladiatorId && pet.pet === body.pet);
+      // Already closed, or the words changed since the list: a conflict, with no reason (SQL74 C5).
+      if (index < 0 || server.pets[index].version !== body.version) return answer(409, { ok: false, code: 'conflict' });
+      const [closed] = server.pets.splice(index, 1);
+      return answer(200, { ok: true, outcome: body.action === 'clear' ? 'cleared' : 'kept', reports: closed.reports });
+    });
+    await page.goto('/game/');
+    await expectOwnerShown(page, ownerFixture.name);
+    await cornerChip(page).getByRole('button', { name: /^Game Info/ }).click();
+    const panel = page.getByRole('dialog', { name: 'Game Info' });
+    await expect(panel.getByRole('tab', { name: 'Wiki' })).toBeVisible();
+    return { panel, server };
+  }
+  async function openFeedback(panel: Locator) {
+    await panel.getByRole('tab', { name: /^Feedback/ }).click();
+    await expect(panel.locator('[data-feedback-item]')).toHaveCount(1);
+  }
+  const reported = (panel: Locator) => panel.getByRole('region', { name: 'Reported pets' });
+  const rowOf = (panel: Locator, text: string) => reported(panel).getByRole('listitem').filter({ hasText: text });
+  const petLists = (server: Server) => server.posts.filter(post => post.tab === 'pets' && post.action === 'list').length;
+
+  test('lists the words, whose pet and how many reported it, most reports first, above the feedback', async ({ page }, info) => {
+    const { panel, server } = await owner(page);
+    await openFeedback(panel);
+    const section = reported(panel);
+    await expect(section.getByRole('heading', { name: 'Reported pets' })).toBeVisible();
+    const rows = section.getByRole('listitem');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText(/Winged cat\s*gladiator Talia\s*Reported by 3 players/);
+    await expect(rows.nth(0)).toContainText('Mochi');
+    await expect(rows.nth(0)).toContainText('Mrrow.');
+    await expect(rows.nth(1)).toContainText(/Owl\s*gladiator Cassia\s*Reported by 2 players/);
+    await expect(rows.nth(2)).toContainText(/Camp dog\s*gladiator Varro\s*Reported by 1 player(?!s)/);
+    await expect(rows.nth(2)).toContainText('Biscuit');
+    await expect(rows.nth(2).getByText('שלום לכולם')).toHaveAttribute('dir', 'auto');
+    // Words emptied since the reports: a plain line, never an empty row. A name with no lines says so.
+    await expect(rows.nth(1)).toContainText('No name or lines now.');
+    for (let i = 0; i < 3; i++) {
+      await expect(rows.nth(i).getByRole('button', { name: 'Clear words', exact: true })).toBeVisible();
+      await expect(rows.nth(i).getByRole('button', { name: 'Keep', exact: true })).toBeVisible();
+    }
+    // Player words are text only: markup shows as written and is never run.
+    await expect(rows.nth(0)).toContainText(XSS);
+    await expect(rows.nth(0).locator('img')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as { __petWords?: number }).__petWords)).toBeUndefined();
+    // Above the feedback, which works as before.
+    const top = await section.boundingBox(), bar = await panel.getByRole('group', { name: 'Show' }).boundingBox();
+    expect(top!.y + top!.height).toBeLessThanOrEqual(bar!.y);
+    await expect(panel.locator('[data-feedback-item]')).toContainText('More pets in the camp, please.');
+    // 60 wide characters wrap inside the panel, also on a 360 px phone.
+    expect(await noHorizontalScroll(page)).toBe(true);
+    const row = await rows.nth(0).boundingBox(), dialog = await panel.boundingBox();
+    expect(row!.x + row!.width).toBeLessThanOrEqual(dialog!.x + dialog!.width + 0.5);
+    expect(await rows.nth(0).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await contrastIssues(section)).toEqual([]);
+    await expect(page.getByText('Opening the camp…')).toHaveCount(0, { timeout: 45_000 });
+    if (process.env.TASK_SHOTS) {
+      mkdirSync(process.env.TASK_SHOTS, { recursive: true });
+      await page.screenshot({ path: `${process.env.TASK_SHOTS}/reported-pets-${info.project.name === 'mobile' ? 'phone' : 'desktop'}.png` });
+    }
+  });
+
+  test('Clear words sends the listed words once, both buttons wait, and the row leaves', async ({ page }) => {
+    const { panel, server } = await owner(page);
+    let release!: () => void;
+    server.hold = new Promise(resolve => { release = resolve; });
+    await openFeedback(panel);
+    const mochi = rowOf(panel, 'Mochi');
+    const clear = mochi.getByRole('button', { name: 'Clear words', exact: true }), keep = mochi.getByRole('button', { name: 'Keep', exact: true });
+    await clear.click();
+    await expect(clear).toHaveAttribute('aria-disabled', 'true');
+    await expect(keep).toHaveAttribute('aria-disabled', 'true');
+    // One press each: more presses while it is sent send nothing. The other rows stay free.
+    await clear.click({ force: true });
+    await keep.click({ force: true });
+    await expect(rowOf(panel, 'Biscuit').getByRole('button', { name: 'Keep', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+    release();
+    await expect(mochi).toHaveCount(0);
+    await expect(reported(panel).getByRole('listitem')).toHaveCount(2);
+    expect(server.presses).toEqual([{ tab: 'pets', action: 'clear', gladiatorId: uuid(2), pet: 'winged-cat', version: version('2') }]);
+    await expect(reported(panel).getByRole('heading', { name: 'Reported pets' })).toBeFocused();
+    await expect(panel.locator('[data-feedback-item]')).toHaveCount(1);
+  });
+
+  test('Keep closes the reports and the row leaves; after the last one the list is gone and Feedback goes on', async ({ page }) => {
+    const { panel, server } = await owner(page);
+    await openFeedback(panel);
+    await rowOf(panel, 'No name or lines now.').getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(reported(panel).getByRole('listitem')).toHaveCount(2);
+    await expect(rowOf(panel, 'No name or lines now.')).toHaveCount(0);
+    await rowOf(panel, 'Mochi').getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(reported(panel).getByRole('listitem')).toHaveCount(1);
+    await rowOf(panel, 'Biscuit').getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(reported(panel)).toHaveCount(0);
+    expect(server.presses).toEqual([
+      { tab: 'pets', action: 'keep', gladiatorId: uuid(3), pet: 'owl', version: version('3') },
+      { tab: 'pets', action: 'keep', gladiatorId: uuid(2), pet: 'winged-cat', version: version('2') },
+      { tab: 'pets', action: 'keep', gladiatorId: uuid(1), pet: 'camp-dog', version: version('1') },
+    ]);
+    // The focus goes on to the feedback below rather than falling to the page.
+    await expect(panel.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'New', exact: true })).toBeFocused();
+    await expect(panel.locator('[data-feedback-item]')).toContainText('More pets in the camp, please.');
+  });
+
+  test('a refused press keeps the row with a reason; after a conflict Reload shows the words now and the next press sends them', async ({ page }) => {
+    const { panel, server } = await owner(page);
+    await openFeedback(panel);
+    const mochi = rowOf(panel, 'Mochi');
+    const clear = mochi.getByRole('button', { name: 'Clear words', exact: true }), keep = mochi.getByRole('button', { name: 'Keep', exact: true });
+    server.refuse = { status: 503, json: { ok: false, code: 'unavailable' } };
+    await clear.click();
+    await expect(mochi.getByRole('alert')).toHaveText('The words could not be cleared. Try again.');
+    await expect(clear).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(keep).not.toHaveAttribute('aria-disabled', 'true');
+    server.refuse = { status: 429, json: { ok: false, code: 'rate-limited', retryAfterMs: 30_000 } };
+    await keep.click();
+    await expect(mochi.getByRole('alert')).toHaveText('Too many requests. Wait a minute, then try again.');
+    // Its owner wrote new words since the list: the server refuses the old ones.
+    const stored = server.pets.find(pet => pet.name === 'Mochi')!;
+    Object.assign(stored, { lines: ['Purr.'], version: version('4') });
+    await clear.click();
+    await expect(mochi.getByRole('alert')).toContainText('The words changed or the reports were already closed.');
+    await expect(reported(panel).getByRole('listitem')).toHaveCount(3);
+    await expect(mochi).toContainText('Mrrow.');
+    const reads = petLists(server);
+    await mochi.getByRole('button', { name: 'Reload', exact: true }).click();
+    await expect(mochi).toContainText('Purr.');
+    await expect(mochi).not.toContainText('Mrrow.');
+    await expect(mochi.getByRole('alert')).toHaveCount(0);
+    await clear.click();
+    await expect(mochi).toHaveCount(0);
+    expect(server.presses.map(press => [press.action, press.version])).toEqual([['clear', version('2')], ['keep', version('2')],
+      ['clear', version('2')], ['clear', version('4')]]);
+    // Reload read the list once more (in development React mounts the tab twice, so the reads at opening are not counted).
+    expect(petLists(server)).toBe(reads + 1);
+  });
+
+  test('a player without the editor right sees no Feedback tab and no Reported pets, and nothing is asked for', async ({ page }) => {
+    const { panel, server } = await owner(page, { editor: false });
+    await expect(panel.getByRole('tab')).toHaveCount(2);
+    await expect(panel.getByRole('tab', { name: /^Feedback/ })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Reported pets' })).toHaveCount(0);
+    expect(server.posts.filter(post => post.tab === 'pets')).toEqual([]);
+  });
+
+  test('nothing reported, a failed read or a refused read shows no list, and the feedback works as before', async ({ page }) => {
+    const { panel, server } = await owner(page);
+    const feedbackTab = panel.getByRole('tab', { name: /^Feedback/ }), wiki = panel.getByRole('tab', { name: 'Wiki', exact: true });
+    const kept = server.pets;
+    for (const [list, pets] of [['ok', []], ['fail', kept], ['forbidden', kept]] as const) {
+      server.list = list;
+      server.pets = [...pets];
+      const before = petLists(server);
+      await feedbackTab.click();
+      await expect(panel.locator('[data-feedback-item]')).toContainText('More pets in the camp, please.');
+      await expect.poll(() => petLists(server)).toBeGreaterThan(before);
+      await expect(reported(panel)).toHaveCount(0);
+      await expect(panel.getByText('Reported pets')).toHaveCount(0);
+      await expect(panel.getByRole('alert')).toHaveCount(0);
+      await wiki.click();
+    }
+    // Each opening of the tab reads again: with reports, the list shows.
+    server.list = 'ok';
+    server.pets = kept;
+    await feedbackTab.click();
+    await expect(reported(panel).getByRole('listitem')).toHaveCount(3);
   });
 });

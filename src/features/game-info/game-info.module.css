@@ -328,6 +328,19 @@
   .feedbackWhen { margin-left: 0; flex-basis: 100%; text-align: right; }
 }
 
+/* ---- 2.0.7: Reported pets, above the feedback (only while some are reported). The words are the players': long ones wrap. */
+.petReports { display: grid; gap: 8px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--glass-line); }
+.panel .petReportsHint { color: #acb7cc; font-size: 12.5px; }
+.petReportList { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.petKind { flex: none; padding: 2px 8px; border: 1px solid #6c5a8c; border-radius: 999px; background: #241d33; color: #e2d6f7; font-size: 12px; font-weight: 600; }
+.petWords { display: grid; gap: 3px; margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: #1d1a2b; color: #ece6da; user-select: text; }
+.panel .petWords p { white-space: pre-wrap; }
+.panel .petName { color: #f6f1e7; font-weight: 700; }
+.panel .petNone { color: #acb7cc; font-style: italic; }
+.petReports button[aria-disabled='true'] { cursor: wait; opacity: .65; }
+.panel .petReload { min-height: 32px; margin-left: 8px; padding: 0 12px; border: 1px solid var(--glass-line); border-radius: 6px; background: transparent; font: inherit; }
+@media (hover: none), (max-width: 480px) { .panel .petReload { min-height: 44px; } }
+
 /* Patch 1.9 Task 31: the paging surface around the three tabs' panels. It fills what the head, the tabs and the edit bar leave; each panel
    keeps its own scroll (a Wiki article, a Future Updates entry), and the bar sits on the surface's bottom edge. */
 .paged {

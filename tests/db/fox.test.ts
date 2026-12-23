@@ -322,7 +322,8 @@ describe('the secret fox (SQL74 C)', () => {
       await holder.done.catch(() => undefined);
       for (const c of contenders) await c.result.catch(() => undefined);
     }
-  }, 30_000);
+    // Up to 61 s waiting for the UTC day to turn, then the case itself (final review: a run near 00:00 UTC timed out at 30 s).
+  }, 90_000);
 
   it('sells a potion that does not fit the bag at its sale price, in one fox ledger row; an open stack still takes one', async () => {
     const me = await fighter();
@@ -436,5 +437,6 @@ describe('the secret fox (SQL74 C)', () => {
       expect((await client.rpc('find_fox', { actor_id: me.id, operation_id: randomUUID(), input: {} })).error).not.toBeNull();
     }
     expect(await finds(sql, me)).toHaveLength(1);
-  });
+    // Up to 61 s waiting for the UTC day to turn, then the case itself (final review).
+  }, 90_000);
 });

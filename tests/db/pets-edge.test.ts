@@ -134,5 +134,6 @@ describe('pets at the edge against SQL74', () => {
     expect(v4).toEqual(expect.arrayContaining(['winged-cat', 'tabby-cat', 'owl', 'coat:owl:night']));
     expect(v3.filter(sku => ['winged-cat', 'tabby-cat', 'owl'].includes(sku) || sku.startsWith('coat:'))).toEqual([]);
     expect(await command(me.token, { kind: 'read-supporter-shop', version: 5 })).toEqual([400, { ok: false, code: 'invalid' }]);
-  });
+    // Up to 61 s waiting for the UTC day to turn, then the case itself (final review: the 20 s default timed out near 00:00 UTC).
+  }, 90_000);
 });

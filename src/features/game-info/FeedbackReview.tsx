@@ -20,7 +20,8 @@
 // S-03 (2.0): the owner's Game Info requests are charged the account's shared command budget (60 a rolling minute with game-command). A
 // rate-limited read, mark or send says to wait a minute; an open box keeps its draft, and the same send works after the wait.
 // 2.0.7 (SQL74 C): Reported pets (PetReports) sit at the top of the tab, shown only when some pet's words are reported. When the last of
-// them leaves the list from its own row, the focus goes on to the Show choice.
+// them leaves the list from its own row, the focus goes on to the Show choice. Final review: the Show choice and the feedback are drawn
+// only once the Reported pets list has answered, together with it, so a list landing late never moves them under a click.
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { OwnerFeedbackItem } from '@contracts/reads';
 import { useClockMode } from '../../lib/clock-setting';
@@ -63,6 +64,8 @@ export function FeedbackReview({ onCount }: {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ id: number; text: string } | null>(null);
+  /** Whether the Reported pets list above has answered: until then nothing below it is drawn (it would move when the list lands). */
+  const [petsSettled, setPetsSettled] = useState(false);
   const ticket = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
   const filters = useRef<HTMLDivElement>(null);
@@ -80,6 +83,7 @@ export function FeedbackReview({ onCount }: {
   }, [onCount]);
   const openBox = (id: number | null) => { answeringNow.current = id; setAnswering(id); };
   const afterReportedPets = useCallback(() => { filters.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus(); }, []);
+  const reportedPetsAnswered = useCallback(() => setPetsSettled(true), []);
   useEffect(() => { void load(filter); }, [filter, load]);
   useEffect(() => () => { ticket.current++; }, []);
   useEffect(() => { if (answering !== null) box.current?.focus(); }, [answering]);
@@ -134,67 +138,69 @@ export function FeedbackReview({ onCount }: {
 
   const now = Date.now();
   return <div className={styles.feedback}>
-    <PetReports onEmptied={afterReportedPets} />
-    <div className={styles.feedbackBar}>
-      <div ref={filters} className={styles.fseg} role="group" aria-label="Show">
-        {FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => choose(option.id)}>{option.label}</button>)}
+    <PetReports onEmptied={afterReportedPets} onSettled={reportedPetsAnswered} />
+    {!petsSettled ? <p role="status" className={styles.feedbackState}>Loading feedback…</p> : <>
+      <div className={styles.feedbackBar}>
+        <div ref={filters} className={styles.fseg} role="group" aria-label="Show">
+          {FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => choose(option.id)}>{option.label}</button>)}
+        </div>
+        {items && <span className={styles.feedbackCount}>Newest first · {items.length} shown</span>}
       </div>
-      {items && <span className={styles.feedbackCount}>Newest first · {items.length} shown</span>}
-    </div>
-    {items === null ? (failed ? <div className={styles.feedbackState}>
-      <p role="alert">{failed === 'rate-limited' ? RATE_LIMITED : 'Feedback could not be loaded.'}</p>
-      <button type="button" onClick={() => void load(filter)}>Try again</button>
-    </div> : <p role="status" className={styles.feedbackState}>Loading feedback…</p>) : <>
-      {failed && <p role="alert" className={styles.feedbackState}>{failed === 'rate-limited' ? RATE_LIMITED : 'Feedback could not be loaded again.'} <button type="button" onClick={() => void load(filter)}>Try again</button></p>}
-      {problem && !items.some(item => item.id === problem.id) && <p role="alert" className={styles.feedbackProblem} data-feedback-problem="">{problem.text}</p>}
-      {items.length === 0 ? <p className={styles.feedbackState}>Nothing here. New feedback from players shows up in this list.</p>
-        : <><ul className={styles.feedbackList} aria-label="Feedback" ref={paged.listRef as RefObject<HTMLUListElement | null>}>
-          {paged.rows.map(item => {
-            const details = ownerDetails(item.details, clock);
-            const who = item.gladiatorName;
-            const textId = `${ids}-answer-${item.id}`;
-            const editing = answering === item.id && suggestionAt !== null;
-            const limit = editing ? SUGGESTION_MAXIMUM : ANSWER_MAXIMUM;
-            return <li key={item.id} data-page-row="" tabIndex={-1}>
-              <article className={styles.feedbackItem} data-feedback-item={item.id} data-new={item.status === 'new' ? '' : undefined}>
-                <div className={styles.feedbackTop}>
-                  <span className={`${feedbackStyles.pill} ${feedbackStyles[item.category]}`}>{categoryLabel(item.category)}</span>
-                  <span className={`${feedbackStyles.pill} ${STATUS_CLASS[item.status]}`}>{statusText(item)}</span>
-                  {/* The mockup's "gladiator <name>": the team sees the gladiator's name only, never an account. */}
-                  <span className={styles.feedbackHint}>{who !== null ? `gladiator ${who}` : 'No gladiator'}</span>
-                  <span className={styles.feedbackWhen}>{feedbackDate(item.createdAtMs, now, clock, true)}</span>
-                </div>
-                <p className={styles.feedbackText}>{item.text}</p>
-                <p className={styles.feedbackDetails}>{details ? <><b>Sent with it:</b> {details}</> : 'Sent without game details.'}</p>
-                {item.answer !== null && <div className={feedbackStyles.answer} data-feedback-answer=""><b>Your answer</b><p>{item.answer}</p></div>}
-                {item.status !== 'answered' && item.suggestion !== null && <div className={styles.suggestion} data-feedback-suggestion="">
-                  <b>Suggested by Claude</b><p>{item.suggestion}</p>
-                </div>}
-                {item.status !== 'answered' && (answering === item.id ? <div className={styles.feedbackAnswer}>
-                  <label htmlFor={textId}>Answer to {who !== null ? `gladiator ${who}` : 'this player'} (they get a message)</label>
-                  <textarea ref={box} id={textId} maxLength={limit} rows={4} value={draft} aria-describedby={`${textId}-help`} onChange={event => setDraft(event.target.value)} />
-                  <div className={styles.feedbackRow}>
-                    <span id={`${textId}-help`}>{editing ? 'Sends your edit of Claude’s suggestion and marks it Answered.' : 'Sends a message and marks it Answered.'}</span>
-                    <span>{[...draft].length.toLocaleString('en-US')} / {limit.toLocaleString('en-US')}</span>
+      {items === null ? (failed ? <div className={styles.feedbackState}>
+        <p role="alert">{failed === 'rate-limited' ? RATE_LIMITED : 'Feedback could not be loaded.'}</p>
+        <button type="button" onClick={() => void load(filter)}>Try again</button>
+      </div> : <p role="status" className={styles.feedbackState}>Loading feedback…</p>) : <>
+        {failed && <p role="alert" className={styles.feedbackState}>{failed === 'rate-limited' ? RATE_LIMITED : 'Feedback could not be loaded again.'} <button type="button" onClick={() => void load(filter)}>Try again</button></p>}
+        {problem && !items.some(item => item.id === problem.id) && <p role="alert" className={styles.feedbackProblem} data-feedback-problem="">{problem.text}</p>}
+        {items.length === 0 ? <p className={styles.feedbackState}>Nothing here. New feedback from players shows up in this list.</p>
+          : <><ul className={styles.feedbackList} aria-label="Feedback" ref={paged.listRef as RefObject<HTMLUListElement | null>}>
+            {paged.rows.map(item => {
+              const details = ownerDetails(item.details, clock);
+              const who = item.gladiatorName;
+              const textId = `${ids}-answer-${item.id}`;
+              const editing = answering === item.id && suggestionAt !== null;
+              const limit = editing ? SUGGESTION_MAXIMUM : ANSWER_MAXIMUM;
+              return <li key={item.id} data-page-row="" tabIndex={-1}>
+                <article className={styles.feedbackItem} data-feedback-item={item.id} data-new={item.status === 'new' ? '' : undefined}>
+                  <div className={styles.feedbackTop}>
+                    <span className={`${feedbackStyles.pill} ${feedbackStyles[item.category]}`}>{categoryLabel(item.category)}</span>
+                    <span className={`${feedbackStyles.pill} ${STATUS_CLASS[item.status]}`}>{statusText(item)}</span>
+                    {/* The mockup's "gladiator <name>": the team sees the gladiator's name only, never an account. */}
+                    <span className={styles.feedbackHint}>{who !== null ? `gladiator ${who}` : 'No gladiator'}</span>
+                    <span className={styles.feedbackWhen}>{feedbackDate(item.createdAtMs, now, clock, true)}</span>
                   </div>
-                  <div className={styles.feedbackActions}>
-                    <button type="button" className={styles.gold} disabled={!draft.trim()} aria-disabled={busy || undefined} onClick={() => void send(item)}>Send answer</button>
-                    <button type="button" className={styles.ghost} onClick={() => { openBox(null); setProblem(null); }}>Cancel</button>
-                  </div>
-                </div> : <div className={styles.feedbackActions}>
-                  {item.suggestion !== null && <>
-                    <button type="button" className={styles.gold} aria-disabled={busy || undefined} onClick={() => void send(item, true)}>Approve and send</button>
-                    <button type="button" className={styles.ghost} aria-disabled={busy || undefined} onClick={() => open(item, true)}>Edit</button>
-                  </>}
-                  <button type="button" className={item.suggestion !== null ? styles.ghost : styles.gold} aria-disabled={busy || undefined} onClick={() => open(item, false)}>Answer</button>
-                  {item.status === 'new' && <button type="button" className={styles.ghost} aria-disabled={busy || undefined} onClick={() => void markRead(item)}>Mark read</button>}
-                </div>)}
-                {problem?.id === item.id && <p role="alert" className={styles.feedbackProblem}>{problem.text}</p>}
-              </article>
-            </li>;
-          })}
-        </ul>
-        <PanelFooter><Pager list={paged} show /></PanelFooter></>}
+                  <p className={styles.feedbackText}>{item.text}</p>
+                  <p className={styles.feedbackDetails}>{details ? <><b>Sent with it:</b> {details}</> : 'Sent without game details.'}</p>
+                  {item.answer !== null && <div className={feedbackStyles.answer} data-feedback-answer=""><b>Your answer</b><p>{item.answer}</p></div>}
+                  {item.status !== 'answered' && item.suggestion !== null && <div className={styles.suggestion} data-feedback-suggestion="">
+                    <b>Suggested by Claude</b><p>{item.suggestion}</p>
+                  </div>}
+                  {item.status !== 'answered' && (answering === item.id ? <div className={styles.feedbackAnswer}>
+                    <label htmlFor={textId}>Answer to {who !== null ? `gladiator ${who}` : 'this player'} (they get a message)</label>
+                    <textarea ref={box} id={textId} maxLength={limit} rows={4} value={draft} aria-describedby={`${textId}-help`} onChange={event => setDraft(event.target.value)} />
+                    <div className={styles.feedbackRow}>
+                      <span id={`${textId}-help`}>{editing ? 'Sends your edit of Claude’s suggestion and marks it Answered.' : 'Sends a message and marks it Answered.'}</span>
+                      <span>{[...draft].length.toLocaleString('en-US')} / {limit.toLocaleString('en-US')}</span>
+                    </div>
+                    <div className={styles.feedbackActions}>
+                      <button type="button" className={styles.gold} disabled={!draft.trim()} aria-disabled={busy || undefined} onClick={() => void send(item)}>Send answer</button>
+                      <button type="button" className={styles.ghost} onClick={() => { openBox(null); setProblem(null); }}>Cancel</button>
+                    </div>
+                  </div> : <div className={styles.feedbackActions}>
+                    {item.suggestion !== null && <>
+                      <button type="button" className={styles.gold} aria-disabled={busy || undefined} onClick={() => void send(item, true)}>Approve and send</button>
+                      <button type="button" className={styles.ghost} aria-disabled={busy || undefined} onClick={() => open(item, true)}>Edit</button>
+                    </>}
+                    <button type="button" className={item.suggestion !== null ? styles.ghost : styles.gold} aria-disabled={busy || undefined} onClick={() => open(item, false)}>Answer</button>
+                    {item.status === 'new' && <button type="button" className={styles.ghost} aria-disabled={busy || undefined} onClick={() => void markRead(item)}>Mark read</button>}
+                  </div>)}
+                  {problem?.id === item.id && <p role="alert" className={styles.feedbackProblem}>{problem.text}</p>}
+                </article>
+              </li>;
+            })}
+          </ul>
+          <PanelFooter><Pager list={paged} show /></PanelFooter></>}
+      </>}
     </>}
   </div>;
 }

@@ -7,7 +7,8 @@
 // left). One press each: both buttons of a row wait while it is sent. The row leaves on success and stays with a short reason on a
 // refusal; for a conflict (the words changed since the list, or the reports were already closed) with Reload, which reads the list again.
 // Nothing shows when nothing is reported, or when the list cannot be read or is refused: the feedback below works as before. The list
-// is read each time the tab opens.
+// is read each time the tab opens. Final review: the tab draws its Show bar and feedback only once this list has answered (`onSettled`),
+// so a list that lands late never pushes them down under a click (a press aimed at the feedback could have landed on Clear words).
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReportedPet } from '@contracts/owner-pets';
 import { PET_NAMES } from '@domain/pets';
@@ -27,9 +28,14 @@ function problemOf(action: Action, code: PetReportsCode): Problem {
   return { text: action === 'clear' ? 'The words could not be cleared. Try again.' : 'The reports could not be closed. Try again.', reload: false };
 }
 
-export function PetReports({ onEmptied }: {
+export function PetReports({ onEmptied, onSettled }: {
   /** After the last listed pet left the list while its row had the focus: the section is gone, and the focus goes on below. */
   onEmptied(): void;
+  /**
+   * The tab's first read of the list has answered (listed, nothing reported, failed or refused): the section is drawn in the same
+   * moment, so the tab may now draw what sits below it without it moving later (2.0.7 final review).
+   */
+  onSettled?(): void;
 }) {
   const headingId = useId();
   const [pets, setPets] = useState<ReportedPet[] | null>(null);
@@ -43,14 +49,14 @@ export function PetReports({ onEmptied }: {
   const focusLeft = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  // Only the latest read lands, and nothing after the tab is gone. A failed or refused read changes nothing.
+  // Only the latest read lands, and nothing after the tab is gone. A failed or refused read changes nothing, but it has still answered.
   const load = useCallback(async () => {
     const mine = ++ticket.current;
     const result = await listReportedPets();
-    if (!alive.current || mine !== ticket.current || !result.ok) return;
-    setPets(result.pets);
-    setProblems({});
-  }, []);
+    if (!alive.current || mine !== ticket.current) return;
+    if (result.ok) { setPets(result.pets); setProblems({}); }
+    onSettled?.();
+  }, [onSettled]);
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; ticket.current++; }; }, [load]);
   useEffect(() => {
     if (!focusLeft.current || pets === null) return;

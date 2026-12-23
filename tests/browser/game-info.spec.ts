@@ -687,7 +687,9 @@ test.describe('Reported pets', () => {
   type Refusal = { status: number; json: Record<string, unknown> };
   type Stored = ReportedPet & { firstReport: number };
   type Server = { pets: Stored[]; posts: Record<string, unknown>[]; presses: Record<string, unknown>[];
-    list: 'ok' | 'fail' | 'forbidden'; refuse: Refusal | null; hold: Promise<void> | null };
+    list: 'ok' | 'fail' | 'forbidden'; refuse: Refusal | null; hold: Promise<void> | null;
+    /** How long the pets list takes to answer (ms; the feedback list answers at once). */
+    listDelayMs: number };
   const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const version = (digit: string) => digit.repeat(64);
   const WIDE = '\uFF37'.repeat(60);
@@ -707,7 +709,8 @@ test.describe('Reported pets', () => {
     await seedSession(context);
     await quietArrivals(context);
     await routeLiveReads(context, { world: worldFixture, owner: ownerFixture });
-    const server: Server = { pets: REPORTED.map(pet => ({ ...pet, lines: [...pet.lines] })), posts: [], presses: [], list: 'ok', refuse: null, hold: null };
+    const server: Server = { pets: REPORTED.map(pet => ({ ...pet, lines: [...pet.lines] })), posts: [], presses: [], list: 'ok', refuse: null, hold: null,
+      listDelayMs: 0 };
     const published = { version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } };
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
     await context.route(`${SUPABASE_URL}/rest/v1/game_info_reads?**`, route => route.fulfill({ json: [{ tab: 'wiki', ...published }], headers: cors }));
@@ -720,6 +723,7 @@ test.describe('Reported pets', () => {
       if (body.tab === 'feedback') return answer(200, { ok: true, items: body.filter === 'answered' ? [] : [FEEDBACK], newCount: 1 });
       if (body.tab !== 'pets') return answer(200, { ok: true, ...published });
       if (body.action === 'list') {
+        if (server.listDelayMs) await new Promise(resolve => setTimeout(resolve, server.listDelayMs));
         if (server.list === 'fail') return answer(503, { ok: false, code: 'unavailable' });
         if (server.list === 'forbidden') return answer(403, { ok: false, code: 'forbidden' });
         const listed = [...server.pets].sort((a, b) => b.reports - a.reports || a.firstReport - b.firstReport);
@@ -788,6 +792,34 @@ test.describe('Reported pets', () => {
       mkdirSync(process.env.TASK_SHOTS, { recursive: true });
       await page.screenshot({ path: `${process.env.TASK_SHOTS}/reported-pets-${info.project.name === 'mobile' ? 'phone' : 'desktop'}.png` });
     }
+  });
+
+  // 2.0.7 final review (issue 1): the list landing after the feedback had drawn pushed the Show bar and the feedback down, so a click aimed
+  // at them could land on Clear words (one press, cannot be undone, messages the player). The tab now draws its controls once both lists
+  // have answered: whatever the owner aims at stays where it was seen.
+  test('a pets list that answers after the feedback list moves nothing: a click aimed at the Show bar lands there and clears no pet', async ({ page }, info) => {
+    const { panel, server } = await owner(page);
+    server.listDelayMs = 1_500;
+    await panel.getByRole('tab', { name: /^Feedback/ }).click();
+    await expect.poll(() => server.posts.some(post => post.tab === 'feedback')).toBe(true);
+    // The owner aims at the Show bar's All the moment it shows, and at the feedback below it.
+    const all = panel.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'All', exact: true });
+    await expect(all).toBeVisible();
+    await all.scrollIntoViewIfNeeded();
+    const aimed = (await all.boundingBox())!, item = (await panel.locator('[data-feedback-item]').boundingBox())!;
+    // Then the pets list lands.
+    await expect(reported(panel).getByRole('listitem')).toHaveCount(3);
+    if (process.env.TASK_SHOTS) {
+      mkdirSync(process.env.TASK_SHOTS, { recursive: true });
+      await page.screenshot({ path: `${process.env.TASK_SHOTS}/item1-late-pets-list-${info.project.name === 'mobile' ? 'phone' : 'desktop'}.png` });
+    }
+    expect(await all.boundingBox()).toEqual(aimed);
+    expect(await panel.locator('[data-feedback-item]').boundingBox()).toEqual(item);
+    await page.mouse.click(aimed.x + aimed.width / 2, aimed.y + aimed.height / 2);
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(server.presses).toEqual([]);
+    expect(server.posts.filter(post => post.tab === 'pets' && post.action === 'clear')).toEqual([]);
+    await expect(reported(panel).getByRole('listitem')).toHaveCount(3);
   });
 
   test('Clear words sends the listed words once, both buttons wait, and the row leaves', async ({ page }) => {

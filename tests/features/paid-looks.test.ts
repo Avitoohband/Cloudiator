@@ -121,4 +121,19 @@ describe('2.0.7: the cats and the owl in Looks', () => {
     const owl = { ...owner, looks: ownerLooksOf({ ...raw, pet: 'owl', owned: [...raw.owned, 'owl'] }) };
     expect(withOwnerLooks(world, owl)?.actors[0].looks).toEqual({ banner: 'supporter', pet: 'owl', skin: null });
   });
+  it('keeps the world\'s weapon look, shown weapon and shield and dyes through a coat change (final review)', () => {
+    const raw = { banner: 'none', pet: 'winged-cat', skin: null, owned: ['winged-cat', 'coat:winged-cat:rose', 'coat:winged-cat:ink'], bagSlotsBought: 0,
+      pets: { 'winged-cat': { name: 'Mochi', lines: [], coat: 'rose' } } };
+    const worn = { weaponSkin: 'firebird-sword', armorDye: { color: 'crimson', endsAtMs: 9e12 }, weaponDye: { color: 'jade', endsAtMs: 9e12 }, showWeapon: true, showShield: true } as const;
+    const shown = { banner: null, pet: 'winged-cat', petCoat: 'rose', skin: null, ...worn } as const;
+    const world = { ...worldFixture, actors: [{ ...worldFixture.actors[0], location: 'training' as const, startsAtMs: null, looks: shown }] };
+    const ink = { ...ownerFixture, gladiatorId: world.actors[0].gladiatorId,
+      looks: ownerLooksOf({ ...raw, pets: { 'winged-cat': { name: 'Mochi', lines: [], coat: 'ink' } } }) };
+    // The coat Save shows the new coat at once; nothing the owner state does not decide is dropped until the world read catches up.
+    expect(withOwnerLooks(world, ink)?.actors[0].looks).toEqual({ ...shown, petCoat: 'ink' });
+    // Taking the pet off drops its coat and its place in camp, and still keeps the rest.
+    const none = { ...ink, looks: ownerLooksOf({ ...raw, pet: null }) };
+    const inCamp = { ...world, actors: [{ ...world.actors[0], looks: { ...shown, petInCamp: true } }] };
+    expect(withOwnerLooks(inCamp, none)?.actors[0].looks).toEqual({ banner: null, pet: null, skin: null, ...worn });
+  });
 });

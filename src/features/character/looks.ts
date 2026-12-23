@@ -50,7 +50,8 @@ export function looksCommand(owner: OwnerState, choice: LooksChoice, operationId
 export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): PaidLooks['banner'] => looks === undefined ? legacy ? 'arena' : null : looks.banner;
 
 /**
- * The next owner read can revoke a look before the public world catches up. Only equipped public fields cross. 2.0.7: the worn pet keeps
+ * The next owner read can revoke a look before the public world catches up. Only the banner, the pet, its coat and place in camp and the
+ * skin cross; the rest of the world's looks (the weapon look, the shown weapon and shield, the dyes) stay as the world has them. 2.0.7: the worn pet keeps
  * its coat (the owner's saved coat for that pet, else the public one while it is the same pet) and, while it is the same pet, its place in camp.
  * While the owner is away on a trip, the camp shows the pet, its coat and whether it stayed as the trip started (SQL74's projection, the same
  * for every viewer): the owner's own camp keeps the world's, dropping only a pet or coat the account no longer owns. Everyone's world drops
@@ -73,8 +74,11 @@ export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | 
   const petInCamp = samePet && own.looks?.petInCamp === true ? true : undefined;
   if (own.looks?.banner === banner && own.looks?.pet === pet && own.looks?.skin === skin && (own.looks?.petCoat ?? undefined) === petCoat
     && (own.looks?.petInCamp === true) === (petInCamp === true)) return world;
+  // 2.0.7 final review: start from the world's own looks, so the weapon look, the shown weapon and shield and the dyes stay until the
+  // world read catches up (a coat Save no longer hides them for a moment); only the fields above are the owner state's.
+  const { petCoat: _coat, petInCamp: _inCamp, ...rest } = own.looks ?? {};
   return { ...world, actors: world.actors.map(actor => actor.gladiatorId !== owner.gladiatorId ? actor : { ...actor,
-    looks: { banner, pet, ...(petCoat ? { petCoat } : {}), ...(petInCamp ? { petInCamp } : {}), ...(skin === undefined ? {} : { skin }) } }) };
+    looks: { ...rest, banner, pet, ...(petCoat ? { petCoat } : {}), ...(petInCamp ? { petInCamp } : {}), ...(skin === undefined ? {} : { skin }) } }) };
 }
 
 export function skinRefundTransition(previous: { gladiatorId: string; skin: SkinId | null } | null, owner: OwnerState | null): boolean {

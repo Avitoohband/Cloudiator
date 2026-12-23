@@ -2,12 +2,18 @@
 // Both source directions face screen-right. The camp mirrors se/ne for sw/nw.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { ANCHOR, FRAME, GROUND, clearBorder } from './rig.mjs';
-import { PET_COATS, coatInks } from './pet-coats.mjs';
+import { LATER_PETS, PET_COATS, coatInks } from './pet-coats.mjs';
+import { OWL_POSES, owl } from './owl.mjs';
+import { drawTabbyCat, drawWingedCat } from './winged-cat.mjs';
 
 export const PETS = [
   { id: 'camp-dog', name: 'Camp dog' },
   { id: 'ember-hound', name: 'Ember hound' },
   { id: 'christmas-deer', name: 'Christmas deer' },
+  { id: 'winged-cat', name: 'Winged cat' },
+  { id: 'tabby-cat', name: 'Tabby cat' },
+  // In an atlas of its own: the `pets` atlas is near its 4096 px limit with the cats (2.0.7).
+  { id: 'owl', name: 'Owl', atlas: 'owl' },
 ];
 
 const POSES = {
@@ -270,25 +276,43 @@ const renderers = {
   'camp-dog': (pose, dir, coat) => drawDog(pose, dir, true, coat),
   'ember-hound': drawEmberHound,
   'christmas-deer': drawChristmasDeer,
+  'winged-cat': drawWingedCat,
+  'tabby-cat': drawTabbyCat,
 };
 
+const coatsOf = id => Object.values(PET_COATS[id] ?? {}).map(({ name, layer }) => ({ id, layer, coat: name }));
+
 export function renderPets() {
-  const frames = [];
-  const animations = {};
   // Keep every original in its existing cell, then use the same poses and
   // timing to paint each companion's own coats.
+  // Pets added later (LATER_PETS) follow every earlier cell, originals and coats together.
+  const companions = PETS.filter(({ atlas }) => !atlas);
+  const earlier = companions.filter(({ id }) => !LATER_PETS.has(id));
   const layers = [
-    ...PETS.map(({ id }) => ({ id, layer: `pet-${id}` })),
-    ...PETS.flatMap(({ id }) => Object.values(PET_COATS[id] ?? {}).map(({ name, layer }) => ({ id, layer, coat: name }))),
+    ...earlier.map(({ id }) => ({ id, layer: `pet-${id}` })),
+    ...earlier.flatMap(({ id }) => coatsOf(id)),
+    ...companions.filter(({ id }) => LATER_PETS.has(id)).flatMap(({ id }) => [{ id, layer: `pet-${id}` }, ...coatsOf(id)]),
   ];
-  for (const { id, layer, coat } of layers) for (const [action, def] of Object.entries(POSES)) for (const dir of ['se', 'ne']) {
+  return renderLayers('pets', layers, POSES, (id, pose, dir, coat) => renderers[id](pose, dir, coat));
+}
+
+/** The owl and its coats, in their own atlas, with the study's own poses and timing. */
+export function renderOwl() {
+  const poses = Object.fromEntries(Object.entries(OWL_POSES).map(([action, { d, f }]) => [action, { durations: d, frames: f }]));
+  return renderLayers('owl', [{ id: 'owl', layer: 'pet-owl' }, ...coatsOf('owl')], poses, (id, pose, dir, coat) => owl(pose, dir, coat));
+}
+
+function renderLayers(atlas, layers, poses, draw) {
+  const frames = [];
+  const animations = {};
+  for (const { id, layer, coat } of layers) for (const [action, def] of Object.entries(poses)) for (const dir of ['se', 'ne']) {
     const key = `${layer}/${action}/${dir}`;
     const names = def.frames.map((pose, i) => {
       const name = `${key}/${i}`;
-      frames.push({ name, canvas: renderers[id](pose, dir, coat), anchorX: ANCHOR.x, anchorY: ANCHOR.y });
+      frames.push({ name, canvas: draw(id, pose, dir, coat), anchorX: ANCHOR.x, anchorY: ANCHOR.y });
       return name;
     });
-    animations[key] = { atlas: 'pets', frames: names, durationsMs: def.durations, loop: true };
+    animations[key] = { atlas, frames: names, durationsMs: def.durations, loop: true };
   }
   return { frames, animations };
 }

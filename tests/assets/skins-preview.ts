@@ -33,8 +33,8 @@ export function sheet(key: string) {
     }
     return bytes;
   }
-  function capture(prefix: string, count: number) {
-    const names = Object.keys(atlas.frames).filter(name => name.startsWith(prefix)).sort();
+  function capture(prefix: string, count: number, keep: (name: string) => boolean = () => true) {
+    const names = Object.keys(atlas.frames).filter(name => name.startsWith(prefix) && keep(name)).sort();
     expect(names, prefix).toHaveLength(count);
     const hash = createHash('sha256');
     for (const name of names) hash.update(name).update(pixels(name));

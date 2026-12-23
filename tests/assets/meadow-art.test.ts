@@ -451,7 +451,7 @@ describe('Meadow nature', () => {
   it('ships no camp-props frame that nothing draws (final review: the frames of before the Meadow camp)', () => {
     // Off the camp map, the training and rest schedule cards draw their scenery from this atlas's source frames
     // (assets/source/generators/schedule-cards.mjs), and the fitting room's camp backdrop draws today's Arena wall
-    // (maps.mjs `todayCampArena`).
+    // (maps.mjs `todayCampArena`). The secret fox's tail (2.0.7) is drawn where the fox hides, not placed on the map.
     const cards = readFileSync(join(__dirname, '..', '..', 'assets', 'source', 'generators', 'schedule-cards.mjs'), 'utf8');
     const cardFrames = [...cards.matchAll(/^\s*(?:training|rest): \[(.*)\],$/gm)].flatMap(([, list]) => [...list.matchAll(/\['([^']+)'/g)].map(([, f]) => f));
     expect(new Set(cardFrames)).toEqual(new Set(['weight-rack', 'dummy', 'weapon-rack', 'torch/0', 'log-seat', 'campfire/0']));
@@ -459,7 +459,7 @@ describe('Meadow nature', () => {
       ...camp.props.flatMap(p => [p.frame, ...(p.cover ? [p.cover] : [])]), ...(camp.groundDecals ?? []).map(d => d.frame),
       ...Object.values(manifest.animations).filter(a => a.atlas === 'camp-props').flatMap(a => a.frames), ...cardFrames,
     ]);
-    const undrawn = Object.keys(atlas.frames).filter(n => !drawn.has(n) && !/^arena-wall\/\d+$/.test(n));
+    const undrawn = Object.keys(atlas.frames).filter(n => !drawn.has(n) && !/^arena-wall\/\d+$/.test(n) && !/^fox-tail(-evening)?\/\d$/.test(n));
     expect(undrawn.sort()).toEqual([]);
   });
 

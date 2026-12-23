@@ -17,11 +17,14 @@ import { BOOT_PAINTERS, MATERIAL_PAINTERS, buildDyes, renderDyeIcons } from './g
 import { SKIN_EQUIPMENT, SKIN_EQUIPMENT_PAINTERS } from './generators/skin-equipment.mjs';
 import { WEAPON_SKINS, WEAPON_SKIN_PAINTERS, renderWeaponSkinIcons } from './generators/weapon-skins.mjs';
 import { FITTING_ROOM, renderFittingRoom } from './generators/fitting-room.mjs';
-import { PET_COATS, renderPetCoatIcons } from './generators/pet-coats.mjs';
+import { PET_COATS, renderLaterPetIcons, renderPetCoatIcons } from './generators/pet-coats.mjs';
+import { CAT_RAMPS } from './generators/winged-cat.mjs';
 import { COSTUME_LAYERS, SKIN_HEADS } from './generators/skins.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
-import { PETS, renderPets } from './generators/pets.mjs';
+import { PETS, renderOwl, renderPets } from './generators/pets.mjs';
+import { OWL } from './generators/owl.mjs';
+import { FOX_INKS, FOX_TAIL_FILES, renderFoxTail } from './generators/fox-tail.mjs';
 import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
 import { renderHomes } from './generators/homes.mjs';
@@ -144,8 +147,12 @@ for (let i = 0; i < pets.frames.length; i += petColumns) {
 }
 companionFrames.push(...cosmeticFrames.slice(nextCosmetic));
 addAtlas('pets', 'actors/pets.png', actorFrames(companionFrames), 'actor', src('generators/pets.mjs'), { columns },
-  [...dyeSources, ...['pet-coats', 'skin-equipment', 'weapon-skins', 'dyes'].map(name => src(`generators/${name}.mjs`))]);
+  [...dyeSources, ...['pet-coats', 'skin-equipment', 'weapon-skins', 'dyes', 'winged-cat'].map(name => src(`generators/${name}.mjs`))]);
 Object.assign(animations, pets.animations);
+const owlPet = renderOwl();
+addAtlas('owl', 'actors/owl.png', actorFrames(owlPet.frames), 'actor', src('generators/owl.mjs'), { columns: 16 },
+  [...RIG, src('generators/pets.mjs'), src('generators/pet-coats.mjs')]);
+Object.assign(animations, owlPet.animations);
 
 // ----------------------------------------------------------------- camp
 addAtlas('camp', 'camp/tiles.png', renderTileset('camp'), 'tiles', src('generators/tiles.mjs'), { columns: 8, padding: 2 });
@@ -185,7 +192,10 @@ for (let i = campProps.length - 1; i >= 0; i -= 1) {
 }
 // The ground decals this module draws: the island's cliffs, the gate's bridge, and a shadow for each placed tree's kind and size.
 campProps.push(...renderMeadowGround(camp.props.map(p => p.frame).filter(f => /^meadow-(tree|cypress)\//.test(f))));
-addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 }, [...MEADOW_ART, BOATS, ARENA_ART]);
+// The secret fox's tail (2.0.7), appended last so no earlier frame changes.
+campProps.push(...renderFoxTail());
+addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 },
+  [...MEADOW_ART, BOATS, ARENA_ART, src('generators/fox-tail.mjs'), ...FOX_TAIL_FILES]);
 emitJson('camp/map.json', camp, src('generators/maps.mjs'),
   [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), src('tools/depth.mjs'), ...MEADOW_ART, BOATS, ARENA_ART, NPC_SOURCE]);
 const WATER = src('generators/meadow-water.mjs');
@@ -247,10 +257,12 @@ addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('genera
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
 const moreIcons = [...renderPveIcons(), ...renderWeaponSkinIcons(), ...renderDyeIcons(), ...renderPetCoatIcons()];
+// The later pets' coat icons and their own icons (the cats, 17 Dec; the owl, 22 Dec) go after the menu icons, so no earlier icon moves.
+const laterPetIcons = renderLaterPetIcons({ 'winged-cat': CAT_RAMPS.Original, 'tabby-cat': CAT_RAMPS.Original, owl: OWL.Tawny });
 // Keep the original twelve 16px columns when the 18px rail cells switch packing to shelves.
 const menus = renderMenuIcons();
-addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons, ...menus.frames], 'icons', src('generators/effects.mjs'), { maxWidth: 12 * 16 },
-  [...dyeSources, ...['pve-icons', 'season-looks', 'weapon-skins', 'dyes', 'pet-coats', 'menu-icons'].map(name => src(`generators/${name}.mjs`))]);
+addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons, ...menus.frames, ...laterPetIcons], 'icons', src('generators/effects.mjs'), { maxWidth: 12 * 16 },
+  [...dyeSources, ...['pve-icons', 'season-looks', 'weapon-skins', 'dyes', 'pet-coats', 'menu-icons', 'winged-cat', 'owl'].map(name => src(`generators/${name}.mjs`))]);
 // A second page for equipped looks keeps both textures below 4096 px. Banners retain their cells.
 addAtlas(GEAR.atlas, 'ui/looks.png', [...renderSeasonBanners(), ...actorFrames(gearFrames)],
   'looks', src('generators/gear.mjs'), { maxWidth: 55 * 64 }, [...RIG, src('generators/season-looks.mjs'), ...gearSources]);
@@ -328,7 +340,7 @@ const manifest = {
   artDirection: 'Colorful fantasy pixel art, angled isometric world (approved reference A); hard-edged single palette; nearest-neighbour scaling.',
   pixelScale: { tileWidth: 64, tileHeight: 32, actorWidth: 64, actorHeight: 64 },
   projection: { tileWidth: 64, tileHeight: 32, rule: 'tile (x, y) north vertex at screen ((x - y) * 32, (x + y) * 16); actors stand at tile centres (x + 0.5, y + 0.5)' },
-  palette: { ...PALETTE, ...WATER_INKS },
+  palette: { ...PALETTE, ...WATER_INKS, ...FOX_INKS },
   actions: REQUIRED_ACTIONS,
   directions: { se: { source: 'se', flipX: false }, sw: { source: 'se', flipX: true }, ne: { source: 'ne', flipX: false }, nw: { source: 'ne', flipX: true } },
   atlases,
@@ -358,7 +370,7 @@ const manifest = {
     ])),
   },
   pets: PETS.map(p => ({
-    id: p.id, name: p.name, atlas: 'pets', anchor: { x: ANCHOR.x, y: ANCHOR.y },
+    id: p.id, name: p.name, atlas: p.atlas ?? 'pets', anchor: { x: ANCHOR.x, y: ANCHOR.y },
     coats: PET_COATS[p.id],
     animations: actionMap(`pet-${p.id}`, ['idle', 'walk', 'sit'], ['idle', 'walk', 'sit']),
     walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
@@ -390,7 +402,7 @@ const manifest = {
     backdrops: Object.fromEntries(CLOSEUP_THEMES.map(theme => [theme, theme])),
     notes: 'Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions.',
   },
-  icons: { ...icons.icons, ...Object.fromEntries(moreIcons.map(frame => [frame.name, frame.name])) },
+  icons: { ...icons.icons, ...Object.fromEntries([...moreIcons, ...laterPetIcons].map(frame => [frame.name, frame.name])) },
   menus: menus.art,
   fittingRoom: FITTING_ROOM,
   looks: SEASON_LOOKS,

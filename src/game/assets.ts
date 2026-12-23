@@ -7,6 +7,7 @@ import gladiatorsAtlas from '../../public/assets/actors/gladiators.json';
 import npcsAtlas from '../../public/assets/actors/npcs.json';
 import creaturesAtlas from '../../public/assets/actors/creatures.json';
 import petsAtlas from '../../public/assets/actors/pets.json';
+import owlAtlas from '../../public/assets/actors/owl.json';
 import campTilesAtlas from '../../public/assets/camp/tiles.json';
 import campPropsAtlas from '../../public/assets/camp/props.json';
 import campAnimalsAtlas from '../../public/assets/camp/animals.json';
@@ -196,6 +197,8 @@ export type AssetManifest = {
   effects: Record<EffectId, string>;
   pets: {
     id: string; name: string; atlas: string; anchor: { x: number; y: number };
+    /** By coat id; `layer` names the coat's animations (`<layer>/<action>/<dir>`), `icon` its frame in the icons atlas. */
+    coats: Record<string, { name: string; swatch: string; layer: string; icon: string }>;
     animations: ActorAnimations<'idle' | 'walk' | 'sit'>; walk: { tilesPerSecond: number };
   }[];
   campLife: CampLifeArt;
@@ -250,7 +253,7 @@ type RawManifest = Omit<AssetManifest, 'atlases' | 'maps' | 'mapFiles' | 'campWa
 /** Raw Phaser JSON-hash atlas tables keyed by their manifest data path (passed to the loader to avoid refetching). */
 export const ATLAS_DATA: Record<string, unknown> = {
   'actors/gladiators.json': gladiatorsAtlas, 'actors/npcs.json': npcsAtlas, 'actors/creatures.json': creaturesAtlas,
-  'actors/pets.json': petsAtlas,
+  'actors/pets.json': petsAtlas, 'actors/owl.json': owlAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
   'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
   'camp/water.json': campWaterAtlas,
@@ -318,9 +321,9 @@ export function loadAssetManifest(): AssetManifest {
   return cached;
 }
 
-/** Bootstrap textures. A seasonal image is requested separately when its theme is active. */
+/** Bootstrap textures. A seasonal image is requested separately when its theme is active, and the `owl` atlas when an owl is drawn. */
 export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
-  const keys = [...actorAtlasKeys(manifest), 'npcs', 'effects', map.tilesAtlas, map.propsAtlas, ...manifest.pets.map(pet => pet.atlas)];
+  const keys = [...actorAtlasKeys(manifest), 'npcs', 'effects', map.tilesAtlas, map.propsAtlas];
   if (map.id === 'camp') keys.push(manifest.campLife.atlas, manifest.homes.entrance.atlas, manifest.campWater.atlas);
   return [...new Set(keys)];
 }

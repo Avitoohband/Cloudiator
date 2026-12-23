@@ -295,12 +295,18 @@
   font-size: 12.5px;
 }
 
+/*
+ * Final review: a line of 60 code points may be one letter with 59 combining marks stacked into a tower. Each text box clips what
+ * reaches more than 0.35em above or below it (0.2em beside it), so the tower stays in the bubble while niqqud, Thai and Devanagari
+ * marks show whole; a clip path changes neither the layout nor the wrapping (`overflow: hidden` would clip at the line box itself).
+ */
 .petBubble .bubbleName,
 .petBubble .bubbleOwner,
 .petBubble .bubbleLine,
 .petReportText {
   overflow-wrap: anywhere;
   unicode-bidi: isolate;
+  clip-path: inset(-0.35em -0.2em);
 }
 
 .petBubble .bubbleName {

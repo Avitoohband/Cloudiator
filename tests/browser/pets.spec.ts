@@ -366,7 +366,7 @@ const ASTER = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f00';
  * Pepper left in camp), with these looks of her own.
  */
 async function petCamp(page: Page, context: BrowserContext,
-  options: { signedIn?: boolean; aster?: boolean; crowd?: PublicActor[]; asDara?: NonNullable<OwnerState['looks']> } = {}) {
+  options: { signedIn?: boolean; aster?: boolean; crowd?: PublicActor[]; asDara?: NonNullable<OwnerState['looks']>; words?: Record<string, PetWords> } = {}) {
   const { signedIn = !!options.asDara, aster = signedIn && !options.asDara, crowd = [] } = options;
   await quietArrivals(context);
   const owner = signedIn ? structuredClone(ownerFixture) : null;
@@ -396,8 +396,8 @@ async function petCamp(page: Page, context: BrowserContext,
     const headers = { 'access-control-allow-origin': '*' };
     if (ids.some(id => CAMP_PETS[id]?.words === 'fail')) return route.fulfill({ status: 500, headers, contentType: 'application/json', body: '{"message":"down"}' });
     const rows = ids.flatMap(id => {
-      const sample = CAMP_PETS[id];
-      return sample && sample.words !== 'fail' && pets.includes(sample.pet) ? [{ gladiator_id: id, pet: sample.pet, ...sample.words }] : [];
+      const sample = CAMP_PETS[id], words = options.words?.[id] ?? sample?.words;
+      return sample && words && words !== 'fail' && pets.includes(sample.pet) ? [{ gladiator_id: id, pet: sample.pet, ...words }] : [];
     });
     return route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(rows) });
   });
@@ -575,6 +575,57 @@ test.describe('Camp › every animal is somebody\'s pet', () => {
       await expectBubbleInside(page);
     }
     if (phone) expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  // 2.0.7 final review (issue 8): a line of 60 code points may be one letter with 59 combining marks stacked into a tower. Each text box
+  // of the bubble clips what reaches beyond it (a little room above and below kept, so niqqud and other marks show whole); the server rule
+  // against such stacks comes in a later patch. Its letters are painted a colour the camp never has, and none of it may show outside.
+  test('a line of one letter and 59 stacked marks stays inside its bubble; a line with niqqud shows whole', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    const stacked = 'a' + '\u0301\u0300\u0302\u0303\u0308\u030A\u030B\u030C\u0306\u0307'.repeat(6).slice(0, 59);
+    const niqqud = 'שָׁלוֹם לְכֻלָּם, אֲנִי הַיַּנְשׁוּף';
+    expect([...stacked]).toHaveLength(60);
+    const at = await petCamp(page, context, { words: { [NOOR]: { name: 'Hoot', lines: [stacked, niqqud], coat: null } } }).then(() => openPetBubble(page, NOOR, phone));
+    const line = page.getByTestId('pet-bubble-line');
+    await expect(line).toHaveText(stacked);
+    await expectBubbleInside(page);
+    await line.evaluate(el => { (el as HTMLElement).style.color = '#ff00ff'; });
+    await frames(page);
+    const spilled = async () => {
+      const shot = (await page.screenshot()).toString('base64');
+      const box = (await petBubble(page).boundingBox())!;
+      return page.evaluate(async ([data, bubble]) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width; canvas.height = image.height;
+        const context2d = canvas.getContext('2d')!;
+        context2d.drawImage(image, 0, 0);
+        const { data: pixels } = context2d.getImageData(0, 0, image.width, image.height);
+        const scale = image.width / window.innerWidth;
+        let outside = 0, inside = 0;
+        for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+          const i = (y * image.width + x) * 4;
+          if (!(pixels[i] > 200 && pixels[i + 1] < 90 && pixels[i + 2] > 200)) continue;
+          const px = x / scale, py = y / scale;
+          if (px >= bubble.x - 2 && px <= bubble.x + bubble.width + 2 && py >= bubble.y - 2 && py <= bubble.y + bubble.height + 2) inside++; else outside++;
+        }
+        return { inside, outside };
+      }, [shot, box] as const);
+    };
+    const seen = await spilled();
+    await captureTaskShot(page, phone ? 'item8-stacked-marks-painted-360.png' : 'item8-stacked-marks-painted-desktop.png');
+    expect(seen.inside).toBeGreaterThan(0);
+    expect(seen.outside).toBe(0);
+    await line.evaluate(el => { (el as HTMLElement).style.color = ''; });
+    await captureTaskShot(page, phone ? 'item8-stacked-marks-360.png' : 'item8-stacked-marks-desktop.png');
+    // The next line: Hebrew with niqqud, in its own direction, whole and wrapped inside the bubble.
+    if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+    await expect(line).toHaveText(niqqud);
+    expect(await line.evaluate(el => getComputedStyle(el).direction)).toBe('rtl');
+    await expectBubbleInside(page);
+    await captureTaskShot(page, phone ? 'item8-niqqud-360.png' : 'item8-niqqud-desktop.png');
   });
 
   test('keyboard: each pet on screen has a button with its owner\'s words; Tab reaches Pet and Report, Escape returns to the pet', async ({ page, context }) => {

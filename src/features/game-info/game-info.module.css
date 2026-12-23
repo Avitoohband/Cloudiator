@@ -334,7 +334,8 @@
 .petReportList { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .petKind { flex: none; padding: 2px 8px; border: 1px solid #6c5a8c; border-radius: 999px; background: #241d33; color: #e2d6f7; font-size: 12px; font-weight: 600; }
 .petWords { display: grid; gap: 3px; margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: #1d1a2b; color: #ece6da; user-select: text; }
-.panel .petWords p { white-space: pre-wrap; }
+/* Final review: a line may stack many combining marks on one letter; each line clips what reaches more than 0.35em above or below it. */
+.panel .petWords p { white-space: pre-wrap; clip-path: inset(-0.35em -0.2em); }
 .panel .petName { color: #f6f1e7; font-weight: 700; }
 .panel .petNone { color: #acb7cc; font-style: italic; }
 .petReports button[aria-disabled='true'] { cursor: wait; opacity: .65; }

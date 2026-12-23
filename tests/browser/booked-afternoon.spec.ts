@@ -126,6 +126,21 @@ test.describe('The booked afternoon', () => {
     await expect(note).toHaveCount(0);
   });
 
+  test('the line goes when the same solo raid is booked again', async ({ page, context }) => {
+    const fixture = await player(context, page, { raid: ironwake });
+    const menu = await openMenu(page, 'Schedule');
+    await afternoonCard(menu).getByRole('button', { name: 'Cancel raid', exact: true }).click();
+    await asking(page).getByRole('button', { name: 'Cancel raid', exact: true }).click();
+    const note = menu.getByTestId('left-note');
+    await expect(note).toHaveText('Raid cancelled. Your usual afternoon and evening are back.');
+    await expect(afternoonCard(menu)).not.toHaveAttribute('data-locked-slot', '');
+    // A solo raid booked again is a new booking of the same raid, afternoon and version.
+    fixture.setRaid(ironwake);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(afternoonCard(menu)).toHaveAttribute('data-locked-slot', '');
+    await expect(note).toHaveCount(0);
+  });
+
   test('a party made from the picker locks the afternoon: the picker goes back to the cards', async ({ page, context }) => {
     const fixture = await player(context, page);
     const menu = await openPicker(page, 'Afternoon', 'Regular schedule');

@@ -30,7 +30,7 @@ import type { PickerApply } from './cards/ActivityPicker';
 import type { CardKey } from './cards/activity-cards';
 import { SLOT_CLOSED, SchedulePicker, scrollParent } from './SchedulePicker';
 import { aboutText, backOnBase, clearLabel, keepAfterSave, planOfDay, planState, sourceText, templateOf, undoIntent, type PlanName } from './schedule-switch';
-import { leaveDoneText, tripKey } from './booked-afternoon';
+import { leaveDoneText, leftAfter, tripKey } from './booked-afternoon';
 import { TripBox } from './BookedSlot';
 import { BookedBadge, BookedPicture, ExitButton, lockedCard, partOfTrip, type BookedCalendar } from './BookedCalendar';
 import styles from './RotationsPanel.module.css';
@@ -67,7 +67,7 @@ type Picker = { phase: Phase; choice: ActivityChoice; target: number; version: n
 /** "Use rotation" or "Use Regular schedule", asked first: the plan, and the version and next game morning it was asked at. */
 type Confirm = { to: PlanName; version: number; effectiveSlot: number };
 type Feedback = { text: string; error?: true; version?: number; retry?: RotationCommand;
-  /** Which trip the line says was left (`tripKey`): it goes once another trip holds the afternoon. */
+  /** Which trip the line says was left (`leftAfter`): it goes once another trip, or the same one booked again, holds the afternoon. */
   left?: string };
 type WithoutOperation<T> = T extends RotationCommand ? Omit<T, 'operationId'> : never;
 type Unsent = WithoutOperation<RotationCommand>;
@@ -248,7 +248,11 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
 
   // "Your usual afternoon is back." holds only until another trip takes the afternoon.
   const heldBy = calendarTrip ? tripKey(calendarTrip.trip) : null;
-  useEffect(() => { if (heldBy) setFeedback(current => current?.left && current.left !== heldBy ? null : current); }, [heldBy]);
+  useEffect(() => setFeedback(current => {
+    if (current?.left === undefined) return current;
+    const left = leftAfter(current.left, heldBy);
+    return left === null ? null : left === current.left ? current : { ...current, left };
+  }), [heldBy, feedback]);
 
   const calendar = read.days.find(candidate => candidate.dayIndex === date) ?? read.days[0];
   const shownFeedback = feedback && (feedback.version === undefined || read.version <= feedback.version) ? feedback : null;

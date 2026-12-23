@@ -3,7 +3,7 @@ import type { DungeonParty } from '@contracts/parties';
 import type { RaidBooking } from '@contracts/raids';
 import type { DeepRead } from '@contracts/reads';
 import type { ScheduleRotationsRead } from '@contracts/rotations';
-import { bookedPartyTrip, bookedTrip, leaveWords, leaveDoneText, tripTime, usualPlan, type BookedTrip } from '../../src/features/schedule/booked-afternoon';
+import { bookedPartyTrip, bookedTrip, leaveWords, leaveDoneText, leftAfter, tripKey, tripTime, usualPlan, type BookedTrip } from '../../src/features/schedule/booked-afternoon';
 import { slotTimeText } from '../../src/features/schedule/slot-time';
 
 // 2.0.6 Task 22: the booked afternoon, as the schedule card says it (spec goal 18): which trip holds the slot, who leads it, the words
@@ -183,6 +183,19 @@ describe('tripTime and leaveDoneText', () => {
     const ironwakeParty = (leads: boolean) => bookedPartyTrip({ ...(leads ? ledBy() : memberOf()), dungeonId: 'ironwake-redoubt' } as DungeonParty, ME);
     expect(leaveDoneText(ironwakeParty(false))).toBe('You left the party. Your usual afternoon and evening are back.');
     expect(leaveDoneText(ironwakeParty(true))).toBe('You cancelled the party. Your usual afternoon and evening are back.');
+  });
+});
+
+describe('leftAfter: how long "Your usual afternoon is back." holds', () => {
+  it('stays while the trip that was left still shows and while the afternoon is free, and goes with the next trip', () => {
+    const left = tripKey(must({ raidBooking: ironwake() }));
+    expect(leftAfter(left, left)).toBe(left);
+    const free = leftAfter(left, null);
+    expect(free).not.toBeNull();
+    expect(leftAfter(free!, null)).toBe(free);
+    // The same solo raid booked again is a new booking with the same key: the afternoon was free in between, so the line goes.
+    expect(leftAfter(free!, left)).toBeNull();
+    expect(leftAfter(left, tripKey(must({ party: memberOf() })))).toBeNull();
   });
 });
 

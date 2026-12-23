@@ -129,6 +129,13 @@ export const tripKey = (trip: BookedTrip) => trip.command && 'partyId' in trip.c
   : `${trip.kind}:${trip.content}:${trip.slotIndex}:${trip.command?.expectedVersion ?? ''}`;
 
 /**
+ * How long "Your usual afternoon is back." holds. `left` is the trip it was said of, `heldBy` the one that holds the afternoon now. While the
+ * trip that was left still shows, it stays; once the afternoon is free it stays without a trip (''), so whatever books it next ends it (null),
+ * also the same solo raid booked again: a new booking with the same `tripKey`.
+ */
+export const leftAfter = (left: string, heldBy: string | null): string | null => heldBy === null ? '' : heldBy === left ? left : null;
+
+/**
  * What the dialog says when the server refuses a leave, in the party panel's words; `closed` is when the trip is gone or changed (the
  * question then offers only Close), `retry` when the same command may be sent again.
  */

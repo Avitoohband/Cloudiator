@@ -49,7 +49,7 @@ import { BookNextAfternoon, bookNextId, type BookNextKey } from './BookNextAfter
 import { PartiesSection, PARTIES_PRIMARY_ID } from './PartiesSection';
 import { raidRoute, type RaidRoute } from './booking-routes';
 import { pickEntry, rosterEntry } from './party-entries';
-import { bookedTrip, leaveDoneText, tripKey, tripTime, usualPlan } from './booked-afternoon';
+import { bookedTrip, leaveDoneText, leftAfter, tripKey, tripTime, usualPlan } from './booked-afternoon';
 import { LockedSlot, TripBox, bookedViewId } from './BookedSlot';
 import { useBookedDeep } from './use-booked-deep';
 import { useLeaveBooking } from './use-leave-booking';
@@ -395,7 +395,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const lockedPart = (phase: Phase) => tripLocks && (phase === 'afternoon' || (phase === 'evening' && !!trip?.bothSlots));
   /** "Your usual afternoon is back." holds only until another trip takes the afternoon. */
   const heldBy = trip ? tripKey(trip) : null;
-  useEffect(() => { if (heldBy) setLeftNote(current => current && current.left !== heldBy ? null : current); }, [heldBy]);
+  useEffect(() => setLeftNote(current => {
+    const left = current && leftAfter(current.left, heldBy);
+    return !current || left === null ? null : left === current.left ? current : { ...current, left };
+  }), [heldBy, leftNote]);
   /**
    * 2.0.6 final wave: a booking can take the part the picker is open on. A party (made from the picker's own Choose party, or one that arrives
    * with a read) closes the picker, so the player sees the locked card; a raid or The Deep booked elsewhere shows on the picker's own cards, and

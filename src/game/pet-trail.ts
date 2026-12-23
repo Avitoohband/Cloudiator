@@ -80,25 +80,35 @@ const dist = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 const centre = (x: number, y: number): Point => ({ x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 });
 
 /**
- * The side spot of a fight: a walkable tile two tiles to the owner's side of the line between the two fighters (either side), else
- * behind the owner, else the nearest free tile two or three tiles away; never within a tile of either fighter. Its middle, or null.
+ * The side spot of a fight: a walkable tile two or three tiles from the owner, never within a tile of either fighter, reachable from the
+ * owner. First a tile beside the owner on screen, a tile width (64 px) or more to its left or right, on the side away from the enemy
+ * (either side when the enemy is straight above or below): the one nearest the owner across the screen (so it stays in a narrow
+ * view), then the most level with it, then the nearest; else the first of: two
+ * tiles to either side of the line between the fighters, behind the owner, the nearest free tile. Its middle, or null.
  */
 export function fightSide(gladiator: TilePoint, enemy: TilePoint, walkable: (x: number, y: number) => boolean): Point | null {
   const dx = Math.sign(enemy.x - gladiator.x), dy = Math.sign(enemy.y - gladiator.y);
   const gap = (a: TilePoint, b: TilePoint) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   const reachable = new Set((reach(gladiator, walkable, 5) ?? []).map(p => `${p.x},${p.y}`));
   const ok = (p: TilePoint) => walkable(p.x, p.y) && reachable.has(`${p.x},${p.y}`) && gap(p, gladiator) >= 2 && gap(p, enemy) >= 2;
-  const first: TilePoint[] = [
-    { x: gladiator.x - 2 * dy, y: gladiator.y + 2 * dx }, { x: gladiator.x + 2 * dy, y: gladiator.y - 2 * dx },
-    { x: gladiator.x - 2 * dx, y: gladiator.y - 2 * dy },
-  ];
   const ring: TilePoint[] = [];
   for (const r of [2, 3]) for (let y = -r; y <= r; y += 1) for (let x = -r; x <= r; x += 1) {
     if (Math.max(Math.abs(x), Math.abs(y)) === r) ring.push({ x: gladiator.x + x, y: gladiator.y + y });
   }
-  ring.sort((a, b) => Math.hypot(a.x - gladiator.x, a.y - gladiator.y) - Math.hypot(b.x - gladiator.x, b.y - gladiator.y)
-    || Math.hypot(b.x - enemy.x, b.y - enemy.y) - Math.hypot(a.x - enemy.x, a.y - enemy.y) || a.y - b.y || a.x - b.x);
-  const found = [...first, ...ring].find(ok);
+  const near = (a: TilePoint, b: TilePoint) => Math.hypot(a.x - gladiator.x, a.y - gladiator.y) - Math.hypot(b.x - gladiator.x, b.y - gladiator.y)
+    || Math.hypot(b.x - enemy.x, b.y - enemy.y) - Math.hypot(a.x - enemy.x, a.y - enemy.y) || a.y - b.y || a.x - b.x;
+  // On screen, a tile's x is (x - y) * 32 and its y (x + y) * 16 (src/game/iso.ts): beside means two or more steps of (x - y).
+  const across = (p: TilePoint) => (p.x - p.y) - (gladiator.x - gladiator.y);
+  const level = (p: TilePoint) => Math.abs((p.x + p.y) - (gladiator.x + gladiator.y));
+  const enemySide = Math.sign((enemy.x - enemy.y) - (gladiator.x - gladiator.y));
+  const beside = ring.filter(p => Math.abs(across(p)) >= 2 && (enemySide === 0 || Math.sign(across(p)) === -enemySide) && ok(p))
+    .sort((a, b) => Math.abs(across(a)) - Math.abs(across(b)) || level(a) - level(b) || near(a, b));
+  if (beside.length) return { x: beside[0].x + 0.5, y: beside[0].y + 0.5 };
+  const first: TilePoint[] = [
+    { x: gladiator.x - 2 * dy, y: gladiator.y + 2 * dx }, { x: gladiator.x + 2 * dy, y: gladiator.y - 2 * dx },
+    { x: gladiator.x - 2 * dx, y: gladiator.y - 2 * dy },
+  ];
+  const found = [...first, ...ring.sort(near)].find(ok);
   return found ? { x: found.x + 0.5, y: found.y + 0.5 } : null;
 }
 

@@ -303,23 +303,33 @@ function besideSeat(facing: Direction, rows: boolean): Point {
 }
 
 /**
+ * 2.0.7: in a room's fight, each further pet waits this far (screen px) from the one before: a little toward the party, and a step
+ * further from the viewer (the fight rows run the other way, toward the viewer, so the pets stay clear of them).
+ */
+const FIGHT_PET_STEP = { x: 6, y: -16 };
+
+/**
  * 2.0.7: where each pet of the run is in a picture, only for an owner the picture draws. On the way each walks beside its own owner's
  * seat in the party's formation (doing what the leader's trail does: walking, standing or sitting); in a room's fight the leader's
- * trail (src/game/pet-trail.ts) goes to the side two tiles from the fighters, and each pet stands that far beside its own owner's place
- * in the fight rows.
+ * trail (src/game/pet-trail.ts) goes to the side spot beside the party on screen, two tiles from the fighters, and the pets wait there
+ * together in seat order, each a short step toward the party and away from the viewer from the one before (so a narrow view that shows
+ * the first shows them all, clear of the fight rows).
  */
 export function dungeonPetsAt(frame: DungeonFrame, /** By the owner's lowercase gladiator id. */ pets: ReadonlyMap<string, TripPetLook>, trail: { x: number; y: number; facing: Direction; action: PlacedPet['action']; hop: number }): PlacedPet[] {
   const formation = frame.formation;
   if (!formation) return [];
   const side = worldToScreen(trail.x, trail.y);
   const beside = besideSeat(formation.facing, formation.rows);
+  const toward = Math.sign(formation.origin.x - side.x) || 1;
+  const ranks = frame.party.flatMap(unit => (unit.gladiatorId && pets.has(unit.gladiatorId.toLowerCase()) && formation.slots[unit.id] !== undefined
+    ? [formation.slots[unit.id]] : [])).sort((a, b) => a - b);
   return frame.party.flatMap(unit => {
     const look = unit.gladiatorId ? pets.get(unit.gladiatorId.toLowerCase()) : undefined;
     const slot = formation.slots[unit.id];
     if (!look || slot === undefined) return [];
     if (frame.battle) {
-      const seat = dungeonFormation(formation.origin, formation.facing, slot, true);
-      return [{ ...look, ownerName: unit.name, feet: { x: side.x + seat.x - formation.origin.x, y: side.y + seat.y - formation.origin.y },
+      const rank = ranks.indexOf(slot);
+      return [{ ...look, ownerName: unit.name, feet: { x: side.x + rank * FIGHT_PET_STEP.x * toward, y: side.y + rank * FIGHT_PET_STEP.y },
         facing: trail.facing, action: trail.action, hop: trail.hop, alpha: unit.alpha }];
     }
     return [{ ...look, ownerName: unit.name, feet: { x: unit.feet.x + beside.x, y: unit.feet.y + beside.y },

@@ -99,6 +99,51 @@ describe('a pet on the trail (2.0.7)', () => {
     }
   });
 
+  it('waits beside its owner on screen, a tile width or more to the left or right, on the side away from the enemy, wherever such a tile is free', () => {
+    // The candidates fightSide may take: two or three tiles from the owner, on the pet's ground, reachable from the owner within five
+    // tiles (8 ways, no corner cutting), and two tiles or more from both fighters.
+    const gap = (a: TilePoint, b: TilePoint) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    const screenX = (p: TilePoint) => (p.x - p.y) * 32;
+    const reachable = (from: TilePoint, walkable: (x: number, y: number) => boolean) => {
+      const seen = new Set([`${from.x},${from.y}`]);
+      const out = [from];
+      for (let i = 0; i < out.length; i += 1) {
+        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const x = out[i].x + sx, y = out[i].y + sy;
+          if (Math.abs(x - from.x) > 5 || Math.abs(y - from.y) > 5 || seen.has(`${x},${y}`) || !walkable(x, y)) continue;
+          if (sx && sy && (!walkable(out[i].x + sx, out[i].y) || !walkable(out[i].x, out[i].y + sy))) continue;
+          seen.add(`${x},${y}`);
+          out.push({ x, y });
+        }
+      }
+      return seen;
+    };
+    let beside = 0;
+    for (const map of MAPS) {
+      const t = trip(map);
+      t.journey.encounters.forEach((spot, i) => {
+        const where = `${map.id} encounter ${i + 1}`;
+        const reach = reachable(spot.gladiator, t.walkable);
+        const candidates: TilePoint[] = [];
+        for (let y = -3; y <= 3; y += 1) for (let x = -3; x <= 3; x += 1) {
+          const p = { x: spot.gladiator.x + x, y: spot.gladiator.y + y };
+          if (gap(p, spot.gladiator) >= 2 && gap(p, spot.enemy) >= 2 && t.walkable(p.x, p.y) && reach.has(`${p.x},${p.y}`)) candidates.push(p);
+        }
+        const side = fightSide(spot.gladiator, spot.enemy, t.walkable)!;
+        const chosen = { x: Math.floor(side.x), y: Math.floor(side.y) };
+        const dx = (p: TilePoint) => screenX(p) - screenX(spot.gladiator);
+        const enemySide = Math.sign(screenX(spot.enemy) - screenX(spot.gladiator));
+        const away = (p: TilePoint) => Math.abs(dx(p)) >= 64 && (enemySide === 0 || Math.sign(dx(p)) === -enemySide);
+        if (candidates.some(p => Math.abs(dx(p)) >= 64)) {
+          beside += 1;
+          expect(Math.abs(dx(chosen)), `${where}: chosen ${chosen.x},${chosen.y}`).toBeGreaterThanOrEqual(64);
+        }
+        if (candidates.some(away)) expect(away(chosen), `${where}: chosen ${chosen.x},${chosen.y} is on the enemy's side`).toBe(true);
+      });
+    }
+    expect(beside).toBeGreaterThan(30);
+  });
+
   for (const map of MAPS) {
     it(`walks a whole trip on ${map.id}: on walkable ground, never faster than its owner, never on a fighter's spot`, () => {
       const t = trip(map);

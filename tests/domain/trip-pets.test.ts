@@ -69,7 +69,7 @@ describe('a dungeon run\'s pets (2.0.7)', () => {
     expect(seen).toBeGreaterThan(40);
   });
 
-  it('in a room\'s fight each pet stands two tiles beside its own place in the fight rows, from the side the trail waits at', () => {
+  it('in a room\'s fight the pets wait together at the side the trail waits at, beside the party on screen, in seat order', () => {
     const room = run.timeline.stages.find(stage => stage.kind === 'room')!;
     const { frame, trail, side, placed, journey } = picture(room.startedAtMs + 6_000);
     expect(frame.battle?.ordinal).toBe(1);
@@ -80,14 +80,22 @@ describe('a dungeon run\'s pets (2.0.7)', () => {
       expect(Math.max(Math.abs(Math.floor(side!.x) - fighter.x), Math.abs(Math.floor(side!.y) - fighter.y))).toBeGreaterThanOrEqual(2);
     }
     const at = worldToScreen(side!.x, side!.y);
+    const party = frame.party.filter(unit => placed.some(pet => pet.gladiatorId === unit.gladiatorId));
+    // Beside the party on screen: a tile width or more to the side of the leader, away from the enemies.
     const leader = frame.party.find(unit => unit.gladiatorId === members[0].gladiatorId)!;
-    const leaderPet = placed.find(pet => pet.gladiatorId === members[0].gladiatorId)!;
-    expect(leaderPet.feet).toEqual(at);
-    for (const pet of placed) {
-      const owner = frame.party.find(unit => unit.gladiatorId === pet.gladiatorId)!;
-      // The same step from the leader's pet as its owner's place from the leader's (a lunge aside).
-      expect(Math.abs(pet.feet.x - at.x - (owner.feet.x - leader.feet.x))).toBeLessThanOrEqual(8);
-      expect(pet.feet.y - at.y).toBeCloseTo(owner.feet.y - leader.feet.y, 6);
+    const enemyX = frame.enemies.reduce((sum, unit) => sum + unit.feet.x, 0) / frame.enemies.length;
+    expect(Math.abs(at.x - leader.feet.x)).toBeGreaterThanOrEqual(40);
+    expect(Math.sign(at.x - leader.feet.x)).toBe(-Math.sign(enemyX - leader.feet.x));
+    // In seat order: the first at the side spot, each next a short step toward the party and away from the viewer.
+    const ordered = [...placed].sort((a, b) => party.findIndex(unit => unit.gladiatorId === a.gladiatorId) - party.findIndex(unit => unit.gladiatorId === b.gladiatorId));
+    expect(ordered[0].feet).toEqual(at);
+    const toward = Math.sign(leader.feet.x - at.x);
+    ordered.forEach((pet, rank) => expect(pet.feet).toEqual({ x: at.x + rank * 6 * toward, y: at.y - rank * 16 }));
+    // Never further out than the first, so a view that shows the first shows them all.
+    for (const pet of placed) expect(Math.abs(pet.feet.x - leader.feet.x)).toBeLessThanOrEqual(Math.abs(at.x - leader.feet.x));
+    // Clear of every fighter.
+    for (const pet of placed) for (const unit of [...frame.party, ...frame.enemies]) {
+      expect(Math.hypot(pet.feet.x - unit.feet.x, pet.feet.y - unit.feet.y), `${pet.pet} and ${unit.name}`).toBeGreaterThan(20);
     }
   });
 

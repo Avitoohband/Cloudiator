@@ -124,12 +124,11 @@ describe('pet words', () => {
     expect(petLineOf('  Feed me.  ')).toBe('Feed me.');
   });
 
-  it('a line is one plain line: no control, line break or text-direction override characters', () => {
-    for (const line of ['a\nb', 'a\tb', 'a\u0000b', 'a\u0085b', 'a\u2028b', 'a\u2029b', '\u202Eabc', 'a\u202Ab', 'a\u2066b\u2069', 'a\uD800b', '   ', '']) {
+  it('a line is one plain line: no control, line break, direction mark or text-direction override characters', () => {
+    for (const line of ['a\nb', 'a\tb', 'a\u0000b', 'a\u0085b', 'a\u2028b', 'a\u2029b', '\u202Eabc', 'a\u202Ab', 'a\u2066b\u2069', 'a\uD800b', 'שלום!\u200F', 'a\u200Eb', '   ', '']) {
       expect(petLineOf(line), JSON.stringify(line)).toBeNull();
     }
-    // Direction marks and joiners are ordinary text in Hebrew, Arabic and emoji.
-    expect(petLineOf('שלום!\u200F')).toBe('שלום!\u200F');
+    // Zero-width joiners are ordinary text in emoji.
     expect(petLineOf('👨\u200D👩')).toBe('👨\u200D👩');
   });
 });

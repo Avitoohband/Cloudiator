@@ -42,8 +42,8 @@ export function petNameOf(raw: string): string | null {
   const name = raw.trim();
   return /^[A-Za-z0-9 _-]{3,20}$/.test(name) ? name : null;
 }
-/** Control characters, lone surrogates, line and paragraph separators, and the text-direction embeddings, overrides and isolates. */
-const UNSAFE_IN_LINE = /[\p{Cc}\p{Cs}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+/** Control characters, lone surrogates, line and paragraph separators, and the text-direction marks, embeddings, overrides and isolates. */
+const UNSAFE_IN_LINE = /[\p{Cc}\p{Cs}\u2028\u2029\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 /** The trimmed line of 1 to 60 code points (as SQL's char_length), in any language, or null. */
 export function petLineOf(raw: string): string | null {
   const line = raw.trim();

@@ -43,7 +43,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Name your pet and write up to three lines it says, in My gladiator › Cosmetics › Pets. Renaming is free, and each pet keeps its own name, lines and coat.
 - Every animal in camp now belongs to a player: the camp's own cats, dogs, rabbits and birds have left. Hover a pet, or tap it on a phone, to see its name, whose it is and one of its lines. Press Pet to make it react.
 - When you leave camp, your pet comes along or stays in camp: choose on the Pets page. A pet that stays wanders by the campfire and the tents, where others can still read and pet it.
-- A pet that comes along walks beside you on expeditions, in The Deep and in dungeons, live and in replays. In a fight it waits at the side and hops when you win. In a party, every member's own pet comes.
+- A pet that comes along walks beside you on expeditions, in The Deep and in dungeons, live and in replays. In a fight it waits at the side and hops when you win. In a party, each member's pet that comes along joins.
 - A trip keeps the pet and coat it started with: a change counts from your next trip. Raids show no pets yet.
 - New in the Supporter shop: the winged cat, the tabby cat and the owl, $3.99 each and yours to keep. The owl flies where the others walk and lands when you stop.
 - Coats: five colors for each of the six pets, $1.99 each and yours to keep. A coat needs its pet. Try any pet or coat on the Pets page before you buy. Looks only, like every paid item.

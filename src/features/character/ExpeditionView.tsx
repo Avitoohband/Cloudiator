@@ -164,7 +164,7 @@ function ExpeditionLossRewards({ summary }: { summary: ActivitySummary }) {
 export function phaseText(state: ExpeditionSceneState, expedition: string): { title: string; detail: string; status?: string } {
   const lost = state.stages.find(s => s.outcome === 'defeat')?.encounter;
   switch (state.phase) {
-    case 'depart': return { title: 'Setting out', detail: `Travelling the ${expedition} and searching the trail.` };
+    case 'depart': return { title: 'Setting out', detail: `Travelling ${/^the /i.test(expedition) ? expedition : `the ${expedition}`} and searching the trail.` };
     case 'exploration': return { title: 'Exploring', detail: 'Searching the trail and waiting for whatever comes next.' };
     case 'encounter': return { title: 'Fighting', detail: 'The revealed battle plays in the scene. Its result shows when it ends.' };
     case 'safe-return': return { title: 'Returning without rewards', status: 'On an expedition · resting at the safe return point after a defeat', detail: `Defeated${lost ? ` in the ${ORDINALS[lost - 1]} encounter` : ''}. Resting at the safe return point until the slot ends, with all gear kept.` };

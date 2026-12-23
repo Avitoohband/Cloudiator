@@ -339,7 +339,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Friend request note | A new friend request shows a short note with the sender's name. | 2.0.2 | Live | Live (dev) mode with two test players: send a request, watch the other tab | 2.0.2 update |
 | Friends button | My gladiator has a Friends button for your friends and requests. | 2.0.2 | Live | Fixture camp → My gladiator › Friends | 2.0.2 update |
 | Showoff card at level 30 | A level 30 gladiator's Showoff card shows the whole worn build again (it showed no gear). | 2.0.2 | Live | A level 30 gladiator's Showoff card | 2.0.3 update |
-| Report a pet's words | Report, on somebody else's pet in camp or on a trip, asks once ("Report Mochi's words to the crew?") and says "Thanks. The crew will take a look." Five reports a day. The crew removes words that don't fit; the owner gets a message and can write new ones. | 2.0.7 | Built | Signed-in live (dev) camp → somebody else's pet → Report | — |
+| Report a pet's words | Report, on somebody else's pet in camp or on a trip, asks once ("Report Mochi's words to the crew?") and says "Thanks. The crew will take a look." Five reports per game day. The crew removes words that don't fit; the owner gets a message and can write new ones. | 2.0.7 | Built | Signed-in live (dev) camp → somebody else's pet → Report | — |
 
 ### Titles
 

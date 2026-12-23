@@ -77,7 +77,7 @@ export function petReportAnswer(result: CommandResult<unknown>): string {
   switch (result.code) {
     case 'already-reported': return 'You have reported these words already. The crew will take a look.';
     case 'nothing-to-report': return 'There is nothing new to report in these words.';
-    case 'daily-limit': return 'You can report five pets a day. Try again later.';
+    case 'daily-limit': return 'You can report five pets per game day. Try again later.';
     case 'action-limit': return ACTION_LIMIT_TEXT;
     case 'not-found': return 'This pet is no longer in camp.';
     case 'own-pet': return 'This is your own pet.';

@@ -83,7 +83,7 @@ describe('camp life', () => {
     const said = (code: ApiErrorCode) => petReportAnswer({ ok: false, code });
     expect(said('already-reported')).toBe('You have reported these words already. The crew will take a look.');
     expect(said('nothing-to-report')).toBe('There is nothing new to report in these words.');
-    expect(said('daily-limit')).toBe('You can report five pets a day. Try again later.');
+    expect(said('daily-limit')).toBe('You can report five pets per game day. Try again later.');
     expect(said('not-found')).toBe('This pet is no longer in camp.');
     expect(said('unauthenticated')).toBe('Sign in to report a pet.');
     for (const code of ['conflict', 'processing', 'unavailable', 'invalid'] as const) expect(said(code)).toBe('The report did not go through. Try again.');

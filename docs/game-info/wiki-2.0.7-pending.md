@@ -7,8 +7,8 @@ Words for the secret in camp: only the hint "Something with a red tail hides nea
 ## Size check (measured 24 December)
 
 - `wiki.draft.json` today (= the published Wiki v38): 25 topics, 35,249 bytes on disk (2-space JSON), 34,135 compact, 34,349 as jsonb text.
-- After these edits: 26 topics, about 37,875 bytes on disk, 36,726 compact, 36,946 as jsonb text (+2,597). Limits: 40 topics, 40,000 bytes as jsonb text, so about 3,000 bytes stay free.
-- Topic bodies (characters, limit 4,000 each): Menus and settings 1,923 to 1,933; Camp life 975 to 1,097; Supporter shop 3,290 to 3,476; Pets (new) 2,202.
+- After these edits: 26 topics, about 37,872 bytes on disk, 36,723 compact, 36,943 as jsonb text (+2,594). Limits: 40 topics, 40,000 bytes as jsonb text, so about 3,000 bytes stay free.
+- Topic bodies (characters, limit 4,000 each): Menus and settings 1,923 to 1,933; Camp life 975 to 1,097; Supporter shop 3,290 to 3,476; Pets (new) 2,199.
 - Measured by applying the edits below to a copy of the draft and checking it against the server's document rule (keys, ids, 40 entries, titles of at most 80 and bodies of at most 4,000 characters, 40,000 bytes of jsonb text); the client's `parseGameInfo` reads it whole. Remeasure after applying, for example: `node -e "const d=JSON.parse(require('fs').readFileSync('docs/game-info/wiki.draft.json','utf8'));console.log(d.entries.length,Buffer.byteLength(JSON.stringify(d)),Math.max(...d.entries.map(e=>e.body.length)))"`.
 
 ## Future Updates marks for release
@@ -65,6 +65,6 @@ Words for the secret in camp: only the hint "Something with a red tail hides nea
   >
   > The winged cat, the tabby cat and the owl cost $3.99 USD each in Supporter shop › Pets. The owl flies where the other pets walk and lands when you stop. Coats change a pet’s colors: five for each of the six pets, $1.99 USD each and yours to keep. A coat needs its pet, from a code too. Choose one under Coat on your pet’s page; a $ marks a coat you can buy. You can try any pet or coat on there, but only your own can be saved. Pets and coats are looks only.
   >
-  > On another player’s pet, Report asks once, then sends its name and lines to the crew. You can report five pets a day, and a pet without words has nothing to report. If the words don’t fit the camp, the crew removes the name and all three lines; the owner gets a message and can write new ones.
+  > On another player’s pet, Report asks once, then sends its name and lines to the crew. You can report five pets per game day, and a pet without words has nothing to report. If the words don’t fit the camp, the crew removes its name and lines; the owner gets a message and can write new ones.
 
 The Season pass topic needs no change: the Ember hound and the Christmas deer are pets like the others, named and dressed on the same page. The Camp life guide video (filmed before 2.0.7) still shows the camp's own animals; it is left as it is until a new guide is filmed.

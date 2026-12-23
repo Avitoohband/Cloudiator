@@ -209,8 +209,9 @@ describe('a pet on the trail (2.0.7)', () => {
     }
   });
 
-  it('walks the whole defeated trip on walkable ground, never faster than its owner', () => {
-    for (const map of MAPS) {
+  // One case per map (2.0.7 final review): all 11 in one case took over 2 s alone and once timed out under the full suite's load.
+  for (const map of MAPS) {
+    it(`walks the whole defeated trip on ${map.id} on walkable ground, never faster than its owner`, () => {
       const t = trip(map, { loseAt: 2 });
       let before: TrailPet | null = null;
       for (let ms = 0; ms <= TRIP_MS + 5_000; ms += 500) {
@@ -219,8 +220,8 @@ describe('a pet on the trail (2.0.7)', () => {
         if (before) expect(Math.hypot(p.x - before.x, p.y - before.y), `${map.id} at ${ms}`).toBeLessThanOrEqual(SPEED * 0.5 + 1e-6);
         before = p;
       }
-    }
-  });
+    });
+  }
 
   it('is the same pet for every viewer: the same moment gives the same place, in any order and from a fresh start', () => {
     const t = trip(MAPS[0]);

@@ -8,6 +8,10 @@ screen, and which video already showed it. Updated 2026-11-01: patch 1.5 is live
 
 The last video, `messages-look-and-beds-update` (2026-10-29), covered patch 1.3. Since then:
 
+**In progress: 2.0.6** (a livelier camp, new maps and clearer party plans)
+
+- 2.0.6 · The camp bar with Find and the You mark; the gold party bar; a booked afternoon and its Are you sure?; raids you can watch; new maps for every place outside the camp; living water, the dock and the fountain; the new item card and its sounds; upgrade marks; phone menus at half or full screen. Rows are in the tables below.
+
 **In progress: 2.0.3** (a welcome gift)
 
 - 2.0.3 · A new gladiator's first camp visit: the Welcome gift card (3 Health potions, 3 Stamina potions, 100 gold), Claim gift, then "Added to your bag" and Open bag. Show it on a phone too. Fixed: a wheel or a swipe over the item grid in Inventory and the Shops scrolls the menu again. The arrow beside Sort turns any item list around; raid parties book only on Confirm trip and say Booked.
@@ -116,6 +120,9 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Talking NPCs | Click or tap any of the 14 camp NPCs: a pixel speech bubble with their name and one of their four lines; click again for the next. Brutus and Livia talk too; their stalls open the shops. | 1.9 | Built | Fixture camp: hover an NPC (pointer and a gold ring), click Doctore Cassius in the training yard, then again; the bubble follows a walking NPC and fades after 4 to 6 s | — |
 | Bug and fix notices | A line at the top of the camp tells you about a bug we know of or one we just fixed; × closes it. | 2.0.3 | Live | The top of the camp while a notice is up | 2.0.3 update |
 | Crowds on open ground | Gladiators in the camp stand on open ground: nobody behind a market stall roof, and on a busy Arena evening they spread out around the ring, never on top of each other or on the wall. | 2.0.3 | Live | A busy Arena evening in the camp; the market stalls | 2.0.3 update |
+| Camp bar and Find | A bar at the bottom of the camp says what your gladiator is doing and what comes next. Find moves the camera to it: a gold ring and the word You. The mark also shows for a moment when the game opens. At home the bar offers Open home; away it is the Watch button. | 2.0.6 | Built | Fixture camp → the bar at the bottom → Find | — |
+| A livelier camp | Gladiators with nothing to do, and off-duty Ludus Nimbus fighters, sit by the campfire, practice at the dummies, visit the stalls or stroll around, instead of standing at the market. | 2.0.6 | Built | Live camp in the morning, a wide shot | — |
+| Living water, a dock and a running fountain | Waves, a little shine and foam along the shore, a sailboat, two rowing boats and jumping fish. The gate bridge ends in a timber dock, and the fountain runs. Reduced motion keeps the water still. | 2.0.6 | Built | Fixture camp → the shore, the gate bridge and the fountain, by day and by night | — |
 
 ### Your gladiator: creation, looks, class, attributes and build
 
@@ -147,6 +154,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Eyes over a full-body skin | With a full-body skin on, two eyes in Cosmetics show the weapon and the shield over it, with their skins and colors; a two-handed weapon still hides the shield. | 2.0.4 | Built | Cosmetics with a skin worn → the weapon and shield eyes; then the camp, a replay or the Showoff card | 2.0.4 update |
 | Try this look | Try this look on each weapon skin and dye in the shop opens a fitting room: your own gladiator in the hall, the camp or on your expedition, with Sword, Axe, Spear and Bow, every skin, the armor dye, Show original and Reset. Nothing is worn or bought. | 2.0.4 | Built | Supporter shop › Weapon skins or Dyes → Try this look | 2.0.4 update |
 | Quicker buttons | The stamina notice has Drink a stamina potion, Attributes and stats always has Plan a build, and Save Prince Tavin has Read the story again. | 2.0.3 | Live | The stamina notice; My gladiator › Attributes and stats; Save Prince Tavin | 2.0.3 update |
+| Upgrade marks on gear | An upgraded piece shows +1, +2 or +3 on its tile in My gladiator and on the Marketplace Sell page, as in the Inventory. | 2.0.6 | Built | My gladiator › Worn equipment with an upgraded sword | — |
 
 ### Schedule and stamina
 
@@ -162,6 +170,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Day plans offer Deep and raids | The next afternoon's Day plans card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30); a locked one shows the level you need. | 2.0.2 | Live | Live (dev) mode with a test player: Schedule › Rotation › Day plans › the next afternoon | 2.0.2 update; 2.0.4 part 3 film |
 | Plan in use | Schedule marks the plan your gladiator follows, Regular schedule or Rotation, as In use; Use rotation or Use Regular schedule switches. | 2.0.2 | Live | Schedule: the In use mark and the Use button | 2.0.3 update |
 | A Potions place | My gladiator › Potions shows your stamina and health potions; switch on Drink one by itself and a tired gladiator drinks a stamina potion before an activity instead of resting. | 2.0.3 | Live | My gladiator › Potions (the Drink one by itself switch) | 2.0.3 update; 2.0.4 part 3 film |
+| A booked afternoon | The afternoon card is locked while a trip is booked: Booked, the picture, the time and your party in green, and your usual afternoon in gray under it. The Rotation tab shows the trip too, and Day plans locks the slot. For dungeon parties, raids and The Deep. | 2.0.6 | Built | Test player with an accepted party → Schedule › Regular schedule, Rotation, Day plans | — |
+| Are you sure? | Leaving or cancelling a booked trip asks first and says what happens to your party: Keep my booking, or Leave / Cancel. The same question in the party window, the raid page and The Deep. | 2.0.6 | Built | Schedule › the booked afternoon → Change, or Leave party | — |
 
 ### Expeditions and dungeons
 
@@ -185,6 +195,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Off to the dungeon | The party leaves through the camp gate together, and the camp shows where it went ("In Wolf Den"). | 1.8 | Planned 1.8 | Not built | — |
 | Tougher dungeon bosses | Dungeon bosses are tougher, fight longer and grow with the party's armor. Hired helpers are stronger and boss rewards are larger. Troll Hall says to bring medium or heavy armor on the Schedule and at the top of its run. | 2.0 | Built | `/dungeon/?mode=fixture&rules=v3&activity=…` (the Troll Hall sample); live (dev) Schedule › Afternoon › Troll Hall | — |
 | Cinder Aerie on Party challenge | A party for The Cinder Aerie starts on Party challenge; choose Standard before you book for the easier run. | 2.0.3 | Live | Raids → The Cinder Aerie → Choose party | 2.0.3 update |
+| Raids you can watch | The real party walks from room to room and fights every guard and the boss, live and in replays, at The Cinder Aerie and Ironwake Redoubt. Your gladiator has the gold ring and the You tag; zoom, drag, and Follow to come back. | 2.0.6 | Built | Results › Your rewards → Replay on a raid | — |
+| New maps outside the camp | New art for every place outside the camp: the seven expeditions, the new dungeons, The Deep and both raids, each with a dark backdrop of its own. | 2.0.6 | Built | Watch or replay a trip to each place | — |
 
 ### Arena and tournaments
 
@@ -233,6 +245,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Your Arena result on the camp | After your bout ends, see who won and the credited rewards, Watch the bout, or dismiss it on this device. | 1.5 | Live | Live camp after your Arena bout; phone beside ☰ | — |
 | Party fights up close | Any dungeon fight up close, up to 3 against 3, the boss bigger and sweeping the whole party. | 1.8 | Planned 1.8 | Not built | — |
 | Dungeon results | Results and Notifications say "Wolf Den cleared" or "the party was beaten", with your own rewards. | 1.8 | Planned 1.8 | Not built | — |
+| Practice replays show your looks | A practice fight shows your weapon skin and your dyes. | 2.0.6 | Built | My gladiator → ⚔ Practice fight with a dye on | — |
 
 ### Market, shops and gold
 
@@ -281,6 +294,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Locked gear in Sell | Marketplace › Sell shows your account-bound gear too, greyed with a lock, after the gear you can list; hover a piece to see why. | 2.0.3 | Live | Marketplace › Sell (the locked pieces at the end; hover one) | 2.0.3 update |
 | Level 30 armor above level 27 | Summit Shield 9.5, Summit Plate 15 and Crest Boots 5.5 Armor (Common); pieces already owned got the new numbers too. | 2.0.3 | Live | Armor shop or Inventory → a Summit piece next to a level 27 one | 2.0.3 update |
 | Sort by Level, rarest first | Sort by Level puts the rarest first within each level: level 30 Rare, Uncommon and Common, then level 27, and so on, in Inventory, the Shops, Buy back and the Marketplace. | 2.0.3 | Live | Inventory and shops → Sort: Level | 2.0.3 update |
+| Item card with the buttons on top | Wear, then Sell, Salvage and Discard with what each one gives, right under the item's name, and the numbers below. For a stack, choose how many. On a phone the card opens with the buttons in view. | 2.0.6 | Built | Inventory and shops → tap an item | — |
+| Sounds for gear | Wearing makes a blacksmith, wood or plate sound; taking off, selling, salvaging and discarding have their own. | 2.0.6 | Built | Sound effects on → Inventory → Wear a sword, an axe, then armor | — |
 
 ### Messages and notifications
 
@@ -293,6 +308,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | New patch notice | When a new patch is out, an open game says so, and Reload brings it in. | 1.4 | Live | Needs a server ahead of the game: in the test camp call `setLatestPatch` with a version strictly above the current client `PATCH` (increment its major number), then focus the window; the notice shows under your name | — |
 | Watch from Notifications | Arena and tournament results get ▶ Watch, and expeditions ▶ Watch the trip. | 1.5 | Live | Messages → Notifications → Watch; Back returns to the Notifications tab | — |
 | Feedback | Send the team a bug report, an idea, a balance note or anything else from the game: Messages → Send feedback, or Settings → Help. Up to 5 a game day, with optional game details (patch, screen, device, window size, send time). My feedback shows each one as Sent, Read or Answered, and the team's answer arrives as a green "Team reply" message. | 1.9 | Built | Live game, signed in: Messages → Send feedback (the fixture preview has no feedback) | — |
+| Party bar | A gold bar in the camp for a party invite: who, where and when, with Open invite and Later. The same bar says when someone joins or leaves your party, or when the leader cancels it. Invites stay under Messages › Invitations. | 2.0.6 | Built | Two test players: one invites the other to a dungeon | — |
+| A gift waits for its slot | A gift claimed while a slot is being played waits and claims itself when the slot is done. | 2.0.6 | Built | Claim a gift just after a slot starts | — |
 
 ### Players and community
 
@@ -345,6 +362,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | New title mark | A title you just earned carries a small New mark in the titles menu until you have seen it. Titles you already had are not marked. | 1.9 | Built | Live (dev) mode with a test player, not the fixture camp (a device's first open counts every title held as seen, so the fixture shows no New): open My gladiator → Title once, earn a title (for example the 10th expedition won), open it again: the new title shows New; close and reopen, the mark is gone | — |
 | Watch any tournament | Open any league's tournament and watch its bouts, even when your gladiator is not in it. It opens on your own league, marked "(yours)". | 1.9 | Built | Live (dev) mode with a test player, not the fixture camp (the fixture preview has no league buttons): Tournaments → the League buttons above the bracket, your own marked "(yours)" → pick another league | — |
 | Replay keys | Space or K plays and pauses, the arrows skip 5 s, N and P change bout, F the speed, R restarts. | 1.5 | Live | Open a replay and use its keys | — |
+| Phone menus: half or full screen | Settings › Menu › Menus open on a phone. The choice and the size S, M or L stay after you close a menu. | 2.0.6 | Built | Phone: Settings › Menu › Menus open | — |
+| Text size everywhere | Messages and Game Info follow the size S, M or L you pick. | 2.0.6 | Built | Settings › Menu → L, then Messages and Game Info | — |
 
 ### Under the hood
 

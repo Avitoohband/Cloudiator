@@ -35,6 +35,28 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
+## 2.0.6 — A livelier camp, new maps and clearer party plans (in progress, not yet released)
+
+### Built
+
+- A new camp bar at the bottom of the screen says what your gladiator is doing and what comes next. Find shows it with a gold ring and the word You, which also appear for a moment when the game opens.
+- Party invites show in a bar on your screen, with Open invite and Later. The same bar tells you when a friend joins or leaves your party, or when the leader cancels it.
+- A booked afternoon looks booked: the trip, its time and your party are on a locked gray card, with your usual afternoon under it. This covers dungeon parties, raids and The Deep, in Regular, Rotation and Day plans.
+- Leaving or cancelling a booked trip asks Are you sure? first and says what happens to your party. Keep my booking is always there.
+- Watch your gladiator in a raid: the real party walks from room to room and fights every guard and the boss, live and in replays, at The Cinder Aerie and Ironwake Redoubt.
+- New maps for every trip outside the camp: all expeditions, all dungeons, The Deep and both raids, each with a dark backdrop of its own.
+- The sea around the camp moves: waves, foam at the shore, a sailboat, two rowing boats and jumping fish. The gate bridge now ends in a timber dock, and the fountain runs.
+- A livelier camp: gladiators with nothing to do sit by the campfire, practice at the dummies, visit the stalls or stroll around instead of crowding the market.
+- Item cards put the buttons next to the item: Wear, then Sell, Salvage and Discard with what each one gives, and the numbers below. On a phone the card opens with the buttons in view.
+- Wearing, taking off, selling, salvaging and discarding gear each have a sound.
+- Upgraded gear shows its +1, +2 or +3 on the tiles in My gladiator and on the Marketplace Sell page.
+- Phone menus open at half or full screen, your choice in Settings, and the game remembers it.
+- Messages and Game Info follow the text size you pick in Settings.
+- A gift that arrives while your slot is being played waits and claims itself when the slot is done.
+- Practice fight replays show your weapon skin and dye.
+- Fix: thin lines on the Arena floor, and trees and fences that looked cut off on the maps, are gone.
+- Fix: the Gladiators list counts raiders as on a raid, and potion help points to Plan a build.
+
 ## 2.0.5 — A gift after the frozen day (2026-12-21)
 
 - Fix: on 20 December the world stopped for a day when Season 1 could not close. It is moving again: Season 1 closed, Season 2 began and every missed hour was played.

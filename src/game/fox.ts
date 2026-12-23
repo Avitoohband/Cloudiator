@@ -151,9 +151,17 @@ export function foxTapArea(spot: FoxSpot, zoom: number): Rect {
 
 const PRIZE_NAMES: Record<Exclude<FindFoxValue['prize'], 'gold'>, string> = { 'stamina-potion': 'a stamina potion', 'health-potion': 'a health potion' };
 
-/** What the find says: the gold, or the potion (and the gold it was sold for when the bag was full). */
-export function foxWords(value: FindFoxValue): string {
+const amount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+/**
+ * What the find says: the gold, or the potion (and the gold it was sold for when the bag was full). Null (the fox only darts) for a prize
+ * this client does not know or an answer it cannot read: a later server may add a prize kind (2.0.7 final review), and words for it
+ * would need Avi's.
+ */
+export function foxWords(value: FindFoxValue): string | null {
+  if (typeof value !== 'object' || value === null || !amount(value.gold) || !amount(value.soldFor)) return null;
   if (value.prize === 'gold') return `A red fox! It dropped ${value.gold} gold and ran.`;
+  if (!Object.hasOwn(PRIZE_NAMES, value.prize)) return null;
   const found = `A red fox! It dropped ${PRIZE_NAMES[value.prize]} and ran.`;
   return value.soldFor > 0 ? `${found} Your bag was full, so you got ${value.soldFor} gold.` : found;
 }

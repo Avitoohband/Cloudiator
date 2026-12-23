@@ -201,6 +201,13 @@ describe('finding the fox', () => {
     expect(foxWords({ prize: 'health-potion', gold: 0, soldFor: 0 })).toBe('A red fox! It dropped a health potion and ran.');
     expect(foxWords({ prize: 'stamina-potion', gold: 0, soldFor: 30 })).toBe('A red fox! It dropped a stamina potion and ran. Your bag was full, so you got 30 gold.');
   });
+  it('says nothing for a prize this client does not know: the fox only darts (final review)', () => {
+    // A later server may add a prize kind; this client must never say "It dropped undefined".
+    expect(foxWords({ prize: 'mystery-egg', gold: 0, soldFor: 0 } as unknown as FindFoxValue)).toBeNull();
+    expect(foxWords({ prize: 'gold', soldFor: 0 } as unknown as FindFoxValue)).toBeNull();
+    expect(foxWords({ prize: 'health-potion', gold: 0 } as unknown as FindFoxValue)).toBeNull();
+    expect(foxWords(null as unknown as FindFoxValue)).toBeNull();
+  });
 
   type Answer = CommandResult<FindFoxValue>;
   function finder(signedIn: boolean) {
@@ -234,6 +241,16 @@ describe('finding the fox', () => {
     expect(sent).toHaveLength(1);
     fox.tap(101);
     expect(sent).toHaveLength(2);
+  });
+
+  it('a find whose prize this client does not know counts for the day and only darts it, with no words', async () => {
+    const { fox, sent, answers, dart } = finder(true);
+    fox.tap(9);
+    answers[0]({ ok: true, receiptId: 'r', value: { prize: 'mystery-egg', gold: 0, soldFor: 0 } as unknown as FindFoxValue });
+    await settle();
+    expect(dart).toHaveBeenLastCalledWith(null);
+    fox.tap(9);
+    expect(sent).toHaveLength(1);
   });
 
   it('already-found, a visitor or a failure only darts it', async () => {

@@ -113,6 +113,9 @@ export async function resetIdentity() {
   // 2.0.4 (SQL70): each account's dye units (which reference their order or redemption, so they are emptied with the redemptions)
   // and its running colors, both keyed by the account.
   await sql`truncate public.dye_stock, public.dye_colors, private.coupon_redemptions, private.coupon_failures`;
+  // 2.0.7 (SQL74): each gladiator's pet words and each trip's pet. Both reference public.gladiators (a trip's pet its activity too),
+  // so the truncate cascade above already empties them; emptied here by name too, so a missing table is an honest RED.
+  await sql`truncate public.pet_words, public.trip_pets`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.
   await sql`truncate public.seasons, public.season_standings, public.season_demotions, private.season_awards`;
   // Game messages (M25) and each account's read marks (keyed by the account, outside the gladiators cascade): both emptied together,

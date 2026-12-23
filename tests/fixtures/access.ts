@@ -11,7 +11,9 @@
 export const OPEN = ['world_revision_state', 'world_actors', 'public_profiles', 'recent_results', 'activity_stages', 'arena_standings',
   'tournament_bout_results', 'tournament_placements', 'visible_events', 'world_revision', 'world_actor_reads', 'public_profile_reads',
   'arena_standing_reads', 'tournament_views', 'market_offers', 'seasons', 'season_standings', 'game_messages', 'patches', 'patch_features',
-  'dungeon_fights', 'game_info_reads', 'market_offer_reads', 'result_details', 'season_demotions'];
+  'dungeon_fights', 'game_info_reads', 'market_offer_reads', 'result_details', 'season_demotions',
+  // 2.0.7 (SQL74 A): each pet's name, lines and coat, and the pet each trip took or left in camp, shown to every visitor of a camp.
+  'pet_words', 'trip_pets'];
 /**
  * S-02 (2.0, supabase/sql/32-security-fixes.sql): the only functions a client role (anon, authenticated) may EXECUTE, one gladiator's
  * history page (20 rows at most) and its counts, named as the access audit names a function (scripts/access-audit.sql: schema, name and

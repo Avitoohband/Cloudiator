@@ -372,6 +372,8 @@ const SERVICE_ROLE = [
   'function private.owner_notice_json(private.game_notices): EXECUTE',
   'function private.owns_payment_look(uuid, text): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
+  // 2.0.7 (SQL74 A): the one list of the six pets and their coats, read by the look rules the backend runs.
+  'function private.pet_coats(): EXECUTE',
   'function private.pioneer_launched(): EXECUTE',
   'function private.place_daily_units(uuid, text, integer): EXECUTE',
   'function private.planning_command(uuid, uuid, jsonb, text): EXECUTE',
@@ -475,6 +477,8 @@ const SERVICE_ROLE = [
   'function private.valid_game_info_document(text, jsonb): EXECUTE',
   // Patch 1.9 (M34): the CHECK on public.game_messages.body, run as the backend when review_feedback posts a team reply.
   'function private.valid_message_body(jsonb): EXECUTE',
+  // 2.0.7 (SQL74 A): the CHECK on public.pet_words.lines calls it, so the backend that writes the words (set_pet) needs EXECUTE.
+  'function private.valid_pet_lines(jsonb): EXECUTE',
   'function private.valid_preparation(uuid, jsonb): EXECUTE',
   'function private.valid_tournament_outcomes(text, text, text, text, jsonb): EXECUTE',
   'function public.advance_boundary(bigint, uuid): EXECUTE',
@@ -578,6 +582,8 @@ const SERVICE_ROLE = [
   'function public.send_feedback(uuid, uuid, jsonb): EXECUTE',
   'function public.set_auto_stamina_potions(uuid, uuid, jsonb): EXECUTE',
   'function public.set_looks(uuid, uuid, jsonb): EXECUTE',
+  // 2.0.7 (SQL74 A): the command set-pet, backend only like set_looks.
+  'function public.set_pet(uuid, uuid, jsonb): EXECUTE',
   'function public.set_tournament_opt_in(uuid, uuid, jsonb): EXECUTE',
   'function public.settle_activity(uuid, uuid): EXECUTE',
   'function public.settle_expedition(uuid, uuid, jsonb): EXECUTE',
@@ -749,6 +755,8 @@ const SERVICE_ROLE = [
   'relation public.payment_orders: DELETE,INSERT,SELECT,UPDATE',
   'relation public.payment_settings: SELECT',
   'relation public.pending_build_items: DELETE,INSERT,SELECT,UPDATE',
+  // 2.0.7 (SQL74 A): each pet's words and coat, one row per gladiator and pet, written (inserted, then updated in place) by set_pet.
+  'relation public.pet_words: INSERT,SELECT,UPDATE',
   // Patch 2.0 (M40, SQL34 Task 9b): the health potions an activity set aside at its cutoff, written by the boundary, kept to what its
   // fights may drink when it starts and released by its settlement.
   'relation public.potion_set_asides: DELETE,INSERT,SELECT,UPDATE',
@@ -773,6 +781,8 @@ const SERVICE_ROLE = [
   'relation public.tournament_bout_results: DELETE,INSERT,SELECT',
   'relation public.tournament_placements: DELETE,INSERT,SELECT',
   'relation public.tournament_views: DELETE,INSERT,SELECT',
+  // 2.0.7 (SQL74 A): the pet each trip took, inserted once by private.record_trip_pet when private.boundary_start publishes the trip.
+  'relation public.trip_pets: INSERT,SELECT',
   'relation public.visible_events: SELECT',
   'relation public.wallet_ledger: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   'relation public.wallets: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
@@ -1537,6 +1547,52 @@ describe('release access matrix', () => {
         + 'AFTER INSERT OR UPDATE ON public.dye_colors DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.project_changed_character()' },
       { table: 'dye_stock', tgname: 'guard_dye_stock', enabled: 'O',
         definition: 'CREATE TRIGGER guard_dye_stock BEFORE DELETE OR UPDATE ON public.dye_stock FOR EACH ROW EXECUTE FUNCTION private.guard_dye_stock()' }]);
+  });
+
+  it('opens the pets\' words and trip pets to every reader, read-only, written by set-pet and the publication trigger alone (2.0.7, SQL74 A)', async () => {
+    const rows = await audit();
+    const PETS = ['public.pet_words', 'public.trip_pets'];
+    // Visitors and players SELECT both whole; the backend writes the words (set_pet) and inserts the trips (the trigger it fires by
+    // publishing); PUBLIC holds nothing, and nobody deletes (the retention job and the cascades run as the owner).
+    expect(lines(rows.filter(r => ['relation', 'column'].includes(r.section) && PETS.includes(relationOf(r.object))))).toEqual([
+      ...PETS.flatMap(o => [`relation ${o} anon SELECT`, `relation ${o} authenticated SELECT`]),
+      'relation public.pet_words service_role INSERT', 'relation public.pet_words service_role SELECT',
+      'relation public.pet_words service_role UPDATE', 'relation public.trip_pets service_role INSERT',
+      'relation public.trip_pets service_role SELECT'].sort());
+    for (const relation of PETS) expect(OPEN, relation).toContain(relation.slice('public.'.length));
+    expect(await sql`select c.relname as table, p.polname as name, p.polcmd as command, p.polpermissive as permissive,
+      p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid in ('public.pet_words'::regclass, 'public.trip_pets'::regclass)
+      order by 1`).toEqual(['pet_words', 'trip_pets'].map(table => ({ table, name: 'player_read', command: 'r', permissive: true,
+      roles: ['anon', 'authenticated'], using: 'true', rls: true })));
+    // The command and the two rules it reads: invoker, an empty search path, executable by the backend alone.
+    for (const [fn, volatility] of [['public.set_pet(uuid,uuid,jsonb)', 'v'], ['private.pet_coats()', 'i'],
+      ['private.valid_pet_lines(jsonb)', 'i']] as const) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility, config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}' }]);
+    }
+    // The trigger functions: owner-only (a trigger runs them; nobody calls them).
+    for (const fn of ['private.record_trip_pet()', 'private.drop_trip_pet()']) {
+      expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
+        where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
+      expect(rows.filter(r => r.section === 'function' && r.object === fn), fn).toEqual([]);
+    }
+    expect(await sql`select c.relname as table, t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+      join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and (t.tgrelid in ('public.pet_words'::regclass, 'public.trip_pets'::regclass)
+        or t.tgname in ('record_trip_pet', 'drop_trip_pet')) order by 1, 2`).toEqual([
+      { table: 'activities', tgname: 'drop_trip_pet', enabled: 'O', definition: 'CREATE TRIGGER drop_trip_pet AFTER UPDATE OF summary ON '
+        + 'public.activities FOR EACH ROW WHEN (((((old.summary -> \'replayExpiry\'::text) ->> \'state\'::text) = \'available\'::text) AND '
+        + '(((new.summary -> \'replayExpiry\'::text) ->> \'state\'::text) = \'expired\'::text) AND (new.resolved_kind = ANY '
+        + '(ARRAY[\'expedition\'::text, \'deep\'::text, \'dungeon\'::text, \'raid\'::text])))) EXECUTE FUNCTION private.drop_trip_pet()' },
+      { table: 'activities', tgname: 'record_trip_pet', enabled: 'O', definition: 'CREATE TRIGGER record_trip_pet AFTER UPDATE OF '
+        + 'published_at_ms ON public.activities FOR EACH ROW WHEN (((old.published_at_ms IS NULL) AND (new.published_at_ms IS NOT NULL) '
+        + 'AND (new.resolved_kind = ANY (ARRAY[\'expedition\'::text, \'deep\'::text, \'dungeon\'::text, \'raid\'::text])))) '
+        + 'EXECUTE FUNCTION private.record_trip_pet()' },
+      { table: 'pet_words', tgname: 'project_pet_words', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_pet_words '
+        + 'AFTER INSERT OR UPDATE ON public.pet_words DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.project_changed_character()' },
+      { table: 'trip_pets', tgname: 'guard_frozen', enabled: 'O',
+        definition: 'CREATE TRIGGER guard_frozen BEFORE UPDATE ON public.trip_pets FOR EACH ROW EXECUTE FUNCTION private.guard_frozen()' }]);
   });
 
   it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {

@@ -100,9 +100,10 @@ async function buyPass(q: TransactionSql, actorId: string) {
   return order;
 }
 
-/** 2.0.4 (SQL70): every look also carries the weapon skin and the two eyes, and the owner's the dye stock; none are worn or held here. */
+/** 2.0.4 (SQL70): every look also carries the weapon skin and the two eyes, and the owner's the dye stock; none are worn or held here.
+ * 2.0.7 (SQL74 A): the owner's also carry the choice to leave the pet in camp and each pet's words (none written here). */
 const NO_EXTRAS = { weaponSkin: null, showWeapon: false, showShield: false };
-const NO_OWNER_EXTRAS = { ...NO_EXTRAS, dyes: { unused: {}, running: {} } };
+const NO_OWNER_EXTRAS = { ...NO_EXTRAS, dyes: { unused: {}, running: {} }, petStays: false, pets: {} };
 const looks = async (q: TransactionSql, actorId: string) =>
   (await q`select state->'looks' as looks from public.owner_state where owner_id=${actorId}::uuid`)[0].looks;
 

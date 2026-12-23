@@ -8,6 +8,7 @@ import type { SetLooksCommand } from '../../supabase/functions/_shared/contracts
 import type { PaymentOutcome, Sku } from '../../supabase/functions/_shared/contracts/payments.ts';
 import type { PaidLooks } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { readOwner } from '../../src/lib/api/reads.ts';
+import { PET_IDS } from '../../supabase/functions/_shared/domain/pets.ts';
 
 const database = createDatabase(admin);
 const store = createPaymentStore(admin);
@@ -341,8 +342,10 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     }
   });
 
-  it('no_installed_list_names_hound_without_deer: every installed definition that lists the Ember hound also lists the deer', async () => {
+  it('no_installed_list_names_hound_without_deer: every installed definition that lists the Ember hound also lists the deer, and every pet list all six pets', async () => {
     // Would catch: a function, CHECK or view that admits the Ember hound but not the Christmas deer (a new category's live lists).
+    // 2.0.7 (SQL74 A): the restated look rules (project_character, set_looks, set_pet, the trip trigger) read the one list of pets,
+    // private.pet_coats(); the CHECKs and the owner read (a signed-in reader cannot call a private function) name all six.
     const definitions = await sql<{ name: string; definition: string }[]>`
       select 'function '||n.nspname||'.'||p.proname as name, pg_get_functiondef(p.oid) as definition
         from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind in ('f','p')
@@ -359,14 +362,29 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
       'constraint private.season_pass_milestones.season_pass_milestones_check',
       'constraint public.entitlements.entitlements_season_origin_check',
       'constraint public.gladiators.gladiators_look_pet_check',
+      'constraint public.pet_words.pet_words_coat_check',
+      'constraint public.pet_words.pet_words_pet_check',
+      'constraint public.trip_pets.trip_pets_coat_check',
+      'constraint public.trip_pets.trip_pets_pet_check',
       'function private.clear_unowned_season_looks',
-      'function private.project_character',
+      'function private.pet_coats',
       'function private.revoke_entitlement',
       // SQL65 (M57, idea 190): the Codes tab lists and makes codes for the six season rewards, the deer among them.
       'function public.owner_codes',
-      'function public.set_looks',
       'view public.owner_state',
     ]);
     expect(hound.filter(row => !row.definition.includes('christmas-deer')).map(row => row.name)).toEqual([]);
+    // Every list of pets (not of season rewards) names all six.
+    const petLists = ['constraint public.gladiators.gladiators_look_pet_check', 'constraint public.pet_words.pet_words_coat_check',
+      'constraint public.pet_words.pet_words_pet_check', 'constraint public.trip_pets.trip_pets_coat_check',
+      'constraint public.trip_pets.trip_pets_pet_check', 'function private.pet_coats', 'view public.owner_state'];
+    for (const name of petLists) {
+      const { definition } = hound.find(row => row.name === name)!;
+      expect(PET_IDS.filter(pet => !definition.includes(pet)), name).toEqual([]);
+    }
+    // The look rules read that one list.
+    for (const name of ['private.project_character', 'public.set_looks', 'public.set_pet', 'private.record_trip_pet']) {
+      expect(definitions.find(row => row.name === `function ${name}`)?.definition, name).toContain('private.pet_coats()');
+    }
   });
 });

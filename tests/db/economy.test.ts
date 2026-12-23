@@ -115,7 +115,9 @@ async function reapply(source: string) {
  * and dyes) restates project_changed_character, project_character, set_looks, owner_state, apply_payment_outcome, redeem_coupon and
  * supporter_shop_v2, which SQL36-68 roll back, and closes the chain with its receipted_command_kinds (buy-dye, use-dye). SQL72 (M63,
  * 2.0.5 gifts) restates receipted_command_kinds once more with claim-gift (its whole replay block), which SQL64's and SQL70's closes
- * drop, so its block closes the chain last. New tables, rollout metadata,
+ * drop, so its block closes the chain. SQL74 (M64, 2.0.7 pets) restates project_character, set_looks and owner_state (the six pets,
+ * the pet's coat, the pet in camp, the pets' words), which SQL70's block rolls back, and receipted_command_kinds with set-pet, which
+ * the SQL64, SQL70 and SQL72 closes drop: the end of its block closes the chain last. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -139,7 +141,7 @@ async function reapplyEconomy() {
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
     [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards'],
     [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place'], [69, 'level-17-armor'], [70, 'weapon-skins-dyes'],
-    [71, 'season-close'], [72, 'gifts']] as const;
+    [71, 'season-close'], [72, 'gifts'], [74, 'pets-fox']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');
@@ -186,6 +188,14 @@ async function reapplyEconomy() {
     throw Error('SQL72 does not end its replay block with private.receipted_command_kinds and its ACL');
   }
   await reapply(giftKinds);
+  // SQL74 (M64, 2.0.7 pets) restates it with set-pet, which the SQL64, SQL70 and SQL72 closes above drop: the end of its replay block
+  // (the function and its ACL, nothing else) closes the chain last.
+  const pets = readFileSync(new URL('74-pets-fox.sql', folder), 'utf8');
+  const petKinds = pets.match(/\n(create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+?\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;)\r?\n-- END SQL74 RESTATEMENTS/)?.[1];
+  if (!petKinds || !petKinds.includes("'set-pet'") || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(petKinds)) {
+    throw Error('SQL74 does not end its replay block with private.receipted_command_kinds and its ACL');
+  }
+  await reapply(petKinds);
 }
 
 const ROLLBACK = new Error('rollback-only');

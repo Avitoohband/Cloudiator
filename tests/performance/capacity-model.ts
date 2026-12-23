@@ -175,6 +175,10 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // 2.0.4 (SQL70): an account's dye units (one row per dye bought, coded or in a pack, used once and kept) and its used colors (at
   // most 11 rows, one per color, updated in place), both kept with the player.
   'public.dye_stock': { retention: 'player' }, 'public.dye_colors': { retention: 'player' },
+  // 2.0.7 (SQL74 A): each gladiator's words and coat for each of its pets (at most six rows, one per pet, updated in place), kept with
+  // the player; and the pet each published trip took or left in camp (one row per expedition, Deep, dungeon or raid), removed with the
+  // trip's replay by the seven-day retention pass (its activity's 90-day deletion cascades to any left).
+  'public.pet_words': { retention: 'player' }, 'public.trip_pets': { retention: 'detail' },
   // SQL36 section 7: verified PayPal events are kept 180 days. Refund/reversal markers stay permanently to block late grants.
   'private.payment_events': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
   'private.payment_reversals': { retention: 'permanent' },

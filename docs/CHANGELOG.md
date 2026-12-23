@@ -41,7 +41,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 - A new camp bar at the bottom of the screen says what your gladiator is doing and what comes next. Find shows it with a gold ring and the word You, which also appear for a moment when the game opens.
 - Party invites show in a bar on your screen, with Open invite and Later. The same bar tells you when a friend joins or leaves your party, or when the leader cancels it.
-- A booked afternoon looks booked: the trip, its time and your party are on a locked gray card, with your usual afternoon under it. This covers dungeon parties, raids and The Deep, in Regular, Rotation and Day plans.
+- A booked afternoon looks booked: its card is locked and shows the trip, the time and your party, with your usual afternoon in gray under it. This covers dungeon parties, raids and The Deep, in Regular, Rotation and Day plans.
 - Leaving or cancelling a booked trip asks Are you sure? first and says what happens to your party. Keep my booking is always there.
 - Watch your gladiator in a raid: the real party walks from room to room and fights every guard and the boss, live and in replays, at The Cinder Aerie and Ironwake Redoubt.
 - New maps for every trip outside the camp: all expeditions, all dungeons, The Deep and both raids, each with a dark backdrop of its own.
@@ -52,7 +52,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Upgraded gear shows its +1, +2 or +3 on the tiles in My gladiator and on the Marketplace Sell page.
 - Phone menus open at half or full screen, your choice in Settings, and the game remembers it.
 - Messages and Game Info follow the text size you pick in Settings.
-- A gift that arrives while your slot is being played waits and claims itself when the slot is done.
+- Claim a gift in the minute a new slot starts and it waits a moment, then adds itself, instead of saying it could not be claimed.
 - Practice fight replays show your weapon skin and dye.
 - Fix: thin lines on the Arena floor, and trees and fences that looked cut off on the maps, are gone.
 - Fix: the Gladiators list counts raiders as on a raid, and potion help points to Plan a build.

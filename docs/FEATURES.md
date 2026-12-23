@@ -309,7 +309,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Watch from Notifications | Arena and tournament results get ▶ Watch, and expeditions ▶ Watch the trip. | 1.5 | Live | Messages → Notifications → Watch; Back returns to the Notifications tab | — |
 | Feedback | Send the team a bug report, an idea, a balance note or anything else from the game: Messages → Send feedback, or Settings → Help. Up to 5 a game day, with optional game details (patch, screen, device, window size, send time). My feedback shows each one as Sent, Read or Answered, and the team's answer arrives as a green "Team reply" message. | 1.9 | Built | Live game, signed in: Messages → Send feedback (the fixture preview has no feedback) | — |
 | Party bar | A gold bar in the camp for a party invite: who, where and when, with Open invite and Later. The same bar says when someone joins or leaves your party, or when the leader cancels it. Invites stay under Messages › Invitations. | 2.0.6 | Built | Two test players: one invites the other to a dungeon | — |
-| A gift waits for its slot | A gift claimed while a slot is being played waits and claims itself when the slot is done. | 2.0.6 | Built | Claim a gift just after a slot starts | — |
+| A gift waits for the new slot | A gift claimed in the minute a new slot starts waits a moment and then adds itself. | 2.0.6 | Built | Claim a gift just after a slot starts | — |
 
 ### Players and community
 

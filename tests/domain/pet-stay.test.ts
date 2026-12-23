@@ -231,7 +231,7 @@ describe('the pets a camp draws (2.0.7)', () => {
       expect.soft(shown.actors[0].looks, why).toEqual(world.actors[0].looks);
       expect.soft(drawn(shown, id(1)), why).toEqual(everyone);
     }
-    // A pet or coat the account no longer owns goes at once, as the next public read will have it.
+    // A pet or coat the account no longer owns goes at once, as everyone's world has it after the refund's re-projection (SQL40/SQL74).
     expect(withOwnerLooks(world, owner({ owned: ['tabby-cat', 'owl'] }))!.actors[0].looks).toEqual({ banner: null, pet: 'tabby-cat', petInCamp: true });
     expect(withOwnerLooks(world, owner({ pet: 'owl', owned: ['owl'] }))!.actors[0].looks).toEqual({ banner: null, pet: null });
     // The banner and skin still show at once mid-trip: only the pet waits for the trip to end.

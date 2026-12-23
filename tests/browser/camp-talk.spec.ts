@@ -222,6 +222,14 @@ test.describe('talking camp NPCs', () => {
       if (a.action === 'walk' && b.action === 'walk' && Math.hypot(b.x - a.x, b.y - a.y) > 0.8) break;
     }
     await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), start + t);
+    // The camp moves its people on its next frame, not when the clock is frozen: wait until the trainer stands where the frozen clock
+    // puts him. Read any sooner, the camera centres on where he stood a moment before, up to 90 px off; on a phone his bubble then
+    // sits under the top bar and turns to below him as he walks up (2.0.7 fix round 1: a race in this case, there before 2.0.7).
+    const want = planNpcPosition(routine, campMap, start + t);
+    await expect.poll(async () => {
+      const trainer = (await campState(page)).actors.find(a => a.id === 'npc:trainer')!;
+      return Math.hypot(trainer.x - want.x, trainer.y - want.y);
+    }, { message: 'the trainer stands where the frozen clock puts him' }).toBeLessThanOrEqual(0.5 / 32);
     const before = await clickBody(page, 'npc:trainer');
     await expect(bubble(page)).toBeVisible();
     const b0 = (await bubble(page).boundingBox())!;

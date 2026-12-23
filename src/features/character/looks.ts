@@ -53,7 +53,9 @@ export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): Pa
  * The next owner read can revoke a look before the public world catches up. Only equipped public fields cross. 2.0.7: the worn pet keeps
  * its coat (the owner's saved coat for that pet, else the public one while it is the same pet) and, while it is the same pet, its place in camp.
  * While the owner is away on a trip, the camp shows the pet, its coat and whether it stayed as the trip started (SQL74's projection, the same
- * for every viewer): the owner's own camp keeps the world's, dropping only a pet or coat the account no longer owns.
+ * for every viewer): the owner's own camp keeps the world's, dropping only a pet or coat the account no longer owns. Everyone's world drops
+ * it too: a refund or revocation updates the entitlement, whose trigger re-projects the actor (SQL40 project_changed_character), and the
+ * projection shows a trip's pet and coat only while private.owns_payment_look holds; the owned list applies the same active-entitlement test.
  */
 export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | null): WorldSnapshot | null {
   if (!world || !owner?.looks) return world;

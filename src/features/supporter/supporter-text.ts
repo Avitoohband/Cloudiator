@@ -1,6 +1,7 @@
 import { isSeasonPassSku, isSku, skuName, type CoreSku, type Sku } from '@contracts/payments';
 import { isSeasonReward, SEASON_REWARDS, type SeasonRewardSku } from '@/lib/api/season-pass';
 import { isDyePackSku, isDyeSku } from '@domain/dyes';
+import { isPetCoatSku, isShopPetSku, PET_NAMES } from '@domain/pets';
 import { isSkinSku } from '@domain/skins';
 import { DYE_RENOWN } from '@domain/dyes';
 import { isWeaponSkinSku } from '@domain/weapon-skins';
@@ -47,9 +48,16 @@ export const SUPPORTER_TEXT = {
   weaponSkinsLead: 'Weapon skins change how your weapon looks. Looks only, no combat bonus. You keep each one.',
   dyesLead: 'A dye colors your armor or weapon for 30 days from the day you press Use in My gladiator › Cosmetics. Looks only, no combat bonus.',
   dyeChart: 'Dye chart', dyePacks: 'Dye packs', tryLook: 'Try this look',
+  // 2.0.7: the cats, the owl and the coats on Pets.
+  petLine: 'Follows your gladiator around the camp. Name it and write what it says.',
+  owlLine: 'Flies after your gladiator around the camp, blinks and turns its head. Name it and write what it says.',
+  coatsHeading: 'Coats', coatsLead: "A coat changes a pet's colors. Looks only. A coat needs its pet.",
+  petNeeded: 'This coat needs its pet. Get the pet first.',
   aboutPaying: 'About paying',
   aboutPayingText: 'Paid through PayPal: a card works without a PayPal account. Prices are in US dollars; PayPal may show them in your own currency. Paid items stay with your account and cannot be traded. For help with a payment, use Send feedback in Messages.',
 };
+/** 2.0.7: a coat whose pet is not the player's: "Needs the Winged cat". */
+export const needsPet = (pet: keyof typeof PET_NAMES) => `Needs the ${PET_NAMES[pet]}`;
 /** The Christmas deer's price line on Pets: it comes with the Winter pass, at the pass's price. */
 export const deerPrice = (price: string) => `With the Winter pass (${price})`;
 export function pendingText(sku: Sku): string {
@@ -57,6 +65,8 @@ export function pendingText(sku: Sku): string {
   if (isWeaponSkinSku(sku)) return 'PayPal is still checking this payment. The weapon skin arrives when PayPal confirms it; a message will tell you.';
   if (isDyeSku(sku) || isDyePackSku(sku)) return 'PayPal is still checking this payment. The dyes arrive in your dye stock when PayPal confirms it; a message will tell you.';
   if (sku === 'supporter-banner') return SUPPORTER_TEXT.pending;
+  if (isShopPetSku(sku)) return `PayPal is still checking this payment. The ${PET_NAMES[sku].toLowerCase()} arrives when PayPal confirms it; a message will tell you.`;
+  if (isPetCoatSku(sku)) return 'PayPal is still checking this payment. The coat arrives when PayPal confirms it; a message will tell you.';
   return sku === 'camp-dog' ? 'PayPal is still checking this payment. The camp dog arrives when PayPal confirms it; a message will tell you.'
     : 'PayPal is still checking this payment. The bag slots arrive when PayPal confirms it; a message will tell you.';
 }
@@ -92,6 +102,7 @@ export function couponError(code: string): string {
   if (code === 'owned') return 'You already have this, so the code was not used.';
   if (code === 'coupon-wrong-code-limit') return 'Too many wrong codes today. Try again tomorrow.';
   if (code === 'daily-limit') return 'Too many tries today. Try again tomorrow.';
+  if (code === 'pet-needed') return 'This code is for a coat, and its pet is not yours yet. Get the pet first, then use the code.';
   if (['not-found', 'invalid', 'expired'].includes(code)) return 'That code is not valid. Check it and try again.';
   return SUPPORTER_TEXT.commandUnknown;
 }
@@ -100,6 +111,7 @@ export function checkoutError(code?: string): string {
   if (code === 'not-found') return SUPPORTER_TEXT.unknownReturn;
   if (code === 'action-limit') return ACTION_LIMIT_TEXT;
   if (code === 'owned') return 'You already have this.';
+  if (code === 'pet-needed') return SUPPORTER_TEXT.petNeeded;
   if (code === 'daily-limit') return 'Too many checkout attempts today. Try again tomorrow.';
   if (code === 'unauthenticated') return 'Your session has ended. Sign in again to pay.';
   return SUPPORTER_TEXT.unreachable;

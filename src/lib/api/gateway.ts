@@ -510,7 +510,9 @@ export function createLiveGateway(): GameGateway {
     owner: () => read(readOwner),
     supporterShop: () => read(async client => {
       // 2.0.4: ask for the v3 catalog first. An Edge that does not know version 3 answers 400 `invalid`; then the bare read follows.
-      for (const body of [{ kind: 'read-supporter-shop', version: 3 }, { kind: 'read-supporter-shop' }] as const) {
+      // 2.0.7: the v4 catalog (the cats, the owl and the coats) before that. An Edge that does not know version 4 answers 400 `invalid`,
+      // and one whose database has no v4 read yet 404 `not-found`; either way the v3 read follows.
+      for (const body of [{ kind: 'read-supporter-shop', version: 4 }, { kind: 'read-supporter-shop', version: 3 }, { kind: 'read-supporter-shop' }] as const) {
         const answer = await post(body);
         if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
         const { result, httpOk, status } = answer;
@@ -518,6 +520,7 @@ export function createLiveGateway(): GameGateway {
           if (httpOk && 'ok' in result && result.ok === true && 'value' in result) return parseSupporterShop(result.value);
           if (isRefusal(result)) {
             if (Object.keys(result).length === 2 && status === 400 && result.code === 'invalid' && 'version' in body) continue;
+            if (Object.keys(result).length === 2 && status === 404 && result.code === 'not-found' && 'version' in body && body.version === 4) continue;
             // The older handler rejects the unknown read kind. An upgraded handler with an older schema reports the absent RPC.
             if (Object.keys(result).length === 2 && ((status === 400 && result.code === 'invalid')
               || (status === 404 && result.code === 'not-found'))) return readSupporterShop(client);

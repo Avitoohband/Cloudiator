@@ -647,6 +647,9 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     patch_features: { rows: (data.patches ?? []).flatMap(p => p.features.map((text, i) => ({ patch: p.number, position: i + 1, text }))) },
     // Owner-only: RLS shows a signed-in reader its own rows; `anon` has no grant at all.
     owner_state: { private: true, rows: reader !== null && ownsRows && owner ? [{ state: owner }] : [] },
+    // 2.0.7 (SQL74 A4): every pet's words, readable by everyone; here the owner's own, as its owner read lists them.
+    pet_words: { rows: owner?.looks?.pets ? Object.entries(owner.looks.pets).flatMap(([pet, words]) => words
+      ? [{ gladiator_id: owner.gladiatorId, pet, name: words.name, lines: words.lines, coat: words.coat }] : []) : [] },
     // The timelines' owner summaries, the owner's settled results as `readNotifications` selects them (the kind, the slot, the expedition
     // asked for, and the gladiator it embeds with its level and XP now and the count of results that settled after the server's now:
     // none here, every result a spec lists has been revealed) and the owner's bouts as `readBouts` selects them.

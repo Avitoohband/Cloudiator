@@ -1,0 +1,64 @@
+/* 2.0.7 My gladiator › Cosmetics › Pets, after the approved mockup (logs/pets-20261222/pet-mockup.html, screen 1): the pet's panel and
+   All pets side by side where there is room (1.25 : 1), one column on a phone. */
+.editor { container-type: inline-size; color: #e9e0cf; }
+.editor button:focus-visible, .editor input:focus-visible, .editor label:has(input:focus-visible) { outline: 2px solid #f2ce82; outline-offset: 2px; }
+.cols { display: grid; gap: 12px; align-items: start; }
+@container (min-width: 620px) { .cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
+/* A choice's own radio covers its whole card or swatch, unseen: a press anywhere on it is a press on the radio, and the arrows move between them. */
+.choice { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+
+.panel { display: grid; gap: 11px; min-width: 0; padding: 12px; border: 1px solid #7fd39a; border-radius: 10px; background: #1d2a22; scroll-margin-top: 12px; }
+.panel h5, .cards h5 { margin: 0; color: #e6b450; font: 700 16px/1.2 Georgia, 'Times New Roman', serif; }
+.panel small { color: #c9c2b4; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.head { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; }
+.preview { position: relative; width: 96px; height: 84px; overflow: hidden; border-radius: 8px; background: #6d9a4b; image-rendering: pixelated; }
+/* The pet at twice its art, its feet (the frame's anchor 32, 58) at 48, 76 of the patch. */
+.previewSprite { position: absolute; left: -16px; top: -40px; background-repeat: no-repeat; image-rendering: pixelated; }
+
+.field { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.label { margin: 0 0 6px; padding: 0; color: #f1e7d3; font-size: 13.5px; font-weight: 700; }
+label.label { margin: 0; }
+.input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.input input { width: 100%; min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid #7a86a0; border-radius: 7px; background: #141d30; color: #f3f0e5;
+  font: 500 14.5px system-ui, sans-serif; }
+.input input::placeholder { color: #9aa3b5; }
+.input input[aria-invalid=true] { border-color: #ffb4aa; }
+.count { min-width: 40px; color: #c9c2b4; font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.count[data-over], .panel small.bad { color: #ffb4aa; }
+
+.trip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tripChoice { position: relative; display: grid; align-content: start; gap: 3px; min-width: 0; min-height: 84px; padding: 9px 10px; border: 1.5px solid #5b6075;
+  border-radius: 9px; background: #141d30; color: #e9e0cf; cursor: pointer; }
+.tripChoice b { font-size: 14px; }
+.tripChoice b span { color: #f2c66b; }
+.tripChoice[data-checked] { border-color: #f2c66b; background: #3a2e22; box-shadow: inset 0 0 0 1px #f2c66b; }
+.coats { display: flex; flex-wrap: wrap; gap: 9px; padding-top: 6px; }
+.coat { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px solid #5b6075; border-radius: 9px; background: #141d30; cursor: pointer; }
+.coat i { display: block; width: 24px; height: 24px; border: 1px solid #0008; border-radius: 50%; }
+.coat[data-checked] { border-color: #f2c66b; box-shadow: inset 0 0 0 1px #f2c66b; }
+.coat[data-shop]::after { content: '$'; position: absolute; top: -6px; right: -5px; width: 16px; height: 16px; border-radius: 50%; background: #e6b450; color: #1b1410;
+  font: 800 11px/16px system-ui, sans-serif; text-align: center; }
+
+.save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.primary { min-height: 40px; padding: 0 14px; border: 1px solid #e6b450; border-radius: 8px; background: #e6b450; color: #1b1410; font: 700 14px system-ui, sans-serif; cursor: pointer; }
+.primary:disabled { opacity: .5; cursor: not-allowed; }
+.primary[aria-disabled=true] { opacity: .65; cursor: wait; }
+.ok { color: #bff0cf; font-size: 13.5px; font-weight: 700; }
+.ok:empty { display: none; }
+.error { margin: 0; color: #ffb4aa; font-size: 13.5px; }
+.link { justify-self: start; min-height: 40px; padding: 0 .25rem; border: 0; background: transparent; color: #f2ce82; font: 600 13.5px system-ui, sans-serif; cursor: pointer; }
+
+.cards { display: grid; gap: 8px; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+@container (max-width: 400px) { .grid { grid-template-columns: 1fr 1fr; } }
+.card { display: grid; grid-template-rows: 62px auto 1fr auto; gap: 3px; min-width: 0; padding: 8px; border: 1px solid #4b4345; border-radius: 8px; background: #221d20; }
+.card[data-worn] { border-color: #7fd39a; background: #1d2a22; }
+.card[data-chosen]:not([data-worn]) { border-color: #f2c66b; }
+.card strong { font-size: 13.5px; line-height: 1.2; overflow-wrap: anywhere; }
+.card small { color: #bdb6ad; font-size: 12px; line-height: 1.25; }
+.art { display: grid; place-items: center; border-radius: 6px; background: #171519; }
+.wearing { display: flex; align-items: center; gap: 4px; min-height: 36px; color: #bff0cf; font-size: 13px; font-weight: 700; }
+.small { justify-self: start; min-height: 36px; padding: 0 10px; border: 1px solid #e6b450; border-radius: 8px; background: #e6b450; color: #1b1410;
+  font: 700 13px system-ui, sans-serif; cursor: pointer; }
+.quiet { border-color: #5b6075; background: transparent; color: #d6d0c6; font-weight: 600; }
+.hint { color: #c9c2b4; }

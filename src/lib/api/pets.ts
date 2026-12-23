@@ -152,3 +152,20 @@ export function createPetWords(read: (refs: PetRef[]) => Promise<Map<string, Pet
     },
   };
 }
+
+export type PetWordsMemory = ReturnType<typeof createPetWords>;
+const memories = new WeakMap<object, PetWordsMemory>();
+/**
+ * The one memory of pets' words per gateway (2.0.7 Task 9): the camp's bubbles and the Pets screen share it, so a save's `forget` and fresh
+ * read reach every surface. Null for a gateway without the words read (an older or a test gateway).
+ */
+export function petWordsFor(gateway: { petWords?(refs: readonly PetRef[]): Promise<Map<string, PetWords>> }): PetWordsMemory | null {
+  const read = gateway.petWords;
+  if (!read) return null;
+  let memory = memories.get(gateway);
+  if (!memory) {
+    memory = createPetWords(refs => read.call(gateway, refs), () => Date.now());
+    memories.set(gateway, memory);
+  }
+  return memory;
+}

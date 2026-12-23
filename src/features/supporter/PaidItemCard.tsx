@@ -32,8 +32,10 @@ function RenownLabel({ price }: { price: number }) {
   return <>Buy for <CurrencyIcon currency="renown" size={14} /> {price} renown</>;
 }
 
-export function PaidItemCard({ item, icon, detail, tryLabel, onTry, section, compact }: {
+export function PaidItemCard({ item, icon, detail, tryLabel, onTry, section, compact, needs }: {
   item: CatalogItem; icon: ReactNode; detail?: ReactNode; tryLabel?: string; onTry?(): void; section: Omit<SectionProps, 'onTry'>; compact?: boolean;
+  /** 2.0.7: what the item needs first ("Needs the Winged cat" on a coat whose pet is not the player's); its Buy is off. */
+  needs?: string;
 }) {
   const { owner, gateway, shop, refresh, preview, openLooks, referenceFor, onReturnHandled } = section;
   const heading = useId();
@@ -50,7 +52,7 @@ export function PaidItemCard({ item, icon, detail, tryLabel, onTry, section, com
   const renownPrice = color && item.renownPrice !== null ? item.renownPrice : null;
   const waiting = flow.state === 'opening' || flow.state === 'confirming' || flow.state === 'pending' || (flow.state === 'error' && flow.code === 'review');
   const owned = !dye && (flow.state === 'owned' || !!owner.looks?.owned.includes(sku));
-  const buyDisabled = waiting || !shop.checkoutOpen || renownBusy;
+  const buyDisabled = waiting || !shop.checkoutOpen || renownBusy || (!!needs && !owned);
   const receipt = flow.paymentConfirmed && (dye ? flow.state === 'idle' : flow.state === 'owned');
   function confirmPayPal() {
     if (buyDisabled) return;
@@ -82,6 +84,7 @@ export function PaidItemCard({ item, icon, detail, tryLabel, onTry, section, com
     <div className={styles.itemArt} aria-hidden="true">{icon}</div>
     <h3 id={heading}>{name}</h3>
     {detail}
+    {needs && !owned && <p className={styles.needs} data-needs-pet="">{needs}</p>}
     <p className={styles.price}>{price}{renownPrice !== null && <> or <CurrencyIcon currency="renown" size={14} /> {renownPrice} renown</>}</p>
     {flow.state === 'opening' && <div role="status" className={styles.notice}><b><span aria-hidden="true" className={styles.spinner} />{TEXT.opening}</b><p>{TEXT.openingHelp}</p></div>}
     {flow.state === 'confirming' && <div role="status" className={styles.notice}><b>{TEXT.confirming}</b><progress aria-label={TEXT.confirming} /><p>{TEXT.confirmingHelp}</p></div>}

@@ -119,3 +119,7 @@
 .fittingGroup button, .fittingRow button { min-height: 36px; }
 .fittingGroup button[aria-pressed='true'], .fittingRow button[aria-pressed='true'] { border-color: #f2c66b; background: rgba(242,198,107,.16); }
 @container (max-width: 520px) { .fittingGroup button, .fittingRow button { min-height: 44px; } }
+/* 2.0.7 Pets: the cats and the owl, then each pet's five coats; a coat whose pet is not the player's says so and cannot be bought. */
+.needs { margin: 0 0 4px; color: #f0d18e; font-size: .82rem; font-weight: 650; }
+.coatRow { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 10px; margin: 10px 0 0; }
+@media (max-width: 900px) { .coatRow { grid-template-columns: repeat(2,minmax(0,1fr)); } }

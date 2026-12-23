@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { TITLE_CATALOG } from '@domain/titles';
 import { isSkinId, type SkinId } from '@domain/skins';
 import type { PaidLooks, PublicActor } from '@contracts/reads';
-import pets from '../../../public/assets/actors/pets.json';
 import banners from '../../../public/assets/ui/looks.json';
 import manifest from '../../../public/assets/manifest.json';
 import type { ProfileRead } from '../../lib/api/reads';
@@ -14,23 +13,22 @@ import { useShowGear } from '../character/useShowGear';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { itemName } from '../inventory/item-presentation';
 import { GEAR_SLOTS, SLOT_LABELS } from '../inventory/gear';
-import { AtlasIcon, BannerArt, hasAtlasFrame } from '../shops/ShopArt';
+import { AtlasIcon, BannerArt, hasAtlasFrame, PetSprite } from '../shops/ShopArt';
 import { wornTitleText } from '../titles/title-text';
 import { achievementRows, capital, looksText, showoffTitles } from './showoff-text';
 import styles from './ShowoffCard.module.css';
 
-export type ShowoffLooks = { banner: Exclude<PaidLooks['banner'], 'supporter'> | 'supporter-banner'; pet: PaidLooks['pet']; skin?: SkinId | null };
+export type ShowoffLooks = { banner: Exclude<PaidLooks['banner'], 'supporter'> | 'supporter-banner'; pet: PaidLooks['pet']; petCoat?: string | null;
+  skin?: SkinId | null };
 
-/** Public choices are entitlement-filtered by the server; no private ownership list crosses to a visitor. */
+/** Public choices are entitlement-filtered by the server; no private ownership list crosses to a visitor. 2.0.7: the pet in its worn coat. */
 export function showoffLooksOf(looks: PaidLooks | undefined, earnedArena: boolean): ShowoffLooks {
   const banner = profileBanner(looks, earnedArena);
   return { banner: banner === 'supporter' ? 'supporter-banner' : banner, pet: looks?.pet ?? null,
-    ...(isSkinId(looks?.skin) ? { skin: looks.skin } : {}) };
+    ...(looks?.pet && looks.petCoat ? { petCoat: looks.petCoat } : {}), ...(isSkinId(looks?.skin) ? { skin: looks.skin } : {}) };
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
-const petAnimations: Record<string, { frames: string[] }> = manifest.animations;
-const petFrames: Record<string, { frame: Rect }> = pets.frames;
 const bannerFrames: Record<string, { frame: Rect }> = banners.frames;
 
 function spriteStyle(rect: Rect, atlas: { image: string; width: number; height: number }, scale = 1) {
@@ -86,8 +84,6 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
   const titleTotal = TITLE_CATALOG.filter(entry =>
     !['pioneer-release', 'event-expedition-days', 'deep-depth-30', 'season-pass'].includes(entry.measure) || profile.titles.includes(entry.id)).length;
   const banner = looks.banner ? bannerFrames[looks.banner]?.frame : null;
-  const pet = manifest.pets.find(entry => entry.id === looks.pet);
-  const petFrame = pet ? petAnimations[pet.animations.sit.se]?.frames[0] : null;
   return <dialog ref={dialog} className={styles.card} aria-label={`${actor.name}, showoff card`} data-showoff=""
     onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }} onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
     <button ref={close} type="button" className={styles.close} aria-label="Close" onClick={onClose}>×</button>
@@ -99,8 +95,7 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
           : looks.banner && <div className={styles.banner} data-showoff-banner={looks.banner}><span className={styles.pole} />
             {looks.banner === 'supporter-banner' ? <AtlasIcon frame="supporter-banner" size={120} data={{ 'data-item-icon': 'supporter-banner' }} /> : <BannerArt size={120} />}</div>}
         <div className={styles.portrait}><ActorPortrait actor={actor} showGear={showGear} /></div>
-        {petFrame && petFrames[petFrame] && <span className={styles.pet} data-showoff-pet={looks.pet} data-pet-frame={petFrame}
-          style={spriteStyle(petFrames[petFrame].frame, manifest.atlases.pets)} />}
+        {looks.pet && <PetSprite pet={looks.pet} coat={looks.petCoat ?? null} action="sit" scale={1} className={styles.pet} data={{ 'data-showoff-pet': looks.pet }} />}
       </div>
       <div className={styles.content}>
         <h2 className={styles.name}>{actor.name}</h2>

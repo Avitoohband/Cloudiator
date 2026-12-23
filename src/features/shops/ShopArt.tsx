@@ -2,6 +2,8 @@ import type { CSSProperties } from 'react';
 import atlas from '../../../public/assets/ui/icons.json';
 import pets from '../../../public/assets/actors/pets.json';
 import manifest from '../../../public/assets/manifest.json';
+import { petLoop, type PetAction, type PetManifest } from '../../game/pet-art';
+import { useAtlases } from '../character/use-atlases';
 import { itemAtlas } from '../inventory/item-presentation';
 import type { ShopCurrency } from './shop-offers';
 import styles from './ShopPanel.module.css';
@@ -23,26 +25,42 @@ export function AtlasIcon({ frame: name, size = 12, data, className }: { frame: 
   }} />;
 }
 
-const petFrames: Record<string, { frame: { x: number; y: number; w: number; h: number } }> = pets.frames;
-const petAnimations: Record<string, { frames: string[] }> = manifest.animations;
+const petsAtlas: Record<string, { frame: { x: number; y: number; w: number; h: number } }> = pets.frames;
+const PET_ART = manifest as unknown as PetManifest;
+const sheets = manifest.atlases as Record<string, { image: string; width: number; height: number }>;
+const OWL_ATLAS = ['owl'] as const, NO_ATLAS = [] as const;
+/** A pet's loop facing south-east (frames and each frame's time), in its own colors or a coat; null for an unknown pet. */
+export const petLoopFor = (pet: string, coat: string | null, action: PetAction) => petLoop(PET_ART, pet, coat, action, 'se');
 
 /**
- * A whole pet as the camp draws it: the first frame of its idle loop facing south-east, from the pets atlas, at `scale` (Patch 2.0.2
- * polish: the shop's pet cards and the Winter pass offer, 128 px as the approved mockup). Decorative; nothing when the art is missing.
+ * One frame of a pet as the camp draws it, facing south-east, in its own colors or a coat, `scale` times its 64 px (2.0.7: from the atlas
+ * the pet's record names; the owl's own atlas loads on first use, its box drawn empty until then). Decorative; nothing for an unknown pet.
  */
-export function PetArt({ pet, scale = 2 }: { pet: string; scale?: number }) {
-  const entry = manifest.pets.find(candidate => candidate.id === pet);
-  const id = entry ? petAnimations[entry.animations.idle.se]?.frames[0] : undefined;
-  const frame = id ? petFrames[id]?.frame : undefined;
-  if (!frame) return null;
-  const sheet = manifest.atlases.pets;
-  return <span aria-hidden="true" data-pet-art={pet} className={styles.petArt} style={{
-    width: frame.w * scale,
-    height: frame.h * scale,
-    backgroundImage: `url(/assets/${sheet.image})`,
-    backgroundPosition: `${-frame.x * scale}px ${-frame.y * scale}px`,
-    backgroundSize: `${sheet.width * scale}px ${sheet.height * scale}px`,
-  }} />;
+export function PetSprite({ pet, coat = null, action = 'idle', frame = 0, scale = 2, className, data }: {
+  pet: string; coat?: string | null; action?: PetAction; frame?: number; scale?: number; className?: string; data?: Record<string, string>;
+}) {
+  const loop = petLoop(PET_ART, pet, coat, action, 'se');
+  const loaded = useAtlases(loop?.atlas === 'owl' ? OWL_ATLAS : NO_ATLAS);
+  if (!loop) return null;
+  const name = loop.frames[frame % loop.frames.length];
+  const rect = loop.atlas === 'pets' ? petsAtlas[name]?.frame : loaded.get(loop.atlas)?.frames[name]?.frame;
+  const sheet = sheets[loop.atlas];
+  return <span aria-hidden="true" data-pet-art={pet} data-pet-atlas={loop.atlas} data-pet-coat={coat ?? undefined} data-pet-frame={name} {...data}
+    className={className ?? styles.petArt} style={{
+      width: (rect?.w ?? 64) * scale, height: (rect?.h ?? 64) * scale, ...(rect && sheet ? {
+        backgroundImage: `url(/assets/${sheet.image})`,
+        backgroundPosition: `${-rect.x * scale}px ${-rect.y * scale}px`,
+        backgroundSize: `${sheet.width * scale}px ${sheet.height * scale}px`,
+      } : {}),
+    }} />;
+}
+
+/**
+ * A whole pet as the camp draws it: the first frame of its idle loop facing south-east, at `scale` (Patch 2.0.2 polish: the shop's pet
+ * cards and the Winter pass offer, 128 px as the approved mockup; 2.0.7: in a coat, and the owl from its own atlas).
+ */
+export function PetArt({ pet, coat = null, scale = 2 }: { pet: string; coat?: string | null; scale?: number }) {
+  return <PetSprite pet={pet} coat={coat} scale={scale} />;
 }
 
 /**

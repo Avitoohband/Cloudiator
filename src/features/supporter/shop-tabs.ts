@@ -2,6 +2,7 @@
 // limited time); a shortcut or a PayPal return opens the page that holds its item.
 import { isSeasonPassSku, type Sku } from '@contracts/payments';
 import { isDyePackSku, isDyeSku } from '@domain/dyes';
+import { isPetCoatSku, isShopPetSku } from '@domain/pets';
 import { isEventSkinSku } from '@domain/skins';
 import { isWeaponSkinSku } from '@domain/weapon-skins';
 import type { CrossoverEvent } from '@/lib/api/crossovers';
@@ -25,7 +26,7 @@ export function tabForSku(sku: Sku): ShopTab {
   if (sku === 'supporter-banner' || isSeasonPassSku(sku) || isEventSkinSku(sku)) return 'featured';
   if (isWeaponSkinSku(sku)) return 'weapon-skins';
   if (isDyeSku(sku) || isDyePackSku(sku)) return 'dyes';
-  if (sku === 'camp-dog') return 'pets';
+  if (sku === 'camp-dog' || isShopPetSku(sku) || isPetCoatSku(sku)) return 'pets';
   if (sku === 'bag-slots') return 'bag-slots';
   return 'skins';
 }

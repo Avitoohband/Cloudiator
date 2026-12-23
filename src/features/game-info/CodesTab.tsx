@@ -10,12 +10,13 @@
 // each make or cancel, also a make whose answer was lost (the code may exist: listed, it can be cancelled). Under Make code: N of 50
 // made today (Avi, 2026-12-09). Results are announced as the Feedback tab's are (`role="status"`, errors `role="alert"`).
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { isPetCoatSku, isShopPetSku, petCoatOf } from '@domain/pets';
 import { isSkinId } from '@domain/skins';
 import { OWNER_CODE_LIMITS, type OwnerCode } from '@contracts/owner-codes';
 import { isSeasonReward, SEASON_REWARDS } from '@/lib/api/season-pass';
 import { ActorPortrait } from '../character/ActorPortrait';
 import { ItemIcon } from '../inventory/ItemPresentation';
-import { AtlasIcon } from '../shops/ShopArt';
+import { AtlasIcon, hasAtlasFrame } from '../shops/ShopArt';
 import { CODE_KINDS, KIND_WORD, cancelCode, codeEntry, codeState, givesLine, kindCounts, listCodes, longDay, makeCode, passDaysLeft, refusalText,
   searchItems, shortDay, type CodeEntry, type CodeKind, type CodeState, type CodesList } from './owner-codes';
 import styles from './game-info.module.css';
@@ -31,13 +32,16 @@ const TAG_KEY = { 'Shop': 'shop', 'Season reward': 'reward', 'Christmas event': 
 const PREVIEW_APPEARANCE = { body: 'female', hair: 'short', skin: 4, hairColor: 1, cloth: 0 } as const;
 
 /** 2.0.3 (idea 190): an item's picture in the suggestions and under the field, as the shop and the Season pass draw it. */
-function CodeArt({ entry }: { entry: CodeEntry }) {
+export function CodeArt({ entry }: { entry: CodeEntry }) {
   const skin = entry.sku.startsWith('skin:') ? entry.sku.slice(5) : null;
   if (skin && isSkinId(skin)) return <ActorPortrait actor={{ gladiatorId: `code-${skin}`, appearance: PREVIEW_APPEARANCE, equipmentSilhouettes: [],
     looks: { skin, banner: null, pet: null } }} showGear={false} previewScale={1} />;
   if (entry.sku === 'supporter-banner' || entry.sku === 'camp-dog') return <ItemIcon catalogId={entry.sku} />;
   if (isSeasonReward(entry.sku)) return <AtlasIcon frame={SEASON_REWARDS[entry.sku].icon} size={30} />;
   if (entry.kind === 'pass') return <AtlasIcon frame="ember-banner" size={30} />;
+  // 2.0.7: a cat or the owl by its icon, a coat by its swatch icon (`coat-<pet>-<coat>`).
+  const icon = isShopPetSku(entry.sku) ? entry.sku : isPetCoatSku(entry.sku) ? `coat-${petCoatOf(entry.sku).pet}-${petCoatOf(entry.sku).coat}` : null;
+  if (icon && hasAtlasFrame(icon)) return <AtlasIcon frame={icon} size={30} data={{ 'data-code-icon': icon }} />;
   return <span aria-hidden="true">{entry.kind === 'bags' ? '🎒' : '🎁'}</span>;
 }
 /** The typed text marked in a suggestion's name. */

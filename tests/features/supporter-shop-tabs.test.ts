@@ -413,3 +413,44 @@ describe('Weapon skins and Dyes pages (2.0.4)', () => {
     expect(html).not.toContain('✓ Owned');
   });
 });
+
+describe('Pets page (2.0.7): the cats, the owl and the coats', () => {
+  const PET_COAT_IDS = { 'camp-dog': ['pearl', 'ink', 'honey', 'lagoon', 'amethyst'], 'ember-hound': ['glacier', 'moss', 'plum', 'ink', 'maple'],
+    'christmas-deer': ['pearl', 'pine', 'chestnut', 'azure', 'amethyst'], 'winged-cat': ['silver', 'ink', 'sorrel', 'rose', 'amethyst'],
+    'tabby-cat': ['silver', 'ink', 'sorrel', 'rose', 'amethyst'], owl: ['snowy', 'night', 'barn', 'rose', 'amethyst'] } as const;
+  const petCatalog: SupporterShopRead = { ...CATALOG, catalog: [...CATALOG.catalog,
+    ...(['winged-cat', 'tabby-cat', 'owl'] as const).map(sku => ({ sku, amountMinor: 399, currency: 'USD' as const, renownPrice: null, maxPerAccount: 1 })),
+    ...Object.entries(PET_COAT_IDS).flatMap(([pet, coats]) => coats.map(coat =>
+      ({ sku: `coat:${pet}:${coat}` as SupporterShopRead['catalog'][number]['sku'], amountMinor: 199, currency: 'USD' as const, renownPrice: null, maxPerAccount: 1 }))),
+  ] };
+  const pets = (owned: string[] = []) => render({ initialShop: petCatalog, initialTab: 'pets',
+    owner: { ...ownerFixture, wallets: { money: 0, renown: 25 }, reservedFees: { money: 0, renown: 0 },
+      looks: { banner: 'none', pet: null, owned: owned as never, bagSlotsBought: 0 } } });
+  it('sells each cat and the owl at $3.99, drawn whole from its own atlas', () => {
+    const html = pets();
+    for (const [sku, name] of [['winged-cat', 'Winged cat'], ['tabby-cat', 'Tabby cat'], ['owl', 'Owl']]) {
+      const card = article(html, `data-sku="${sku}"`);
+      expect(card, sku).toContain(`>${name}<`);
+      expect(card, sku).toContain('$3.99');
+      expect(card, sku).toContain(`data-pet-art="${sku}"`);
+    }
+    expect(article(html, 'data-sku="owl"')).toContain('data-pet-atlas="owl"');
+    expect(article(html, 'data-sku="winged-cat"')).toContain('data-pet-atlas="pets"');
+  });
+  it('sells every pet\'s five coats at $1.99, and a coat whose pet is not yours says it needs it and cannot be bought', () => {
+    const html = pets(['camp-dog']);
+    expect((html.match(/data-sku="coat:/g) ?? []).length).toBe(30);
+    const pearl = article(html, 'data-sku="coat:camp-dog:pearl"');
+    expect(pearl).toContain('$1.99');
+    expect(pearl).toContain('data-pet-coat="pearl"');
+    expect(pearl).not.toContain('Needs the');
+    expect(pearl).toMatch(/<button[^>]*>Buy/);
+    const rose = article(html, 'data-sku="coat:winged-cat:rose"');
+    expect(rose).toContain('Needs the Winged cat');
+    expect(rose).toMatch(/<button[^>]*disabled=""[^>]*>Buy/);
+    expect(article(html, 'data-sku="coat:owl:snowy"')).toContain('Needs the Owl');
+  });
+  it('opens a cat, the owl or a coat on the Pets page', () => {
+    for (const sku of ['winged-cat', 'tabby-cat', 'owl', 'coat:camp-dog:ink', 'coat:owl:snowy'] as const) expect(tabForSku(sku), sku).toBe('pets');
+  });
+});

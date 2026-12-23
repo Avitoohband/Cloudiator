@@ -1,8 +1,9 @@
 import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
+import { isPetId, PET_IDS, type PetId } from '@domain/pets';
 import { isSkinId, SKINS, type SkinId } from '@domain/skins';
 import { isWeaponSkinId, isWeaponSkinSku, weaponSkinOf, type WeaponSkinId } from '@domain/weapon-skins';
-import { isSeasonBanner, isSeasonPet, type SeasonPet } from '@/lib/api/season-pass';
+import { isSeasonBanner } from '@/lib/api/season-pass';
 
 type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin' | 'weaponSkin' | 'armorDye' | 'weaponDye' | 'showWeapon' | 'showShield'>;
 const skinIds = Object.keys(SKINS).filter(isSkinId);
@@ -11,12 +12,13 @@ export function looksFor(owner: OwnerState) {
   const arena = owner.ownedCosmetics.some(item => item.catalogId === 'banner');
   const owned = owner.looks?.owned ?? [];
   const supporter = owned.includes('supporter-banner'), dog = owned.includes('camp-dog');
-  const pets: SeasonPet[] = owned.filter(isSeasonPet);
+  // 2.0.7: the six pets the account owns, in the game's order (a pet's own sku is its id).
+  const pets: PetId[] = PET_IDS.filter(pet => (owned as readonly string[]).includes(pet));
   const seasonBanners = owned.filter(isSeasonBanner);
   const chosen = owner.looks?.banner, chosenPet = owner.looks?.pet;
   const banner: NonNullable<SetLooksCommand['banner']> = chosen === undefined || chosen === null ? arena ? 'arena' : 'none'
     : (chosen === 'arena' && arena) || (chosen === 'supporter' && supporter) || (isSeasonBanner(chosen) && seasonBanners.includes(chosen)) ? chosen : 'none';
-  const pet: NonNullable<SetLooksCommand['pet']> = (chosenPet === 'camp-dog' && dog) || (isSeasonPet(chosenPet) && pets.includes(chosenPet)) ? chosenPet : 'none';
+  const pet: NonNullable<SetLooksCommand['pet']> = isPetId(chosenPet) && pets.includes(chosenPet) ? chosenPet : 'none';
   const skins = skinIds.filter(id => owned.includes(SKINS[id].sku));
   const skin = owner.looks?.skin;
   // 2.0.4: owned weapon skins, the worn one if still owned, the dye colors worn (an ended one still names its color until cleared) and the eyes.
@@ -34,8 +36,8 @@ export function looksCommand(owner: OwnerState, choice: LooksChoice, operationId
     && (weaponSkin === undefined || weaponSkin === current.weaponSkin) && (armorDye === undefined || armorDye === current.armorDye)
     && (weaponDye === undefined || weaponDye === current.weaponDye) && (showWeapon === undefined || showWeapon === current.showWeapon)
     && (showShield === undefined || showShield === current.showShield)) return null;
-  if ((banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter) || (pet === 'camp-dog' && !current.dog)
-    || (isSeasonBanner(banner) && !current.seasonBanners.includes(banner)) || (isSeasonPet(pet) && !current.pets.includes(pet))
+  if ((banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter)
+    || (isSeasonBanner(banner) && !current.seasonBanners.includes(banner)) || (isPetId(pet) && !current.pets.includes(pet))
     || (skin != null && !current.skins.includes(skin)) || (weaponSkin != null && !current.weaponSkins.includes(weaponSkin))) return null;
   // An older server requires both legacy fields and has no skin selection.
   if (owner.looks?.skin === undefined && skin === undefined && weaponSkin === undefined && armorDye === undefined && weaponDye === undefined
@@ -46,7 +48,10 @@ export function looksCommand(owner: OwnerState, choice: LooksChoice, operationId
 }
 export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): PaidLooks['banner'] => looks === undefined ? legacy ? 'arena' : null : looks.banner;
 
-/** The next owner read can revoke a look before the public world catches up. Only equipped public fields cross. */
+/**
+ * The next owner read can revoke a look before the public world catches up. Only equipped public fields cross. 2.0.7: the worn pet keeps
+ * its coat (the owner's saved coat for that pet, else the public one while it is the same pet) and, while it is the same pet, its place in camp.
+ */
 export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | null): WorldSnapshot | null {
   if (!world || !owner?.looks) return world;
   const equipped = looksFor(owner);
@@ -54,9 +59,13 @@ export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | 
   const own = world.actors.find(actor => actor.gladiatorId === owner.gladiatorId);
   if (!own) return world;
   const skin = owner.looks.skin === undefined ? own.looks?.skin : equipped.skin;
-  if (own.looks?.banner === banner && own.looks?.pet === pet && own.looks?.skin === skin) return world;
+  const samePet = pet !== null && own.looks?.pet === pet;
+  const petCoat = pet === null ? undefined : owner.looks.pets ? owner.looks.pets[pet]?.coat ?? undefined : samePet ? own.looks?.petCoat : undefined;
+  const petInCamp = samePet && own.looks?.petInCamp === true ? true : undefined;
+  if (own.looks?.banner === banner && own.looks?.pet === pet && own.looks?.skin === skin && (own.looks?.petCoat ?? undefined) === petCoat
+    && (own.looks?.petInCamp === true) === (petInCamp === true)) return world;
   return { ...world, actors: world.actors.map(actor => actor.gladiatorId !== owner.gladiatorId ? actor : { ...actor,
-    looks: { banner, pet, ...(skin === undefined ? {} : { skin }) } }) };
+    looks: { banner, pet, ...(petCoat ? { petCoat } : {}), ...(petInCamp ? { petInCamp } : {}), ...(skin === undefined ? {} : { skin }) } }) };
 }
 
 export function skinRefundTransition(previous: { gladiatorId: string; skin: SkinId | null } | null, owner: OwnerState | null): boolean {

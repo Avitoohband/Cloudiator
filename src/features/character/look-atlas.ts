@@ -13,6 +13,8 @@ const IMPORTS: Record<string, () => Promise<{ default: unknown }>> = {
   looks: () => import('../../../public/assets/ui/looks.json'),
   // 2.0.4: weapon skins, equipment eyes and dye boots; loaded only by a look that draws one.
   pets: () => import('../../../public/assets/actors/pets.json'),
+  // 2.0.7: the owl has an atlas of its own; loaded only where an owl is drawn.
+  owl: () => import('../../../public/assets/actors/owl.json'),
   // 2.0.4: the fitting room's backdrops.
   closeups: () => import('../../../public/assets/battle/closeups.json'),
 };

@@ -10,13 +10,15 @@ import { activeExtras } from '@/game/dye-looks';
 import { gearRecord } from '@/game/gear-looks';
 import { isSeasonBanner, isSeasonPet, type SeasonPass } from '@/lib/api/season-pass';
 import { ItemIcon } from '../inventory/ItemPresentation';
-import { AtlasIcon } from '../shops/ShopArt';
+import { AtlasIcon, hasAtlasFrame } from '../shops/ShopArt';
 import type { ShopTab } from '../supporter/shop-tabs';
 import { ActorPortrait } from './ActorPortrait';
 import { lookCatalog, normalLook, sortLooks, type LookEntry, type LookKind, type LooksChoice } from './look-catalog';
 import { DyeStock } from './DyeStock';
 import { runningColors, type SendDye } from './dye-stock';
 import { looksFor } from './looks';
+import { PetEditor, type SendPet } from './PetEditor';
+import type { PetWordsMemory } from './pet-editor';
 import { useDyeClock } from './useDyeClock';
 import { useWearLook, type SendLooks } from './useWearLook';
 import styles from './CosmeticsTab.module.css';
@@ -43,7 +45,9 @@ export function LookArt({ look, owner, size = 32 }: { look: Pick<LookEntry, 'key
     looks: { banner: null, pet: null, skin: isSkinId(look.key) ? look.key : null } }} previewScale={1} />;
   if (look.key === 'arena-banner') return <span className={styles.flag}>🚩</span>;
   if (look.key === 'supporter-banner' || look.key === 'camp-dog') return <ItemIcon catalogId={look.key} />;
-  return isSeasonBanner(look.key) || isSeasonPet(look.key) ? <AtlasIcon frame={look.key} size={size} /> : null;
+  // 2.0.7: the cats and the owl by their icons, as the season rewards.
+  return isSeasonBanner(look.key) || isSeasonPet(look.key) || (look.kind === 'pet' && hasAtlasFrame(look.key))
+    ? <AtlasIcon frame={look.key as Parameters<typeof AtlasIcon>[0]['frame']} size={size} /> : null;
 }
 
 export function lookSourceLine(look: LookEntry, pass: SeasonPass | null): string {
@@ -56,12 +60,19 @@ export function lookSourceLine(look: LookEntry, pass: SeasonPass | null): string
  * My gladiator › Worn equipment › Cosmetics (2.0.3, idea 189, approved mockup 2026-12-10): what is worn (Skin, Banner, Pet), then every
  * banner, pet and skin with Wear or Take off, or where to get it. Saves go through `set-looks`, so the server keeps ownership and the limits.
  */
-export function CosmeticsTab({ owner, send, sendDye, refresh, preview = false, pass = null, fresh = NONE, onSale = NONE, openShop, openPass, openShowoff }: {
-  owner: OwnerState; send: SendLooks; sendDye?: SendDye; refresh?(): Promise<void>; preview?: boolean; pass?: SeasonPass | null; fresh?: ReadonlySet<string>; onSale?: ReadonlySet<string>;
-  openShop(tab?: ShopTab): void; openPass?(): void; openShowoff?(): void;
+export function CosmeticsTab({ owner, send, sendDye, sendPet, petWords = null, refresh, preview = false, pass = null, fresh = NONE, onSale = NONE, openShop, openPass,
+  openShowoff, initialFilter = 'all' }: {
+  owner: OwnerState; send: SendLooks; sendDye?: SendDye;
+  /** 2.0.7: sends the Pets screen's `set-looks` and `set-pet` as they are (it refreshes once after them); without it, the Pets chip lists the pets. */
+  sendPet?: SendPet; petWords?: PetWordsMemory | null;
+  refresh?(): Promise<void>; preview?: boolean; pass?: SeasonPass | null; fresh?: ReadonlySet<string>; onSale?: ReadonlySet<string>;
+  openShop(tab?: ShopTab): void; openPass?(): void; openShowoff?(): void; initialFilter?: Filter;
 }) {
   const wear = useWearLook({ owner, send, preview });
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>(initialFilter);
+  // 2.0.7: the Pets chip opens the pet's own screen (name, lines, coat, trips) with all six pets.
+  const petScreen = filter === 'pet';
+  const petSend: SendPet = sendPet ?? (command => command.kind === 'set-looks' ? send(command) : Promise.resolve({ ok: false as const, code: 'unavailable' as const }));
   // The card the player last pressed Wear or Take off on: its outcome shows there, not far above the cards (final review).
   const [actedOn, setActedOn] = useState<string | null>(null);
   const heading = useId();
@@ -137,10 +148,12 @@ export function CosmeticsTab({ owner, send, sendDye, refresh, preview = false, p
     {/* Always in the accessibility tree, so the outcome is read out; it is seen on the pressed card. */}
     <p className={styles.sr} role="status">{wear.error ? '' : wear.notice}</p>
     <p className={styles.sr} role="alert">{wear.error}</p>
-    {KINDS.filter(entry => filter === 'all' || filter === entry.kind).map(entry => <section key={entry.kind} className={styles.group} aria-label={entry.group}>
-      {filter === 'all' && <h5>{entry.group}</h5>}
-      <div className={styles.grid}>{looks.filter(look => look.kind === entry.kind).map(card)}</div>
-    </section>)}
+    {petScreen ? <PetEditor owner={owner} send={petSend} refresh={refresh ?? (async () => {})} openShop={openShop} openPass={openPass} preview={preview}
+      pass={pass} petWords={petWords} />
+      : KINDS.filter(entry => filter === 'all' || filter === entry.kind).map(entry => <section key={entry.kind} className={styles.group} aria-label={entry.group}>
+        {filter === 'all' && <h5>{entry.group}</h5>}
+        <div className={styles.grid}>{looks.filter(look => look.kind === entry.kind).map(card)}</div>
+      </section>)}
     <section className={styles.group} aria-label="Weapon, armor and shield" data-lines="">
       <h5>Weapon, armor and shield</h5>
       <div className={styles.lines}>

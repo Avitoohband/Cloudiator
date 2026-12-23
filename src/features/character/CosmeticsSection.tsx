@@ -5,6 +5,7 @@
 // looks commands (`saveLooks`, which refreshes the owner's equipped Looks and the public camp at once) and the dye commands. Its New marks are
 // the panel's (`useNewLooks` in `OwnerSections`, which also gives the section's tab its dot), so both say the same.
 import type { OwnerState } from '@contracts/reads';
+import { petWordsFor } from '@/lib/api/pets';
 import type { SeasonPass } from '@/lib/api/season-pass';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { ShopTab } from '../supporter/shop-tabs';
@@ -33,6 +34,7 @@ export function CosmeticsSection({ owner, gateway, refresh, preview, pass, looks
   const after = refreshLooks ?? refresh;
   return <div role="region" aria-label="Cosmetics" data-cosmetics-section="">
     <CosmeticsTab owner={owner} preview={preview} pass={pass ?? null} onSale={looksOnSale} fresh={fresh} openShop={openShop} openPass={openPass} openShowoff={openShowoff}
-      send={command => saveLooks(command, next => gateway.command(next), after)} sendDye={command => gateway.command(command)} refresh={after} />
+      send={command => saveLooks(command, next => gateway.command(next), after)} sendDye={command => gateway.command(command)} refresh={after}
+      sendPet={command => gateway.command(command)} petWords={petWordsFor(gateway)} />
   </div>;
 }

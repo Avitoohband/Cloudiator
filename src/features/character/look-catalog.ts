@@ -1,5 +1,6 @@
 import type { SetLooksCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
+import { PET_NAMES, type ShopPetSku } from '@domain/pets';
 import { isEventSkinSku, isSkinId, SKINS } from '@domain/skins';
 import { isSeasonBanner, isSeasonPet, SEASON_REWARDS, type SeasonPass, type SeasonRewardSku } from '@/lib/api/season-pass';
 import { tabForSku, type ShopTab } from '../supporter/shop-tabs';
@@ -35,6 +36,8 @@ export const lookByKey = (looks: readonly LookEntry[], key: string) => looks.fin
 const rank = (look: LookEntry) => look.worn ? 0 : look.owned ? 1 : look.source.from === 'pass' ? (look.source.state === 'claim' ? 2 : 3) : 4;
 
 const NO_SALE: ReadonlySet<string> = new Set();
+/** 2.0.7: the pets the Supporter shop sells for money besides the camp dog. */
+export const SHOP_PETS: readonly ShopPetSku[] = ['winged-cat', 'tabby-cat', 'owl'];
 
 /**
  * Every look the player can see: owned ones, the shop's, and the season pass rewards while the pass shows. An event skin the player does not
@@ -54,6 +57,8 @@ export function lookCatalog(owner: OwnerState, pass: SeasonPass | null, onSale: 
     if (isSeasonBanner(sku)) add({ key: sku, kind: 'banner', name, choice: { banner: sku }, owned: mine, worn: looks.banner === sku, source });
     if (isSeasonPet(sku)) add({ key: sku, kind: 'pet', name, choice: { pet: sku }, owned: mine, worn: looks.pet === sku, source });
   }
+  for (const pet of SHOP_PETS) add({ key: pet, kind: 'pet', name: PET_NAMES[pet], choice: { pet }, owned: looks.pets.includes(pet),
+    worn: looks.pet === pet, source: { from: 'shop', tab: tabForSku(pet) } });
   for (const id of skinIds) {
     const sku = SKINS[id].sku, reward = sku in SEASON_REWARDS ? sku as SeasonRewardSku : null, mine = looks.skins.includes(id);
     const source: LookSource = reward && showPass ? passSource(pass, reward) : { from: 'shop', tab: tabForSku(sku) };

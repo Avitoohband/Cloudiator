@@ -93,3 +93,32 @@ describe('equipped paid Looks and legacy Arena ownership', () => {
     expect(withOwnerLooks(world, refunded)?.actors[0].looks).toEqual({ ...shown, skin: null });
   });
 });
+
+describe('2.0.7: the cats and the owl in Looks', () => {
+  const looks = (owned: string[], pet: string | null = null) => ({ ...ownerFixture, looks: ownerLooksOf({ banner: 'none', pet, skin: null, owned, bagSlotsBought: 0 }) });
+  it('wears any of the six pets the account owns, and never one it does not', () => {
+    const owner = looks(['winged-cat', 'owl', 'camp-dog'], 'owl');
+    expect(looksFor(owner)).toMatchObject({ pet: 'owl', pets: ['camp-dog', 'winged-cat', 'owl'], dog: true });
+    expect(looksCommand(owner, { pet: 'winged-cat' }, operationId)).toEqual({ kind: 'set-looks', operationId, pet: 'winged-cat' });
+    expect(looksCommand(owner, { pet: 'tabby-cat' }, operationId)).toBeNull();
+    expect(looksFor(looks(['winged-cat'], 'tabby-cat')).pet).toBe('none');
+  });
+  it('keeps the owner\'s worn coat and the pet left in camp when an owner read changes another look', () => {
+    const raw = { banner: 'supporter', pet: 'winged-cat', skin: null, owned: ['supporter-banner', 'winged-cat', 'coat:winged-cat:rose'], bagSlotsBought: 0,
+      pets: { 'winged-cat': { name: 'Mochi', lines: [], coat: 'rose' } } };
+    const owner = { ...ownerFixture, looks: ownerLooksOf(raw) };
+    const shown = { banner: 'supporter', pet: 'winged-cat', petCoat: 'rose', petInCamp: true, skin: null } as const;
+    const world = { ...worldFixture, actors: [{ ...worldFixture.actors[0], gladiatorId: owner.gladiatorId, looks: shown }] };
+    expect(withOwnerLooks(world, owner)).toBe(world);
+    // The banner is taken off before the public world catches up: the coat and the pet in camp stay.
+    const off = { ...owner, looks: ownerLooksOf({ ...raw, banner: 'none' }) };
+    expect(withOwnerLooks(world, off)?.actors[0].looks).toEqual({ ...shown, banner: null });
+    // A coat saved at home shows on the owner's own pet at once.
+    const ink = { ...owner, looks: ownerLooksOf({ ...raw, owned: [...raw.owned, 'coat:winged-cat:ink'], pets: { 'winged-cat': { name: 'Mochi', lines: [], coat: 'ink' } } }) };
+    expect(withOwnerLooks({ ...world, actors: [{ ...world.actors[0], looks: { ...shown, petInCamp: undefined } }] }, ink)?.actors[0].looks)
+      .toEqual({ banner: 'supporter', pet: 'winged-cat', petCoat: 'ink', skin: null });
+    // Another pet: its own coat, and it is not the one left in camp.
+    const owl = { ...owner, looks: ownerLooksOf({ ...raw, pet: 'owl', owned: [...raw.owned, 'owl'] }) };
+    expect(withOwnerLooks(world, owl)?.actors[0].looks).toEqual({ banner: 'supporter', pet: 'owl', skin: null });
+  });
+});

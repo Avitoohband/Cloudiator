@@ -21,6 +21,7 @@ import { coalescedRead, useCheckout, type PayPalReturn } from './useCheckout';
 import { SupporterDialog } from './SupporterDialog';
 import { WeaponSkinsSection } from './WeaponSkinsSection';
 import { DyesSection } from './DyesSection';
+import { PetsSection } from './PetsSection';
 import type { TryTarget } from './PaidItemCard';
 import { FittingRoom } from './FittingRoom';
 import { PlayerSeasonProduct, type SeasonShop } from '../season-pass/SeasonPassShop';
@@ -404,6 +405,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
           price={formatPrice(seasonSale.amountMinor, seasonSale.currency)} onSee={seeThePass}
           owned={!!owner.looks?.owned.includes('christmas-deer')} openLooks={openLooks} />}
       </div>
+      {shop && <PetsSection {...sectionProps(shop)} />}
     </>; break;
     case 'cosmetics': page = <>
       <p className={styles.lead}>{TEXT.cosmeticsLead}</p>

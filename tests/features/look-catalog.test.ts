@@ -59,7 +59,8 @@ describe('the look catalog behind Wear, Cosmetics and the Inventory chip', () =>
     const owner = withLooks(['camp-dog', 'skin:saturnalia-reveler', 'skin:ashroad-ronin'], { pet: 'camp-dog', skin: 'saturnalia-reveler' });
     const looks = lookCatalog(owner, pass('active', ['oak-banner']));
     expect(looks.filter(look => look.kind === 'banner').map(look => look.key)).toEqual(['oak-banner', 'pine-banner', 'ember-banner', 'supporter-banner']);
-    expect(looks.filter(look => look.kind === 'pet').map(look => look.key)).toEqual(['camp-dog', 'ember-hound', 'christmas-deer']);
+    // 2.0.7: the cats and the owl follow, from the shop.
+    expect(looks.filter(look => look.kind === 'pet').map(look => look.key)).toEqual(['camp-dog', 'ember-hound', 'christmas-deer', 'winged-cat', 'tabby-cat', 'owl']);
     expect(looks.filter(look => look.kind === 'skin').map(look => look.key).slice(0, 3)).toEqual(['saturnalia-reveler', 'ashroad-ronin', 'frostbell-legionary']);
   });
   it('maps a pass reward to its look and takes a kind off', () => {
@@ -82,5 +83,15 @@ describe('LooksChoice carries the 2.0.4 extras', () => {
     expect(looksCommand(owner({ showWeapon: true }), { showWeapon: true }, op)).toBeNull();
     expect(looksCommand(owner({}), { showShield: true, armorDye: 'gold' }, op)).toMatchObject({ showShield: true, armorDye: 'gold' });
     expect(looksCommand(owner({ armorDye: { color: 'gold', endsAtMs: 5 } }), { armorDye: null }, op)).toMatchObject({ armorDye: null });
+  });
+});
+
+describe('2.0.7: the cats and the owl in the look catalog', () => {
+  it('lists the winged cat, the tabby cat and the owl as shop pets, worn and owned as the account has them', () => {
+    const looks = lookCatalog(withLooks(['owl'], { pet: 'owl' }), null);
+    expect(looks.filter(look => look.kind === 'pet').map(look => look.key)).toEqual(['owl', 'camp-dog', 'winged-cat', 'tabby-cat']);
+    expect(lookByKey(looks, 'owl')).toMatchObject({ name: 'Owl', owned: true, worn: true, choice: { pet: 'owl' }, source: { from: 'shop', tab: 'pets' } });
+    expect(lookByKey(looks, 'winged-cat')).toMatchObject({ name: 'Winged cat', owned: false, worn: false, source: { from: 'shop', tab: 'pets' } });
+    expect(looksCommand(withLooks(['owl']), lookByKey(looks, 'owl')!.choice, '11111111-1111-4111-8111-111111111111')).toMatchObject({ pet: 'owl' });
   });
 });

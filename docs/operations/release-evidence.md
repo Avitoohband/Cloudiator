@@ -2181,4 +2181,9 @@ change. Candidate `29306501` (claude/2.0.6: the 23 tasks, their reviews and two 
   camp, new maps and clearer party plans" is message 30, with 17 features; latest patch 2.0.6. The repo drafts now equal the
   published documents.
 - **Rollback:** no server change, so rollback is the 2.0.5 deployment in Pages.
+- **CI release gate on `29306501`: failed** (run 51285346958, 08:20 UTC): 11 of 12 stages passed (database 1,250); the production
+  browser stage (`--workers=1`) failed one case, desktop `game-info.spec.ts:204` (the Wiki topic list and Alt/Ctrl/Meta arrow
+  keys), at the 30 s limit (31.4 s). The same case timed out on CI for `3bd71b23`, `3343fbc3`, `0dc6465a` and `b435d7d7` (with
+  `game-info.spec.ts:40` once) and passed for `84f3f551` and `73c5d227`; it passes in every local gate. A CI-only timeout older
+  than 2.0.6, on the GPU-less runner; not a product failure. Open: find why that case is slow there.
 - **Next:** the clips session was told 2.0.6 is live, for the film covering 2.0.5 and 2.0.6. 2.0.7 (pets) builds from here.

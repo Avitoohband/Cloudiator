@@ -119,6 +119,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
       // 2.0.7: the pets trips started with and their words are public too; a signed-in viewer without a gladiator may report one.
       ...(gateway.tripPets ? { tripPets: (ids: Parameters<NonNullable<GameGateway['tripPets']>>[0]) => gateway.tripPets!(ids) } : {}),
       ...(gateway.petWords ? { petWords: (refs: Parameters<NonNullable<GameGateway['petWords']>>[0]) => gateway.petWords!(refs) } : {}),
+      ...(gateway.partyTrips ? { partyTrips: (...ask: Parameters<NonNullable<GameGateway['partyTrips']>>) => gateway.partyTrips!(...ask) } : {}),
       command: (command: Parameters<GameGateway['command']>[0]) => gateway.command(command) };
   }, [gateway, player]);
   // The camp's world actors provide normal appearance fallbacks while a replay reads current skins on open.

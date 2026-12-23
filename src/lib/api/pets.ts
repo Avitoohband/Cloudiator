@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isPetId, type PetId, type PetWords } from '@domain/pets';
 import { knownPetCoat, petWordsOf } from './looks';
+import { RULES_V1 } from '@domain/rules-v1';
 import { checked, GatewayReadError, GLADIATOR_ID } from './reads';
 
 /**
@@ -86,6 +87,66 @@ export async function readTripPets(client: SupabaseClient, activityIds: readonly
   for (const row of checked(result) as unknown as TripPetRow[]) {
     const trip = tripPetOf(row), id = typeof row.activity_id === 'string' ? row.activity_id.toLowerCase() : null;
     if (trip && id && ids.includes(id)) found.set(id, trip);
+  }
+  return found;
+}
+
+/**
+ * A finished party run as its view knows it (2.0.7, Task 11 fix round 0b): its end (the members' dungeon activities all end there, one slot
+ * after the start), the server time the view reads at, and its run id when a fight stage names it.
+ */
+export type PartyRun = { endsAtMs: number; nowMs: number; runId: string | null };
+/**
+ * The options of a party run read, checked before any request (the fixture gateway applies the same rule): at most `MAX_PET_READ` gladiator
+ * ids, lowercased, deduped and sorted; an end that is a whole, non-negative time whose replay keep (`RULES_V1.retention.replayMs`) stays a safe
+ * integer; a finite server time, read as whole milliseconds. Anything else is `unavailable`.
+ */
+export function parsePartyTripsRead(gladiatorIds: readonly string[], run: PartyRun): { ids: string[]; endsAtMs: number; expiresAtMs: number; nowMs: number } {
+  const endsAtMs = run?.endsAtMs, nowMs = run?.nowMs;
+  if (!Array.isArray(gladiatorIds) || gladiatorIds.length > MAX_PET_READ || gladiatorIds.some(id => typeof id !== 'string' || !GLADIATOR_ID.test(id))
+    || typeof endsAtMs !== 'number' || !Number.isSafeInteger(endsAtMs) || endsAtMs < 0 || !Number.isSafeInteger(endsAtMs + RULES_V1.retention.replayMs)
+    || typeof nowMs !== 'number' || !Number.isFinite(nowMs) || !Number.isSafeInteger(Math.floor(nowMs))) throw new GatewayReadError('unavailable');
+  return { ids: [...new Set(gladiatorIds.map(id => id.toLowerCase()))].sort(), endsAtMs, expiresAtMs: endsAtMs + RULES_V1.retention.replayMs,
+    nowMs: Math.floor(nowMs) };
+}
+type PartyResultRow = { activity_id?: unknown; gladiator_id?: unknown; summary?: unknown; reveal_at_ms?: unknown };
+/** The run id a result summary names, if any (the public summary names none today): a string, or `false` for a malformed one. */
+function namedRunId(summary: Record<string, unknown>): string | null | false {
+  const dungeon = summary.dungeon !== null && typeof summary.dungeon === 'object' ? summary.dungeon as Record<string, unknown> : {};
+  const named = summary.runId ?? dungeon.runId;
+  return named === undefined ? null : typeof named === 'string' ? named : false;
+}
+/**
+ * Each other member's own trip on a finished party run, by lowercase gladiator id (2.0.7, Task 11 fix round 0b). Once a run is over the world no
+ * longer shows its members on it, so each member's dungeon activity is found in the public results (`recent_results`, through its gladiator
+ * index): one gladiator has only one activity ending at a given moment, and a dungeon result keeps its replay to its activity's end plus seven
+ * days (SQL24 onward), so the dungeon row with that expiry is the member's activity on this run. Each member settles on its own, so the
+ * settlement time is no match. One read, at most a row per member, revealed by `nowMs`. A row of another kind or end, revealed later or settled
+ * before the end, naming another activity or run (or one this view cannot match), or malformed adds nothing; two rows for one member add
+ * neither. Nothing to ask is no request; a malformed ask is `unavailable` first; a failed read rejects, and the view then adds no ids.
+ */
+export async function readPartyTrips(client: SupabaseClient, gladiatorIds: readonly string[], run: PartyRun): Promise<Map<string, string>> {
+  const ask = parsePartyTripsRead(gladiatorIds, run);
+  const found = new Map<string, string>();
+  if (ask.ids.length === 0) return found;
+  const rows = checked(await client.from('recent_results').select('activity_id,gladiator_id,summary,reveal_at_ms').in('gladiator_id', ask.ids)
+    .eq('summary->>resolvedKind', 'dungeon').eq('summary->replayExpiry->>expiresAtMs', String(ask.expiresAtMs))
+    .lte('reveal_at_ms', ask.nowMs).limit(ask.ids.length)) as unknown as PartyResultRow[];
+  const twice = new Set<string>();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const summary = row?.summary !== null && typeof row?.summary === 'object' && !Array.isArray(row.summary) ? row.summary as Record<string, unknown> : null;
+    const activityId = typeof row?.activity_id === 'string' && GLADIATOR_ID.test(row.activity_id) ? row.activity_id.toLowerCase() : null;
+    const gladiatorId = typeof row?.gladiator_id === 'string' ? row.gladiator_id.toLowerCase() : null;
+    const revealAtMs = row?.reveal_at_ms;
+    if (!summary || !activityId || !gladiatorId || !ask.ids.includes(gladiatorId)) continue;
+    if (typeof revealAtMs !== 'number' || !Number.isSafeInteger(revealAtMs) || revealAtMs > ask.nowMs || revealAtMs < ask.endsAtMs) continue;
+    const expiry = summary.replayExpiry !== null && typeof summary.replayExpiry === 'object' ? summary.replayExpiry as Record<string, unknown> : null;
+    if (summary.resolvedKind !== 'dungeon' || expiry?.state !== 'available' || expiry.expiresAtMs !== ask.expiresAtMs) continue;
+    if (typeof summary.activityId !== 'string' || summary.activityId.toLowerCase() !== activityId) continue;
+    const named = namedRunId(summary);
+    if (named === false || (named !== null && named !== run.runId)) continue;
+    if (found.has(gladiatorId) || twice.has(gladiatorId)) { found.delete(gladiatorId); twice.add(gladiatorId); continue; }
+    found.set(gladiatorId, activityId);
   }
   return found;
 }

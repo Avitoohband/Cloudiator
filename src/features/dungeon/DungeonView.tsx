@@ -13,6 +13,7 @@ import type { TripPetLook } from '../../game/trip-pets';
 import type { TripPetTalk } from '../../game/TripPetControls';
 import { petWordsFor } from '../../lib/api/pets';
 import { useTripPets } from '../character/useTripPets';
+import { usePartyTrips } from './usePartyTrips';
 import { appearancesOf, loadLooks, LOOKS_TIMEOUT_MS, type LookMap } from '../../game/replay-looks';
 import { firstLocked, tripFrame, tripPositionOf, type TripPlan } from '../../game/trip-replay';
 import { loadAssetManifest } from '../../game/assets';
@@ -36,7 +37,7 @@ import { partyReplayHref } from './replay-query';
 import { DungeonViewport } from './DungeonViewport';
 import styles from './DungeonView.module.css';
 
-export type DungeonReads = Pick<GameGateway, 'timeline' | 'dungeonFight'> & Partial<Pick<GameGateway, 'restAfter' | 'looks' | 'tripPets' | 'petWords' | 'command'>>;
+export type DungeonReads = Pick<GameGateway, 'timeline' | 'dungeonFight'> & Partial<Pick<GameGateway, 'restAfter' | 'looks' | 'tripPets' | 'petWords' | 'partyTrips' | 'command'>>;
 type FightRef = NonNullable<RevealedStage['fight']>;
 type Playback = { chapterId: string; offsetMs: number; startedAt: number | null };
 const FIRST_CHAPTER: Playback = { chapterId: 'leaving', offsetMs: 0, startedAt: null };
@@ -257,21 +258,45 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   const waitingForLooks = !!play && tripLooks === null;
 
   // 2.0.7 (plan Task 11): each human member's own pet walks beside its seat, as its member's trip started it. The trips asked are the
-  // opened one and every member the world shows on this run now (the same start); a finished run's other members are no longer on
-  // it in the world, so only the opened member's pet is known then. A failed read or no row draws no pet.
-  const memberTrips = useMemo(() => {
+  // opened one and every member the world shows on this run now (the same start). A finished run's other members are no longer on it in
+  // the world, so (fix round 0b) each human member left (never a bot or a hired fighter, nor the opened member) is found in the public
+  // results: its dungeon activity ending at this run's end. Those members are the first fight's roster, whose roles are the server's
+  // (the departure names a bot the world does not mark as one). A failed read or no row draws no pet.
+  const onRun = useMemo(() => {
     // Asked only once the run's timeline is read: an unknown or unreadable run reads nothing more.
-    if (!timeline) return [];
-    const ids = new Set([activityId.toLowerCase()]);
+    const trips = new Map<string, string>(), humans = new Set<string>();
+    if (!timeline) return { trips, humans };
     const start = departure?.startedAtMs ?? null;
     const members = new Set<string>();
-    for (const log of logs.values()) for (const unit of log.participants) if (unit.side === 0 && unit.gladiatorId) members.add(unit.gladiatorId.toLowerCase());
+    for (const log of logs.values()) {
+      for (const unit of log.participants) {
+        if (unit.side !== 0 || !unit.gladiatorId) continue;
+        members.add(unit.gladiatorId.toLowerCase());
+        if (unit.role === 'gladiator' && logs.has(1)) humans.add(unit.gladiatorId.toLowerCase());
+      }
+    }
     if (dungeon) for (const unit of dungeonDepartureParty(dungeon, departure?.label ?? null, world)) if (unit.gladiatorId) members.add(unit.gladiatorId.toLowerCase());
     for (const member of world?.actors ?? []) {
-      if (member.activityId && start !== null && member.startsAtMs === start && members.has(member.gladiatorId.toLowerCase())) ids.add(member.activityId.toLowerCase());
+      if (member.activityId && start !== null && member.startsAtMs === start && members.has(member.gladiatorId.toLowerCase())) {
+        trips.set(member.gladiatorId.toLowerCase(), member.activityId.toLowerCase());
+      }
     }
-    return [...ids].sort();
-  }, [activityId, departure?.startedAtMs, departure?.label, dungeon, logs, timeline, world]);
+    return { trips, humans };
+  }, [departure?.startedAtMs, departure?.label, dungeon, logs, timeline, world]);
+  const runEndMs = live?.progress?.endMs ?? null;
+  const finished = !!timeline && runEndMs !== null && liveMs >= runEndMs;
+  const runId = timeline?.stages.find(stage => stage.fight)?.fight?.runId ?? null;
+  const opened = memberId?.toLowerCase() ?? null;
+  const partyAsk = useMemo(() => {
+    if (!finished || runEndMs === null) return null;
+    const left = [...onRun.humans].filter(id => id !== opened && !onRun.trips.has(id)).sort();
+    return left.length ? { gladiatorIds: left, endsAtMs: runEndMs, runId } : null;
+  }, [finished, onRun, opened, runEndMs, runId]);
+  const partyTrips = usePartyTrips(reads, partyAsk, liveMs, revision);
+  const memberTrips = useMemo(() => {
+    if (!timeline) return [];
+    return [...new Set([activityId.toLowerCase(), ...onRun.trips.values(), ...partyTrips.values()])].sort();
+  }, [activityId, onRun, partyTrips, timeline]);
   const tripPets = useTripPets(reads, memberTrips);
   const petRouteAt = useMemo(() => (timeline ? (ms: number) => dungeonRouteAt(timeline, ms, logs) : null), [timeline, logs]);
   const ownId = owner?.gladiatorId.toLowerCase() ?? null;

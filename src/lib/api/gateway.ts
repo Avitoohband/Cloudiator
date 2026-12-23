@@ -18,7 +18,7 @@ import { isPaymentUuid, ORDER_STATUSES, parseCheckoutRequest } from '@contracts/
 import { isApprovalUrl, parseSupporterShop, readSupporterShop, type SupporterShopRead } from './payments';
 import { parseSeasonPass, type SeasonPass } from './season-pass';
 import { crossoverSearch, parseCrossovers, type CrossoverQuery, type CrossoverRead } from './crossovers';
-import { readPetWords, readTripPets, type PetRef, type TripPet } from './pets';
+import { readPartyTrips, readPetWords, readTripPets, type PartyRun, type PetRef, type TripPet } from './pets';
 export type { SupporterShopRead } from './payments';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOpenGifts, readWelcomeGift, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
@@ -232,6 +232,12 @@ export interface GameGateway {
    * absent, and an older server answers none. Too many ids or a malformed one is `unavailable` without a request. Optional.
    */
   tripPets?(activityIds: readonly ActivityId[]): Promise<Map<ActivityId, TripPet>>;
+  /**
+   * 2.0.7 (Task 11 fix round 0b): each of up to 16 members' own dungeon activity on a finished party run (the one ending at the run's end), by
+   * lowercase gladiator id, from the public results (`readPartyTrips`); a member not found is absent. A malformed ask is `unavailable`
+   * without a request. Optional; the fixture preview answers none (no other member's trip is in it).
+   */
+  partyTrips?(gladiatorIds: readonly GladiatorId[], run: PartyRun): Promise<Map<GladiatorId, ActivityId>>;
 }
 
 type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
@@ -612,5 +618,6 @@ export function createLiveGateway(): GameGateway {
     // 2.0.7: public, as the camp is: a visitor reads the same words and trip pets.
     petWords: refs => publicRead(client => readPetWords(client, refs)),
     tripPets: activityIds => publicRead(client => readTripPets(client, activityIds)),
+    partyTrips: (gladiatorIds, run) => publicRead(client => readPartyTrips(client, gladiatorIds, run)),
   };
 }

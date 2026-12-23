@@ -12,7 +12,7 @@ import { RULES_V4 } from '@domain/rules-v4';
 import { DAY_MS } from '@domain/daily-reward';
 import type { GameGateway } from './gateway';
 import { wornExtrasOf } from './looks';
-import { parsePetWordsRead, parseTripPetsRead, petKey, type TripPet } from './pets';
+import { parsePartyTripsRead, parsePetWordsRead, parseTripPetsRead, petKey, type TripPet } from './pets';
 import {
   AWAY_RESULTS_LIMIT, BOUTS_PAGE, GatewayReadError, HISTORY_PAGE, boutOf, historyEntryOf, nextBoutsCursor, ownRewardsOf, parseBoutsRead, parseDungeonFightRef, parseHistoryRead, parseMarketRead,
   parseOwnRewardsRead, parseResultBoutsRead, parseResultsCursor, parseResultsSince, parseRestAfter, parseStandingOf, parseStandingsRead, type LastBout,
@@ -373,6 +373,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
       const trip = FIXTURE_TRIP_PETS.get(id);
       return trip ? [[id, { ...trip }] as const] : [];
     })),
+    // No other member's trip is in the preview: none, with the live read's rule for a malformed ask.
+    partyTrips: async (gladiatorIds, run) => { parsePartyTripsRead(gladiatorIds, run); return new Map(); },
     // Whether a trip's next slot was a Rest (no network): true only for the Woodland sample, and a malformed argument is `unavailable`,
     // as the live read refuses it.
     restAfter: async (gladiatorId, tripEndMs) => {

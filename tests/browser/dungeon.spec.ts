@@ -3,7 +3,8 @@ import { DUNGEON_FIXTURES, type DungeonFixtureKey } from '../fixtures/dungeons';
 import { ownerFixture } from '../fixtures/domain';
 import { mapBackdrop } from '../../src/game/map-backdrops';
 import { cssRgb, expectOutside, lit, panToCorner } from './backdrop-pixels';
-import { dungeonLiveData, routeLiveReads, seedSession } from './live-routes';
+import { dungeonLiveData, routeLiveReads, seedSession, type LiveData } from './live-routes';
+import type { ResultRow } from '../../supabase/functions/_shared/contracts/reads';
 import { expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { openMenu, quietArrivals } from './shell-helpers';
 import { openMenuSection } from './section-helpers';
@@ -320,5 +321,102 @@ test.describe('2.0.7 › each member\'s pet beside its seat', () => {
     const camp = (await page.evaluate(() => window.__cloudiatorDungeonScene!.camp()))!;
     expect(Math.hypot(camp.pets[0].tileX - camp.gladiator!.x, camp.pets[0].tileY - camp.gladiator!.y)).toBeGreaterThanOrEqual(0.5);
     await captureTaskShot(page, phone ? 'task11-dungeon-replay-leaving-360.png' : 'task11-dungeon-replay-leaving-desktop.png');
+  });
+
+  // Once the run is over the world shows its members back in camp (no live actor on it), so each other member's trip is found from
+  // the public results: the dungeon activity that member's gladiator had ending at this run's end (its replay kept to that end plus
+  // seven days). Each member settles on its own, at its own moment; an older run of the same member and a result not revealed yet
+  // are not this run's.
+  const SLOT = 80 * MINUTE, KEEP = 7 * 24 * 60 * MINUTE;
+  async function routeFinished(context: BrowserContext, key: DungeonFixtureKey, more: { recent?: ResultRow[]; tripPets?: NonNullable<LiveData['tripPets']> } = {}) {
+    const run = DUNGEON_FIXTURES[key], end = run.startsAtMs + SLOT, now = end + 5 * MINUTE;
+    const user = await seedSession(context);
+    await quietArrivals(context);
+    const data = dungeonLiveData(key, { nowMs: now, owner: ownerFixture, ownerAccountId: user.id });
+    const aster = data.world.actors[0];
+    // The other members, back in camp: idle, on no activity (a bot among them unmarked: only the fight's roster says it is one).
+    const others = run.fights[0].log.participants.filter(unit => unit.side === 0 && unit.gladiatorId && unit.gladiatorId !== run.gladiatorId)
+      .map(unit => ({ ...aster, gladiatorId: unit.gladiatorId!, name: unit.name, classId: unit.classId!,
+        equipmentSilhouettes: [...unit.equipmentSilhouettes] as typeof aster.equipmentSilhouettes }));
+    expect([aster, ...others].every(actor => actor.activityId === null && actor.activityStatus === 'idle')).toBe(true);
+    const live = await routeLiveReads(context, { ...data, world: { ...data.world, actors: [aster, ...others] },
+      recent: [...data.recent!, { gladiatorId: VARRO, name: 'Varro', summary: result(run, TRIPS[VARRO], end + 2_000, end) }, ...(more.recent ?? [])],
+      tripPets: {
+        [run.activityId]: { gladiatorId: run.gladiatorId, pet: 'camp-dog', coat: 'honey', along: true },
+        [TRIPS[VARRO]]: { gladiatorId: VARRO, pet: 'owl', coat: 'snowy', along: true },
+        ...more.tripPets,
+      } });
+    return { live, end, now };
+  }
+  /** A member's public dungeon result: settled at its own moment, its replay kept to its activity's end plus seven days. */
+  const result = (run: typeof RUN, activityId: string, settledAtMs: number, endsAtMs: number) => ({ ...run.timeline.completion, activityId, settledAtMs,
+    replayExpiry: { state: 'available' as const, expiresAtMs: endsAtMs + KEEP } });
+  /** The whole trip's replay, from its leaving camp (the leader's pet) to the party's walk into the dungeon. */
+  async function walkIn(page: Page, key: DungeonFixtureKey) {
+    await page.goto(dungeonUrl(key, true));
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorDungeonScene?.camp()?.pets.length ?? -1), { timeout: 45_000 }).toBe(1);
+    await page.getByRole('group', { name: 'Replay controls' }).getByRole('button', { name: 'Next chapter' }).click();
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorDungeonScene?.debug()?.party.length ?? 0), { timeout: 45_000 }).toBe(3);
+  }
+  const shownPets = async (page: Page) => (await debug(page)).pets.map(pet => `${pet.gladiatorId}|${pet.pet}|${pet.coat}`).sort();
+
+  test('a finished three-player run with no live actors still draws every member\'s own pet beside its seat', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    if (phone) await page.setViewportSize({ width: 360, height: 740 });
+    const OLDER = 'd0700000-0000-4000-8000-0000000000a1', LATER = 'd0700000-0000-4000-8000-0000000000a2';
+    const end = RUN.startsAtMs + SLOT, now = end + 5 * MINUTE;
+    const { live } = await routeFinished(context, KEY, {
+      recent: [
+        { gladiatorId: CASSIA, name: 'Cassia', summary: result(RUN, TRIPS[CASSIA], end + 41_000, end) },
+        // Varro's run of the slot before (its own pet then), and Cassia's next one, settled but not revealed yet.
+        { gladiatorId: VARRO, name: 'Varro', summary: result(RUN, OLDER, end - SLOT + 3_000, end - SLOT) },
+        { gladiatorId: CASSIA, name: 'Cassia', summary: result(RUN, LATER, now + SLOT, end + SLOT) }],
+      tripPets: {
+        [TRIPS[CASSIA]]: { gladiatorId: CASSIA, pet: 'tabby-cat', coat: 'rose', along: true },
+        [OLDER]: { gladiatorId: VARRO, pet: 'owl', coat: 'night', along: true },
+        [LATER]: { gladiatorId: CASSIA, pet: 'tabby-cat', coat: 'ink', along: true },
+      } });
+    await walkIn(page, KEY);
+    await expect.poll(() => shownPets(page), { timeout: 10_000 })
+      .toEqual([`${RUN.gladiatorId}|camp-dog|honey`, `${CASSIA}|tabby-cat|rose`, `${VARRO}|owl|snowy`].sort());
+    const d = await debug(page);
+    for (const pet of d.pets) {
+      const distances = d.party.map(unit => ({ id: unit.gladiatorId, distance: Math.hypot(unit.feet.x - pet.x, unit.feet.y - pet.y) }))
+        .sort((a, b) => a.distance - b.distance);
+      expect(distances[0].id, `${pet.pet} is beside its owner`).toBe(pet.gladiatorId);
+      expect(distances[0].distance).toBeLessThanOrEqual(56);
+    }
+    // One public results read for the two other members (not the opened one), at most a row each, for this run's end only.
+    const asked = live.requests.filter(request => request.table === 'recent_results' && request.query.get('gladiator_id')?.startsWith('in.'));
+    expect(asked.length).toBe(1);
+    expect(asked[0].query.get('gladiator_id')).toBe(`in.(${[CASSIA, VARRO].sort().join(',')})`);
+    expect(asked[0].query.get('summary->replayExpiry->>expiresAtMs')).toBe(`eq.${end + KEEP}`);
+    expect(Number(asked[0].query.get('limit'))).toBeLessThanOrEqual(2);
+    expect(live.requests.filter(request => request.table === 'trip_pets').flatMap(request => request.query.get('activity_id') ?? '')
+      .join(',')).not.toMatch(new RegExp(`${OLDER}|${LATER}`));
+    await captureTaskShot(page, phone ? 'task11-dungeon-finished-360.png' : 'task11-dungeon-finished-desktop.png');
+  });
+
+  test('a finished run with a bot asks only for its human members, and a failed read keeps the pets already shown', async ({ page, context }) => {
+    const key = 'member-fell-party-cleared' as const, run = DUNGEON_FIXTURES[key];
+    const bot = run.fights[0].log.participants.find(unit => unit.side === 0 && unit.role === 'bot')!;
+    expect(bot.gladiatorId).toBeTruthy();
+    await routeFinished(context, key);
+    // The party read fails (the timeline's own result read still answers).
+    const failed: URLSearchParams[] = [];
+    await page.route(url => url.pathname.endsWith('/recent_results') && !!url.searchParams.get('gladiator_id')?.startsWith('in.'), route => {
+      failed.push(new URL(route.request().url()).searchParams);
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'internal error', details: null, hint: null }) });
+    });
+    await walkIn(page, key);
+    await expect.poll(() => failed.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    expect(failed[0].get('gladiator_id')).toBe(`in.(${VARRO})`);
+    // Only the opened member's own pet, still beside its seat, and no error on the view.
+    await expect.poll(() => shownPets(page)).toEqual([`${run.gladiatorId}|camp-dog|honey`]);
+    await page.waitForTimeout(1_000);
+    expect(await shownPets(page)).toEqual([`${run.gladiatorId}|camp-dog|honey`]);
+    expect(failed.length).toBe(1);
+    await expect(page.getByRole('group', { name: 'Replay controls' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /not available/i })).toHaveCount(0);
   });
 });

@@ -6,7 +6,7 @@ const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
 import { createLiveGateway } from '../../src/lib/api/gateway';
 import { createFixtureGateway } from '../../src/lib/api/fixture-gateway';
-import { createPetWords, PET_WORDS_MS, petKey, readPetWords, readTripPets, type PetRef } from '../../src/lib/api/pets';
+import { createPetWords, PET_WORDS_MS, petKey, readPartyTrips, readPetWords, readTripPets, type PetRef } from '../../src/lib/api/pets';
 import { demoGladiator, FIXTURE_PETS, withDemoCrowd } from '../../src/game/demo-world';
 import { EXPEDITION_FIXTURES, EXPEDITION_GLADIATORS } from '../fixtures/expedition-ids';
 afterEach(() => { holder.client = null; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -231,6 +231,102 @@ test('the live gateway reads pet words and trip pets as a visitor, and fails exp
   expect(await gateway.petWords!([{ gladiatorId: TALIA, pet: 'winged-cat' }])).toEqual(new Map([[petKey({ gladiatorId: TALIA, pet: 'winged-cat' }), MOCHI]]));
   expect((await gateway.tripPets!([TRIP])).get(TRIP)).toEqual({ gladiatorId: EXPEDITION_GLADIATORS.aster.id, pet: 'camp-dog', coat: null, along: true });
   expect(requests.map(r => r.table)).toEqual(['pet_words', 'trip_pets']);
+});
+
+// ------------------------------------------------------------------ a finished party run's other members (fix round 0b)
+
+const RUN_END = 1_791_542_400_000, KEEP = 604_800_000, SLOT = 4_800_000, RUN_ID = 'dungeon:373237:wolf-den:1';
+const CASSIA = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
+const member = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+/** A member's public dungeon result as SQL24+ projects it: settled at its own moment, its replay kept to its activity's end plus seven days. */
+function dungeonResult(activityId: string, settledAtMs: number, endsAtMs: number, extra: Record<string, unknown> = {}) {
+  return { activityId, resolvedKind: 'dungeon', result: 'victory', success: true, settledAtMs,
+    replayExpiry: { state: 'available', expiresAtMs: endsAtMs + KEEP }, dungeon: { id: 'wolf-den', terminalFight: 4, partyWon: true }, ...extra };
+}
+const resultRow = (activityId: string, gladiatorId: string, summary: unknown, revealAtMs: number) =>
+  ({ activity_id: activityId, gladiator_id: gladiatorId, summary, reveal_at_ms: revealAtMs });
+
+test('a finished party run: each other member\'s own dungeon activity ending at the run\'s end, in one public results read by gladiator', async () => {
+  const now = RUN_END + 300_000;
+  const { client, requests } = api(() => json([
+    // Each member settles on its own: Varro two seconds after the end, Cassia 41 seconds after.
+    resultRow(TRIP.toUpperCase(), VARRO.toUpperCase(), dungeonResult(TRIP.toUpperCase(), RUN_END + 2_000, RUN_END), RUN_END + 2_000),
+    resultRow(OTHER_TRIP, CASSIA, dungeonResult(OTHER_TRIP, RUN_END + 41_000, RUN_END), RUN_END + 41_000),
+  ]));
+  const trips = await readPartyTrips(client, [VARRO, CASSIA.toUpperCase(), VARRO], { endsAtMs: RUN_END, nowMs: now + 0.6, runId: RUN_ID });
+  expect(trips).toEqual(new Map([[VARRO, TRIP], [CASSIA, OTHER_TRIP]]));
+  expect(requests).toHaveLength(1);
+  expect(requests[0].table).toBe('recent_results');
+  const query = requests[0].query;
+  expect(query.get('select')).toBe('activity_id,gladiator_id,summary,reveal_at_ms');
+  // The gladiator index narrows the rows; then only a dungeon result whose replay is kept to this end plus seven days, revealed by now.
+  expect(query.get('gladiator_id')).toBe(`in.(${VARRO},${CASSIA})`);
+  expect(query.get('summary->>resolvedKind')).toBe('eq.dungeon');
+  expect(query.get('summary->replayExpiry->>expiresAtMs')).toBe(`eq.${RUN_END + KEEP}`);
+  expect(query.get('reveal_at_ms')).toBe(`lte.${now}`);
+  // At most a row each.
+  expect(query.get('limit')).toBe('2');
+});
+
+test('a party run\'s result row that does not hold up adds no member\'s trip', async () => {
+  const now = RUN_END + 300_000;
+  const asked = Array.from({ length: 12 }, (_, i) => member(i + 1));
+  const trip = (n: number) => `d0700000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const ok = (n: number, extra: Record<string, unknown> = {}, reveal = RUN_END + 1_000) =>
+    resultRow(trip(n), member(n), dungeonResult(trip(n), reveal, RUN_END, extra), reveal);
+  const { client } = api(() => json([
+    ok(1),
+    { ...ok(2), summary: { ...dungeonResult(trip(2), RUN_END + 1_000, RUN_END), resolvedKind: 'expedition' } },
+    // The member's run of the slot before, and a dungeon whose replay is no longer kept.
+    resultRow(trip(3), member(3), dungeonResult(trip(3), RUN_END - SLOT + 1_000, RUN_END - SLOT), RUN_END - SLOT + 1_000),
+    { ...ok(4), summary: { ...dungeonResult(trip(4), RUN_END + 1_000, RUN_END), replayExpiry: { state: 'expired' } } },
+    // Not revealed by now; settled before the run's end.
+    ok(5, {}, now + 1), ok(6, {}, RUN_END - 1),
+    // The summary names another activity, or another run; the activity id is malformed; no summary.
+    { ...ok(7), summary: dungeonResult(trip(70), RUN_END + 1_000, RUN_END) },
+    ok(8, { dungeon: { id: 'wolf-den', terminalFight: 4, partyWon: true, runId: 'dungeon:373236:wolf-den:1' } }),
+    { ...ok(9), activity_id: 'not-an-activity' }, { ...ok(10), summary: null },
+    // Two rows for one member (never expected): neither is that member's.
+    ok(11), resultRow(trip(111), member(11), dungeonResult(trip(111), RUN_END + 2_000, RUN_END), RUN_END + 2_000),
+    // A gladiator not asked about.
+    resultRow(trip(13), member(13), dungeonResult(trip(13), RUN_END + 1_000, RUN_END), RUN_END + 1_000),
+    // A summary naming this run is this run's.
+    ok(12, { runId: RUN_ID }),
+  ]));
+  expect(await readPartyTrips(client, asked, { endsAtMs: RUN_END, nowMs: now, runId: RUN_ID }))
+    .toEqual(new Map([[member(1), trip(1)], [member(12), trip(12)]]));
+  // Without this run's id known, a summary that names one cannot be matched.
+  const named = api(() => json([ok(12, { runId: RUN_ID })]));
+  expect(await readPartyTrips(named.client, [member(12)], { endsAtMs: RUN_END, nowMs: now, runId: null })).toEqual(new Map());
+});
+
+test('a party run read: nothing to ask is no request, a malformed ask is unavailable first, and a failure is unavailable', async () => {
+  const { client, requests } = api(() => json([]));
+  const run = { endsAtMs: RUN_END, nowMs: RUN_END + 1, runId: RUN_ID };
+  expect(await readPartyTrips(client, [], run)).toEqual(new Map());
+  await expect(readPartyTrips(client, Array.from({ length: 17 }, (_, i) => member(i)), run)).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(readPartyTrips(client, ['bot:1'], run)).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(readPartyTrips(client, [VARRO], { ...run, endsAtMs: 1.5 })).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(readPartyTrips(client, [VARRO], { ...run, endsAtMs: Number.MAX_SAFE_INTEGER })).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(readPartyTrips(client, [VARRO], { ...run, nowMs: Number.NaN })).rejects.toMatchObject({ code: 'unavailable' });
+  expect(requests).toHaveLength(0);
+  const failing = api(() => json({ code: 'XX000', message: 'boom' }, 500));
+  await expect(readPartyTrips(failing.client, [VARRO], run)).rejects.toMatchObject({ code: 'unavailable' });
+});
+
+test('the live gateway reads a party run\'s members as a visitor; the fixture gateway has no other member\'s trip and no network', async () => {
+  const gateway = createLiveGateway();
+  const run = { endsAtMs: RUN_END, nowMs: RUN_END + 60_000, runId: RUN_ID };
+  await expect(gateway.partyTrips!([VARRO], run)).rejects.toMatchObject({ code: 'unavailable' });
+  const { requests } = api(() => json([resultRow(TRIP, VARRO, dungeonResult(TRIP, RUN_END + 2_000, RUN_END), RUN_END + 2_000)]));
+  expect(await gateway.partyTrips!([VARRO], run)).toEqual(new Map([[VARRO, TRIP]]));
+  expect(requests.map(r => r.table)).toEqual(['recent_results']);
+  const fetchSpy = vi.fn();
+  vi.stubGlobal('fetch', fetchSpy);
+  const fixture = createFixtureGateway();
+  expect(await fixture.partyTrips!([VARRO, CASSIA], run)).toEqual(new Map());
+  await expect(fixture.partyTrips!(['bot:1'], run)).rejects.toMatchObject({ code: 'unavailable' });
+  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 // ------------------------------------------------------------------ the commands

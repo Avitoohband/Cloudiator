@@ -2,12 +2,13 @@ import type { ApiErrorCode } from './commands.ts';
 import { isSkinSku, SKINS, type SkinSku } from '../domain/skins.ts';
 import { isWeaponSkinSku, WEAPON_SKINS, weaponSkinOf, type WeaponSkinSku } from '../domain/weapon-skins.ts';
 import { DYE_NAMES, DYE_PACKS, isDyePackSku, isDyeSku, type DyePackSku, type DyeSku } from '../domain/dyes.ts';
+import { isPetCoatSku, isShopPetSku, PET_COATS, PET_NAMES, petCoatOf, type PetCoatSku, type ShopPetSku } from '../domain/pets.ts';
 
 /** Wire contracts shared by the server and static client. No provider credentials or buyer data. */
 const CORE_SKU_NAMES = { 'supporter-banner': 'Supporter Banner', 'camp-dog': 'Camp dog', 'bag-slots': '+10 bag slots' };
 export type CoreSku = keyof typeof CORE_SKU_NAMES;
 export type SeasonPassSku = `season-pass-${string}`;
-export type Sku = CoreSku | SeasonPassSku | SkinSku | WeaponSkinSku | DyeSku | DyePackSku;
+export type Sku = CoreSku | SeasonPassSku | SkinSku | WeaponSkinSku | DyeSku | DyePackSku | ShopPetSku | PetCoatSku;
 export type PayEnv = 'fake' | 'sandbox' | 'live';
 export type OrderStatus = 'created' | 'open' | 'capturing' | 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded' | 'reversed' | 'review';
 const skinNames = Object.fromEntries(Object.values(SKINS).map(skin => [skin.sku, skin.name])) as Record<SkinSku, string>;
@@ -19,6 +20,8 @@ export function skuName(sku: Sku): string {
   if (isWeaponSkinSku(sku)) { const skin = WEAPON_SKINS[weaponSkinOf(sku)]; return `${skin.name} ${skin.kind} skin`; }
   if (isDyeSku(sku)) return `${DYE_NAMES[sku.slice(4) as keyof typeof DYE_NAMES]} dye`;
   if (isDyePackSku(sku)) return `${DYE_PACKS[sku.slice(9) as keyof typeof DYE_PACKS].name} dye pack`;
+  if (isShopPetSku(sku)) return PET_NAMES[sku];
+  if (isPetCoatSku(sku)) { const { pet, coat } = petCoatOf(sku); return `${PET_COATS[pet][coat]} coat for the ${PET_NAMES[pet]}`; }
   return SKU_NAMES[sku];
 }
 export const ORDER_STATUSES: readonly OrderStatus[] = ['created', 'open', 'capturing', 'pending', 'paid', 'failed', 'cancelled', 'refunded', 'reversed', 'review'];
@@ -42,7 +45,7 @@ export const isPaymentUuid = (value: unknown): value is string => typeof value =
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 export const isLegacySku = (value: unknown): value is CoreSku => typeof value === 'string' && Object.hasOwn(CORE_SKU_NAMES, value);
 export const isSku = (value: unknown): value is Sku => isLegacySku(value) || isSeasonPassSku(value) || isSkinSku(value)
-  || isWeaponSkinSku(value) || isDyeSku(value) || isDyePackSku(value);
+  || isWeaponSkinSku(value) || isDyeSku(value) || isDyePackSku(value) || isShopPetSku(value) || isPetCoatSku(value);
 /** Reject additional authority, including price, owner and provider references. */
 export function parseCheckoutRequest(value: unknown): CheckoutRequest | null {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 2) return null;

@@ -220,6 +220,22 @@ describe('Event skin checkout', () => {
   });
 });
 
+describe('Pet and coat checkout', () => {
+  it.each(['winged-cat', 'tabby-cat', 'owl', 'coat:winged-cat:rose', 'coat:owl:snowy'] as const)('reserves %s by its SKU alone', async sku => {
+    const s = setup();
+    s.store.reserve.mockResolvedValue({ ok: true, order: { ...s.reserved, sku, amountMinor: 199 } });
+    expect((await s.send({ action: 'create', sku })).status).toBe(200);
+    expect(s.store.reserve).toHaveBeenCalledExactlyOnceWith(actorId, sku);
+    expect(s.paypal.createOrder).toHaveBeenCalledWith(expect.objectContaining({ sku, amountMinor: 199, currency: 'USD' }));
+  });
+
+  it('refuses a coat of another pet, and a season pet, before reserving', async () => {
+    const s = setup();
+    for (const sku of ['coat:camp-dog:rose', 'coat:owl:ink', 'ember-hound']) expect((await s.send({ action: 'create', sku })).status, sku).toBe(400);
+    expect(s.store.reserve).not.toHaveBeenCalled();
+  });
+});
+
 describe('hosted PayPal webhook admission', () => {
   it('keeps verification capacity for valid completions and reversals during rejected traffic', async () => {
     const s = setup();

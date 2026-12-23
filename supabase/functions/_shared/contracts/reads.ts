@@ -4,6 +4,7 @@ import type { Appearance } from '../domain/appearance.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
 import type { TargetPriority } from '../domain/strategy.ts';
 import type { Sku } from './payments.ts';
+import type { PetId, PetWords } from '../domain/pets.ts';
 import type { SkinId } from '../domain/skins.ts';
 import type { WeaponSkinId } from '../domain/weapon-skins.ts';
 import type { DyeId } from '../domain/dyes.ts';
@@ -15,10 +16,18 @@ export type WornExtras = { weaponSkin?: WeaponSkinId | null; armorDye?: DyeOn | 
 export type DyeStock = { unused: Partial<Record<DyeId, number>>; running: Partial<Record<DyeId, number>> };
 export type PaidLooks = { banner: 'arena' | 'supporter'
     | Exclude<SeasonRewardSku, 'ember-hound' | 'christmas-deer' | 'winter-supporter' | 'skin:frostbell-legionary'> | null;
-  pet: 'camp-dog' | 'ember-hound' | 'christmas-deer' | null;
+  pet: PetId | null;
+  /** 2.0.7: the worn coat (null or absent = the pet's own colors). */
+  petCoat?: string | null;
+  /** 2.0.7: the pet stayed in camp while its owner is out; absent from an older server. */
+  petInCamp?: boolean;
   skin?: SkinId | null } & WornExtras;
 export type OwnerLooks = { banner: PaidLooks['banner'] | 'none'; pet: PaidLooks['pet']; skin?: SkinId | null; refundedSkin?: SkinId | null;
-  owned: (Sku | SeasonRewardSku)[]; bagSlotsBought: number; dyes?: DyeStock } & WornExtras;
+  owned: (Sku | SeasonRewardSku)[]; bagSlotsBought: number; dyes?: DyeStock;
+  /** 2.0.7: the pet stays in camp when the gladiator leaves. */
+  petStays?: boolean;
+  /** 2.0.7: each pet's own name, lines and coat. */
+  pets?: Partial<Record<PetId, PetWords>> } & WornExtras;
 
 export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment;
   /** Absent on an older build; defaults to 40. Zero means never. */

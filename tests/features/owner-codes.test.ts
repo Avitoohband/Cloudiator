@@ -161,7 +161,7 @@ describe('the item picker (idea 190)', () => {
     expect(searchItems(items, 'all', '')).toHaveLength(8);
   });
   it('counts the items of each kind for the chips', () => {
-    expect(kindCounts(items)).toEqual({ all: 17, pet: 3, banner: 4, skin: 7, title: 1, pass: 1, bags: 1, 'weapon-skin': 0, dye: 0, 'dye-pack': 0 });
+    expect(kindCounts(items)).toEqual({ all: 17, pet: 3, banner: 4, skin: 7, title: 1, pass: 1, bags: 1, 'weapon-skin': 0, dye: 0, 'dye-pack': 0, coat: 0 });
   });
   it('the owner Codes list names weapon skins, dyes and packs', () => {
     const more = [item({ sku: 'weapon-skin:firebird-sword' }), item({ sku: 'dye:gold' }), item({ sku: 'dye-pack:metals' })];
@@ -173,6 +173,14 @@ describe('the item picker (idea 190)', () => {
     expect(kindCounts(more)).toMatchObject({ all: 3, 'weapon-skin': 1, dye: 1, 'dye-pack': 1 });
     expect(searchItems(more, 'all', 'dye').map(entry => entry.name)).toEqual(['Gold dye', 'Metals dye pack']);
     expect(searchItems(more, 'dye-pack', '').map(entry => entry.name)).toEqual(['Metals dye pack']);
+  });
+  it('names the cats and the owl as pets, and coats as their own kind', () => {
+    const more = [item({ sku: 'winged-cat' }), item({ sku: 'tabby-cat' }), item({ sku: 'owl' }), item({ sku: 'coat:winged-cat:rose' })];
+    expect(more.map(codeEntry).map(entry => [entry.name, entry.kind])).toEqual([['Winged cat', 'pet'], ['Tabby cat', 'pet'], ['Owl', 'pet'],
+      ['Rose coat for the Winged cat', 'coat']]);
+    expect(KIND_WORD.coat).toBe('Coat');
+    expect(kindCounts(more)).toMatchObject({ all: 4, pet: 3, coat: 1 });
+    expect(searchItems(more, 'coat', '').map(entry => entry.name)).toEqual(['Rose coat for the Winged cat']);
   });
   it('says what the code gives, by where the item comes from', () => {
     const line = (sku: string) => givesLine(codeEntry(items.find(entry => entry.sku === sku)!));

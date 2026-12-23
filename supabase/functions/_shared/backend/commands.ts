@@ -246,6 +246,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'claim-season-day': true, 'claim-season-reward': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
   'buy-dye': true, 'use-dye': true,
+  'set-pet': true, 'report-pet': true, 'find-fox': true,
   'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
   'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
   'create-dungeon-party': true, 'invite-to-dungeon-party': true, 'answer-dungeon-party-invite': true,

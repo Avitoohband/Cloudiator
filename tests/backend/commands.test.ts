@@ -49,7 +49,7 @@ it('accepts only exact Season pass claim shapes and counts both actions against 
 it('admits the Christmas deer as a Season pass reward claim and as a worn pet, never as a banner (2.0.2, SQL56)', () => {
   expect(SEASON_REWARDS).toEqual(['oak-banner', 'pine-banner', 'winter-supporter', 'ember-banner', 'skin:frostbell-legionary', 'ember-hound',
     'christmas-deer']);
-  expect(PET_LOOKS).toEqual(['none', 'camp-dog', 'ember-hound', 'christmas-deer']);
+  expect(PET_LOOKS).toEqual(['none', 'camp-dog', 'ember-hound', 'christmas-deer', 'winged-cat', 'tabby-cat', 'owl']);
   const deer = { ...seasonReward, milestoneId: 'christmas-deer' };
   expect(parseCommand(deer)).toEqual(deer);
   const wear = { kind: 'set-looks', operationId, pet: 'christmas-deer' };
@@ -1569,18 +1569,18 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 65 served, 62 receipted (every mutation except presence and the two read marks)', () => {
+it('lists the receipted kinds: 68 served, 65 receipted (every mutation except presence and the two read marks)', () => {
   const receipted = ['accept-quest', 'answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-dye', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-deep',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
     'cancel-listing', 'cancel-raid', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-gift', 'claim-season-day', 'claim-season-reward', 'claim-welcome-gift',
-    'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'finish-quest', 'forge-upgrade',
+    'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'find-fox', 'finish-quest', 'forge-upgrade',
     'invite-to-dungeon-party', 'leave-dungeon-party', 'plan-deep', 'plan-solo-raid', 'queue-build',
-    'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'save-pve-role', 'save-rotation', 'sell-item', 'send-feedback',
-    'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-auto-stamina-potions', 'set-day-override', 'set-home-invitations', 'set-looks', 'set-rotation-enabled', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'use-dye', 'wear-title'];
+    'redeem-coupon', 'remove-friend', 'report-pet', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'save-pve-role', 'save-rotation', 'sell-item', 'send-feedback',
+    'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-auto-stamina-potions', 'set-day-override', 'set-home-invitations', 'set-looks', 'set-pet', 'set-rotation-enabled', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'use-dye', 'wear-title'];
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(65);
+  expect(new Set(COMMAND_KINDS).size).toBe(68);
 });
 
 // 2.0.4: weapon skins and dyes on the Edge.

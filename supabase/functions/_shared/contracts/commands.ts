@@ -5,6 +5,7 @@ import type { TargetPriority } from '../domain/strategy.ts';
 import type { SkinId } from '../domain/skins.ts';
 import type { WeaponSkinId } from '../domain/weapon-skins.ts';
 import type { DyeId } from '../domain/dyes.ts';
+import { PET_IDS, type PetId } from '../domain/pets.ts';
 import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
 import type { HomeCommand } from './homes.ts';
@@ -17,7 +18,7 @@ export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'winter-supporter', 
   'christmas-deer'] as const;
 export type SeasonRewardSku = typeof SEASON_REWARDS[number];
 export const BANNER_LOOKS = ['none', 'arena', 'supporter', 'oak-banner', 'pine-banner', 'ember-banner'] as const;
-export const PET_LOOKS = ['none', 'camp-dog', 'ember-hound', 'christmas-deer'] as const;
+export const PET_LOOKS = ['none', ...PET_IDS] as const;
 
 /** Wire values are plain JSON. Boundary validators enforce safe integer ranges and UUIDs. */
 export type GladiatorId = string;
@@ -131,6 +132,11 @@ export type DailyRewardValue = { day: number; gold: number; renown: number; salv
 export type WelcomeGiftValue = { healthPotions: number; staminaPotions: number; gold: number };
 /** Patch 2.0.5 (SQL72, M63; Avi, 2026-12-21): what a claimed gift added; `staminaRefilled` is true when the gift refilled stamina. */
 export type GiftValue = { giftId: string; gold: number; healthPotions: number; staminaPotions: number; staminaRefilled: boolean };
+/** 2.0.7: the pet as saved: trimmed words, the coat (null = its own colors) and the gladiator's choice to leave it in camp. */
+export type SetPetValue = { pet: PetId; name: string | null; lines: string[]; coat: string | null; stays: boolean };
+export type ReportPetValue = { reported: true };
+/** 2.0.7: the day's prize; `gold` was added for a gold prize, `soldFor` for a potion that did not fit the bag. */
+export type FindFoxValue = { prize: 'gold' | 'stamina-potion' | 'health-potion'; gold: number; soldFor: number };
 /** 2.0.4: `unused` is the stock of that color after the command. */
 export type BuyDyeValue = { color: DyeId; unused: number };
 export type UseDyeValue = { color: DyeId; endsAtMs: number; unused: number };
@@ -191,6 +197,12 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | Ho
   // 2.0.4: buy-dye and use-dye name one dye color; the server decides price, stock and the 30-day run.
   | { kind: 'buy-dye'; color: DyeId }
   | { kind: 'use-dye'; color: DyeId }
+  // 2.0.7: the words and coat of one of the caller's own pets, and the gladiator's one along/stays choice; renaming is free.
+  | { kind: 'set-pet'; pet: PetId; name: string | null; lines: string[]; coat: string | null; stays: boolean }
+  // 2.0.7: report another player's pet words as they are now.
+  | { kind: 'report-pet'; gladiatorId: GladiatorId; pet: PetId }
+  // 2.0.7: no other field; the server decides the day and the prize.
+  | { kind: 'find-fox' }
 ));
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
 export type ClaimWelcomeGiftCommand = Extract<GameCommand, { kind: 'claim-welcome-gift' }>;
@@ -203,4 +215,7 @@ export type BuyBagSlotsCommand = Extract<GameCommand, { kind: 'buy-bag-slots' }>
 export type RedeemCouponCommand = Extract<GameCommand, { kind: 'redeem-coupon' }>;
 export type BuyDyeCommand = Extract<GameCommand, { kind: 'buy-dye' }>;
 export type UseDyeCommand = Extract<GameCommand, { kind: 'use-dye' }>;
+export type SetPetCommand = Extract<GameCommand, { kind: 'set-pet' }>;
+export type ReportPetCommand = Extract<GameCommand, { kind: 'report-pet' }>;
+export type FindFoxCommand = Extract<GameCommand, { kind: 'find-fox' }>;
 export type SetLooksCommand = Extract<GameCommand, { kind: 'set-looks' }>;

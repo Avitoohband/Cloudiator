@@ -305,7 +305,6 @@ describe('camp capacity (Meadow preservation pins)', () => {
       ...stations,
       ...NPC_ROUTINES.flatMap(r => r.steps),
       ...CAMP_LIFE_LAYOUT.crowdPosts,
-      ...CAMP_LIFE_LAYOUT.routes.flatMap(r => r.points),
       ...spectatorSpots(camp, npcPostTiles()),
     ].map(({ x, y }) => ({ x, y }));
   }

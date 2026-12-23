@@ -1,20 +1,12 @@
+// Camp life: the evening crowd at the rear posts and, since 2.0.7, the pets' reactions and words in camp (spec "In camp"; Avi: "pets in
+// the camp should disappear, the only pets are those players owns"; the camp's own cat, dog, rabbit and bird left with their art).
 import { slotAt } from '@domain/clock';
+import type { CommandResult } from '@contracts/commands';
+import { PET_NAMES, PET_REACTIONS, type PetId } from '@domain/pets';
 import { RULES_V1 } from '@domain/rules-v1';
-import type { CampAnimalId, Direction, TilePoint } from './assets';
-import { facingFor } from './paths';
+import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 
-export type { CampAnimalId } from './assets';
-
-export const CAMP_ANIMAL_COPY = {
-  cat: { action: 'Pet cat', line: 'The cat purrs.' },
-  dog: { action: 'Pet dog', line: 'The dog wags its tail.' },
-  rabbit: { action: 'Pet rabbit', line: 'The rabbit twitches its nose.' },
-  bird: { action: 'Pet bird', line: 'The bird chirps.' },
-} as const satisfies Record<CampAnimalId, { action: string; line: string }>;
-export const CAMP_ANIMAL_IDS = Object.keys(CAMP_ANIMAL_COPY) as CampAnimalId[];
-
-const REST_MS = 1_200;
-const STEP_MS = 2_000;
+/** How long a pet's reaction (its hearts, its hop and "Mochi purrs.") lasts, in real time (ms). */
 export const PET_REACTION_MS = 2_000;
 
 export function ambientEvening(nowMs: number, synced: boolean): number | null {
@@ -25,35 +17,6 @@ export function ambientEvening(nowMs: number, synced: boolean): number | null {
 
 export function crowdCivilianIndex(day: number, post: number, lookCount: number): number {
   return (day + post) % lookCount;
-}
-
-export type RoutePose = TilePoint & { facing: Direction; moving: boolean };
-
-/** Take the authored path out and back, resting at both ends. The output belongs to the scene pool. */
-export function sampleAnimalRoute(points: readonly TilePoint[], elapsedMs: number, reduced: boolean, out: RoutePose): void {
-  const first = points[0], last = points.length - 1;
-  const legMs = REST_MS + last * STEP_MS;
-  const cycleMs = reduced ? 0 : elapsedMs % (2 * legMs);
-  const returning = cycleMs >= legMs;
-  const legTime = cycleMs % legMs;
-  if (last === 0 || legTime < REST_MS) {
-    const end = returning ? points[last] : first;
-    const toward = points[returning ? last - 1 : 1] ?? end;
-    out.x = end.x;
-    out.y = end.y;
-    out.facing = facingFor(toward.x - end.x, toward.y - end.y);
-    out.moving = false;
-    return;
-  }
-  const step = (legTime - REST_MS) / STEP_MS;
-  const index = Math.floor(step);
-  const fraction = step - index;
-  const a = points[returning ? last - index : index];
-  const b = points[returning ? last - index - 1 : index + 1];
-  out.x = a.x + (b.x - a.x) * fraction;
-  out.y = a.y + (b.y - a.y) * fraction;
-  out.facing = facingFor(b.x - a.x, b.y - a.y);
-  out.moving = true;
 }
 
 /** Ordered masks come from camera eligibility and stable authored priority. Keep visible subjects on small pans. */
@@ -73,18 +36,18 @@ export function selectAmbient(eligible: number, previous: number, pinned: number
   return selected;
 }
 
-/** A single local reaction on real elapsed time, independent of display clock freezes and reconciliation. */
+/** A single local reaction (a petted pet, by its owner's id) on real elapsed time, independent of display clock freezes and reconciliation. */
 export class PetReaction {
-  private id: CampAnimalId | null = null;
+  private id: string | null = null;
   startedAt = 0;
   sequence = 0;
 
-  active(now: number): CampAnimalId | null {
+  active(now: number): string | null {
     if (now - this.startedAt >= PET_REACTION_MS) this.dismiss();
     return this.id;
   }
 
-  start(id: CampAnimalId, now: number): boolean {
+  start(id: string, now: number): boolean {
     if (this.active(now) === id) return false;
     this.id = id;
     this.startedAt = now;
@@ -96,5 +59,29 @@ export class PetReaction {
     if (!this.id) return false;
     this.id = null;
     return true;
+  }
+}
+
+/** A pet's kind as a sentence says it: "winged cat", "owl", but "Christmas deer" (a proper noun keeps its capital; the Pets screen's `petKind`). */
+export const petKindWords = (pet: PetId): string => (pet === 'christmas-deer' ? PET_NAMES[pet] : PET_NAMES[pet].toLowerCase());
+/** Whose pet it is, under its name in the bubble and on its keyboard button: "Talia's winged cat". */
+export const petOwnerLine = (ownerName: string, pet: PetId): string => `${ownerName}'s ${petKindWords(pet)}`;
+/** What a petted pet does, by its name, else by whose it is: "Mochi purrs.", "Talia's owl hoots softly." */
+export const petReactionLine = (name: string | null, ownerName: string, pet: PetId): string => `${name ?? petOwnerLine(ownerName, pet)} ${PET_REACTIONS[pet].line}`;
+/** Report asks once (spec section 5). */
+export const petReportQuestion = (name: string | null): string => `Report ${name ? `${name}'s` : 'these'} words to the crew?`;
+export const PET_REPORT_THANKS = 'Thanks. The crew will take a look.';
+/** What the reporter reads: thanks, or why not, as `report_pet` (SQL74 C4) and the command function answer. */
+export function petReportAnswer(result: CommandResult<unknown>): string {
+  if (result.ok) return PET_REPORT_THANKS;
+  switch (result.code) {
+    case 'already-reported': return 'You have reported these words already. The crew will take a look.';
+    case 'nothing-to-report': return 'There is nothing new to report in these words.';
+    case 'daily-limit': return 'You can report five pets a day. Try again later.';
+    case 'action-limit': return ACTION_LIMIT_TEXT;
+    case 'not-found': return 'This pet is no longer in camp.';
+    case 'own-pet': return 'This is your own pet.';
+    case 'unauthenticated': return 'Sign in to report a pet.';
+    default: return 'The report did not go through. Try again.';
   }
 }

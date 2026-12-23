@@ -96,10 +96,6 @@ if (campScenery) {
     const [sx, sy] = toScreen(x + 0.5, y + 0.5);
     items.push({ depth: sy, draw: () => draw(atlasKey, name, sx, sy, flipX) });
   };
-  for (const route of life.routes) {
-    const animal = life.animals.find(a => a.id === route.id);
-    idleAt(life.atlas, animal.animations.idle, route.points[0]);
-  }
   life.crowdPosts.forEach((post, index) => {
     const npc = manifest.actors.npcs.find(n => n.id === life.crowdNpcIds[index]);
     idleAt(npc.atlas, npc.animations.idle, post);

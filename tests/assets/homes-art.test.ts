@@ -103,7 +103,6 @@ describe('generated Homes art', () => {
     const overlap = ({ x, y }: { x: number; y: number }) => footprint.some(t => t.x === x && t.y === y);
     const covers = (p: { x: number; y: number; w: number; d: number }) => footprint.some(t => t.x >= p.x && t.x < p.x + p.w && t.y >= p.y && t.y < p.y + p.d);
     expect(camp.zones.flatMap(zone => zone.stations).some(overlap)).toBe(false);
-    expect(assets.campLife.routes.flatMap(route => route.points).some(overlap)).toBe(false);
     expect(assets.campLife.crowdPosts.some(overlap)).toBe(false);
     expect(assets.campSeasonal.christmas.props.some(covers)).toBe(false);
     expect(footprint.some(t => npcPostTiles().has([t.x, t.y].join(',')))).toBe(false);

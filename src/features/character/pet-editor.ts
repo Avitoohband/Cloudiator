@@ -6,6 +6,7 @@ import type { OwnerState } from '@contracts/reads';
 import { isPetCoatSku, PET_COATS, PET_IDS, PET_NAMES, petLineOf, petNameOf, type PetId, type PetWords } from '@domain/pets';
 import manifest from '../../../public/assets/manifest.json';
 import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT } from '@/lib/api/command-attempt';
+import { petKindWords } from '@/game/camp-life';
 import type { PetRef } from '@/lib/api/pets';
 import { SEASON_REWARDS } from '@/lib/api/season-pass';
 
@@ -148,9 +149,8 @@ export function petRefusal(kind: PetCommand['kind'], code: string): string {
   if (code === 'invalid') return 'Its name or a line was not accepted. Change it and try again.';
   return PET_NOT_SAVED;
 }
-/** A pet's kind as a sentence says it, after "your" or "the": "camp dog", "owl", but "Christmas deer" (a proper noun keeps its capital). */
-const PROPER: ReadonlySet<PetId> = new Set<PetId>(['christmas-deer']);
-export const petKind = (pet: PetId): string => PROPER.has(pet) ? PET_NAMES[pet] : PET_NAMES[pet].toLowerCase();
+/** A pet's kind as a sentence says it, after "your" or "the": "camp dog", "owl", but "Christmas deer" (the camp's bubbles say it the same way). */
+export const petKind: (pet: PetId) => string = petKindWords;
 
 /** When `set-looks` went through and `set-pet` did not: the pet is worn, its words are not saved (and why, when the server said). */
 export function wornNotSaved(pet: PetId, code: string): string {

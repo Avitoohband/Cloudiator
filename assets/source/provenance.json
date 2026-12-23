@@ -586,48 +586,6 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "camp/animals.b37df2ba70.png",
-      "sha256": "b37df2ba7008ed1792a1e9d61e037bc8c50d0b05f063d6b449d97cf274c66245",
-      "bytes": 8445,
-      "source": "generated",
-      "generator": "assets/source/generators/camp-animals.mjs",
-      "inputs": [
-        "assets/source/build-assets.mjs",
-        "assets/source/generators/pets.mjs",
-        "assets/source/generators/rig.mjs",
-        "assets/source/tools/atlas.mjs",
-        "assets/source/tools/canvas.mjs",
-        "assets/source/tools/content-names.mjs",
-        "assets/source/tools/palette.mjs",
-        "assets/source/tools/pixel-context.mjs",
-        "assets/source/tools/png.mjs",
-        "assets/source/tools/random.mjs"
-      ],
-      "command": "node assets/source/build-assets.mjs",
-      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
-    },
-    {
-      "file": "camp/animals.json",
-      "sha256": "a9f7ee16d60d57e003004330c965e1db197d5bcbad8add51cdf39ea6fc070915",
-      "bytes": 14762,
-      "source": "generated",
-      "generator": "assets/source/generators/camp-animals.mjs",
-      "inputs": [
-        "assets/source/build-assets.mjs",
-        "assets/source/generators/pets.mjs",
-        "assets/source/generators/rig.mjs",
-        "assets/source/tools/atlas.mjs",
-        "assets/source/tools/canvas.mjs",
-        "assets/source/tools/content-names.mjs",
-        "assets/source/tools/palette.mjs",
-        "assets/source/tools/pixel-context.mjs",
-        "assets/source/tools/png.mjs",
-        "assets/source/tools/random.mjs"
-      ],
-      "command": "node assets/source/build-assets.mjs",
-      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
-    },
-    {
       "file": "camp/christmas.7ad003a417.png",
       "sha256": "7ad003a417aaeb0627189fa2b955f0ffd4ad6ebe9ef968e91b4d635337171832",
       "bytes": 1975,

@@ -57,7 +57,8 @@
 // has one "Game menus" at a time. In the chooser layout (no hover, or 700 px or less) there is no rail: ☰ (and an open menu's "☰ Menu")
 // opens the Menu chooser, and the menus are sheets.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import type { DailyRewardValue, Phase, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
+import type { DailyRewardValue, Phase, ReportPetCommand, ReportPetValue, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
+import { petWordsFor } from '../../lib/api/pets';
 import type { DailyRewardActions, GiftSeasonRequest } from '../daily-reward/DailyRewardButton';
 import { usePresentOwnerLevel } from '../audio/use-owner-sound';
 import type { PublicActivitySummary } from '@contracts/events';
@@ -357,6 +358,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   }, [fixture, previewResting, previewAway, previewBag, previewRules, previewLooks]);
 
   const reads = fixture ? fixtureReads : gateway;
+  // 2.0.7: a pet's Report in camp (the same gateway the camp reads with, so the fixture preview answers its samples).
+  const reportPet = useCallback((command: ReportPetCommand) => reads ? reads.command<ReportPetValue>(command) : Promise.resolve({ ok: false, code: 'unavailable' } as const),
+    [reads]);
   // One sync controller, display clock and owner state for the camp and every menu (the fixture gateway once loaded).
   const game = useGameState(reads, { fixture, previewAs });
   const { owner, world: publicWorld, clock, viewer } = game;
@@ -1413,7 +1417,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         }}>
         <GameViewport chrome="none" world={world} bridge={bridge} focusGladiatorId={ownerId} clock={clock} timelines={reads} tournaments={reads}
           compact={compact} seasonalTheme={seasonalEnabled ? seasonalTheme?.id ?? null : null} ambientBlocked={open !== null || !!card || modal || summaryOpen}
-          onStatus={game.setSceneStatus} paused={!viewingCamp} labels={labels} talkInsets={talkInsets} />
+          onStatus={game.setSceneStatus} paused={!viewingCamp} labels={labels} talkInsets={talkInsets}
+          petWords={reads ? petWordsFor(reads) : null} canReport={viewer === 'player' || viewer === 'no-gladiator'} onReportPet={reportPet} />
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
         onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName}

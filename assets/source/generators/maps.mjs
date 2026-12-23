@@ -471,7 +471,7 @@ export function buildCamp(propMeta, { art, greenery = [], groundDecals = [], npc
 
   // --- trees and bushes (the preview's explicit lists, `meadowGreenery`): each on the tile under its trunk. A piece whose
   // tile is taken, a station, an NPC post, worn ground or on the path graph, or within one tile of a station, or that would
-  // hide a station, an NPC post, a crowd post, an animal point, the gate road or the spectators' band round the Arena, moves
+  // hide a station, an NPC post, a crowd post, an old animal point (`OLD_ANIMAL_LOOPS`), the gate road or the spectators' band round the Arena, moves
   // to the first neighbour (in NEIGHBOURS' order) where none of that holds, or is left out.
   const stationList = b.zones.flatMap(z => z.stations);
   const stations = new Set(stationList.map(s => key(s.x, s.y)));
@@ -481,7 +481,7 @@ export function buildCamp(propMeta, { art, greenery = [], groundDecals = [], npc
     const limit = vertical > 2 ? SPECTATOR_BAND_FRONT : SPECTATOR_BAND;
     if (!b.blocked[y][x] && vertical >= -BEHIND_THE_STANDS && dist([x + 0.5, y + 0.5], [cx, cy]) <= ARENA.radius + limit) band.push({ x, y });
   }
-  const seen = [...stationList, ...npcPosts, ...CAMP_LIFE_LAYOUT.crowdPosts, ...CAMP_LIFE_LAYOUT.routes.flatMap(r => r.points), ...gateSeen, ...band];
+  const seen = [...stationList, ...npcPosts, ...CAMP_LIFE_LAYOUT.crowdPosts, ...OLD_ANIMAL_LOOPS, ...gateSeen, ...band];
   const reserved = new Set([...seen.map(s => key(s.x, s.y)), ...graphTiles]);
   const nearStation = (x, y) => [-1, 0, 1].some(dy => [-1, 0, 1].some(dx => stations.has(key(x + dx, y + dy))));
   const inside = (x, y) => x >= 3 && y >= 3 && x <= 42 && y <= 42;
@@ -597,19 +597,15 @@ export function campChristmasProps(map, propMeta) {
   });
 }
 
-// These four-cell loops start at their rest points. Posts sit beyond the player
-// spectator band (Arena radius + 2.6 in src/game/tournament-camp.ts).
+// The tiles the camp's own animals walked until 2.0.7 (the cat's, dog's, rabbit's and bird's four-cell loops). The animals left (Avi:
+// "the only pets are those players owns"), but the trees and bushes still keep off these tiles, so the approved Meadow camp stays as it is.
+const OLD_ANIMAL_LOOPS = [
+  [24, 32], [24, 31], [25, 31], [25, 32], [31, 33], [32, 33], [32, 34], [31, 34],
+  [6, 23], [6, 24], [7, 24], [7, 23], [35, 27], [35, 28], [36, 28], [36, 27],
+].map(([x, y]) => ({ x, y }));
+
+// The evening crowd's posts sit beyond the player spectator band (Arena radius + 2.6 in src/game/tournament-camp.ts).
 export const CAMP_LIFE_LAYOUT = {
-  routes: [
-    { id: 'cat', points: [[24, 32], [24, 31], [25, 31], [25, 32]] },
-    // The Meadow camp (2.0.4): the spectators' wider band round the Arena takes (30, 32), (29, 32), (33, 28) and (34, 28); the
-    // dog's and the bird's loops moved two tiles, south-east and east.
-    { id: 'dog', points: [[31, 33], [32, 33], [32, 34], [31, 34]] },
-    // The Meadow camp (2.0.4) puts a sparring pair and its ring at (11, 25) and (12, 24); the rabbit's loop moved west,
-    // beside the practice line.
-    { id: 'rabbit', points: [[6, 23], [6, 24], [7, 24], [7, 23]] },
-    { id: 'bird', points: [[35, 27], [35, 28], [36, 28], [36, 27]] },
-  ].map(({ id, points }, priority) => ({ id, priority, points: points.map(([x, y]) => ({ x, y })) })),
   // The Meadow camp (2.0.4): a pavilion hides (14, 28), which moved two tiles to (14, 26); the Arena's back stands hide every
   // tile within two of (14, 19) and (15, 16), which moved to the nearest tiles no art hides, (11, 19) and (14, 13); the
   // spectators' wider band takes (29, 15), which moved one tile to (28, 14).

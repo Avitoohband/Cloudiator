@@ -10,7 +10,6 @@ import petsAtlas from '../../public/assets/actors/pets.json';
 import owlAtlas from '../../public/assets/actors/owl.json';
 import campTilesAtlas from '../../public/assets/camp/tiles.json';
 import campPropsAtlas from '../../public/assets/camp/props.json';
-import campAnimalsAtlas from '../../public/assets/camp/animals.json';
 import campChristmasAtlas from '../../public/assets/camp/christmas.json';
 import campHomesAtlas from '../../public/assets/camp/homes.json';
 import campWaterAtlas from '../../public/assets/camp/water.json';
@@ -124,14 +123,9 @@ export type MapData = {
 };
 export type ProvenanceRecord = { file: string; sha256: string; bytes: number; source: string; generator: string; inputs: string[]; command: string; license: string };
 export type MapFile = { id: WorldMapId; data: string; tilesAtlas: string; propsAtlas: string };
-export type CampAnimalId = 'cat' | 'dog' | 'rabbit' | 'bird';
-export type CampAnimalAction = 'idle' | 'move' | 'react';
-export type CampAnimalRoute = { id: CampAnimalId; priority: number; points: TilePoint[] };
 export type CampCrowdPost = TilePoint & { facing: Direction };
+/** The evening crowd's posts and looks (2.0.7: the camp's own animals left; every animal in camp is somebody's pet). */
 export type CampLifeArt = {
-  atlas: string;
-  animals: { id: CampAnimalId; animations: Record<CampAnimalAction, Required<DirectionalAnimation>> }[];
-  routes: CampAnimalRoute[];
   crowdPosts: CampCrowdPost[];
   crowdNpcIds: string[];
 };
@@ -255,7 +249,7 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'actors/gladiators.json': gladiatorsAtlas, 'actors/npcs.json': npcsAtlas, 'actors/creatures.json': creaturesAtlas,
   'actors/pets.json': petsAtlas, 'actors/owl.json': owlAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
-  'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
+  'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
   'camp/water.json': campWaterAtlas,
   'expeditions/woodland.json': woodlandAtlas, 'expeditions/outpost.json': outpostAtlas, 'expeditions/mountain.json': mountainAtlas,
   'expeditions/slatewater-ford.json': slatewaterAtlas, 'expeditions/cinderstep-pass.json': cinderstepAtlas,
@@ -324,7 +318,7 @@ export function loadAssetManifest(): AssetManifest {
 /** Bootstrap textures. A seasonal image is requested separately when its theme is active, and the `owl` atlas when an owl is drawn. */
 export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
   const keys = [...actorAtlasKeys(manifest), 'npcs', 'effects', map.tilesAtlas, map.propsAtlas];
-  if (map.id === 'camp') keys.push(manifest.campLife.atlas, manifest.homes.entrance.atlas, manifest.campWater.atlas);
+  if (map.id === 'camp') keys.push(manifest.homes.entrance.atlas, manifest.campWater.atlas);
   return [...new Set(keys)];
 }
 

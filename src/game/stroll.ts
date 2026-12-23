@@ -22,8 +22,8 @@ const PLACES: readonly MapZone['id'][] = Object.keys(IDLE_SPOTS);
 
 const key = (x: number, y: number) => `${x},${y}`;
 
-/** A seeded number of 32 bits: the camp's hash, mixed once more so texts that differ in one digit pick apart. */
-function roll(text: string): number {
+/** A seeded number of 32 bits: the camp's hash, mixed once more so texts that differ in one digit pick apart (a staying pet's too, 2.0.7). */
+export function roll(text: string): number {
   let h = hashString(text);
   h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
   h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
@@ -34,15 +34,16 @@ function roll(text: string): number {
  * The ground of a map strollers use: where they walk, and the tiles they may stop on by zone, with how far each is from where
  * the idle gather there (every tile within `BESIDE_TILES` counts the same).
  */
-type Ground = { grid: Grid; stops: ReadonlyMap<MapZone['id'], readonly (TilePoint & { distance: number })[]> };
+export type Ground = { grid: Grid; stops: ReadonlyMap<MapZone['id'], readonly (TilePoint & { distance: number })[]> };
 const GROUND = new WeakMap<MapData, Ground>();
 
 /**
  * Strollers walk where a camp NPC that keeps clear does (`keepClearTiles`): round every station, bed, seat and NPC post, the
  * Arena and the gate's road. They stop only on tiles joined to one another by that ground, away from the Arena wall, off the
  * NPCs' own rounds (the paths everyone walks) and off the halls' doorsteps (they open to the south-west; the home's own is in none of the three zones).
+ * A pet that stays in camp (2.0.7, src/game/pet-stay.ts) walks and stops on the same ground.
  */
-function groundOf(map: MapData): Ground {
+export function strollGround(map: MapData): Ground {
   const known = GROUND.get(map);
   if (known) return known;
   const whole = gridFromMap(map);
@@ -91,7 +92,7 @@ function largestStretch(grid: Grid): ReadonlySet<string> {
  */
 export function strollStops(map: MapData, gladiatorId: string, slotIndex: number, taken: ReadonlySet<string>, people: ReadonlySet<string> = taken): TilePoint[] {
   const seed = `${gladiatorId}/${slotIndex}/stroll`;
-  const { stops } = groundOf(map);
+  const { stops } = strollGround(map);
   const order = PLACES.map(zone => ({ zone, roll: roll(`${seed}/${zone}`) })).sort((a, b) => a.roll - b.roll);
   if (order[0].zone === 'merchants') order.push(order.shift()!);
   return order.flatMap(({ zone }) => {
@@ -117,7 +118,7 @@ export function strollFacing(stops: readonly TilePoint[], i: number): Direction 
  * build it once for its stops, never per frame. With one stop it simply stands there.
  */
 export function strollRoutine(gladiatorId: string, stops: readonly TilePoint[], slotStartMs: number, map: MapData): NpcRoutine {
-  const { grid } = groundOf(map);
+  const { grid } = strollGround(map);
   const paths = stops.length === 1 ? [[{ x: stops[0].x, y: stops[0].y }]] : stops.map((stop, i) => findPath(grid, stop, stops[(i + 1) % stops.length]));
   // `strollStops` only gives stops with a way between them.
   if (!paths.every(path => path !== null)) return strollRoutine(gladiatorId, stops.slice(0, 1), slotStartMs, map);

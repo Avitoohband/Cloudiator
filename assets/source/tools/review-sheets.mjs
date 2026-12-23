@@ -319,17 +319,14 @@ if (GEAR) {
   process.exit(0);
 }
 
-// Wildlife columns: idle, move, react. Each species has one row per authored facing.
-// Civilian row: the idle frame reused for each member of the evening crowd.
+// Civilian row: the idle frame reused for each member of the evening crowd (the camp's own animals left in 2.0.7).
 if (SCENERY) {
-  const { atlas, animals, crowdNpcIds } = manifest.campLife;
-  const wildlife = animals.flatMap(animal => ['se', 'ne'].map(dir => ['idle', 'move', 'react'].flatMap(action =>
-    manifest.animations[animal.animations[action][dir]].frames.map(name => frame(atlas, name)))));
+  const { crowdNpcIds } = manifest.campLife;
   const civilians = crowdNpcIds.map(id => {
     const npc = manifest.actors.npcs.find(entry => entry.id === id);
     return frame(npc.atlas, manifest.animations[npc.animations.idle.se].frames[0]);
   });
-  const life = grid([...wildlife, civilians], [64, 64], ['grass2', 'grass3']);
+  const life = grid([civilians], [64, 64], ['grass2', 'grass3']);
   const season = manifest.campSeasonal.christmas;
   const props = [...new Set(season.props.map(p => p.frame))].map(name => frame(season.atlas, name));
   const centered = props.map(img => new PixelCanvas(80, 80).blit(img, Math.floor((80 - img.width) / 2), 76 - img.height));

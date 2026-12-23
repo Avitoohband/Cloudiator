@@ -60,7 +60,8 @@
 }
 
 /* The canvas uses the same live bounds for mouse and touch, including its drag and pinch guard. */
-.animalControl {
+/* 2.0.7: a pet's keyboard button over the camp (the pets on screen), where the pet is; the camp shows its ring when focused. */
+.petControl {
   position: absolute;
   top: 0;
   left: 0;
@@ -69,6 +70,12 @@
   padding: 0;
   background: transparent;
   pointer-events: none;
+  outline: none;
+}
+
+/* The camp's gold ring under the pet marks the keyboard focus (src/game/camp-life-scene.ts), not a box round the button. */
+.petControl:focus,
+.petControl:focus-visible {
   outline: none;
 }
 
@@ -279,6 +286,78 @@
   top: auto;
   bottom: 100%;
   transform: rotate(180deg);
+}
+
+/* 2.0.7: a pet's bubble takes the pointer (Pet and Report), keeps every word inside it and shows each line in its own direction. */
+.petBubble {
+  pointer-events: auto;
+  padding: 6px 10px 8px;
+  font-size: 12.5px;
+}
+
+.petBubble .bubbleName,
+.petBubble .bubbleOwner,
+.petBubble .bubbleLine,
+.petReportText {
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+.petBubble .bubbleName {
+  font-size: 12px;
+  color: #7d4a0f;
+}
+
+.bubbleOwner {
+  font-size: 11px;
+  color: #6b4a22;
+}
+
+.petBubble .bubbleLine {
+  margin-top: 2px;
+}
+
+.petActions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.petActions .bubbleShop {
+  margin: 0;
+}
+
+.petReport {
+  margin-top: 6px;
+}
+
+.petReportText {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.petReportButton {
+  min-height: 40px;
+  padding: 0 8px;
+  cursor: pointer;
+  background: transparent;
+  color: #6b4a22;
+  border: 0;
+  font: 12px/1 Consolas, 'Courier New', monospace;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.petReportButton:hover,
+.petReportButton:focus-visible {
+  color: #2a1d10;
+}
+
+.petReportButton:focus-visible {
+  outline: 2px solid #1a1423;
+  outline-offset: 2px;
 }
 
 @media (max-width: 480px) {

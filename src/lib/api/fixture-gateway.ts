@@ -229,6 +229,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
   const profiles = looks ? { ...baseProfiles, [OWNER_ID]: { ...baseProfiles[OWNER_ID], actor: sampleActor(baseProfiles[OWNER_ID].actor) } } : baseProfiles;
   // 2.0.4: the preview's dye stock (2 gold, 1 silver) and worn extras live in memory; buy-dye, use-dye and set-looks change only these.
   const dyeStock: DyeStock = { unused: { gold: 2, silver: 1 }, running: {} };
+  /** 2.0.7: the pets reported in this preview (by `petKey`), as `report_pet` (SQL74 C4) keeps them: once each, five a day. */
+  const reportedPets = new Set<string>();
   const wornExtras: { weaponSkin?: WeaponSkinId | null; armorDye?: DyeOn | null; weaponDye?: DyeOn | null; showWeapon?: boolean; showShield?: boolean } = {};
   const unavailable = async (): Promise<never> => {
     throw Object.assign(new Error('This read is unavailable in the fixture preview.'), { code: 'unavailable' as const });
@@ -272,6 +274,17 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
           input.weaponSkin !== undefined ? { weaponSkin: input.weaponSkin } : {}, armorDye !== undefined ? { armorDye } : {}, weaponDye !== undefined ? { weaponDye } : {},
           input.showWeapon !== undefined ? { showWeapon: input.showWeapon } : {}, input.showShield !== undefined ? { showShield: input.showShield } : {}]);
         return { ok: true, receiptId: crypto.randomUUID(), value: { ...wornExtras } as T };
+      }
+      if (input.kind === 'report-pet') {
+        // The preview's own gladiator is Aster (its demo crowd's pets are somebody else's); a pet without words has nothing to report.
+        const key = petKey({ gladiatorId: input.gladiatorId, pet: input.pet });
+        if (input.gladiatorId.toLowerCase() === ARENA_OWNER.gladiatorId.toLowerCase()) return { ok: false, code: 'own-pet' };
+        const words = FIXTURE_PET_WORDS.get(key);
+        if (!words || (!words.name && words.lines.length === 0)) return { ok: false, code: 'nothing-to-report' };
+        if (reportedPets.has(key)) return { ok: false, code: 'already-reported' };
+        if (reportedPets.size >= 5) return { ok: false, code: 'daily-limit' };
+        reportedPets.add(key);
+        return { ok: true, receiptId: crypto.randomUUID(), value: { reported: true } as T };
       }
       if (!away || input.kind !== 'see-notifications') return { ok: false, code: 'unavailable' };
       if (!Number.isSafeInteger(input.upToMs) || input.upToMs < 0) return { ok: false, code: 'invalid' };

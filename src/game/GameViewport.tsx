@@ -22,7 +22,11 @@
 // Patch 1.9, Task 11: the camp draws names and titles by the page's `labels` (the Settings choices), and a click on an NPC
 // shows its line in a speech bubble over the view (`TalkBubble`, also announced to screen readers); Escape on the camp view
 // closes it.
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+//
+// Patch 2.0.7: every pet on screen gets a keyboard button over it, named for whose it is ("Talia's winged cat"; the camp-life animals'
+// buttons before), and the open pet's bubble (`PetBubble`) goes right after its button, with Pet and, for a signed-in viewer and
+// somebody else's pet, Report (`onReportPet`). The pets' words are read through `petWords`, the page's memory.
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { BattleLog, RevealedTimeline } from '@contracts/events';
 import type { GameGateway } from '../lib/api/gateway';
@@ -30,10 +34,13 @@ import { playSound } from '../features/audio/sound';
 import type { Point } from './iso';
 import type { ArenaFightSummary, SceneBridge, SceneEventName, SceneEvents } from './bridge';
 import type { CampDebugState, CampSceneHandle, PropDebug, TalkFrame } from './camp-scene';
-import type { AnimalControl } from './camp-life-scene';
-import { CAMP_ANIMAL_COPY, CAMP_ANIMAL_IDS, type CampAnimalId } from './camp-life';
+import type { PetControl } from './camp-life-scene';
+import { petOwnerLine } from './camp-life';
 import { DEFAULT_LABEL_PREFS, type LabelPrefs } from './labels';
-import { TalkBubble, type TalkInsets } from './TalkBubble';
+import { PetBubble, TalkBubble, type TalkInsets } from './TalkBubble';
+import type { CommandResult, ReportPetCommand, ReportPetValue } from '@contracts/commands';
+import type { PetId } from '@domain/pets';
+import { petKey, type PetRef, type PetWordsMemory } from '../lib/api/pets';
 import { arenaFightButton, arenaPartnersShown, arenaReadsDue, type ArenaRead } from './arena-layout';
 import {
   TOURNAMENT_LOG_WINDOW_MS, campTournamentIds, recordTournamentRead, ringLogRetryDelay, tournamentLogsDue, tournamentReadsDue, type TournamentRead,
@@ -130,7 +137,7 @@ declare global {
 }
 
 export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sharedClock, timelines = null, tournaments = null, onStatus, chrome = 'framed', paused = false,
-  labels = DEFAULT_LABEL_PREFS, talkInsets, seasonalTheme = null, compact = false, ambientBlocked = false }: {
+  labels = DEFAULT_LABEL_PREFS, talkInsets, seasonalTheme = null, compact = false, ambientBlocked = false, petWords = null, canReport = false, onReportPet }: {
   world: WorldSnapshot | null;
   bridge: SceneBridge;
   focusGladiatorId?: string | null;
@@ -166,10 +173,23 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
   seasonalTheme?: string | null;
   compact?: boolean;
   ambientBlocked?: boolean;
+  /** 2.0.7: the page's pet-words memory (`petWordsFor` its gateway); without one a pet's bubble shows its kind and owner only. */
+  petWords?: PetWordsMemory | null;
+  /** 2.0.7: a signed-in viewer, who may report somebody else's pet's words (a visitor reads and pets only). */
+  canReport?: boolean;
+  /** 2.0.7: sends `report-pet` for a pet (the bubble asks first, and says what the answer means). */
+  onReportPet?: (command: ReportPetCommand) => Promise<CommandResult<ReportPetValue>>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<CampSceneHandle | null>(null);
-  const animalControls = useRef<Partial<Record<CampAnimalId, HTMLButtonElement>>>({});
+  /** The pets on screen, own first (their buttons), the buttons by owner id and the place after each for its open bubble. */
+  const [petButtons, setPetButtons] = useState<{ gladiatorId: string; pet: PetId; label: string }[]>([]);
+  const petButtonKey = useRef('');
+  const petEls = useRef(new Map<string, HTMLButtonElement>());
+  const petSlots = useRef(new Map<string, HTMLSpanElement>());
+  /** A pet button that takes the focus back from its closed bubble (Escape) does not open the bubble again. */
+  const quietFocus = useRef<string | null>(null);
+  const petSink = useRef<((frame: TalkFrame | null) => void) | null>(null);
   const latestWorld = useRef(world);
   const focus = useRef(focusGladiatorId);
   const [ownClock] = useState(() => createDisplayClock());
@@ -410,25 +430,32 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
     (async () => {
       const [P, assets, campScene] = await Promise.all([import('phaser'), import('./assets'), import('./camp-scene')]);
       if (cancelled || !host.current) return;
-      const updateAnimalControl = (control: AnimalControl) => {
-        const button = animalControls.current[control.id];
-        if (!button) return;
-        if (!control.visible) {
-          if (document.activeElement === button) host.current?.focus({ preventScroll: true });
-          if (!button.hidden) button.hidden = true;
-          return;
+      const updatePetControls = (controls: readonly PetControl[]) => {
+        const shown = controls.filter(control => control.visible);
+        const key = shown.map(control => `${control.gladiatorId}|${control.pet}|${control.ownerName}`).join('\n');
+        for (const control of controls) {
+          const button = petEls.current.get(control.gladiatorId);
+          if (!button) continue;
+          if (!control.visible) {
+            if (document.activeElement === button) host.current?.focus({ preventScroll: true });
+            if (!button.hidden) button.hidden = true;
+            continue;
+          }
+          const size = Math.round(control.size);
+          const x = Math.round(control.x - size / 2);
+          const y = Math.round(control.y - size / 2);
+          if (button.hidden) button.hidden = false;
+          if (button.dataset.x === String(x) && button.dataset.y === String(y) && button.dataset.size === String(size)) continue;
+          button.dataset.x = String(x);
+          button.dataset.y = String(y);
+          button.dataset.size = String(size);
+          button.style.transform = `translate(${x}px, ${y}px)`;
+          button.style.width = `${size}px`;
+          button.style.height = `${size}px`;
         }
-        const size = Math.round(control.size);
-        const x = Math.round(control.x - size / 2);
-        const y = Math.round(control.y - size / 2);
-        if (button.hidden) button.hidden = false;
-        if (button.dataset.x === String(x) && button.dataset.y === String(y) && button.dataset.size === String(size)) return;
-        button.dataset.x = String(x);
-        button.dataset.y = String(y);
-        button.dataset.size = String(size);
-        button.style.transform = `translate(${x}px, ${y}px)`;
-        button.style.width = `${size}px`;
-        button.style.height = `${size}px`;
+        if (key === petButtonKey.current) return;
+        petButtonKey.current = key;
+        setPetButtons(shown.map(control => ({ gladiatorId: control.gladiatorId, pet: control.pet, label: petOwnerLine(control.ownerName, control.pet) })));
       };
       const created = campScene.createCampScene(P, {
         manifest: assets.loadAssetManifest(),
@@ -442,7 +469,8 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
         seasonalTheme: seasonal.current,
         compact: compactView.current,
         ambientBlocked: blocked.current || document.hidden,
-        onAnimalControl: updateAnimalControl,
+        onPetControls: updatePetControls,
+        onPetTalk: frame => petSink.current?.(frame),
         onTalk: frame => talkSink.current?.(frame),
         onCombatSound: playSound,
         now: () => clock.current.now(),
@@ -508,6 +536,9 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
       handle.current?.dispose();
       handle.current = null;
       talkSink.current?.(null);
+      petSink.current?.(null);
+      petButtonKey.current = '';
+      setPetButtons([]);
       game?.destroy();
       game = null;
       running.current = null;
@@ -545,6 +576,21 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
     else if (event.key === '0') { bridge.emit('camera-zoom', { direction: 'reset' }); event.preventDefault(); }
   };
 
+  // The open pet's bubble: Pet, holding it open, Escape back to the pet's button, and a lost focus back to the camp.
+  const petPet = useCallback((id: string) => handle.current?.petPet(id), []);
+  const holdPet = useCallback((held: boolean) => handle.current?.holdPet(held), []);
+  const escapePet = useCallback((id: string) => {
+    handle.current?.endTalk();
+    const button = petEls.current.get(id);
+    if (button && !button.hidden) { quietFocus.current = id; button.focus({ preventScroll: true }); }
+    else host.current?.focus({ preventScroll: true });
+  }, []);
+  const lostPet = useCallback(() => host.current?.focus({ preventScroll: true }), []);
+  const slotOf = useCallback((id: string) => petSlots.current.get(id) ?? null, []);
+  const reportPet = useCallback((ref: PetRef, operationId: string) =>
+    onReportPet ? onReportPet({ kind: 'report-pet', operationId, gladiatorId: ref.gladiatorId, pet: ref.pet }) : Promise.resolve({ ok: false, code: 'unavailable' } as const),
+  [onReportPet]);
+
   const unavailable = status.kind === 'unavailable';
   const framed = chrome === 'framed';
   return (
@@ -561,11 +607,16 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
           // Phaser cancels the default pointerdown, so focus the host ourselves for the arrow keys.
           onPointerDown={() => host.current?.focus({ preventScroll: true })}
         />
-        {!unavailable && CAMP_ANIMAL_IDS.map(id => (
-          <button key={id} type="button" className={styles.animalControl} hidden aria-label={CAMP_ANIMAL_COPY[id].action}
-            ref={element => { if (element) animalControls.current[id] = element; else delete animalControls.current[id]; }}
-            onFocus={() => handle.current?.focusAnimal(id)} onBlur={() => handle.current?.focusAnimal(null)}
-            onClick={() => handle.current?.petAnimal(id)} onKeyDown={onKeyDown} />
+        {!unavailable && petButtons.map(({ gladiatorId: id, pet, label }) => (
+          <Fragment key={id}>
+            <button type="button" className={styles.petControl} hidden data-testid="pet-control" data-pet={id} data-kind={pet}
+              aria-label={label}
+              ref={element => { if (element) petEls.current.set(id, element); else petEls.current.delete(id); }}
+              onFocus={() => { const quiet = quietFocus.current === id; quietFocus.current = null; handle.current?.focusPet(id, !quiet); }}
+              onBlur={() => handle.current?.focusPet(null)}
+              onClick={() => handle.current?.tapPet(id)} onKeyDown={onKeyDown} />
+            <span ref={element => { if (element) petSlots.current.set(id, element); else petSlots.current.delete(id); }} data-pet-slot={id} />
+          </Fragment>
         ))}
         {framed && !unavailable && (
           <div className={styles.controls} role="group" aria-label="Camera controls">
@@ -594,6 +645,9 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
           : <p id={statusId} className={styles.status} role="status">{status.kind === 'loading' ? 'Opening the camp…' : ''}</p>}
         {!unavailable && <TalkBubble sink={talkSink} hud={!framed} insets={talkInsets}
           onShop={merchant => bridge.emit('open-merchant', { merchant })} />}
+        {!unavailable && <PetBubble sink={petSink} hud={!framed} insets={talkInsets} words={petWords} canReport={canReport}
+          onReport={onReportPet ? reportPet : undefined} onPet={petPet} onHold={holdPet} onEscape={escapePet} onLost={lostPet}
+          slotOf={slotOf} slots={petButtons.map(button => petKey(button)).join(' ')} />}
       </div>
       {/* Keyboard and touch equivalents of clicking a fighting pair, below the view so they never cover it. */}
       {framed && !unavailable && fights.length > 0 && (

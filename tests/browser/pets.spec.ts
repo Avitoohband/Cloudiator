@@ -1,12 +1,14 @@
 // Patch 2.0.7 Task 9: My gladiator › Cosmetics › Pets (approved mockup logs/pets-20261222/pet-mockup.html, screen 1) and the shop's cats,
-// owl and coats. Development-only routed owner reads and commands (`supporterFlow`), with this file's own `set-looks` and `set-pet`
+// owl and coats. Task 10: the players' pets in camp (the last group below). Development-only routed owner reads and commands (`supporterFlow`), with this file's own `set-looks` and `set-pet`
 // answers checked as SQL74 checks them.
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
-import { isPetId, petLineOf, petNameOf, PET_COATS, PET_IDS, type PetWords } from '../../supabase/functions/_shared/domain/pets';
+import type { PublicActor, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
+import { isPetId, petLineOf, petNameOf, PET_COATS, PET_IDS, type PetId, type PetWords } from '../../supabase/functions/_shared/domain/pets';
+import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { supporterFlow, openShopTab } from './supporter-helpers';
-import { SUPABASE_URL, isPresence } from './live-routes';
-import { campReady, openMenu } from './shell-helpers';
+import { SUPABASE_URL, isPresence, routeLiveReads, seedSession } from './live-routes';
+import { campReady, openMenu, quietArrivals } from './shell-helpers';
 import { openCosmetics, openSection, wornSlot } from './section-helpers';
 import { contrastIssues, expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { captureTaskShot } from './task-shots';
@@ -329,5 +331,322 @@ test.describe('Supporter shop › Pets: the cats, the owl and the coats', () => 
     expect(await noHorizontalScroll(page)).toBe(true);
     await menu.locator('[data-coats-of="winged-cat"]').evaluate(el => el.scrollIntoView({ block: 'start' }));
     await captureTaskShot(menu, phone ? 'shop-pets-360.png' : 'shop-pets-desktop.png');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Patch 2.0.7 Task 10: every animal in camp is somebody's pet (approved mockup logs/pets-20261222/pet-mockup.html, screen 2). A camp
+// with Talia's winged cat Mochi, Dara's tabby cat Pepper staying in camp while Dara is out on the Woodland Path, Noor's owl with words
+// a bubble must keep apart (Review Focus 4) and Vale's ember hound whose words cannot be read; signed in, Aster wears a camp dog.
+// Development-only routed world, words and commands; the camp's clock frozen and reduced motion, so every pet stands still.
+const PET_NOW = Date.UTC(2026, 11, 23, 8, 10);
+const TALIA = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f01', DARA = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f02';
+const NOOR = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f03', VALE = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f04';
+const MOCHI = ['Talia saves me the warm spot by the fire.', 'Wings are for show. Naps are for real.', 'Pet me and I will purr for the whole camp.'];
+const HEBREW = 'שלום לכולם, זה הינשוף של נור';
+const OWL_LINES = ['   ', HEBREW, '🦉'.repeat(60), '漢'.repeat(60)];
+const CAMP_PETS: Record<string, { name: string; pet: PetId; words: PetWords | 'fail' }> = {
+  [TALIA]: { name: 'Talia', pet: 'winged-cat', words: { name: 'Mochi', lines: MOCHI, coat: null } },
+  [DARA]: { name: 'Dara', pet: 'tabby-cat', words: { name: 'Pepper', lines: [], coat: 'sorrel' } },
+  // A name of Hebrew letters breaks the name rule, and a line of spaces the line rule: neither is shown. The rest are (60 code points each).
+  [NOOR]: { name: 'Noor', pet: 'owl', words: { name: 'שלום', lines: OWL_LINES, coat: null } },
+  [VALE]: { name: 'Vale', pet: 'ember-hound', words: 'fail' },
+};
+
+function campActor(gladiatorId: string, name: string, location: PublicActor['location'], looks: PublicActor['looks'], extra: Partial<PublicActor> = {}): PublicActor {
+  return { ...structuredClone(worldFixture.actors[0]), gladiatorId, name, location, level: 6, activityId: null, activityStatus: 'idle', startsAtMs: null,
+    endsAtMs: null, visibleStage: null, resting: false, looks, ...extra };
+}
+
+/** The camp above, for a visitor or for Aster signed in; `pet_words` and `report-pet` answered here, as SQL74 answers them. */
+async function petCamp(page: Page, context: BrowserContext, { signedIn = false } = {}) {
+  await quietArrivals(context);
+  const owner = signedIn ? structuredClone(ownerFixture) : null;
+  if (owner) {
+    await seedSession(context);
+    owner.gladiatorId = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f00';
+    owner.looks = { banner: null, pet: 'camp-dog', owned: ['camp-dog'], bagSlotsBought: 0 };
+  }
+  const world: WorldSnapshot = { revision: 'pets-1', serverNowMs: PET_NOW, slotIndex: Math.floor(PET_NOW / 4_800_000), actors: [
+    ...(owner ? [campActor(owner.gladiatorId, owner.name, 'camp', { banner: null, pet: 'camp-dog' })] : []),
+    campActor(TALIA, 'Talia', 'training', { banner: null, pet: 'winged-cat' }),
+    campActor(DARA, 'Dara', 'expedition:woodland', { banner: null, pet: 'tabby-cat', petCoat: 'sorrel', petInCamp: true },
+      { activityId: '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1faa', activityStatus: 'active', startsAtMs: PET_NOW - 1_200_000, endsAtMs: PET_NOW + 3_600_000 }),
+    campActor(NOOR, 'Noor', 'training', { banner: null, pet: 'owl' }),
+    campActor(VALE, 'Vale', 'training', { banner: null, pet: 'ember-hound' }),
+  ] };
+  const live = await routeLiveReads(context, { owner, world, serverNowMs: () => PET_NOW });
+  const wordReads: string[][] = [];
+  await context.route(`${SUPABASE_URL}/rest/v1/pet_words*`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const url = new URL(route.request().url()), list = (key: string) => (url.searchParams.get(key) ?? '').replace(/^in\.\(|\)$/g, '').split(',')
+      .map(item => item.replace(/"/g, '')).filter(Boolean);
+    const ids = list('gladiator_id'), pets = list('pet');
+    wordReads.push(ids);
+    const headers = { 'access-control-allow-origin': '*' };
+    if (ids.some(id => CAMP_PETS[id]?.words === 'fail')) return route.fulfill({ status: 500, headers, contentType: 'application/json', body: '{"message":"down"}' });
+    const rows = ids.flatMap(id => {
+      const sample = CAMP_PETS[id];
+      return sample && sample.words !== 'fail' && pets.includes(sample.pet) ? [{ gladiator_id: id, pet: sample.pet, ...sample.words }] : [];
+    });
+    return route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(rows) });
+  });
+  const reports: GameCommand[] = [], reported = new Set<string>();
+  await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
+    const request = route.request();
+    if (request.method() !== 'POST' || isPresence(request)) return route.fallback();
+    const command = request.postDataJSON() as GameCommand;
+    if (command.kind !== 'report-pet') return route.fallback();
+    reports.push(command);
+    const answer = (value: unknown, status = 200) => route.fulfill({ status, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(value) });
+    if (!owner) return answer({ ok: false, code: 'unauthenticated' }, 401);
+    if (command.gladiatorId === owner.gladiatorId) return answer({ ok: false, code: 'own-pet' }, 409);
+    const key = `${command.gladiatorId}:${command.pet}`;
+    if (reported.has(key)) return answer({ ok: false, code: 'already-reported' }, 409);
+    reported.add(key);
+    return answer({ ok: true, receiptId: command.operationId, value: { reported: true } });
+  });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/game/');
+  await campReady(page);
+  await page.waitForFunction(() => window.__cloudiatorShell?.clock.synced() === true && !!window.__cloudiatorCamp?.world());
+  await page.evaluate(at => window.__cloudiatorCamp!.freezeClock(at), PET_NOW);
+  return { owner, world, live, wordReads, reports, errors };
+}
+
+const camp = (page: Page) => page.evaluate(() => window.__cloudiatorCamp!.state()!);
+const frames = (page: Page) => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const petBubble = (page: Page) => page.getByTestId('pet-bubble');
+const petButtonOf = (page: Page, label: string) => page.getByRole('button', { name: label, exact: true });
+
+/** Centre the camera on a drawn pet (zoom 2) and wait for its button; the pet's ground position and its button's centre in page px. */
+async function centerPet(page: Page, gladiatorId: string) {
+  await expect.poll(async () => (await camp(page)).pets.some(pet => pet.ownerId === gladiatorId), { message: `${gladiatorId}'s pet is drawn` }).toBe(true);
+  const pet = (await camp(page)).pets.find(candidate => candidate.ownerId === gladiatorId)!;
+  await page.evaluate(([x, y]) => window.__cloudiatorCamp!.centerOn(x, y, 2), [pet.x, pet.y] as const);
+  await frames(page);
+  await expect(page.locator(`[data-testid="pet-control"][data-pet="${gladiatorId}"]`)).toBeAttached();
+  await expect.poll(async () => (await camp(page)).campLife.controls.some(control => control.gladiatorId === gladiatorId)).toBe(true);
+  const control = (await camp(page)).campLife.controls.find(candidate => candidate.gladiatorId === gladiatorId)!;
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  return { pet, at: { x: canvas.x + control.x, y: canvas.y + control.y }, size: control.size };
+}
+
+/** Open a pet's bubble as a hand would: hover with a mouse, a tap on a phone. */
+async function openPetBubble(page: Page, gladiatorId: string, phone: boolean) {
+  const { at } = await centerPet(page, gladiatorId);
+  if (phone) await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.move(at.x, at.y);
+  await expect(petBubble(page)).toHaveAttribute('data-pet', gladiatorId);
+  return at;
+}
+
+/** The bubble lies inside the view and inside its own box: nothing runs out of it on a 360 px phone. */
+async function expectBubbleInside(page: Page) {
+  const box = (await petBubble(page).boundingBox())!, view = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width + 0.5);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(view.height + 0.5);
+  expect(await petBubble(page).evaluate(el => [...el.querySelectorAll('div, p, button')].filter(child =>
+    child.scrollWidth > child.clientWidth + 1 || child.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5).length)).toBe(0);
+}
+
+test.describe('Camp › every animal is somebody\'s pet', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses development-only routed reads and commands, and the camp harness.');
+  test.beforeEach(async ({ page }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    test.setTimeout(90_000);
+  });
+
+  test('a pet says its name, whose it is and its next line; Pet shows hearts and its reaction; Report asks once and thanks', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    const camp0 = await petCamp(page, context, { signedIn: true });
+    // No camp animal of its own: only the players' pets, each once, in its coat.
+    await expect.poll(async () => (await camp(page)).pets.map(pet => pet.ownerId).sort()).toEqual([camp0.owner!.gladiatorId, TALIA, DARA, NOOR, VALE].sort());
+    expect((await camp(page)).pets.find(pet => pet.ownerId === DARA)).toMatchObject({ pet: 'tabby-cat', coat: 'sorrel', stays: true });
+    // The owl's own sheet loads when an owl is first drawn.
+    expect((await camp(page)).pets.find(pet => pet.ownerId === NOOR)).toMatchObject({ pet: 'owl', atlas: 'owl' });
+
+    const at = await openPetBubble(page, TALIA, phone);
+    await expect(page.getByTestId('pet-bubble-name')).toHaveText('Mochi');
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Talia's winged cat");
+    await expect(page.getByTestId('pet-bubble-line')).toHaveText(MOCHI[0]);
+    await expect(page.getByTestId('pet-talk-live')).toHaveText(`Mochi, Talia's winged cat: ${MOCHI[0]}`);
+    await expectBubbleInside(page);
+    await captureTaskShot(page, phone ? 'task10-hover-bubble-360.png' : 'task10-hover-bubble-desktop.png');
+    // Pressing the open pet again is its next line.
+    if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+    await expect(page.getByTestId('pet-bubble-line')).toHaveText(MOCHI[1]);
+
+    await page.getByTestId('pet-bubble-pet').click();
+    await expect(page.getByTestId('pet-bubble-reaction')).toHaveText('Mochi purrs.');
+    await expect(page.getByTestId('pet-talk-live')).toHaveText('Mochi purrs.');
+    await expect.poll(async () => (await camp(page)).campLife).toMatchObject({ reacting: TALIA, hearts: 3 });
+    await captureTaskShot(page, phone ? 'task10-pet-hearts-360.png' : 'task10-pet-hearts-desktop.png');
+    await expect(page.getByTestId('pet-bubble-line')).toBeVisible({ timeout: 5_000 });
+    expect((await camp(page)).campLife.hearts).toBe(0);
+
+    await page.getByTestId('pet-report').click();
+    await expect(page.getByTestId('pet-report-ask')).toContainText("Report Mochi's words to the crew?");
+    await page.getByTestId('pet-report-confirm').click();
+    await expect(page.getByTestId('pet-report-answer')).toHaveText('Thanks. The crew will take a look.');
+    await expect(page.getByTestId('pet-report')).toHaveCount(0);
+    expect(camp0.reports.map(({ operationId: _id, ...command }) => command)).toEqual([{ kind: 'report-pet', gladiatorId: TALIA, pet: 'winged-cat' }]);
+    // Petting sent nothing.
+    expect(camp0.reports).toHaveLength(1);
+
+    // A second report of the same words, after a reload, is told why not.
+    await page.reload(); await campReady(page);
+    await page.evaluate(at => window.__cloudiatorCamp!.freezeClock(at), PET_NOW);
+    await openPetBubble(page, TALIA, phone);
+    await page.getByTestId('pet-report').click();
+    await page.getByTestId('pet-report-confirm').click();
+    await expect(page.getByTestId('pet-report-answer')).toHaveText('You have reported these words already. The crew will take a look.');
+
+    // Your own pet has no Report; with no words of its own it is a "Camp dog" and says its kind's line.
+    await page.keyboard.press('Escape');
+    await openPetBubble(page, camp0.owner!.gladiatorId, phone);
+    await expect(page.getByTestId('pet-bubble-name')).toHaveText('Camp dog');
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Aster's camp dog");
+    await expect(page.getByTestId('pet-bubble-line')).toHaveText('Woof!');
+    await expect(page.getByTestId('pet-bubble-pet')).toBeVisible();
+    await expect(page.getByTestId('pet-report')).toHaveCount(0);
+    // The only console line is the browser's note of the server's 409 for the second report.
+    expect(camp0.errors.filter(text => !/Failed to load resource: the server responded with a status of 409/.test(text))).toEqual([]);
+  });
+
+  test('a visitor reads and pets a pet but never reports; a pet whose words cannot be read shows its kind and no error', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    const posts: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/functions/v1/game-command') && !isPresence(request)) posts.push(request.url());
+    });
+    const visitor = await petCamp(page, context);
+    await openPetBubble(page, TALIA, phone);
+    await expect(page.getByTestId('pet-bubble-name')).toHaveText('Mochi');
+    await expect(page.getByTestId('pet-report')).toHaveCount(0);
+    await page.getByTestId('pet-bubble-pet').click();
+    await expect(page.getByTestId('pet-bubble-reaction')).toHaveText('Mochi purrs.');
+    await page.keyboard.press('Escape');
+    await expect(petBubble(page)).toHaveCount(0);
+
+    await openPetBubble(page, VALE, phone);
+    await expect(page.getByTestId('pet-bubble-name')).toHaveText('Ember hound');
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Vale's ember hound");
+    await expect(page.getByTestId('pet-bubble-line')).toHaveCount(0);
+    await expect(petBubble(page)).not.toContainText(/error|wrong|could not|failed/i);
+    await expect(page.getByTestId('pet-bubble-pet')).toBeVisible();
+    expect(visitor.wordReads.some(ids => ids.includes(VALE))).toBe(true);
+    expect(posts).toEqual([]);
+    expect(visitor.errors.filter(text => !/500|Failed to load resource/.test(text))).toEqual([]);
+  });
+
+  test('words of spaces, Hebrew, emoji or 60 wide characters: shown or left out as the rule says, inside a 360 px bubble, each line in its own direction (Review Focus 4)', async ({ page, context }, info) => {
+    const phone = info.project.name === 'mobile';
+    const at = await petCamp(page, context).then(() => openPetBubble(page, NOOR, phone));
+    // The Hebrew name breaks the name rule: the owl shows its kind. The line of spaces is left out: three lines, three dots.
+    await expect(page.getByTestId('pet-bubble-name')).toHaveText('Owl');
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Noor's owl");
+    await expect(petBubble(page).locator('[data-dot]')).toHaveCount(3);
+    const direction = (testId: string) => page.getByTestId(testId).evaluate(el => getComputedStyle(el).direction);
+    await expect(page.getByTestId('pet-bubble-line')).toHaveText(HEBREW);
+    expect(await direction('pet-bubble-line')).toBe('rtl');
+    expect(await direction('pet-bubble-name')).toBe('ltr');
+    expect(await direction('pet-bubble-owner')).toBe('ltr');
+    await expectBubbleInside(page);
+    for (const line of OWL_LINES.slice(2)) {
+      if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+      await expect(page.getByTestId('pet-bubble-line')).toHaveText(line);
+      expect(await direction('pet-bubble-line')).toBe('ltr');
+      await expectBubbleInside(page);
+    }
+    if (phone) expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('keyboard: each pet on screen has a button with its owner\'s words; Tab reaches Pet and Report, Escape returns to the pet', async ({ page, context }) => {
+    await petCamp(page, context, { signedIn: true });
+    await centerPet(page, TALIA);
+    const talia = petButtonOf(page, "Talia's winged cat");
+    await talia.focus();
+    await expect(petBubble(page)).toHaveAttribute('data-pet', TALIA);
+    await expect.poll(async () => (await camp(page)).campLife.ring).toBe(TALIA);
+    await expect(page.getByTestId('pet-bubble-line')).toHaveText(MOCHI[0]);
+    await talia.press('Enter');
+    await expect(page.getByTestId('pet-bubble-line')).toHaveText(MOCHI[1]);
+    await page.keyboard.press('Tab');
+    expect(await focusName(page)).toBe('Report');
+    await page.keyboard.press('Tab');
+    expect(await focusName(page)).toBe('Pet');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('pet-bubble-reaction')).toHaveText('Mochi purrs.');
+    // The bubble stays while the keyboard is in it, past the 260 ms a pointer gets.
+    await page.waitForTimeout(600);
+    await expect(petBubble(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(petBubble(page)).toHaveCount(0);
+    await expect(talia).toBeFocused();
+    // Back on the pet's button, the gold ring marks it, its bubble stays closed, and no box is drawn round the button.
+    await expect.poll(async () => (await camp(page)).campLife.ring).toBe(TALIA);
+    await frames(page);
+    await expect(petBubble(page)).toHaveCount(0);
+    await expect(talia).toHaveCSS('outline-style', 'none');
+    // Every pet on screen has its button, named for whose it is.
+    const labels = await page.locator('[data-testid="pet-control"]:not([hidden])').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels).toContain("Talia's winged cat");
+    for (const label of labels) expect(label).toMatch(/^[A-Za-z]+'s (camp dog|ember hound|Christmas deer|winged cat|tabby cat|owl)$/);
+  });
+
+  test('a pet that stays in camp strolls by the campfire and the tents, in the same place for every viewer and as its trip started', async ({ page, context, browser }, info) => {
+    const phone = info.project.name === 'mobile';
+    await petCamp(page, context, { signedIn: true });
+    const staying = async (target: Page) => (await camp(target)).pets.filter(pet => pet.ownerId === DARA);
+    await expect.poll(async () => (await staying(page)).length).toBe(1);
+    const [pepper] = await staying(page);
+    // With reduced motion it stands still at its first stop: by the campfire (25, 35).
+    expect(pepper).toMatchObject({ stays: true, action: 'idle' });
+    expect(Math.hypot(pepper.x - 0.5 - 25, pepper.y - 0.5 - 35)).toBeLessThanOrEqual(3.5);
+    const blocked = new Set((await camp(page)).blocked);
+    expect(blocked.has(`${Math.floor(pepper.x)},${Math.floor(pepper.y)}`)).toBe(false);
+    await openPetBubble(page, DARA, phone);
+    await expect(page.getByTestId('pet-bubble-name')).toHaveText('Pepper');
+    await expect(page.getByTestId('pet-bubble-owner')).toHaveText("Dara's tabby cat");
+    await expect(page.getByTestId('pet-bubble-line')).toHaveText('Mrrow.');
+    // Escape in the bubble closes it, and it stays closed under the pointer.
+    await page.getByTestId('pet-bubble-pet').focus();
+    await page.keyboard.press('Escape');
+    await expect(petBubble(page)).toHaveCount(0);
+    await frames(page);
+    await expect(petBubble(page)).toHaveCount(0);
+    await captureTaskShot(page, phone ? 'task10-staying-pet-360.png' : 'task10-staying-pet-desktop.png');
+
+    // Another viewer (a visitor on another device) sees Pepper at the same place.
+    const otherContext = await browser.newContext({ ...info.project.use, baseURL: info.project.use.baseURL });
+    try {
+      const other = await otherContext.newPage();
+      await petCamp(other, otherContext);
+      await expect.poll(async () => (await staying(other)).map(({ x, y }) => [x, y])).toEqual([[pepper.x, pepper.y]]);
+    } finally { await otherContext.close(); }
+
+    // Later worlds of the same trip (a new slot, the owner's choices changed only for later trips) keep Pepper where its trip put it, once.
+    await page.evaluate(([at, dara]) => {
+      const hook = window.__cloudiatorCamp!, world = hook.world()!;
+      hook.setWorld({ ...world, revision: 'pets-2', slotIndex: world.slotIndex + 1, serverNowMs: at,
+        actors: world.actors.map(actor => actor.gladiatorId === dara ? { ...actor, level: actor.level + 1 } : actor) });
+      hook.freezeClock(at);
+    }, [PET_NOW + 4_800_000, DARA] as const);
+    await frames(page);
+    await expect.poll(async () => (await staying(page)).map(({ x, y }) => [x, y])).toEqual([[pepper.x, pepper.y]]);
+    // Home again, Pepper walks beside Dara (one pet, never two).
+    await page.evaluate(dara => {
+      const hook = window.__cloudiatorCamp!, world = hook.world()!;
+      hook.setWorld({ ...world, revision: 'pets-3', actors: world.actors.map(actor => actor.gladiatorId === dara
+        ? { ...actor, location: 'training' as const, activityId: null, activityStatus: 'idle' as const, startsAtMs: null, endsAtMs: null } : actor) });
+    }, DARA);
+    await expect.poll(async () => (await staying(page)).map(pet => pet.stays)).toEqual([false]);
   });
 });

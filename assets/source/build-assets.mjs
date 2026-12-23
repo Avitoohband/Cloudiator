@@ -25,7 +25,6 @@ import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/cr
 import { PETS, renderOwl, renderPets } from './generators/pets.mjs';
 import { OWL } from './generators/owl.mjs';
 import { FOX_INKS, FOX_TAIL_FILES, renderFoxTail } from './generators/fox-tail.mjs';
-import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
 import { renderHomes } from './generators/homes.mjs';
 import { renderHouseSkins } from './generators/house-skins.mjs';
@@ -206,9 +205,6 @@ emitJson(campWater.scene, waterScene(camp), WATER, [src('generators/maps.mjs'), 
 const christmas = renderChristmasProps();
 addAtlas('camp-christmas', 'camp/christmas.png', propFrames(christmas), 'props', src('generators/christmas.mjs'), { padding: 2, maxWidth: 256 },
   [src('generators/props.mjs'), ...MEADOW_ART]);
-const campAnimals = renderCampAnimals();
-addAtlas('camp-animals', 'camp/animals.png', actorFrames(campAnimals.frames), 'actor', src('generators/camp-animals.mjs'), { columns: 8 }, [src('generators/pets.mjs'), src('generators/rig.mjs')]);
-Object.assign(animations, campAnimals.animations);
 
 // ----------------------------------------------------------------- expeditions
 const expeditionMaps = {};
@@ -382,11 +378,8 @@ const manifest = {
   homes: { ...homes.art, entrance: homeEntrance, skins: houseSkins.art },
   raidArt,
   scheduleCards,
-  campLife: {
-    atlas: 'camp-animals',
-    animals: CAMP_ANIMAL_IDS.map(id => ({ id, animations: actionMap(`camp-animal-${id}`, CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_ACTIONS) })),
-    ...CAMP_LIFE_LAYOUT,
-  },
+  // 2.0.7: the camp's own cat, dog, rabbit and bird left (Avi: "the only pets are those players owns"); the evening crowd stays.
+  campLife: CAMP_LIFE_LAYOUT,
   /** Catalog template id (prefix of a catalog variant id such as 'sword:1:common') to gladiator layer id; null = not drawn. */
   equipmentLayers: {
     sword: 'weapon-sword', axe: 'weapon-axe', spear: 'weapon-spear', bow: 'weapon-bow', 'round-shield': 'offhand-shield',

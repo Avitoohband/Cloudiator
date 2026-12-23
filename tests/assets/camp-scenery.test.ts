@@ -51,10 +51,17 @@ function expectFree(point: TilePoint) {
 }
 
 describe('generated camp scenery', () => {
-  it('preloads the wildlife with the camp and leaves the seasonal image optional', () => {
+  it('ships no camp animals of its own (2.0.7) and leaves the seasonal image optional', () => {
     const keys = campAtlasKeys(assets, camp);
-    expect(keys).toContain(assets.campLife.atlas);
+    // Every animal in camp is somebody's pet: the cat, dog, rabbit and bird left with their art and routes; the evening crowd stays.
+    expect(keys).not.toContain('camp-animals');
+    expect(assets.atlases['camp-animals']).toBeUndefined();
+    expect(Object.keys(assets.animations).filter(name => name.startsWith('camp-animal-'))).toEqual([]);
+    expect(Object.keys(assets.campLife).sort()).toEqual(['crowdNpcIds', 'crowdPosts']);
     expect(keys).not.toContain(assets.campSeasonal.christmas.atlas);
+    // The owl has its own sheet, fetched only when an owl is drawn (R3); the other pets' sheet is in from the start.
+    expect(keys).not.toContain('owl');
+    expect(keys).toContain('pets');
   });
 
   it('ships twelve sparse, non-interactive Christmas placements with a small atlas', () => {
@@ -137,53 +144,20 @@ describe('generated camp scenery', () => {
       }
     }
     expect([...over].map(([id, n]) => `${id} (${n} px)`), `drawn over ${tree.id}`).toEqual([]);
-    // No station, NPC post, rear crowd post, animal point or spectator spot stands behind it.
+    // No station, NPC post, rear crowd post or spectator spot stands behind it.
     const occluder = {
       image: { left: art.left, top: art.top, width: art.w, height: art.h, slices: [{ x0: art.left, x1: art.left + art.w, depth: treeDepth }] },
       alphaAt: (x: number, y: number) => (art.opaque(art.left + x, art.top + y) ? 255 : 0),
     };
     const spots = [
       ...camp.zones.flatMap(zone => zone.stations), ...NPC_ROUTINES.flatMap(r => r.steps), ...assets.campLife.crowdPosts,
-      ...assets.campLife.routes.flatMap(r => r.points), ...spectatorSpots(camp, npcPosts),
+      ...spectatorSpots(camp, npcPosts),
     ].map(({ x, y }) => ({ x, y }));
     expect([...hiddenTiles(spots, [occluder])], `spots behind ${tree.id}`).toEqual([]);
   });
 
-  it('ships distinct idle, movement and reaction poses in both authored facings', () => {
-    const { atlas, animals } = assets.campLife;
-    const def = assets.atlases[atlas];
-    const sheet = decodePng(readFileSync(path(def.image)));
-    const pixels = (name: string) => {
-      const f = def.frames[name];
-      expect([f.w, f.h, f.anchorX, f.anchorY], name).toEqual([64, 64, 32, 58]);
-      const rows = Array.from({ length: f.h }, (_, y) => {
-        const start = ((f.y + y) * sheet.width + f.x) * 4;
-        return sheet.rgba.subarray(start, start + f.w * 4);
-      });
-      expect(rows[0].some(Boolean) || rows.at(-1)!.some(Boolean), name).toBe(false);
-      expect(rows.some(row => row[3] || row[(f.w - 1) * 4 + 3]), name).toBe(false);
-      expect(rows.some(row => row.some((value, index) => index % 4 === 3 && value === 255)), name).toBe(true);
-      return Buffer.concat(rows).toString('base64');
-    };
-    expect(animals.map(a => a.id).sort()).toEqual(['bird', 'cat', 'dog', 'rabbit']);
-    for (const animal of animals) {
-      for (const action of ['idle', 'move', 'react'] as const) {
-        const facings = ['se', 'ne'] as const;
-        const first = facings.map(facing => {
-          const animation = assets.animations[animal.animations[action][facing]];
-          expect(animation.atlas).toBe(atlas);
-          expect(animation.frames).toHaveLength(action === 'move' ? (animal.id === 'bird' ? 3 : 4) : 2);
-          const distinct = animation.frames.map(pixels);
-          expect(new Set(distinct).size, `${animal.id}/${action}/${facing}`).toBe(distinct.length);
-          return distinct[0];
-        });
-        expect(first[0], `${animal.id}/${action}`).not.toBe(first[1]);
-      }
-    }
-  });
-
-  it('keeps short animal loops and the four rear crowd posts clear of official camp placements', () => {
-    const { routes, crowdPosts, crowdNpcIds } = assets.campLife;
+  it('keeps the four rear crowd posts clear of official camp placements', () => {
+    const { crowdPosts, crowdNpcIds } = assets.campLife;
     const [cx, cy] = camp.arena!.centre;
     const radius = camp.arena!.radius;
     const christmas = new Set(assets.campSeasonal.christmas.props.map(tile));
@@ -194,17 +168,6 @@ describe('generated camp scenery', () => {
       expect(used.has(tile(p)), tile(p)).toBe(false);
       used.add(tile(p));
     };
-    expect(routes.map(r => r.id).sort()).toEqual(['bird', 'cat', 'dog', 'rabbit']);
-    expect(new Set(routes.map(r => r.priority)).size).toBe(routes.length);
-    for (const route of routes) {
-      expect(route.points).toHaveLength(4);
-      for (const [index, point] of route.points.entries()) {
-        clear(point);
-        expect(Math.hypot(point.x + 0.5 - cx, point.y + 0.5 - cy), tile(point)).toBeGreaterThan(radius);
-        const next = route.points[(index + 1) % route.points.length];
-        expect(Math.abs(point.x - next.x) + Math.abs(point.y - next.y), route.id).toBe(1);
-      }
-    }
     expect(crowdPosts).toHaveLength(4);
     const seasonal = assets.campSeasonal.christmas;
     const tree = seasonal.props.find(p => p.frame === 'christmas-tree')!;

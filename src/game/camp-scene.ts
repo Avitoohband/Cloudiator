@@ -10,6 +10,9 @@
 // draws over the camp (`onTalk`), and they show a pointer and a gold ring on hover; Brutus and Livia talk too, and their
 // stalls open the shops. Names and titles follow the Settings choices, with Tidy overlaps (src/game/labels.ts).
 // Patch 2.0.6: some idle gladiators stroll between the campfire, the dummies and the stalls (src/game/stroll.ts).
+// Patch 2.0.7: every animal in camp is somebody's pet. A pet walks beside its owner in camp (src/game/pets.ts), or, when it stayed in
+// camp while its owner is out, strolls by the campfire and the tents (src/game/pet-stay.ts); at most 40 are drawn, the viewer's own
+// first. A hover or a tap opens its bubble and Pet shows hearts (src/game/camp-life-scene.ts); the owl's art loads when one is drawn.
 import type * as PhaserNS from 'phaser';
 import type { WorldSnapshot, PublicActor, TournamentView } from '@contracts/reads';
 import type { BattleLog, RevealedTimeline } from '@contracts/events';
@@ -21,6 +24,8 @@ import { dyeWait, nextDyeEndMs } from './dye-looks';
 import { dyeDetailsNow, keepDyeDetails, loadDyeDetails, type DyeDetails } from './dye-swap';
 import { drawnLayer, dyedTextureCount, releaseTextures } from './dye-textures';
 import { petPose, type PetPose } from './pets';
+import { petLoop, type PetLoop } from './pet-art';
+import { campPets, petStayPose, petStays, stayingSlot } from './pet-stay';
 import { titleById } from '@domain/titles';
 import { atlasLayer, campActorTag, layersFor, layoutCamp, planActorRoutine, spriteLayers, visibleLayers, type Placement } from './actors';
 import { ARENA_REVEAL_MS } from './arena-stage';
@@ -46,8 +51,8 @@ import type { ArenaFightSummary, SceneBridge } from './bridge';
 import { DEFAULT_LABEL_PREFS, FADED_LABEL_ALPHA, labelScale, labelsShown as namesShown, tidyLabels, type LabelPrefs, type TidyItem } from './labels';
 import { NPC_LINES, TALK_FADE_MS, TalkLines, merchantOf, talkHoldMs, type Merchant } from './npc-talk';
 import { SLEEP_BODY_CENTRE, SLEEP_NAME_LIFT, createZzz, destroyZzz, drawZzz, ensureZzzTexture, zzzDebug, type ZzzSprites } from './sleep-zzz';
-import { CampLifeScene, type AnimalControl, type CampLifeDebug } from './camp-life-scene';
-import type { CampAnimalId } from './camp-life';
+import { CampLifeScene, type CampLifeDebug, type DrawnPet, type PetControl } from './camp-life-scene';
+import type { PetId } from '@domain/pets';
 import { createOptionalCampLayer } from './optional-camp-layer';
 import { YOU_GOLD, YOU_RING, YOU_TAG_STYLE } from './you-mark';
 
@@ -70,7 +75,10 @@ export type CampSceneDeps = {
   compact?: boolean;
   ambientBlocked?: boolean;
   seasonalTheme?: string | null;
-  onAnimalControl?(control: AnimalControl): void;
+  /** Patch 2.0.7: the keyboard buttons of the pets on screen, every frame (the page draws them; src/game/GameViewport.tsx). */
+  onPetControls?(controls: readonly PetControl[]): void;
+  /** Patch 2.0.7: the open pet bubble's frame while it changes, then null once (a separate bubble from an NPC's: one shows at a time). */
+  onPetTalk?: (frame: TalkFrame | null) => void;
   /** Gladiator to centre on when the first world arrives (the owner); the arena otherwise. */
   focusId?: () => string | null;
   reducedMotion?: boolean;
@@ -91,6 +99,11 @@ export type TalkFrame = {
   /** Patch 2.0.2: the merchant this NPC is (its bubble gets a Shop button and stays until dismissed), else null. */
   merchant: Merchant | null;
   x: number; top: number; feet: number; visible: boolean; fading: boolean;
+  /**
+   * Patch 2.0.7: a player's pet in camp, not an NPC (its `npcId` is `pet:<owner id>`, its name and line empty: the page fills in the
+   * pet's own words). `own` is the viewer's own pet (no Report), `petted` while its reaction runs.
+   */
+  pet?: { gladiatorId: string; pet: PetId; ownerName: string; own: boolean; petted: boolean };
 };
 
 export type CampSceneHandle = {
@@ -110,9 +123,15 @@ export type CampSceneHandle = {
   setSeasonalTheme(theme: string | null): void;
   setCompact(compact: boolean): void;
   setAmbientBlocked(blocked: boolean): void;
-  focusAnimal(id: CampAnimalId | null): void;
-  petAnimal(id: CampAnimalId): void;
-  /** Closes the speech bubble (Escape); true when one was open. */
+  /** Patch 2.0.7: keyboard focus on a pet's button (its ring, and its bubble opens and stays unless `open` is false), null when it leaves. */
+  focusPet(gladiatorId: string | null, open?: boolean): void;
+  /** Pet: hearts and the pet's reaction for 2 s, only on this screen (nothing is sent). */
+  petPet(gladiatorId: string): void;
+  /** A click on a pet's button (Enter, Space): its bubble opens, or says its next line. */
+  tapPet(gladiatorId: string): void;
+  /** The pointer or the keyboard is on the open pet bubble: it stays open. */
+  holdPet(held: boolean): void;
+  /** Closes the speech bubble or a pet's (Escape); true when one was open. */
   endTalk(): boolean;
   /** Drop the combat sampling position when a scene covers camp. */
   resetCombatSound(): void;
@@ -169,8 +188,11 @@ export type CampDebugState = {
   away: number;
   camera: { centerX: number; centerY: number; zoom: number; worldView: Rect; bounds: Rect };
   actors: CampDebugActor[];
-  /** Cosmetic companions actually drawn, with no click targets, labels or authority. */
-  pets: (PetPose & { ownerId: string; frame: string; visible: boolean })[];
+  /**
+   * Cosmetic companions actually drawn, with no labels or authority (2.0.7: their buttons and bubble are camp life's), each with its owner,
+   * kind, coat, art and whether it stays in camp while its owner is out.
+   */
+  pets: (PetPose & { ownerId: string; pet: PetId; coat: string | null; stays: boolean; atlas: string; frame: string; visible: boolean })[];
   campLife: CampLifeDebug;
   seasonal: { theme: string | null; visible: string[] };
   /** The moving water under the island (2.0.6): what it draws now and at which depths. */
@@ -333,6 +355,11 @@ type PropGroup = Omit<PlacedImage, 'slices'> & {
   slices: { x0: number; x1: number; depth: number; left: number; width: number }[];
 };
 
+/** The frame of a pet's loop at `t` (ms), on its frames' own times (the owl blinks 900/140/700/900 ms). */
+function loopFrame(loop: PetLoop, t: number): number {
+  return frameIndex({ atlas: loop.atlas, frames: loop.frames, durationsMs: loop.durationsMs, loop: true }, t);
+}
+
 function frameIndex(anim: AnimationDef, t: number): number {
   const total = anim.durationsMs.reduce((s, d) => s + d, 0);
   let local = anim.loop ? ((t % total) + total) % total : Math.min(Math.max(0, t), total - 1);
@@ -394,8 +421,14 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let following: string | null = null;
   let placements = new Map<string, Placement>();
   const views = new Map<string, ActorView>();
-  const pets = new Map<string, { sprite: Sprite; pose: PetPose }>();
-  const petDefinitions = new Map(manifest.pets.map(pet => [pet.id, pet]));
+  const pets = new Map<string, { sprite: Sprite; pose: PetPose; pet: PetId; coat: string | null; stays: boolean }>();
+  /** The pets drawn this frame, handed to camp life for their buttons, bubble and hearts (reused, never reallocated). */
+  const drawnPets: DrawnPet[] = [];
+  /** The rounds of the pets staying in camp while their owners are out, by owner id, and the owners and slots they were planned for. */
+  let stays = new Map<string, NpcRoutine>();
+  let staysKey = '';
+  /** A pet atlas outside the bootstrap (the owl's) while it loads, or after it failed: its pets are not drawn until it is in. */
+  const petAtlasLoads = new Map<string, 'loading' | 'failed'>();
   let campLife: CampLifeScene | null = null;
   let compact = !!deps.compact;
   let ambientBlocked = !!deps.ambientBlocked;
@@ -531,7 +564,12 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         markTag = this.add.text(0, 0, 'You', YOU_TAG_STYLE)
           .setOrigin(0.5, 1).setDepth(2_000_003).setResolution(2).setVisible(false);
         this.buildNpcs();
-        campLife = new CampLifeScene(this, manifest, control => deps.onAnimalControl?.(control), frame => deps.onTalk?.(frame));
+        campLife = new CampLifeScene(this, manifest, {
+          onControls: controls => deps.onPetControls?.(controls),
+          onTalk: frame => deps.onPetTalk?.(frame),
+          // One bubble at a time: a pet's closes an NPC's.
+          onOpen: () => { endTalk(); },
+        });
         this.setupInput();
         this.scale.on(P.Scale.Events.RESIZE, () => this.syncCamera());
         const spawn = worldToScreen(map.arena!.centre[0], map.arena!.centre[1] + 4);
@@ -892,6 +930,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const now = deps.now();
       const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, blocked, previous: placements, manifest, nowMs: now });
       placements = layout.placements;
+      this.planStays(next);
       const seen = new Set<string>();
       for (const actor of next.actors) {
         const placement = placements.get(actor.gladiatorId);
@@ -1060,11 +1099,15 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
             // A finger is wider than a 26 art px body: a tap just beside an NPC talks to the nearest one.
             const cam = this.cameras.main, world = cam.getWorldPoint(pointer.x, pointer.y);
             const boxes = [...views.values()].filter(v => v.kind === 'npc' && v.container.visible).map(v => ({ id: v.id, ...hitBox(v) }));
-            const near = touchTalkTarget(world, boxes, TOUCH_REACH_CSS_PX / cam.zoom, !!campLife?.hasAnimalAt(pointer, true));
+            const near = touchTalkTarget(world, boxes, TOUCH_REACH_CSS_PX / cam.zoom, campLife?.petAt(pointer, true) != null);
             if (near) { this.talkTo(near); talkClicked = false; return; }
           }
           if (!talkClicked) endTalk();
-          if (over.length || !campLife?.petAt(pointer, pointer.wasTouch, performance.now())) campLife?.dismiss();
+          // 2.0.7: a gladiator's or camp person's own box comes first; otherwise the nearest pet whose area holds the press opens its
+          // bubble (a tap keeps it until a tap elsewhere), or says its next line when it is open. A press anywhere else closes it.
+          const petId = over.length ? null : campLife?.petAt(pointer, pointer.wasTouch) ?? null;
+          if (petId) campLife?.tap(petId, pointer.wasTouch);
+          else campLife?.dismiss();
         }
         talkClicked = false;
       });
@@ -1258,41 +1301,92 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       ambientOptions.synced = deps.clockSynced?.() ?? !!world;
       ambientOptions.blocked = ambientBlocked || document.hidden;
       ambientOptions.pointer = pointerInGame && pointer?.event?.target === this.game.canvas && !pointer.wasTouch && !pointer.isDown && !hovered() ? pointer : null;
-      campLife?.update(cam, ambientOptions, sceneryOccupied, sceneryOccluded);
+      campLife?.update(cam, ambientOptions, sceneryOccupied, sceneryOccluded, drawnPets);
       updateSeasonalVisibility();
     }
 
-    /** Draw companions after all actor positions are current; tile occupancy includes other companions. */
+    /**
+     * Draw the pets after all actor positions are current (2.0.7): at most 40 (`campPets`), the viewer's own first. A pet whose owner is
+     * placed walks beside it (tile occupancy includes the pets before it); one that stayed in camp while its owner is out strolls its
+     * round (`stays`, planned in `applyWorld`). Each in its coat, frame by frame on the manifest's own times; frame 0 under reduced motion.
+     */
     updatePets(now: number) {
+      drawnPets.length = 0;
       const wanted = new Set<string>();
-      const owners = (world?.actors ?? []).filter(actor => actor.looks?.pet);
-      if (!owners.length && !pets.size) return;
+      const actors = world?.actors ?? [];
+      if (!pets.size && !actors.some(actor => actor.looks?.pet)) return;
+      const ownId = deps.focusId?.() ?? null;
+      const placed = (id: string) => { const v = views.get(id); return !!v && placements.has(id) && !v.walk?.remove; };
       const occupiedPets: TilePoint[] = [];
-      for (const actor of owners.sort((a, b) => a.gladiatorId.localeCompare(b.gladiatorId))) {
-        const definition = petDefinitions.get(actor.looks?.pet ?? '');
-        const v = views.get(actor.gladiatorId), placement = placements.get(actor.gladiatorId);
-        if (!definition || !v || !placement || v.walk?.remove) continue;
-        // A stroller's pet trails it along the leg it walks, at its pace (2.0.6).
-        const leg = !v.walk && v.stroll && v.action === 'walk' ? npcWalkAt(v.stroll.routine, map, now, STROLL_TILES_PER_SECOND) : null;
-        const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);
-        const pose = petPose({ ...placement, action: v.action === 'sleep' || v.action === 'sit' ? v.action : 'idle', facing: v.facing, position: { x: v.x, y: v.y }, occupied,
-          walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace }
-            : leg ? { ...leg, tilesPerSecond: STROLL_TILES_PER_SECOND } : null }, map, now);
+      const box = this.cameras.main.worldView;
+      for (const drawn of campPets(actors, placed, ownId)) {
+        const id = drawn.gladiatorId;
+        let pose: PetPose | null = null, offsetMs = 0;
+        if (drawn.stays) {
+          const routine = stays.get(id);
+          if (!routine) continue;
+          pose = petStayPose(routine, map, now, reducedMotion);
+          offsetMs = routine.periodMs;
+        } else {
+          const v = views.get(id)!, placement = placements.get(id)!;
+          // A stroller's pet trails it along the leg it walks, at its pace (2.0.6).
+          const leg = !v.walk && v.stroll && v.action === 'walk' ? npcWalkAt(v.stroll.routine, map, now, STROLL_TILES_PER_SECOND) : null;
+          const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);
+          pose = petPose({ ...placement, action: v.action === 'sleep' || v.action === 'sit' ? v.action : 'idle', facing: v.facing, position: { x: v.x, y: v.y }, occupied,
+            walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace }
+              : leg ? { ...leg, tilesPerSecond: STROLL_TILES_PER_SECOND } : null }, map, now);
+          offsetMs = placement.routine.offsetMs;
+        }
         if (!pose) continue;
-        occupiedPets.push(pose); wanted.add(actor.gladiatorId);
-        const direction = manifest.directions[pose.dir], directional = definition.animations[pose.action];
-        const animation = manifest.animations[direction.source === 'ne' ? directional.ne ?? directional.se : directional.se];
-        const frame = animation.frames[reducedMotion ? 0 : frameIndex(animation, now + placement.routine.offsetMs)];
-        let pet = pets.get(actor.gladiatorId);
-        if (!pet) { pet = { sprite: this.add.sprite(0, 0, definition.atlas, frame), pose }; pets.set(actor.gladiatorId, pet); }
-        else if (pet.sprite.texture.key !== definition.atlas) pet.sprite.setTexture(definition.atlas, frame);
-        const anchor = manifest.atlases[definition.atlas].frames[frame], point = worldToScreen(pose.x, pose.y), view = this.cameras.main.worldView;
-        pet.pose = pose;
-        pet.sprite.setFrame(frame).setOrigin(anchor.anchorX / anchor.w, anchor.anchorY / anchor.h).setFlipX(direction.flipX)
-          .setPosition(point.x, point.y).setDepth(point.y + 0.01)
-          .setVisible(point.x > view.x - 80 && point.x < view.right + 80 && point.y > view.y - 80 && point.y < view.bottom + 120);
+        const loop = petLoop(manifest, drawn.pet, drawn.coat, pose.action, pose.dir);
+        if (!loop || !this.petAtlasReady(loop.atlas)) continue;
+        occupiedPets.push(pose); wanted.add(id);
+        const frame = loop.frames[reducedMotion ? 0 : loopFrame(loop, now + offsetMs)];
+        let pet = pets.get(id);
+        if (!pet) { pet = { sprite: this.add.sprite(0, 0, loop.atlas, frame), pose, pet: drawn.pet, coat: drawn.coat, stays: drawn.stays }; pets.set(id, pet); }
+        else if (pet.sprite.texture.key !== loop.atlas) pet.sprite.setTexture(loop.atlas, frame);
+        const anchor = manifest.atlases[loop.atlas].frames[frame], point = worldToScreen(pose.x, pose.y);
+        const visible = point.x > box.x - 80 && point.x < box.right + 80 && point.y > box.y - 80 && point.y < box.bottom + 120;
+        pet.pose = pose; pet.pet = drawn.pet; pet.coat = drawn.coat; pet.stays = drawn.stays;
+        pet.sprite.setFrame(frame).setOrigin(anchor.anchorX / anchor.w, anchor.anchorY / anchor.h).setFlipX(loop.flipX)
+          .setPosition(point.x, point.y).setDepth(point.y + 0.01).setVisible(visible);
+        if (visible) drawnPets.push({ gladiatorId: id, pet: drawn.pet, ownerName: drawn.ownerName, own: id === ownId, x: point.x, y: point.y, sprite: pet.sprite });
       }
       for (const [id, pet] of pets) if (!wanted.has(id)) { pet.sprite.destroy(); pets.delete(id); }
+    }
+
+    /** Whether a pet atlas is in; one outside the bootstrap (the owl's) is fetched the first time it is needed, once (2.0.7, R3). */
+    petAtlasReady(key: string): boolean {
+      if (this.textures.exists(key)) return true;
+      const atlas = manifest.atlases[key];
+      if (!atlas || petAtlasLoads.has(key)) return false;
+      petAtlasLoads.set(key, 'loading');
+      const image = new window.Image();
+      image.onload = () => {
+        if (!live()) { petAtlasLoads.delete(key); return; }
+        if (this.textures.exists(key) || this.textures.addAtlas(key, image, deps.atlasData[atlas.data] as object)) petAtlasLoads.delete(key);
+        else petAtlasLoads.set(key, 'failed');
+      };
+      image.onerror = () => { petAtlasLoads.set(key, 'failed'); };
+      image.src = `${deps.assetBase}${atlas.image}`;
+      return false;
+    }
+
+    /**
+     * Plan the rounds of the pets staying in camp while their owners are out (2.0.7), when those owners or their trips change: each from
+     * its owner's id and the trip's first slot, on tiles nobody may take (the NPC posts, the tiles a roof or a tree hides, the crowd's
+     * posts), the same for every viewer.
+     */
+    planStays(next: WorldSnapshot) {
+      const staying = campPets(next.actors, id => placements.has(id), null, Infinity).filter(pet => pet.stays);
+      const wanted = staying.map(pet => {
+        const actor = next.actors.find(candidate => candidate.gladiatorId === pet.gladiatorId)!;
+        return { gladiatorId: pet.gladiatorId, slotIndex: stayingSlot(actor, next.slotIndex) };
+      });
+      const key = wanted.map(pet => `${pet.gladiatorId}/${pet.slotIndex}`).sort().join(' ') + `|${blocked.size}`;
+      if (key === staysKey) return;
+      staysKey = key;
+      stays = petStays(map, wanted, new Set([...reserved, ...blocked, ...manifest.campLife.crowdPosts.map(post => `${post.x},${post.y}`)]));
     }
 
     /**
@@ -2079,11 +2173,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       ambientBlocked = blocked;
       campLife?.setBlocked(blocked);
     },
-    focusAnimal(id) { campLife?.focus(id); },
-    petAnimal(id) {
-      if (!campLife?.pet(id, performance.now())) return;
-      endTalk();
-    },
+    focusPet(id, open) { campLife?.focus(id, open); },
+    petPet(id) { campLife?.pet(id, performance.now()); },
+    tapPet(id) { campLife?.tap(id, true); },
+    holdPet(held) { campLife?.hold(held); },
     endTalk() {
       return campLife?.dismiss() || endTalk();
     },
@@ -2119,8 +2212,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           zzz: zzzDebug(v.zzz),
           hit: hitBox(v),
         })),
-        pets: [...pets].map(([ownerId, pet]) => ({ ownerId, ...pet.pose, frame: pet.sprite.frame.name, visible: pet.sprite.visible })),
-        campLife: campLife?.debug(performance.now()) ?? { animals: [], crowd: [], ring: null },
+        pets: [...pets].map(([ownerId, pet]) => ({ ownerId, ...pet.pose, pet: pet.pet, coat: pet.coat, stays: pet.stays, atlas: pet.sprite.texture.key,
+          frame: pet.sprite.frame.name, visible: pet.sprite.visible })),
+        campLife: campLife?.debug(performance.now()) ?? { crowd: [], ring: null, talk: null, reacting: null, hearts: 0, controls: [] },
         seasonal: { theme: shownTheme, visible: seasonalProps.filter(({ group }) => group.images[0].visible).map(({ group }) => group.id) },
         water: water?.debug() ?? null,
         selected,

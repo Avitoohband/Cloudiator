@@ -171,9 +171,9 @@ test.describe('My gladiator › Cosmetics › Pets', () => {
   });
 
   test('the keyboard goes name, three lines, the trip choice, the coat, Save, then the pets', async ({ page, context }) => {
-    const flow = await supporterFlow(context, { owned: ['camp-dog', 'coat:camp-dog:pearl'] });
+    const flow = await supporterFlow(context, { owned: ['camp-dog', 'coat:camp-dog:pearl', 'winged-cat'] });
     flow.owner.looks!.pet = 'camp-dog'; flow.publish();
-    await petServer(context, flow);
+    const server = await petServer(context, flow);
     await page.goto('/game/'); await campReady(page);
     const editor = await openPets(page);
     await nameField(editor).focus();
@@ -189,19 +189,60 @@ test.describe('My gladiator › Cosmetics › Pets', () => {
     await page.keyboard.press('ArrowRight');
     await expect(editor.locator('[data-coat-line]')).toHaveText('Ink · $1.99 in the Supporter shop. You are only trying it on.');
     await expect(save(editor)).toBeDisabled();
+    await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+    await expect(editor.locator('[data-coat-line]')).toHaveText('Natural');
+
+    // Wear on a card shows that pet above: the focus moves to its heading and a screen reader hears what happened (nothing is worn yet).
+    const announced = editor.locator('[data-pet-announce]');
+    await expect(announced).toHaveText('');
+    await editor.getByRole('button', { name: 'Wear, Winged cat', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(editor.getByRole('heading', { name: 'Your winged cat', exact: true })).toBeFocused();
+    await expect(announced).toHaveText('Showing the winged cat. Save to wear it.');
+    expect(server.sent).toHaveLength(0);
+    // The worn pet's card takes the player back to it.
+    await editor.locator('[data-pet-card="camp-dog"]').getByRole('button', { name: 'Wearing, Camp dog: show it', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(editor.getByRole('heading', { name: 'Your camp dog', exact: true })).toBeFocused();
+    await expect(announced).toHaveText('Showing your camp dog.');
+    await editor.getByRole('button', { name: 'Wear, Winged cat', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(editor.getByRole('heading', { name: 'Your winged cat', exact: true })).toBeFocused();
+    // From the heading, Tab goes through the panel to Save, and Save wears it.
+    const after = [];
+    for (let i = 0; i < 7; i++) { await page.keyboard.press('Tab'); after.push(await focusName(page)); }
+    expect(after).toEqual(['Name', 'Line 1', 'Line 2', 'Line 3', 'Comes along', 'Natural', 'Save']);
+    await page.keyboard.press('Enter');
+    await expect(editor.getByRole('status')).toHaveText('Saved.');
+    expect(server.sent.map(({ operationId: _id, ...command }) => command)).toEqual([{ kind: 'set-looks', pet: 'winged-cat' }]);
+    await expect(editor.locator('[data-pet-card="winged-cat"]')).toContainText('Wearing');
   });
 
-  test('a pet that is not yours can be tried on, shows its price and the way to the shop, and cannot be saved', async ({ page, context }) => {
+  test('a pet that is not yours can be tried on, shows its price and the way to the shop, and cannot be saved', async ({ page, context }, info) => {
     const flow = await supporterFlow(context, { owned: ['camp-dog'] });
     flow.owner.looks!.pet = 'camp-dog'; flow.publish();
     const server = await petServer(context, flow);
     await page.goto('/game/'); await campReady(page);
     const editor = await openPets(page);
     await expect(editor.locator('[data-pet-card="owl"]')).toContainText('New · $3.99');
+    const dialog = editor.locator('xpath=ancestor::*[@role="dialog"][1]');
+    if (info.project.name !== 'mobile' && process.env.TASK_SHOTS) {
+      // For review: the tallest pet, the deer, in the same preview (the mockup's 96 x 84 box at twice size).
+      await editor.getByRole('button', { name: 'Try it on, Christmas deer', exact: true }).click();
+      await expect(editor.locator('[data-pet-preview="christmas-deer"]')).toBeVisible();
+      await editor.evaluate(el => el.scrollIntoView({ block: 'start' }));
+      await captureTaskShot(dialog, 'pets-deer-desktop.png');
+    }
     await editor.getByRole('button', { name: 'Try it on, Owl', exact: true }).click();
-    await expect(editor.getByRole('heading', { name: 'Your owl' })).toBeVisible();
+    await expect(editor.getByRole('heading', { name: 'Your owl' })).toBeFocused();
+    await expect(editor.locator('[data-pet-announce]')).toHaveText('Showing the owl. You are only trying it on.');
     await expect(editor.locator('[data-pet-preview="owl"] [data-pet-atlas="owl"]')).toBeVisible();
     await expect(editor).toContainText('Buy this pet first ($3.99), then name it.');
+    // For review: the owl from its own atlas in the preview (its frames are 64 x 64 with the pets' 32,58 anchor).
+    if (info.project.name !== 'mobile') {
+      await editor.evaluate(el => el.scrollIntoView({ block: 'start' }));
+      await captureTaskShot(dialog, 'pets-owl-desktop.png');
+    }
     await editor.getByRole('radio', { name: 'Rose, $1.99 in the Supporter shop', exact: true }).check();
     await expect(editor.locator('[data-coat-line]')).toHaveText('Rose · Needs the Owl. You are only trying it on.');
     await expect(save(editor)).toBeDisabled();

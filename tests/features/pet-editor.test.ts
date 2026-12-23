@@ -190,6 +190,14 @@ describe('the Pets screen (approved mockup, screen 1)', () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save</);
     expect(html).toMatch(/data-pet-preview="owl"/);
   });
+  it('keeps a spoken region for what a card did, a heading the focus can go to, and a way back to the worn pet (fix round 1)', () => {
+    const html = render({ owner: owner({ owned: ['camp-dog'], pet: 'camp-dog' }), initialPet: 'owl' });
+    expect(html).toMatch(/<p[^>]*aria-live="polite"[^>]*data-pet-announce=""[^>]*><\/p>/);
+    expect(html).toMatch(/<h5[^>]*tabindex="-1"[^>]*>Your owl<\/h5>/i);
+    expect(html).toMatch(/<button[^>]*aria-label="Wearing, Camp dog: show it"[^>]*>/);
+    // The worn pet when it is the one shown: the mark only.
+    expect(render({ owner: owner({ owned: ['camp-dog'], pet: 'camp-dog' }) })).not.toContain('Wearing, Camp dog: show it');
+  });
   it('is the Pets chip of Cosmetics', () => {
     const html = renderToStaticMarkup(createElement(CosmeticsTab, { owner: mine, send: async () => ({ ok: true as const, value: null }), openShop() {}, initialFilter: 'pet' }));
     expect(html).toContain('data-pet-editor=""');

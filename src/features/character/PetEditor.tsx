@@ -75,8 +75,17 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
   const [staysEdit, setStaysEdit] = useState<boolean | null>(null);
   const [seen, setSeen] = useState(owner);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [status, setStatus] = useState('');
+  // What a screen reader hears when a card shows another pet above, and a count of those choices (each one moves the focus to the heading).
+  const [announce, setAnnounce] = useState(''), [shown, setShown] = useState(0);
   const attempt = useRef<PetCommand[] | null>(null), lock = useRef(false), alive = useRef(false), panel = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // After Wear, Try it on or Wearing on a card: the focus goes to the pet's heading (its new name read out), and the panel scrolls into view.
+  useEffect(() => {
+    if (shown === 0) return;
+    heading.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [shown]);
   // An owner read drops the drafts the server now has; the player's other typing stays (whichever answer comes first).
   if (seen !== owner) {
     setSeen(owner);
@@ -101,8 +110,11 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
 
   const edit = (next: PetDraft) => { setEdits(current => ({ ...current, [chosen]: next })); setStatus(''); setError(''); };
   const choose = (pet: PetId) => {
-    setChosen(pet); setStatus(''); setError('');
-    panel.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    setChosen(pet); setStatus(''); setError(''); setShown(count => count + 1);
+    // Nothing is worn until Save: the words say so (the cards and the heading are not live regions).
+    const shownKind = PET_NAMES[pet].toLowerCase();
+    setAnnounce(pet === wornPet ? `Showing your ${shownKind}.` : ownsPet(pet, owned) ? `Showing the ${shownKind}. Save to wear it.`
+      : `Showing the ${shownKind}. You are only trying it on.`);
   };
 
   async function save() {
@@ -152,7 +164,7 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
       <section ref={panel} className={styles.panel} aria-labelledby={`${ids}-title`}>
         <div className={styles.head}>
           <PetPreview pet={chosen} coat={draft.coat} />
-          <div><h5 id={`${ids}-title`}>Your {kind}</h5><small>Everyone can see its name and what it says.</small></div>
+          <div><h5 id={`${ids}-title`} ref={heading} tabIndex={-1}>Your {kind}</h5><small>Everyone can see its name and what it says.</small></div>
         </div>
         <fieldset className={styles.field}>
           <label className={styles.label} htmlFor={`${ids}-name`}>Name</label>
@@ -221,7 +233,10 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
             <span className={styles.art} aria-hidden="true"><AtlasIcon frame={card.pet} size={32} /></span>
             <strong>{card.name}</strong>
             <small>{card.source}</small>
-            {card.worn ? <span className={styles.wearing}><span aria-hidden="true">✓</span>Wearing</span>
+            {card.worn ? card.chosen ? <span className={styles.wearing}><span aria-hidden="true">✓</span>Wearing</span>
+              // The worn pet while another is shown: the same mark, pressed to show it again.
+              : <button type="button" className={`${styles.wearing} ${styles.back}`} aria-label={`Wearing, ${card.name}: show it`}
+                onClick={() => choose(card.pet)}><span aria-hidden="true">✓</span>Wearing</button>
               : <button type="button" className={card.owned ? styles.small : `${styles.small} ${styles.quiet}`}
                 aria-label={`${card.owned ? 'Wear' : 'Try it on'}, ${card.name}`} onClick={() => choose(card.pet)}>
                 {card.owned ? 'Wear' : 'Try it on'}</button>}
@@ -229,5 +244,6 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
         </div>
       </section>
     </div>
+    <p className={styles.sr} aria-live="polite" aria-atomic="true" data-pet-announce="">{announce}</p>
   </div>;
 }

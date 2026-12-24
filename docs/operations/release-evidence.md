@@ -2259,3 +2259,38 @@ files below) and the gate in parent `logs/p207-gate-20261224/`.
   a dungeon with pets follows. 2.0.8 (armor made for her) is planned next.
 - **After:** Avi's phone check of a dungeon with pets: "Done, looks good (Recommended)". Future Updates v34 published 11:15 UTC on his go
   ("Yes, publish it (Recommended)"): 35 plans, 10,490 bytes, every plan with a patch number (ideas 239 and 240).
+
+## Patch 2.0.8: picture memory with her armor at 360 px (2026-12-24)
+
+Measured locally at Task 6 on `claude/2.0.8` at `7e11300b` (built, not released), with her sheet
+`actors/her.dc3516e8a9.png` (3072×3072, 37.75 MB decoded). Evidence: parent `logs/her-armor-20261224/memory/` (the probe
+`zz-her-memory.spec.ts`, never committed; the per-scenario JSON lists and screenshots; `summarize.cjs`, the 2.0.7 summarizer
+unchanged but for its first comment line; `summary.txt`; `provenance.sha256` of both scripts), and the run log
+`logs/her-armor-20261224/memory-run.log`. The four scenarios were run again with the hashed copy of the probe (`rerun/`,
+`summary-rerun.txt`, `memory-rerun.log`): the same totals to the byte.
+
+**Method.** As for 2.0.7: a temporary Playwright probe copied from the 2.0.7 one, run on the development server with the
+private config, mobile project (Pixel 7) at a 360×740 viewport, one fresh browser context per scenario (nothing from a cache). It
+recorded every image response, read each PNG's width and height from its IHDR chunk and counted each distinct picture once (a PNG
+and the `blob:` URL of the same bytes are one picture). Decoded bytes = width × height × 4 per picture, summed. The camp is the
+fixture camp: with women in armor it was measured only after Camilla's and Junia's sprites drew from her sheet (`actorLayers`
+textures `her`), then 6 s more. The camp without women in armor is the same fixture camp with her sheet's request refused, so
+Camilla, Junia and the crowd's women wear the shared cut, drawn from atlases the camp loads anyway; every other picture is the
+camp's own. The trips are the 2.0.7 Woodland Path sample at minute 9 with a camp dog along: the trip's own look (the timeline's
+male sample), and the same trip walked by a woman in the level 30 set (a public actor on the activity with Camilla's set and
+looks; her layers `her-body`, `her-gear-summit-plate` and others).
+
+| Page at 360 px | 2.0.7 (measured then) | 2.0.8 (measured) | Change |
+|---|---|---|---|
+| Camp (fixture), no woman in her cut | 167.52 MB | 169.78 MB | +2.26 MB (camp props 2043×1744, was 2039×1470) |
+| Camp (fixture), women in her cut | 167.52 MB | 207.53 MB | +40.01 MB (+23.9 %; her sheet 37.75 MB and the props) |
+| Trip with a camp dog along | 171.45 MB | 171.45 MB | none |
+| Trip with a camp dog along, walked by a woman in armor | 171.45 MB | 209.19 MB | +37.75 MB (+22.0 %; her sheet) |
+
+Raw totals: 169,779,224, 207,527,960, 171,446,096 and 209,194,832 bytes. The camp atlas changed in 2.0.8: Task 13's new camp pieces
+replaced `camp/props.adead8803c.png` (2039×1470, 11.99 MB) with `camp/props.28b6baa101.png` (2043×1744, 14.25 MB); every other
+camp and trip picture has its 2.0.7 name and size. Her sheet decodes to 37,748,736 bytes, under the plan's 40 MB line, so it
+stays one untrimmed sheet (the trimmed fallback was not needed). It loads only where a woman in armor is drawn. A trip walked by
+a woman in armor (209.19 MB) is now the heaviest page measured; the 2.0.7 heaviest was the three-pet dungeon, 173.81 MB. Not
+measured: a real phone (memory, reloads, frame rate), the GPU copies of these textures, and a dungeon, raid or the Deep with a
+woman in armor.

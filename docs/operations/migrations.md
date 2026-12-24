@@ -48,7 +48,8 @@ SHA-256 is `13e3cb08c74418240ac3fa05c58f56adeef1f6e14bcf42b219b82a2e8e773eae`. E
   fake-PayPal Edge payments file), with the Edge runtime settled and its start time unchanged (`full-db.log`). Vitest
   5,766/5,766 (429 files); typecheck passed (`typecheck.log`).
 - **Release order** (not executed here; each step needs Avi's go). 1. DB: M65 to production with `--db-url`, `--skip-vault` and
-  `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate` false, exactly the M65 filename and empty
+  `--agent no --output-format json`: with the pet-line check below before it and again after the push,
+  the dry run must give `dryRun` true, `upToDate` false, exactly the M65 filename and empty
   `seeds` and `roles`; then `db push`, and read M65 back from linked history. If the guard stops the push, nothing is applied: read
   the offending lines with the owner first. 2. Edge, after M65 is verified: `game-command` (the stacked-marks rule in `petLineOf`,
   `PET_LINES_MAX`, and the Camp Advisor in `TITLES_V1`, which `wear-title` checks). The other functions bundle the changed domain files
@@ -56,12 +57,24 @@ SHA-256 is `13e3cb08c74418240ac3fa05c58f56adeef1f6e14bcf42b219b82a2e8e773eae`. E
   and the title's name; an older client shows nothing for a title id it does not know). 4. Only after the client is live and on
   Avi's go: give the Camp Advisor with the owner-run `private.give_title`; no gladiator is named in the repo. Before the new
   `game-command`, a line with stacked marks reaches SQL and is answered `invalid` like any line outside the rule. Locks (from
-  PostgreSQL's lock rules and M60's measurement; not measured for M65), each held until the commit: ACCESS EXCLUSIVE on
-  `public.pet_words` (the restated name CHECK reads every row once; the guard reads every row), `private.entitlement_products` and
+  PostgreSQL's lock rules and M60's measurement; not measured for M65): the guard only reads every row of `public.pet_words`, under
+  ACCESS SHARE, which stops no write; the table is locked against writers only from the ALTER TABLE that follows it. Each held until
+  the commit: ACCESS EXCLUSIVE on `public.pet_words` (the restated name CHECK reads every row once), `private.entitlement_products` and
   `public.paid_catalog` (each restated CHECK reads every row once; all small) and `public.entitlements` (`drop trigger if exists`
   before the trigger). While held, `set-pet`, every owner read (`public.owner_state` reads `pet_words`) and every payment step and shop read wait. Push at a quiet minute,
   20-60 minutes after a slot cutoff with no open boundary; right before it, M28's `pg_stat_activity` query. After the push, the
   hosted access audit (`scripts/access-audit.sql`) must equal M64's plus exactly the 3 rows above.
+- **Pet-line check** (read-only, one SELECT, twice: before the dry run, and once more after the push, because a line saved between
+  the guard's read and the ALTER's lock would pass both). It counts the lines the guard raises on, and must give 0:
+
+  ```sql
+  select count(*) from public.pet_words w cross join lateral jsonb_array_elements(w.lines) as l(line)
+  where private.stacked_marks(l.line#>>'{}');
+  ```
+
+  Before the push `private.stacked_marks` does not exist yet: write the test in its body (section 3 of
+  `supabase/sql/75-pet-words.sql`, the pattern copied whole, with `(l.line#>>'{}')` for `line`) in place of that call. If either run
+  finds a row, stop (no push, or no Edge and client steps): that row's lines must be cleared by a separately approved fix.
 
 ## Pets, coats, pet reports and the fox (M64, patch 2.0.7), applied to production 2026-12-24
 

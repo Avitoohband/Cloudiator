@@ -8,6 +8,7 @@ import npcsAtlas from '../../public/assets/actors/npcs.json';
 import creaturesAtlas from '../../public/assets/actors/creatures.json';
 import petsAtlas from '../../public/assets/actors/pets.json';
 import owlAtlas from '../../public/assets/actors/owl.json';
+import herAtlas from '../../public/assets/actors/her.json';
 import campTilesAtlas from '../../public/assets/camp/tiles.json';
 import campPropsAtlas from '../../public/assets/camp/props.json';
 import campChristmasAtlas from '../../public/assets/camp/christmas.json';
@@ -181,6 +182,15 @@ export type AssetManifest = {
       };
       /** A skin's head piece (Christmas skins, 2.0.2): one untinted layer for both bodies, after the hair or in its place. */
       skinHeads: Record<string, { layer: string; hidesHair: boolean }>;
+      /**
+       * Her cut (2.0.8): her own layers on her own sheet (`atlas`), with their tints. `pieces` maps each shared armor layer (the
+       * early sets and the tier armor) to her cut of it, `helmHair` each hair layer to her hair under a helmet; `base` is her body
+       * and clothes under her armor, `skirt` her skirt with her early armor.
+       */
+      her: {
+        atlas: string; layers: { id: string; tint?: TintKey }[]; pieces: Record<string, string>; helmHair: Record<string, string>;
+        base: { body: string; cloth: string }; skirt: string;
+      };
       animations: ActorAnimations<ActionId | AttackVariant>; attackVariants: Record<string, AttackVariant>; notes: string;
       walk: { tilesPerSecond: number };
     };
@@ -249,7 +259,7 @@ type RawManifest = Omit<AssetManifest, 'atlases' | 'maps' | 'mapFiles' | 'campWa
 /** Raw Phaser JSON-hash atlas tables keyed by their manifest data path (passed to the loader to avoid refetching). */
 export const ATLAS_DATA: Record<string, unknown> = {
   'actors/gladiators.json': gladiatorsAtlas, 'actors/npcs.json': npcsAtlas, 'actors/creatures.json': creaturesAtlas,
-  'actors/pets.json': petsAtlas, 'actors/owl.json': owlAtlas,
+  'actors/pets.json': petsAtlas, 'actors/owl.json': owlAtlas, 'actors/her.json': herAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
   'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
   'camp/water.json': campWaterAtlas,

@@ -146,6 +146,14 @@ describe('shipped files', () => {
     expect(manifest.provenance.filter(r => r.source.startsWith('retained'))).toEqual([]);
   });
 
+  // 2.0.8: "His looks do not change by one pixel." Her cut has a sheet of its own; his sheets keep their bytes, so their
+  // content-addressed names stay as they were (a later patch that redraws his art updates these names on purpose).
+  it('his sheets keep their pictures', () => {
+    expect(['gladiators', 'looks', 'pets', 'owl'].map(key => manifest.atlases[key].image)).toEqual([
+      'actors/gladiators.3e64847326.png', 'ui/looks.f30a6258f2.png', 'actors/pets.4a41653e0f.png', 'actors/owl.a6514e8120.png',
+    ]);
+  });
+
   it('uses only hard-edged palette colors in every atlas', () => {
     const palette = new Set(Object.values(manifest.palette).map(hex => hex.toLowerCase()));
     for (const atlas of Object.values(manifest.atlases)) {

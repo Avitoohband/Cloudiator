@@ -1,17 +1,21 @@
 // Her armor (2.0.8): her cut of every armor, painted on her rig from the same art. Each piece has a frame wherever his has
 // one, her face stays open under every helmet and hood, her hair falls out behind a half helmet, and her tier pieces keep
 // one outline in marker inks so the dye pass can repaint them.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { loadAssetManifest } from '@/game/assets';
+import { decodePng } from '../../assets/source/tools/png.mjs';
 import { renderGladiator } from '../../assets/source/generators/gladiator.mjs';
+import { MARKERS } from '../../assets/source/generators/dyes.mjs';
 import { GEAR, gearPainters } from '../../assets/source/generators/gear.mjs';
-import { MATERIALS } from '../../assets/source/generators/gear-inks.mjs';
 import { FACE, HER_LAYERS, HER_PAINTERS, herHead, renderHerFrames } from '../../assets/source/generators/her-armor.mjs';
 import { herSkeleton, renderHer } from '../../assets/source/generators/her-rig.mjs';
 import { GLADIATOR_ACTIONS } from '../../assets/source/generators/poses.mjs';
 import { lerp } from '../../assets/source/generators/rig.mjs';
 
 type View = 'front' | 'back';
-type Canvas = { data: Uint8Array; isBlank(): boolean; opaque(x: number, y: number): boolean };
+type Canvas = { data: Uint8Array; isBlank(): boolean; opaque(x: number, y: number): boolean; get(x: number, y: number): string | null };
 type Frame = { name: string; canvas: Canvas; anchorX?: number; anchorY?: number };
 type Pose = { rotate?: number };
 const DIR: Record<View, string> = { front: 'se', back: 'ne' };
@@ -19,12 +23,13 @@ const POSES = Object.entries(GLADIATOR_ACTIONS).flatMap(([action, def]) => def.v
   ({ action, view: view as View, pose: pose as Pose, i, suffix: `${action}/${DIR[view as View]}/${i}` }))));
 type Template = { layer: string; level: number; kind: string; slot: string };
 const ARMOR = (Object.values(GEAR.templates) as Template[]).filter(t => ['head', 'body', 'feet'].includes(t.slot));
-// The dye pass's marker inks (dyes.mjs): eleven inks that never occur in fixed details.
-const MARKERS = Object.fromEntries([...MATERIALS].map((key, i) => [key, i < 10 ? `dusk${i + 1}` : 'hall1']));
 const head = (pose: Pose, view: View) => (herSkeleton(pose, view) as unknown as { p: Record<string, [number, number]> }).p;
 
 let hers: Map<string, Frame>;
 let his: Map<string, Frame>;
+let markedFrames: Map<string, Canvas> | undefined;
+/** Her frames painted in the dye pass's marker inks (dyes.mjs): eleven inks that never occur in fixed details. */
+const marked = () => (markedFrames ??= new Map((renderHerFrames(MARKERS) as Frame[]).map(f => [f.name, f.canvas])));
 beforeAll(() => {
   hers = new Map((renderHerFrames() as Frame[]).map(f => [f.name, f]));
   const armor = new Set(ARMOR.map(t => t.layer));
@@ -146,12 +151,110 @@ describe('her armor', () => {
   });
 
   it('her tier pieces keep their outline in marker inks', () => {
-    const marked = new Map((renderHerFrames(MARKERS) as Frame[]).map(f => [f.name, f.canvas]));
     for (const { layer } of ARMOR) for (const { suffix } of POSES) {
-      const name = `her-${layer}/${suffix}`, own = hers.get(name)!.canvas.data, ink = marked.get(name)!.data;
+      const name = `her-${layer}/${suffix}`, own = hers.get(name)!.canvas.data, ink = marked().get(name)!.data;
       for (let i = 3; i < own.length; i += 4) if (own[i] !== ink[i]) throw new Error(`Dye silhouette changed: ${name}`);
     }
     // The markers do repaint them.
-    expect(marked.get('her-gear-summit-plate/idle/se/0')!.data).not.toEqual(hers.get('her-gear-summit-plate/idle/se/0')!.canvas.data);
+    expect(marked().get('her-gear-summit-plate/idle/se/0')!.data).not.toEqual(hers.get('her-gear-summit-plate/idle/se/0')!.canvas.data);
+  }, 30_000);
+});
+
+// Her sheet and her record in the shipped asset package (Task 3).
+const PUBLIC = join(__dirname, '../../public/assets');
+const manifest = loadAssetManifest();
+const { her } = manifest.actors.gladiator;
+const EARLY = ['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest'];
+
+describe('her sheet', () => {
+  it('her sheet holds 32 layers of 71 frames and stays under 4096 px', () => {
+    const atlas = manifest.atlases[her.atlas];
+    expect(atlas.kind).toBe('actor');
+    expect([atlas.width, atlas.height]).toEqual([3072, 3072]);
+    expect(Math.max(atlas.width, atlas.height)).toBeLessThan(4096);
+    // Every frame of her 32 layers, in the order they were drawn, each a whole 64x64 cell with his pivot.
+    expect(Object.keys(atlas.frames)).toHaveLength(2272);
+    expect(Object.keys(atlas.frames)).toEqual([...hers.keys()]);
+    const table = JSON.parse(readFileSync(join(PUBLIC, atlas.data), 'utf8')) as { frames: Record<string, { trimmed: boolean }> };
+    const his = manifest.atlases[manifest.actors.gladiator.atlas].frames;
+    const { width, height, rgba } = decodePng(readFileSync(join(PUBLIC, atlas.image)));
+    expect([width, height]).toEqual([3072, 3072]);
+    const wrong: string[] = [];
+    for (const [name, f] of Object.entries(atlas.frames)) {
+      const theirs = his[`body-female/${name.split('/').slice(1).join('/')}`];
+      if (f.w !== 64 || f.h !== 64 || table.frames[name].trimmed) wrong.push(`${name}: ${f.w}x${f.h} trimmed ${table.frames[name].trimmed}`);
+      if (f.anchorX !== theirs.anchorX || f.anchorY !== theirs.anchorY) wrong.push(`${name}: anchor ${f.anchorX},${f.anchorY}`);
+      // The cell holds exactly the frame her painters draw.
+      const own = hers.get(name)!.canvas.data;
+      for (let row = 0; row < 64; row += 1) {
+        const start = ((f.y + row) * width + f.x) * 4;
+        if (!Buffer.from(rgba.subarray(start, start + 256)).equals(Buffer.from(own.subarray(row * 256, row * 256 + 256)))) {
+          wrong.push(`${name}: pixels differ in row ${row}`);
+          break;
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  }, 30_000);
+
+  it('the her record names every piece, her hair under helmets and her base', () => {
+    expect(her.atlas).toBe('her');
+    expect(her.layers).toEqual([
+      { id: 'her-body', tint: 'skin' },
+      { id: 'her-cloth', tint: 'cloth' },
+      { id: 'her-skirt', tint: 'cloth' },
+      { id: 'her-helm-hair', tint: 'hair' },
+      { id: 'her-helm-hair-long', tint: 'hair' },
+      { id: 'her-helm-hair-ponytail', tint: 'hair' },
+      { id: 'her-armor-light' }, { id: 'her-armor-heavy' }, { id: 'her-head-hood' }, { id: 'her-head-helmet' },
+      { id: 'her-head-helmet-crest', tint: 'cloth' },
+      ...ARMOR.map(t => ({ id: `her-${t.layer}` })),
+    ]);
+    expect(her.pieces).toEqual(Object.fromEntries([...EARLY, ...ARMOR.map(t => t.layer)].map(id => [id, `her-${id}`])));
+    expect(Object.keys(her.pieces)).toHaveLength(26);
+    expect(her.helmHair).toEqual({ hair: 'her-helm-hair', 'hair-long': 'her-helm-hair-long', 'hair-ponytail': 'her-helm-hair-ponytail' });
+    expect(her.base).toEqual({ body: 'her-body', cloth: 'her-cloth' });
+    expect(her.skirt).toBe('her-skirt');
+    // Her layers carry the tints of the layers they stand in for (his tier pieces are untinted, as hers are).
+    const tints = new Map(manifest.actors.gladiator.layers.map(l => [l.id, l.tint]));
+    const standsFor = { ...her.pieces, ...her.helmHair, 'body-female': her.base.body, 'cloth-female': her.base.cloth };
+    for (const [id, mine] of Object.entries(standsFor)) expect(her.layers.find(l => l.id === mine)?.tint, mine).toBe(tints.get(id));
+    // Each piece names a layer he draws, and every layer the record names has its frames on her sheet.
+    const shared = new Set([...manifest.actors.gladiator.layers.map(l => l.id), ...ARMOR.map(t => t.layer)]);
+    for (const id of [...Object.keys(her.pieces), ...Object.keys(her.helmHair)]) expect(shared.has(id), id).toBe(true);
+    const named = [...Object.values(her.pieces), ...Object.values(her.helmHair), her.base.body, her.base.cloth, her.skirt];
+    expect(new Set(named)).toEqual(new Set(her.layers.map(l => l.id)));
+    const frames = manifest.atlases[her.atlas].frames;
+    for (const { id } of her.layers) for (const { suffix } of POSES) expect(frames[`${id}/${suffix}`], `${id}/${suffix}`).toBeDefined();
+  });
+
+  it('every dyed piece is dyed in her cut too, with the same target', () => {
+    const { layers } = manifest.actors.gladiator.dyes;
+    const dyed = Object.entries(her.pieces).filter(([id]) => layers[id]);
+    expect(dyed.map(([id]) => id)).toEqual(Object.keys(her.pieces));
+    for (const [id, mine] of dyed) expect(layers[mine]?.target, mine).toBe(layers[id].target);
+    // Her early pieces take his early pieces' colour tables.
+    for (const id of EARLY) expect(layers[her.pieces[id]].colors, id).toEqual(layers[id].colors);
+    // Her tier pieces were painted with his ink keys: the shipped table and details give every pixel of every frame the role
+    // its marker ink has, so each dye recolours her piece by the same table as his.
+    const details: Record<string, Record<string, number[]>> = JSON.parse(readFileSync(join(PUBLIC, manifest.actors.gladiator.dyes.details), 'utf8'));
+    const roles = new Map(Object.entries(MARKERS).map(([role, ink]) => [ink, role]));
+    const hex = (c: Uint8Array, i: number) => '#' + [c[i], c[i + 1], c[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('');
+    const wrong: string[] = [];
+    let dyedPixels = 0;
+    for (const { layer } of ARMOR) for (const { suffix } of POSES) {
+      const name = `her-${layer}/${suffix}`, own = hers.get(name)!.canvas, ink = marked().get(name)!, table = layers[`her-${layer}`].colors;
+      const exceptions: string[] = [];
+      for (const [role, offsets] of Object.entries(details[name] ?? {})) for (const i of offsets) exceptions[i] = role;
+      for (let i = 0; i < 4096; i += 1) if (own.data[i * 4 + 3]) {
+        const role = exceptions[i] ?? table[hex(own.data, i * 4)] ?? 'keep', expected = roles.get(ink.get(i % 64, Math.floor(i / 64))!) ?? 'keep';
+        if (role !== expected) wrong.push(`${name} ${i}: ${role}, marker ${expected}`);
+        if (expected !== 'keep') dyedPixels += 1;
+      }
+    }
+    expect(wrong.slice(0, 10)).toEqual([]);
+    expect(dyedPixels).toBeGreaterThan(0);
+    // Her base, skirt and hair take the player's tints, never a dye.
+    for (const id of [her.base.body, her.base.cloth, her.skirt, ...Object.values(her.helmHair)]) expect(layers, id).not.toHaveProperty(id);
   }, 30_000);
 });

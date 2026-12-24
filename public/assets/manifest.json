@@ -1199,6 +1199,13 @@
    "width": 1536,
    "height": 1552,
    "kind": "backdrop"
+  },
+  "her": {
+   "image": "actors/her.4cf3e7c6c7.png",
+   "data": "actors/her.json",
+   "width": 3072,
+   "height": 3072,
+   "kind": "actor"
   }
  },
  "animations": {
@@ -15484,6 +15491,335 @@
        "#bd3429": "b",
        "#b67b1d": "k"
       }
+     },
+     "her-armor-light": {
+      "target": "armor",
+      "colors": {
+       "#c47d3e": "h",
+       "#93552a": "m",
+       "#5f3519": "d",
+       "#472813": "k",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "her-armor-heavy": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "her-head-hood": {
+      "target": "armor",
+      "colors": {
+       "#c47d3e": "h",
+       "#93552a": "m",
+       "#5f3519": "d",
+       "#472813": "k"
+      }
+     },
+     "her-head-helmet": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k"
+      }
+     },
+     "her-head-helmet-crest": {
+      "target": "armor",
+      "colors": {
+       "#ffffff": "a",
+       "#d4d4d8": "b",
+       "#a1a1aa": "c",
+       "#71717a": "f"
+      }
+     },
+     "her-gear-silt-hood": {
+      "target": "armor",
+      "colors": {
+       "#6fd8cf": "a",
+       "#22a39d": "b",
+       "#16716f": "c",
+       "#cc9d58": "t",
+       "#f4e8cb": "h",
+       "#c47d3e": "m",
+       "#a27a41": "n",
+       "#93552a": "d",
+       "#0d4747": "f",
+       "#5f3519": "k"
+      }
+     },
+     "her-gear-ford-coat": {
+      "target": "armor",
+      "colors": {
+       "#93552a": "d",
+       "#0d4747": "f",
+       "#c47d3e": "m",
+       "#16716f": "c",
+       "#22a39d": "b",
+       "#6fd8cf": "a",
+       "#a27a41": "n",
+       "#cc9d58": "t",
+       "#5f3519": "k"
+      }
+     },
+     "her-gear-reedwalk-boots": {
+      "target": "armor",
+      "colors": {
+       "#cc9d58": "t",
+       "#a27a41": "n",
+       "#93552a": "d",
+       "#c47d3e": "m",
+       "#5f3519": "k",
+       "#22a39d": "b",
+       "#16716f": "c"
+      }
+     },
+     "her-gear-cistern-helm": {
+      "target": "armor",
+      "colors": {
+       "#6fd8cf": "a",
+       "#22a39d": "b",
+       "#16716f": "c",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#f2b43d": "t",
+       "#4f5d69": "d",
+       "#4b4b55": "k",
+       "#b67b1d": "n"
+      }
+     },
+     "her-gear-sluiceplate": {
+      "target": "armor",
+      "colors": {
+       "#0d4747": "f",
+       "#16716f": "c",
+       "#22a39d": "b",
+       "#6fd8cf": "a",
+       "#4f5d69": "d",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#4b4b55": "k",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#f4e8cb": "y"
+      }
+     },
+     "her-gear-mooring-boots": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "m",
+       "#4f5d69": "d",
+       "#eef4f7": "h",
+       "#4b4b55": "k",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "her-gear-kiln-hood": {
+      "target": "armor",
+      "colors": {
+       "#bd3429": "c",
+       "#ffcb42": "a",
+       "#ef6450": "b",
+       "#4e1313": "f",
+       "#c47d3e": "m",
+       "#5f3519": "d",
+       "#f5dba4": "h",
+       "#472813": "k",
+       "#ff8b21": "t",
+       "#81201c": "n"
+      }
+     },
+     "her-gear-cinderweave-coat": {
+      "target": "armor",
+      "colors": {
+       "#ef6450": "b",
+       "#5f3519": "d",
+       "#4e1313": "f",
+       "#bd3429": "c",
+       "#c47d3e": "m",
+       "#472813": "k",
+       "#81201c": "n",
+       "#ff8b21": "t",
+       "#ffcb42": "a"
+      }
+     },
+     "her-gear-cinderstep-boots": {
+      "target": "armor",
+      "colors": {
+       "#ff8b21": "t",
+       "#81201c": "n",
+       "#5f3519": "d",
+       "#c47d3e": "m",
+       "#472813": "k",
+       "#ef6450": "b",
+       "#bd3429": "c"
+      }
+     },
+     "her-gear-bellows-helm": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "h",
+       "#4f5d69": "m",
+       "#4b4b55": "d",
+       "#2e2433": "k",
+       "#c47d3e": "t",
+       "#5f3519": "n"
+      }
+     },
+     "her-gear-ashvault-plate": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "h",
+       "#4b4b55": "d",
+       "#2e2433": "k",
+       "#4f5d69": "m",
+       "#c47d3e": "t",
+       "#4e1313": "f",
+       "#d9471c": "c",
+       "#5f3519": "n",
+       "#ff8b21": "b",
+       "#fff4b5": "a"
+      }
+     },
+     "her-gear-rivet-boots": {
+      "target": "armor",
+      "colors": {
+       "#4f5d69": "m",
+       "#4b4b55": "d",
+       "#bccad3": "h",
+       "#d9471c": "c",
+       "#2e2433": "k",
+       "#c47d3e": "t",
+       "#5f3519": "n"
+      }
+     },
+     "her-gear-ridge-hood": {
+      "target": "armor",
+      "colors": {
+       "#f5f8fc": "h",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#d2dce9": "m",
+       "#226fab": "c",
+       "#8394a1": "d",
+       "#0d4747": "f",
+       "#4f5d69": "k"
+      }
+     },
+     "her-gear-windbreak-coat": {
+      "target": "armor",
+      "colors": {
+       "#f5f8fc": "h",
+       "#8edcf4": "t",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#8394a1": "d",
+       "#d2dce9": "m",
+       "#0d4747": "f",
+       "#4f5d69": "k"
+      }
+     },
+     "her-gear-ridgewalk-boots": {
+      "target": "armor",
+      "colors": {
+       "#8edcf4": "t",
+       "#226fab": "n",
+       "#8394a1": "d",
+       "#d2dce9": "m",
+       "#4f5d69": "k",
+       "#f5f8fc": "y"
+      }
+     },
+     "her-gear-skychain-helm": {
+      "target": "armor",
+      "colors": {
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#4f5d69": "d",
+       "#8394a1": "t",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#4b4b55": "k"
+      }
+     },
+     "her-gear-chainward-plate": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#4f5d69": "d",
+       "#bccad3": "m",
+       "#4b4b55": "k",
+       "#8394a1": "t",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#0d4747": "f",
+       "#8edcf4": "a"
+      }
+     },
+     "her-gear-chainstep-boots": {
+      "target": "armor",
+      "colors": {
+       "#4f5d69": "d",
+       "#bccad3": "m",
+       "#eef4f7": "h",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#4b4b55": "k",
+       "#8394a1": "t"
+      }
+     },
+     "her-gear-sunbreak-helm": {
+      "target": "armor",
+      "colors": {
+       "#bd3429": "b",
+       "#ef6450": "a",
+       "#81201c": "c",
+       "#ffffff": "y",
+       "#fff4b5": "h",
+       "#f5f8fc": "t",
+       "#b67b1d": "k",
+       "#bccad3": "n"
+      }
+     },
+     "her-gear-summit-plate": {
+      "target": "armor",
+      "colors": {
+       "#fff4b5": "h",
+       "#ffffff": "y",
+       "#ffe48f": "m",
+       "#f2b43d": "d",
+       "#bccad3": "n",
+       "#b67b1d": "k",
+       "#f5f8fc": "t",
+       "#4e1313": "f",
+       "#bd3429": "b",
+       "#81201c": "c",
+       "#ef6450": "a"
+      }
+     },
+     "her-gear-crest-boots": {
+      "target": "armor",
+      "colors": {
+       "#ffe48f": "m",
+       "#ffffff": "y",
+       "#fff4b5": "h",
+       "#f2b43d": "d",
+       "#f5f8fc": "t",
+       "#bccad3": "n",
+       "#b67b1d": "k"
+      }
      }
     },
     "details": "ui/dye-details.json",
@@ -15534,6 +15870,152 @@
      "layer": "skin-yule-night-watch-head",
      "hidesHair": true
     }
+   },
+   "her": {
+    "atlas": "her",
+    "layers": [
+     {
+      "id": "her-body",
+      "tint": "skin"
+     },
+     {
+      "id": "her-cloth",
+      "tint": "cloth"
+     },
+     {
+      "id": "her-skirt",
+      "tint": "cloth"
+     },
+     {
+      "id": "her-helm-hair",
+      "tint": "hair"
+     },
+     {
+      "id": "her-helm-hair-long",
+      "tint": "hair"
+     },
+     {
+      "id": "her-helm-hair-ponytail",
+      "tint": "hair"
+     },
+     {
+      "id": "her-armor-light"
+     },
+     {
+      "id": "her-armor-heavy"
+     },
+     {
+      "id": "her-head-hood"
+     },
+     {
+      "id": "her-head-helmet"
+     },
+     {
+      "id": "her-head-helmet-crest",
+      "tint": "cloth"
+     },
+     {
+      "id": "her-gear-silt-hood"
+     },
+     {
+      "id": "her-gear-ford-coat"
+     },
+     {
+      "id": "her-gear-reedwalk-boots"
+     },
+     {
+      "id": "her-gear-cistern-helm"
+     },
+     {
+      "id": "her-gear-sluiceplate"
+     },
+     {
+      "id": "her-gear-mooring-boots"
+     },
+     {
+      "id": "her-gear-kiln-hood"
+     },
+     {
+      "id": "her-gear-cinderweave-coat"
+     },
+     {
+      "id": "her-gear-cinderstep-boots"
+     },
+     {
+      "id": "her-gear-bellows-helm"
+     },
+     {
+      "id": "her-gear-ashvault-plate"
+     },
+     {
+      "id": "her-gear-rivet-boots"
+     },
+     {
+      "id": "her-gear-ridge-hood"
+     },
+     {
+      "id": "her-gear-windbreak-coat"
+     },
+     {
+      "id": "her-gear-ridgewalk-boots"
+     },
+     {
+      "id": "her-gear-skychain-helm"
+     },
+     {
+      "id": "her-gear-chainward-plate"
+     },
+     {
+      "id": "her-gear-chainstep-boots"
+     },
+     {
+      "id": "her-gear-sunbreak-helm"
+     },
+     {
+      "id": "her-gear-summit-plate"
+     },
+     {
+      "id": "her-gear-crest-boots"
+     }
+    ],
+    "pieces": {
+     "armor-light": "her-armor-light",
+     "armor-heavy": "her-armor-heavy",
+     "head-hood": "her-head-hood",
+     "head-helmet": "her-head-helmet",
+     "head-helmet-crest": "her-head-helmet-crest",
+     "gear-silt-hood": "her-gear-silt-hood",
+     "gear-ford-coat": "her-gear-ford-coat",
+     "gear-reedwalk-boots": "her-gear-reedwalk-boots",
+     "gear-cistern-helm": "her-gear-cistern-helm",
+     "gear-sluiceplate": "her-gear-sluiceplate",
+     "gear-mooring-boots": "her-gear-mooring-boots",
+     "gear-kiln-hood": "her-gear-kiln-hood",
+     "gear-cinderweave-coat": "her-gear-cinderweave-coat",
+     "gear-cinderstep-boots": "her-gear-cinderstep-boots",
+     "gear-bellows-helm": "her-gear-bellows-helm",
+     "gear-ashvault-plate": "her-gear-ashvault-plate",
+     "gear-rivet-boots": "her-gear-rivet-boots",
+     "gear-ridge-hood": "her-gear-ridge-hood",
+     "gear-windbreak-coat": "her-gear-windbreak-coat",
+     "gear-ridgewalk-boots": "her-gear-ridgewalk-boots",
+     "gear-skychain-helm": "her-gear-skychain-helm",
+     "gear-chainward-plate": "her-gear-chainward-plate",
+     "gear-chainstep-boots": "her-gear-chainstep-boots",
+     "gear-sunbreak-helm": "her-gear-sunbreak-helm",
+     "gear-summit-plate": "her-gear-summit-plate",
+     "gear-crest-boots": "her-gear-crest-boots"
+    },
+    "helmHair": {
+     "hair": "her-helm-hair",
+     "hair-long": "her-helm-hair-long",
+     "hair-ponytail": "her-helm-hair-ponytail"
+    },
+    "base": {
+     "body": "her-body",
+     "cloth": "her-cloth"
+    },
+    "skirt": "her-skirt"
    },
    "animations": {
     "idle": {
@@ -19951,6 +20433,66 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
+   "file": "actors/her.4cf3e7c6c7.png",
+   "sha256": "4cf3e7c6c7504f724b0cb81c9dc4116fc59bec1ec175d49c4f2c0db3d8cf7c5e",
+   "bytes": 483838,
+   "source": "generated",
+   "generator": "assets/source/generators/her-armor.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/gear-armor.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/gear.mjs",
+    "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/her-rig.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/poses.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/rig.mjs",
+    "assets/source/generators/skins.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/pixel-context.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "actors/her.json",
+   "sha256": "ec870b01118f3a373275109a35839b875e664f328e3f0891c85daafbd2a6c6fc",
+   "bytes": 548629,
+   "source": "generated",
+   "generator": "assets/source/generators/her-armor.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/gear-armor.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/gear.mjs",
+    "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/her-rig.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/poses.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/rig.mjs",
+    "assets/source/generators/skins.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/pixel-context.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
    "file": "actors/npcs.7e743ff82c.png",
    "sha256": "7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80",
    "bytes": 67807,
@@ -21953,8 +22495,8 @@
   },
   {
    "file": "ui/dye-details.json",
-   "sha256": "d6aef80cab25fa6e490328618724eb10083b364d76c0f660b90500f66ff28a04",
-   "bytes": 211303,
+   "sha256": "25d8ea0d86d198bbef69509fc56635a91e420d6676aa5cff46c891798a87c453",
+   "bytes": 300517,
    "source": "generated",
    "generator": "assets/source/generators/dyes.mjs",
    "inputs": [
@@ -21964,6 +22506,8 @@
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gear.mjs",
     "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/her-armor.mjs",
+    "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",

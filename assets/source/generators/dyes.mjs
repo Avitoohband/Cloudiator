@@ -80,13 +80,16 @@ const generic = {
 
 // Paint the tier gear a second time, substituting eleven unique marker inks
 // that never occur in fixed details. Never ship this pass or alter the originals.
-const markers = channels(['dusk1', 'dusk2', 'dusk3', 'dusk4', 'dusk5', 'dusk6', 'dusk7', 'dusk8', 'dusk9', 'dusk10', 'hall1']);
-export const MATERIAL_PAINTERS = Object.fromEntries(Object.entries({ ...gearPainters(markers), ...costumeShields(markers) })
+export const MARKERS = channels(['dusk1', 'dusk2', 'dusk3', 'dusk4', 'dusk5', 'dusk6', 'dusk7', 'dusk8', 'dusk9', 'dusk10', 'hall1']);
+export const MATERIAL_PAINTERS = Object.fromEntries(Object.entries({ ...gearPainters(MARKERS), ...costumeShields(MARKERS) })
   .map(([layer, painter]) => ['material-' + layer, painter]));
 
 // A given source RGB usually has one meaning per layer. Store only exceptions
 // (e.g. fixed gold studs among dyeable gold plates) as frame-local pixel offsets.
-export function buildDyes(frames, materialFrames) {
+// `pieces` (2.0.8) maps a shared layer to her cut of it: her cut of a dyed piece is dyed for the same target, a tier piece
+// through its own marker pass (its frames and its `material-` frames are among `frames` and `materialFrames`), an early
+// piece by the shared piece's colour table.
+export function buildDyes(frames, materialFrames, pieces = {}) {
   const layers = {};
   const details = {};
   for (const [id, map] of Object.entries(generic)) {
@@ -94,9 +97,10 @@ export function buildDyes(frames, materialFrames) {
     layers[id] = { target: id.startsWith('weapon-') ? 'weapon' : 'armor', colors };
   }
   const index = new Map(materialFrames.map(f => [f.name, f.canvas]));
-  const roles = new Map(Object.entries(markers).map(([role, ink]) => [ink, role]));
+  const roles = new Map(Object.entries(MARKERS).map(([role, ink]) => [ink, role]));
   for (const id of GENERIC_HANDS) layers['costume-' + id] = layers[id];
-  for (const { layer, slot } of [...Object.values(GEAR.templates), ...COSTUME_SHIELDS]) {
+  /** One layer's colour table from its marker pass; pixels that differ from the table go into `details`. */
+  function markerColors(layer) {
     const counts = new Map(), pixels = [];
     for (const { name, canvas } of frames) {
       if (!name.startsWith(layer + '/')) continue;
@@ -123,7 +127,16 @@ export function buildDyes(frames, materialFrames) {
       const exceptions = details[name] ??= {};
       (exceptions[role] ??= []).push(i);
     }
-    layers[layer] = { target: slot === 'weapon' ? 'weapon' : 'armor', colors };
+    return colors;
+  }
+  const marked = [...Object.values(GEAR.templates), ...COSTUME_SHIELDS];
+  for (const { layer, slot } of marked) {
+    layers[layer] = { target: slot === 'weapon' ? 'weapon' : 'armor', colors: markerColors(layer) };
+  }
+  const tier = new Set(marked.map(({ layer }) => layer));
+  for (const [shared, layer] of Object.entries(pieces)) {
+    if (!layers[shared]) continue;
+    layers[layer] = tier.has(shared) ? { target: layers[shared].target, colors: markerColors(layer) } : layers[shared];
   }
   return {
     art: { palettes: dyes, packs, layers, details: 'ui/dye-details.json',

@@ -12,10 +12,16 @@ const g = manifest.actors.gladiator;
 const { dyes, weaponSkins: skins, skinEquipment: eyes } = g;
 const details: Record<string, Record<string, number[]>> = JSON.parse(
   readFileSync(join(__dirname, '../../public/assets', dyes.details), 'utf8'));
+// Her cut (2.0.8): her own pieces on her own sheet.
+const { her } = g;
 const body = sheet(g.atlas), gear = sheet(g.gear.atlas), extra = sheet(eyes.atlas), icons = sheet('icons');
+let herPage: ReturnType<typeof sheet> | undefined;
+const hers = () => (herPage ??= sheet(her.atlas));
 const templates = Object.values(g.gear.templates);
 const weapons = Object.values(skins.items);
 const suffixes = Object.keys(body.frames).filter(n => n.startsWith('body/')).map(n => n.slice(5)).sort();
+/** The sheet that holds a layer's frames. */
+const pageOf = (layer: string) => layer.startsWith('her-') ? hers() : layer.startsWith('gear-') ? gear : extra.frames[layer + '/idle/se/0'] ? extra : body;
 
 function cell(page: ReturnType<typeof sheet>, name: string, dye?: string) {
   const canvas = new PixelCanvas(64, 64);
@@ -81,17 +87,20 @@ it('keeps independent dye targets and 11 distinct results for each regular, tier
     'head-helmet-crest', 'accent']) if (layer) targets.set(layer, layer.startsWith('weapon-') ? 'weapon' : 'armor');
   for (const item of templates) targets.set(item.layer, item.hands ? 'weapon' : 'armor');
   for (const [base, layer] of Object.entries(eyes.replacements)) targets.set(layer, targets.get(base)!);
-  expect(targets.size).toBe(67);
+  // Her cut of each dyed piece is dyed for the same target.
+  const herDyed = Object.entries(her.pieces).filter(([shared]) => targets.has(shared));
+  expect(herDyed).toHaveLength(26);
+  for (const [shared, layer] of herDyed) targets.set(layer, targets.get(shared)!);
+  expect(targets.size).toBe(67 + herDyed.length);
   expect(Object.keys(dyes.layers).sort()).toEqual([...targets.keys()].sort());
   for (const [layer, { target }] of Object.entries(dyes.layers)) {
     expect(target, layer).toBe(targets.get(layer));
     const name = layer + '/idle/se/0';
-    const page = layer.startsWith('gear-') ? gear : extra.frames[name] ? extra : body;
-    const looks = new Set(Object.keys(dyes.palettes).map(id => Buffer.from(cell(page, name, id).data).toString('hex')));
+    const looks = new Set(Object.keys(dyes.palettes).map(id => Buffer.from(cell(pageOf(layer), name, id).data).toString('hex')));
     expect(looks.size, layer).toBe(11);
   }
   for (const [name, exceptions] of Object.entries(details)) {
-    const pixels = (name.startsWith('gear-') ? gear : extra).pixels(name);
+    const pixels = (name.startsWith('her-') ? hers() : name.startsWith('gear-') ? gear : extra).pixels(name);
     const seen = new Set<number>();
     for (const [role, offsets] of Object.entries(exceptions)) {
       expect(['keep', ...Object.keys(dyes.palettes.gold.colors)]).toContain(role);
@@ -106,16 +115,24 @@ it('keeps independent dye targets and 11 distinct results for each regular, tier
 it('pins every dyed frame including studs, trim and other same-colour exceptions', () => {
   // Gold gives each of the eleven materials a distinct RGB value.
   expect(new Set(Object.values(dyes.palettes.gold.colors)).size).toBe(11);
-  const hash = createHash('sha256');
-  for (const layer of Object.keys(dyes.layers).sort()) {
-    const page = layer.startsWith('gear-') ? gear : extra.frames[layer + '/idle/se/0'] ? extra : body;
-    for (const suffix of suffixes) {
-      const name = layer + '/' + suffix;
-      expect(page.frames[name], name).toBeDefined();
-      hash.update(name).update(cell(page, name, 'gold').data);
+  // His dyed looks keep their pin (they do not change by one pixel); her frames have a pin of their own.
+  const pin = (layers: string[]) => {
+    const hash = createHash('sha256');
+    for (const layer of layers) {
+      const page = pageOf(layer);
+      for (const suffix of suffixes) {
+        const name = layer + '/' + suffix;
+        expect(page.frames[name], name).toBeDefined();
+        hash.update(name).update(cell(page, name, 'gold').data);
+      }
     }
-  }
-  expect(hash.digest('hex')).toBe('6265ee7b1a3d5beed58891c0b245eafd5ab91ae8ca3bee3b35b89f292688175e');
+    return hash.digest('hex');
+  };
+  const layers = Object.keys(dyes.layers).sort();
+  const herLayers = layers.filter(layer => layer.startsWith('her-'));
+  expect(herLayers).toHaveLength(26);
+  expect(pin(layers.filter(layer => !layer.startsWith('her-')))).toBe('6265ee7b1a3d5beed58891c0b245eafd5ab91ae8ca3bee3b35b89f292688175e');
+  expect(pin(herLayers)).toBe('657c86f6e9cd4b94c9747b83827d4dfd3609020f5f9c2774fa3d740da4d91816');
 });
 
 it('matches every original and dyed tier weapon and shield to the approved idle pixels', () => {

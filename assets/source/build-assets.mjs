@@ -13,7 +13,8 @@ import { decodePng, encodePng } from './tools/png.mjs';
 import { PALETTE } from './tools/palette.mjs';
 import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
 import { GEAR, GEAR_PAINTERS } from './generators/gear.mjs';
-import { BOOT_PAINTERS, MATERIAL_PAINTERS, buildDyes, renderDyeIcons } from './generators/dyes.mjs';
+import { BOOT_PAINTERS, MARKERS, MATERIAL_PAINTERS, buildDyes, renderDyeIcons } from './generators/dyes.mjs';
+import { HER_LAYERS, renderHerFrames } from './generators/her-armor.mjs';
 import { SKIN_EQUIPMENT, SKIN_EQUIPMENT_PAINTERS } from './generators/skin-equipment.mjs';
 import { WEAPON_SKINS, WEAPON_SKIN_PAINTERS, renderWeaponSkinIcons } from './generators/weapon-skins.mjs';
 import { FITTING_ROOM, renderFittingRoom } from './generators/fitting-room.mjs';
@@ -121,11 +122,24 @@ const gladiator = renderGladiator({ ...GEAR_PAINTERS, ...cosmetics, ...MATERIAL_
 const selectFrames = painters => gladiator.gearFrames.filter(f => Object.hasOwn(painters, f.name.split('/')[0]));
 const gearFrames = selectFrames(GEAR_PAINTERS);
 const cosmeticFrames = selectFrames(cosmetics);
-const dyes = buildDyes([...gearFrames, ...cosmeticFrames], selectFrames(MATERIAL_PAINTERS));
+// Her cut (2.0.8): her 32 layers, each piece keyed by the shared layer it stands in for and her hair under a helmet by the
+// hair layer it follows. Her sheet is packed after every other sheet; her pieces go through the dye pass as his do.
+const herFrames = renderHerFrames();
+const herMaterialFrames = renderHerFrames(MARKERS).map(f => ({ ...f, name: 'material-' + f.name }));
+const her = {
+  atlas: 'her',
+  layers: HER_LAYERS.map(({ id, tint }) => (tint ? { id, tint } : { id })),
+  pieces: Object.fromEntries(HER_LAYERS.filter(l => ['head', 'body', 'feet'].includes(l.slot)).map(l => [l.shared, l.id])),
+  helmHair: Object.fromEntries(HER_LAYERS.filter(l => l.slot === 'hair').map(l => [l.id.replace('her-helm-', ''), l.id])),
+  base: { body: 'her-body', cloth: 'her-cloth' },
+  skirt: 'her-skirt',
+};
+const dyes = buildDyes([...gearFrames, ...cosmeticFrames, ...herFrames], [...selectFrames(MATERIAL_PAINTERS), ...herMaterialFrames], her.pieces);
 const RIG = [src('generators/rig.mjs'), src('generators/poses.mjs'), src('generators/outfits.mjs')];
 const gearSources = ['pve30', 'gladiator', 'skins', 'gear-armor', 'gear-hands', 'gear-inks'].map(name => src(`generators/${name}.mjs`));
 const dyeSources = [...RIG, ...gearSources, src('generators/gear.mjs')];
-emitJson(dyes.art.details, dyes.details, src('generators/dyes.mjs'), [...dyeSources, src('generators/skin-equipment.mjs')]);
+const HER_ARMOR = src('generators/her-armor.mjs'), HER_RIG = src('generators/her-rig.mjs');
+emitJson(dyes.art.details, dyes.details, src('generators/dyes.mjs'), [...dyeSources, src('generators/skin-equipment.mjs'), HER_ARMOR, HER_RIG]);
 addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 48 }, [...RIG, src('generators/skins.mjs')]);
 Object.assign(animations, gladiator.animations);
 const npcs = renderNpcs();
@@ -304,6 +318,10 @@ const roomFrames = [...homes.frames, ...houseSkins.frames].sort((a, b) => b.canv
 addAtlas(homes.art.atlas, 'homes/room.png', roomFrames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 1536 },
   [src('generators/props.mjs'), RAID_ART_SOURCE, ...houseSources]);
 
+// ----------------------------------------------------------------- her sheet (2.0.8)
+// 32 layers x 71 frames on a 48-column grid: 3072 x 3072, untrimmed, loaded only when a woman in armor is drawn.
+addAtlas(her.atlas, 'actors/her.png', actorFrames(herFrames), 'actor', HER_ARMOR, { columns: 48, padding: 0 }, [...dyeSources, HER_RIG]);
+
 // ----------------------------------------------------------------- manifest
 const actionMap = (prefix, actions, ne) => Object.fromEntries(actions.map(a => [a, {
   se: `${prefix}/${a}/se`, ...(ne.includes(a) ? { ne: `${prefix}/${a}/ne` } : {}),
@@ -356,6 +374,7 @@ const manifest = {
       dyes: dyes.art,
       skinLayers: COSTUME_LAYERS,
       skinHeads: SKIN_HEADS,
+      her,
       animations: actionMap('gladiator', [...REQUIRED_ACTIONS, ...Object.values(ATTACK_VARIANTS)], ['idle', 'walk']),
       attackVariants: ATTACK_VARIANTS,
       walk: { tilesPerSecond: WALK_TILES_PER_SECOND },

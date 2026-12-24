@@ -10,6 +10,8 @@ import type { OwnerState } from '@contracts/reads';
 import { PET_NAMES, type PetId } from '@domain/pets';
 import { keepsAttempt } from '@/lib/api/command-attempt';
 import type { SeasonPass } from '@/lib/api/season-pass';
+import { scroller } from '../paging/scroller';
+import { menuZoom } from '../shell/menu-zoom';
 import { AtlasIcon, PetSprite, petLoopFor } from '../shops/ShopArt';
 import type { ShopTab } from '../supporter/shop-tabs';
 import { useReducedMotion } from './LookPreview';
@@ -87,10 +89,14 @@ export function PetEditor({ owner, send, refresh, openShop, openPass, preview = 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // After Wear, Try it on or Wearing on a card: the focus goes to the pet's heading (its new name read out), and the panel scrolls into view.
+  // Only the menu's body scrolls: `scrollIntoView` also scrolled the dialog, moving the whole menu window up (2.0.8 Task 11).
   useEffect(() => {
     if (shown === 0) return;
     heading.current?.focus({ preventScroll: true });
-    panel.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    const section = panel.current, body = section && scroller(section);
+    if (!body) return;
+    const gap = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+    body.scrollTo?.({ top: body.scrollTop + (section.getBoundingClientRect().top - body.getBoundingClientRect().top) / menuZoom(body) - gap, behavior: 'smooth' });
   }, [shown]);
   // An owner read drops the drafts the server now has; the player's other typing stays (whichever answer comes first).
   if (seen !== owner) {

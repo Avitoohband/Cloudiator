@@ -335,6 +335,49 @@ test.describe('Supporter shop › Pets: the cats, the owl and the coats', () => 
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------
+// Patch 2.0.8 Task 11: Wear and Try it on show a pet in the editor above the cards. Only the menu's own body scrolls to it: scrolling the
+// dialog too moved the whole window up and left a band under its footer (seen at 1280 x 720 with a 1.5 scale).
+test.describe('My gladiator › Cosmetics › Pets, on a short desktop window', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses development-only routed owner reads and commands.');
+  test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
+
+  test('pressing a pet card button keeps the menu in place', async ({ page, context }, info) => {
+    test.skip(info.project.name === 'mobile', 'The desktop menu window.');
+    const flow = await supporterFlow(context, { owned: ['camp-dog', 'ember-hound'] });
+    flow.owner.looks!.pet = 'camp-dog'; flow.publish();
+    await petServer(context, flow);
+    await page.goto('/game/'); await campReady(page);
+    const editor = await openPets(page), dialog = page.locator('[data-menu-surface="gladiator"]');
+    const body = dialog.getByTestId('menu-body'), shown = editor.locator('section').first();
+    /** Where the dialog, its header and its footer stand, and every scroll outside the menu's body. */
+    const frame = () => dialog.evaluate(panel => {
+      const top = (el: Element) => Math.round(el.getBoundingClientRect().top), bottom = (el: Element) => Math.round(el.getBoundingClientRect().bottom);
+      const outside: number[] = [];
+      for (let node: Element | null = panel; node; node = node.parentElement) outside.push(node.scrollTop);
+      return { dialog: top(panel), header: top(panel.querySelector('[data-testid="menu-title"]')!), footer: bottom(panel.querySelector('[data-menu-footer]')!),
+        under: bottom(panel) - bottom(panel.querySelector('[data-menu-footer]')!), outside };
+    });
+    /** How far the shown pet's panel starts below the top of the menu's body (CSS px). */
+    const below = () => shown.evaluate(el => el.getBoundingClientRect().top - el.closest('[data-testid="menu-body"]')!.getBoundingClientRect().top);
+
+    for (const name of ['Wear, Ember hound', 'Try it on, Owl']) {
+      // The cards are in view and the shown pet's panel starts above the menu's body.
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const button = editor.getByRole('button', { name, exact: true });
+      await button.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+      const before = await frame();
+      expect(await below(), name).toBeLessThan(0);
+      await button.click();
+      // The editor is still scrolled into view, inside the menu: its top comes to rest just below the top of the menu's body.
+      await expect.poll(below, { message: name }).toBeGreaterThanOrEqual(0);
+      await expect.poll(below, { message: name }).toBeLessThan(40);
+      let last = NaN;
+      await expect.poll(async () => { const at = await below(), rest = at === last; last = at; return rest; }, { intervals: [200] }).toBe(true);
+      expect(await frame(), name).toEqual(before);
+    }
+  });
+});
+
 // Patch 2.0.7 Task 10: every animal in camp is somebody's pet (approved mockup logs/pets-20261222/pet-mockup.html, screen 2). A camp
 // with Talia's winged cat Mochi, Dara's tabby cat Pepper staying in camp while Dara is out on the Woodland Path, Noor's owl with words
 // a bubble must keep apart (Review Focus 4) and Vale's ember hound whose words cannot be read; signed in, Aster wears a camp dog.

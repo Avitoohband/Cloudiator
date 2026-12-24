@@ -1446,7 +1446,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const actors = world?.actors ?? [];
       if (!pets.size && !actors.some(actor => actor.looks?.pet)) return;
       const ownId = deps.focusId?.() ?? null;
-      const placed = (id: string) => { const v = views.get(id); return !!v && placements.has(id) && !v.walk?.remove; };
+      // An owner walking out to the gate is still in camp (2.0.8 Task 11): its view stays until the walk ends, with the placement it
+      // last had, though the layout no longer places it.
+      const placed = (id: string) => !!views.get(id)?.placement;
       const occupiedPets: TilePoint[] = [];
       const box = this.cameras.main.worldView;
       for (const drawn of campPets(actors, placed, ownId)) {
@@ -1458,7 +1460,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           pose = petStayPose(routine, map, now, reducedMotion);
           offsetMs = routine.periodMs;
         } else {
-          const v = views.get(id)!, placement = placements.get(id)!;
+          const v = views.get(id)!, placement = v.placement!;
           // A stroller's pet trails it along the leg it walks, at its pace (2.0.6).
           const leg = !v.walk && v.stroll && v.action === 'walk' ? npcWalkAt(v.stroll.routine, map, now, STROLL_TILES_PER_SECOND) : null;
           const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);

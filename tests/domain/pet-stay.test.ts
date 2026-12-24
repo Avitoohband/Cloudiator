@@ -1,6 +1,6 @@
 // Patch 2.0.7 Task 10 (spec "In camp"; Avi: "pets in the camp should disappear, the only pets are those players owns"): the pets a camp
 // draws, and where a pet that stayed in camp while its owner is out strolls, by the campfire and the tents, the same for every viewer.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PublicActor } from '@contracts/reads';
 import type { PetId } from '@domain/pets';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
@@ -8,6 +8,8 @@ import { keepClearTiles, npcPostTiles, planNpcPosition } from '@/game/npcs';
 import type { Placement } from '@/game/actors';
 import { CAMP_PET_CAP, campPets, petStayPose, petStayRoutine, petStays, stayingSlot } from '@/game/pet-stay';
 import { petPose } from '@/game/pets';
+import { createSceneBridge } from '@/game/bridge';
+import { createCampScene } from '@/game/camp-scene';
 import { withOwnerLooks } from '@/features/character/looks';
 import { ownerLooksOf } from '@/lib/api/looks';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
@@ -245,5 +247,87 @@ describe('the pets a camp draws (2.0.7)', () => {
     // Resting at home is not a trip: the owner's own choices show.
     const resting = { ...world, actors: [{ ...world.actors[0], resting: true }, ...world.actors.slice(1)] };
     expect(withOwnerLooks(resting, owl)!.actors[0].looks).toEqual({ banner: null, pet: 'owl' });
+  });
+});
+
+/**
+ * Phaser stand-in for the scene's own `applyWorld` and `tick`: every game object takes any call and answers 0 where a number is read.
+ * Only the drawn positions matter here, and the scene's `debug()` reports those from its own state.
+ */
+function stub(known: Record<string, unknown> = {}): any {
+  const made = new Map<PropertyKey, unknown>(Object.entries(known));
+  const self: any = new Proxy(function () {}, {
+    get: (_t, p) => {
+      if (p === Symbol.toPrimitive) return () => 0;
+      if (p === Symbol.iterator || p === 'then') return undefined;
+      if (!made.has(p)) made.set(p, stub());
+      return made.get(p);
+    },
+    set: (_t, p, value) => { made.set(p, value); return true; },
+    apply: () => self,
+    construct: () => self,
+  });
+  return self;
+}
+
+/** A camp scene on the stand-in, with a clock the test moves; `frame` draws one frame at `ms` after the start. */
+function liveCamp(actors: readonly PublicActor[]) {
+  let now = slot * SLOT_MS + 60_000;
+  const start = now;
+  const P = { Scene: class { constructor(_config: unknown) {} }, Loader: { Events: {} }, Geom: { Rectangle: Object.assign(class {}, { Contains: () => false }) } };
+  const world = { ...worldFixture, slotIndex: slot, actors: [...actors] };
+  const { scene, handle } = createCampScene(P as unknown as typeof import('phaser'), { manifest, atlasData: {}, assetBase: '/assets/', world,
+    bridge: createSceneBridge(), now: () => now, onReady() {}, onError() {} });
+  const sprite = () => stub({ texture: stub({ key: 'pets' }), frame: stub({ name: 'frame' }) });
+  const cam = stub({ zoom: 1, width: 1280, height: 720, worldView: { x: -1e6, y: -1e6, width: 2e6, height: 2e6, right: 1e6, bottom: 1e6 } });
+  Object.assign(scene, { add: stub({ sprite }), cameras: { main: cam }, textures: stub({ exists: () => true }), input: stub(), game: stub(), load: stub(), cache: stub(),
+    // The fox reads its tree's pixels off a canvas; no part of this.
+    updateFox() {} });
+  const live = scene as unknown as { applyWorld(next: unknown): void; tick(now: number, delta: number): void };
+  live.applyWorld(world);
+  return {
+    world,
+    frame(ms: number) { now = start + ms; live.tick(now, 16); return handle.debug(); },
+    next(next: readonly PublicActor[]) { live.applyWorld({ ...world, actors: [...next] }); },
+    dispose: () => handle.dispose(),
+  };
+}
+
+describe('a pet whose owner sets off (2.0.8 Task 11)', () => {
+  it('a pet walks beside its owner to the gate', () => {
+    const home = [actor(1, 'training', pet('winged-cat')), actor(2, 'training', pet('tabby-cat', { petInCamp: true }))];
+    const trip = { activityId: 'trip', activityStatus: 'active' as const, startsAtMs: slot * SLOT_MS, endsAtMs: (slot + 1) * SLOT_MS };
+    const [along, stays] = [id(1), id(2)];
+    // The camp asks only whether the page is hidden.
+    vi.stubGlobal('document', { hidden: false });
+    const scene = liveCamp(home);
+    const at = (state: ReturnType<typeof scene.frame>, owner: string) => ({
+      owner: state.actors.find(a => a.id === owner), pet: state.pets.find(p => p.ownerId === owner),
+    });
+    expect(scene.frame(0).pets.map(p => p.ownerId).sort()).toEqual([along, stays]);
+    scene.next(home.map(a => ({ ...a, location: 'expedition:woodland' as const, ...trip })));
+
+    // While each owner's walk to the gate is drawn, its pet walks beside it, whatever it is set to do on the trip.
+    const beside = new Map([[along, 0], [stays, 0]]);
+    let state = scene.frame(0);
+    for (let ms = 0; state.actors.some(a => a.kind === 'player') && ms < 120_000; ms += 250) {
+      state = scene.frame(ms);
+      for (const owner of [along, stays]) {
+        const drawn = at(state, owner);
+        if (!drawn.owner) continue;
+        expect(drawn.owner.walking, `${owner} at ${ms}`).toBe(true);
+        expect(drawn.pet, `${owner}'s pet at ${ms}`).toMatchObject({ stays: false });
+        expect(Math.hypot(drawn.pet!.x - drawn.owner.x, drawn.pet!.y - drawn.owner.y), `${owner} at ${ms}`).toBeLessThanOrEqual(2);
+        beside.set(owner, beside.get(owner)! + 1);
+      }
+    }
+    for (const frames of beside.values()) expect(frames).toBeGreaterThan(4);
+
+    // Both owners are out: the pet that comes along went with them, and the one that stays in camp starts its stroll.
+    state = scene.frame(120_000);
+    expect(state.actors.filter(a => a.kind === 'player')).toEqual([]);
+    expect(state.pets.map(p => [p.ownerId, p.stays])).toEqual([[stays, true]]);
+    scene.dispose();
+    vi.unstubAllGlobals();
   });
 });

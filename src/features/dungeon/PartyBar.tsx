@@ -72,7 +72,7 @@ export function PartyBar({ bar, onAct, onClose }: { bar: PartyBarWords; onAct():
         </span>
         <span className={styles.awayGo}>{bar.action.label}</span>
       </button>
-      <button type="button" className={`${styles.awayClose} ${styles.partyClose}`} aria-label={bar.close} onClick={onClose}>×</button>
+      <button type="button" className={`${styles.awayClose} ${styles.partyClose}`} data-sound="close" aria-label={bar.close} onClick={onClose}>×</button>
     </div>
   );
 }

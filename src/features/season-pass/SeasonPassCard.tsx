@@ -164,7 +164,7 @@ export function SeasonPassDialog({ id, giftId, navigation, view, track, selectTr
   return <div ref={dialog} id={id} className={`${gift.panel} ${styles.panel}`} role="dialog" aria-labelledby={heading} data-daily-reward-panel="" data-season-pass-panel="">
     <div className={`${gift.head} ${styles.panelHead}`}>
       {navigation ?? <h2 id={heading}>{TEXT.pass}</h2>}
-      <button type="button" className={gift.close} aria-label="Close" data-daily-close="" onClick={onClose}>×</button>
+      <button type="button" className={gift.close} data-sound="close" aria-label="Close" data-daily-close="" onClick={onClose}>×</button>
     </div>
     <div ref={activeContent} {...(giftId ? { id: `${giftId}-content`, role: 'tabpanel', 'aria-labelledby': `${giftId}-season` } : {})} className={styles.content}
       onScroll={event => onScroll?.(event.currentTarget.scrollTop)}>

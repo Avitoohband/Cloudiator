@@ -660,8 +660,8 @@ export function MarketPanel({ reads, gateway, owner, viewer, clock, refreshOwner
         <p className="muted">{`Available gold after the purchase: ${money(Math.max(0, available - confirming.price))}.`}</p>
       </>}
       <div className={styles.actions}>
-        <button type="button" autoFocus onClick={() => { dialog.current?.close(); setConfirming(null); }}>Keep browsing</button>
-        <button type="button" className={styles.primary} aria-disabled={busy || undefined} onClick={confirmed}>Confirm purchase</button>
+        <button type="button" autoFocus onClick={() => { dialog.current?.close(); setConfirming(null); }} data-sound="cancel">Keep browsing</button>
+        <button type="button" className={styles.primary} aria-disabled={busy || undefined} data-sound={busy ? undefined : 'confirm'} onClick={confirmed}>Confirm purchase</button>
       </div>
     </dialog>}
   </div>;

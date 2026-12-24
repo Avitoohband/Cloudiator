@@ -73,11 +73,11 @@ function Stepper({ less, more, value, testId, canLess, canMore, onLess, onMore, 
   five?: { less: string; more: string; canLess: boolean; canMore: boolean; onLess(): void; onMore(): void };
 }) {
   return <span className={styles.stepper}>
-    {five && <button type="button" aria-label={five.less} aria-disabled={!five.canLess || undefined} onClick={() => { if (five.canLess) five.onLess(); }}>−5</button>}
-    <button type="button" aria-label={less} aria-disabled={!canLess || undefined} onClick={() => { if (canLess) onLess(); }}>−</button>
+    {five && <button type="button" aria-label={five.less} aria-disabled={!five.canLess || undefined} data-sound={five.canLess ? 'step-down' : undefined} onClick={() => { if (five.canLess) five.onLess(); }}>−5</button>}
+    <button type="button" aria-label={less} aria-disabled={!canLess || undefined} data-sound={canLess ? 'step-down' : undefined} onClick={() => { if (canLess) onLess(); }}>−</button>
     <output data-testid={testId}>{value}</output>
-    <button type="button" aria-label={more} aria-disabled={!canMore || undefined} onClick={() => { if (canMore) onMore(); }}>+</button>
-    {five && <button type="button" aria-label={five.more} aria-disabled={!five.canMore || undefined} onClick={() => { if (five.canMore) five.onMore(); }}>+5</button>}
+    <button type="button" aria-label={more} aria-disabled={!canMore || undefined} data-sound={canMore ? 'step-up' : undefined} onClick={() => { if (canMore) onMore(); }}>+</button>
+    {five && <button type="button" aria-label={five.more} aria-disabled={!five.canMore || undefined} data-sound={five.canMore ? 'step-up' : undefined} onClick={() => { if (five.canMore) five.onMore(); }}>+5</button>}
   </span>;
 }
 
@@ -258,7 +258,7 @@ export function PracticeDialog({ owner, setup, context = 'arena', onContext, onC
     onClose={() => { if (!dialog.current?.open) closeRef.current(); }}>
     <header className={styles.head}>
       <h2 id={titleId} ref={heading} tabIndex={-1}><span aria-hidden="true">⚔</span> Practice fight</h2>
-      <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close" onClick={onClose}>×</button>
     </header>
     <p id={introId} className={styles.intro}>
       Test your build against a training dummy you set up. <b>Free:</b> no stamina, no schedule slot, no rating. <b>Nothing is saved.</b>
@@ -266,7 +266,7 @@ export function PracticeDialog({ owner, setup, context = 'arena', onContext, onC
     <div className={styles.body} data-practice-body="">{body}</div>
     <footer className={styles.foot} data-testid="practice-footer">
       <p>{footerText(owner, compact, rules, context, triedBuild !== null)}</p>
-      <button type="button" onClick={onClose}>Cancel</button>
+      <button type="button" onClick={onClose} data-sound="cancel">Cancel</button>
       <button type="button" className={styles.gold} aria-disabled={!canFight || undefined} onClick={() => { if (canFight) onFight(); }}>
         <span aria-hidden="true">⚔</span> Fight
       </button>

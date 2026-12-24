@@ -86,7 +86,7 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
   const banner = looks.banner ? bannerFrames[looks.banner]?.frame : null;
   return <dialog ref={dialog} className={styles.card} aria-label={`${actor.name}, showoff card`} data-showoff=""
     onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }} onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
-    <button ref={close} type="button" className={styles.close} aria-label="Close" onClick={onClose}>×</button>
+    <button ref={close} type="button" className={styles.close} data-sound="close" aria-label="Close" onClick={onClose}>×</button>
     <p className={styles.eye}>Showoff card · {league} league</p>
     <div className={styles.layout}>
       <div className={styles.stage} aria-hidden="true">

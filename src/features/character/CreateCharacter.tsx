@@ -273,7 +273,7 @@ export function CreateCharacter({ gateway, onCreated, onDismiss, onFocusLost, ru
       <div className={styles.actions}>
         <p id={readyId} className={styles.createHint}>{allSpent ? 'Ready. You can change your build later.' : `Spend ${left} more point${left === 1 ? '' : 's'} to continue.`}</p>
         <div className={styles.buttons}>
-          <button className={styles.later} type="button" disabled={busy} onClick={close}>Not now</button>
+          <button className={styles.later} type="button" data-sound="cancel" disabled={busy} onClick={close}>Not now</button>
           <button className={styles.confirm} type="submit" disabled={!accountId || busy || !ready || !allSpent} aria-describedby={readyId}>{busy ? 'Confirming creation…' : 'Create gladiator'}</button>
         </div>
       </div>

@@ -167,6 +167,26 @@ describe('audio engine', () => {
     expect(sources).toHaveLength(1);
   });
 
+  it('fast menu sounds are spaced like the click', async () => {
+    const { context, rawContext, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, SOUND_MANIFEST, request);
+    engine.sync({ ...mix, musicMuted: true }, 'camp', true);
+    for (const id of ['ui-tab', 'ui-open', 'ui-click', 'ui-step-up', 'potion'] as const) engine.preload(id);
+    await flushLoads();
+    engine.play('ui-tab');
+    rawContext.currentTime = 0.05;
+    engine.play('ui-open');
+    engine.play('ui-click');
+    engine.play('ui-step-up');
+    expect(sources).toHaveLength(1);
+    // Effects that are not menu sounds keep their own time.
+    engine.play('potion');
+    expect(sources).toHaveLength(2);
+    rawContext.currentTime = 0.09;
+    engine.play('ui-open');
+    expect(sources).toHaveLength(3);
+  });
+
   it('cancels in-flight effect loads when leaving a scene', async () => {
     const { context, request, sources } = fakeAudio();
     const engine = createAudioEngine(context, { ...configured, 'dungeon-music': { ...configured['dungeon-music'], file: null } }, request);

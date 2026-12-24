@@ -87,10 +87,10 @@ export function FriendProfileActions({ player, gateway, openRequests, openBlocke
       <p id={description}>{BLOCK_DESCRIPTION}</p>
       {error}
       <div className={styles.actions}>
-        <button type="button" disabled={mutation.busy} onClick={() => mutation.send({
+        <button type="button" data-sound="confirm" disabled={mutation.busy} onClick={() => mutation.send({
           kind: 'block-player', targetGladiatorId: player.gladiatorId,
         }, openBlocked)}>Block player</button>
-        <button type="button" autoFocus disabled={mutation.busy} onClick={dismiss}>Cancel</button>
+        <button type="button" autoFocus disabled={mutation.busy} data-sound="cancel" onClick={dismiss}>Cancel</button>
         {retry}
       </div>
     </dialog>}

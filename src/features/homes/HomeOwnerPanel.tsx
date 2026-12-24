@@ -229,7 +229,7 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
   const shown = data.placements.find(entry => entry.spot === spot);
   const buildChoice = choice?.kind === 'build' ? choice : null;
   const preview = buildChoice?.quote;
-  const cancel = <button type="button" className={styles.button} disabled={busy} onClick={() => dismissChoice()}>Cancel</button>;
+  const cancel = <button type="button" data-sound="cancel" className={styles.button} disabled={busy} onClick={() => dismissChoice()}>Cancel</button>;
   const action = (label: string, input: HomeCommandInput, disabled = false) =>
     <button type="button" className={styles.button + ' ' + styles.primary} disabled={busy || disabled} onClick={() => void perform(input)}>
       {busy ? (input.kind === 'build-home' ? 'Building…' : 'Saving…') : label}
@@ -280,7 +280,7 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
           {buildChoice.expectedTier === 0 ? <><p>Free · 2 trophy spots</p><p>Your lodge opens right away.</p></> :
             <><div className={styles.quote}><span>{preview.spots} trophy spots</span><span>{preview.gold} gold</span></div><p>Your trophies stay where they are.</p></>}
           {data.gold < preview.gold && <p>You need {preview.gold - data.gold} more gold.</p>}
-          <div className={styles.buttons}>{cancel}
+          <div className={styles.buttons} data-sound="confirm">{cancel}
             {buildChoice.expectedTier === 0 ? action('Build lodge', { kind: 'build-home', expectedTier: 0, quoteRevision: preview.quoteRevision }) :
               action('Upgrade for ' + preview.gold + ' gold',
                 { kind: 'upgrade-home', expectedTier: buildChoice.expectedTier, quoteRevision: preview.quoteRevision }, data.gold < preview.gold)}
@@ -315,7 +315,7 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
           {choice?.kind === 'trophy' && choice.edit.action !== 'put-away' ? <section className={styles.section}>
             <h3 tabIndex={-1} data-home-choice>{HOME_TROPHY_TEXT[choice.edit.trophyId].name}</h3>
             {shown && choice.edit.action === 'place' && <p>Put away {HOME_TROPHY_TEXT[shown.trophyId].name} and place {HOME_TROPHY_TEXT[choice.edit.trophyId].name}.</p>}
-            <div className={styles.buttons}>{cancel}{action({ place: 'Place trophy', move: 'Move trophy', swap: 'Swap trophies' }[choice.edit.action],
+            <div className={styles.buttons} data-sound="confirm">{cancel}{action({ place: 'Place trophy', move: 'Move trophy', swap: 'Swap trophies' }[choice.edit.action],
               { kind: 'edit-home-trophy', expectedRevision: choice.expectedRevision, ...choice.edit })}</div>
           </section> : <section className={styles.section}>
             <h3>Choose a trophy</h3><TrophyList data={data} spot={spot} view={id => openCloseUp('trophies', item => item.trophyId === id)} pick={trophy => {
@@ -327,13 +327,13 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
         </>}
         {data.tier > 0 && tab === 'Guests' && (choice?.kind === 'close' ? <section className={styles.section}>
           <h3 tabIndex={-1} data-home-choice>Close your home to guests?</h3><p>All open invitations will end.</p>
-          <div className={styles.buttons}>{cancel}{action('Close home to guests', { kind: 'set-home-invitations', enabled: false })}</div>
+          <div className={styles.buttons} data-sound="confirm">{cancel}{action('Close home to guests', { kind: 'set-home-invitations', enabled: false })}</div>
         </section> : choice?.kind === 'revoke' ? <section className={styles.section}>
           <h3 tabIndex={-1} data-home-choice>End {choice.invite.name}’s invitation?</h3>
-          <div className={styles.buttons}>{cancel}{action('End invite', { kind: 'revoke-home-invite', inviteId: choice.invite.id })}</div>
+          <div className={styles.buttons} data-sound="confirm">{cancel}{action('End invite', { kind: 'revoke-home-invite', inviteId: choice.invite.id })}</div>
         </section> : choice?.kind === 'invite' ? <section className={styles.section}>
           <h3 tabIndex={-1} data-home-choice>Invite {choice.player.name} to visit?</h3><p>They can visit for 48 hours.</p>
-          <div className={styles.buttons}>{cancel}{action('Send invitation', { kind: 'send-home-invite', targetGladiatorId: choice.player.gladiatorId })}</div>
+          <div className={styles.buttons} data-sound="confirm">{cancel}{action('Send invitation', { kind: 'send-home-invite', targetGladiatorId: choice.player.gladiatorId })}</div>
         </section> : !data.invitationsEnabled ? <section className={styles.section}>
           <h3>Private home</h3><p>Only you can open your home.</p>{action('Allow invitations', { kind: 'set-home-invitations', enabled: true })}
         </section> : <>

@@ -48,7 +48,7 @@ export function AwayButton({ state, onOpen, onClose }: {
         </span>
         <span className={styles.awayGo}><span aria-hidden="true">{glyph} </span>{label.join(' ')}</span>
       </button>
-      {closable && <button type="button" className={styles.awayClose} aria-label="Dismiss" onClick={() => onClose(state.activityId)}>×</button>}
+      {closable && <button type="button" className={styles.awayClose} data-sound="close" aria-label="Dismiss" onClick={() => onClose(state.activityId)}>×</button>}
     </div>
   );
 }

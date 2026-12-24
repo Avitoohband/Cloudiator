@@ -451,6 +451,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   // section and gives the focus to the outcome (`useOutcomeFocus`), as do the trades.
   const locked = busy || run !== null;
   const busyProps = locked ? { 'aria-disabled': true as const } : {};
+  /** For a press the server's answer sounds (wear, take off, sell, salvage, discard): no menu sound on top, and refused while locked. */
+  const ownSound = locked ? busyProps : { 'data-sound': 'none' };
   /** Keep a gear outcome reachable if the item is no longer shown in the detail card. */
   const place = where === 'trade' || where === 'sale' || where === 'buyback' || where === 'forge' || where === 'picked' || selected?.items.some(item => item.id === where) ? where : 'gear';
   shownPlace.current = place;
@@ -464,7 +466,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       <button type="button" className={styles.linkButton} onClick={openBuyBack}>Open Buy back</button>
     </div> : <p ref={outcome} role="status" tabIndex={-1} {...target}>{message}</p>)}
     {error && <p ref={outcome} role="alert" tabIndex={-1} {...target}>{error}</p>}
-    {retry && <button disabled={busy} onClick={() => { if (attempt.current) void send(attempt.current, undefined, where); }}>Retry request</button>}
+    {retry && <button disabled={busy} data-sound={attemptCue.current ? 'none' : undefined} onClick={() => { if (attempt.current) void send(attempt.current, undefined, where); }}>Retry request</button>}
   </>;
   /**
    * The held outcome at `at`: the same lines, unseen and out of reach, keeping their room until the new outcome comes. Each copy has its
@@ -716,9 +718,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       </div>
       {/* The card's one main action, in gold: Wear (Undo, Wearing), Drink for a stamina potion, Open the Forge for salvage. */}
       {state && <div className={`item-actions ${styles.actions}`}>
-        {state === 'queued' && slot ? <button type="button" className="primary-button" disabled={preview} {...busyProps} aria-label={`Undo wearing ${wearName}`} aria-describedby={preview ? previewNote : undefined} onClick={() => undoItem(item, slot)}>Undo</button>
+        {state === 'queued' && slot ? <button type="button" className="primary-button" disabled={preview} {...ownSound} aria-label={`Undo wearing ${wearName}`} aria-describedby={preview ? previewNote : undefined} onClick={() => undoItem(item, slot)}>Undo</button>
           : state === 'wearing' ? <button type="button" className="primary-button" disabled aria-label={`Wearing ${wearName}`}>Wearing</button>
-            : <button type="button" className="primary-button" disabled={preview || blocked !== null} {...busyProps} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
+            : <button type="button" className="primary-button" disabled={preview || blocked !== null} {...ownSound} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
               aria-describedby={[blocked ? blockedId : '', preview ? previewNote : ''].filter(Boolean).join(' ') || undefined} onClick={() => wearItem(item, count - 1)}>Wear</button>}
       </div>}
       {item.catalogId === 'stamina-potion' && <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clockMode} busy={locked} drink={() => void send({ kind: 'drink-stamina-potion' }, undefined, item.id)} />}
@@ -726,16 +728,16 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         <button type="button" className="primary-button" onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}
       {showQuantity && <div className={styles.qtyRow}>
         <span className={styles.how}>How many</span>
-        <button type="button" className={styles.step} aria-label={`One fewer ${itemName(item)}`} disabled={heldForFight} aria-disabled={locked || quantity <= 1 || undefined} onClick={() => stepQuantity(-1)}>−</button>
+        <button type="button" className={styles.step} aria-label={`One fewer ${itemName(item)}`} disabled={heldForFight} aria-disabled={locked || quantity <= 1 || undefined} data-sound={locked || quantity <= 1 ? undefined : 'step-down'} onClick={() => stepQuantity(-1)}>−</button>
         <input type="number" min="1" max={quantityMax} step="1" value={quantity || ''} readOnly={locked} disabled={heldForFight || undefined} aria-label={quantityName}
           aria-describedby={setAside ? setAsideId : undefined} onChange={event => setQuantity(Number(event.target.value))} />
-        <button type="button" className={styles.step} aria-label={`One more ${itemName(item)}`} disabled={heldForFight} aria-disabled={locked || quantity >= quantityMax || undefined} onClick={() => stepQuantity(1)}>+</button>
+        <button type="button" className={styles.step} aria-label={`One more ${itemName(item)}`} disabled={heldForFight} aria-disabled={locked || quantity >= quantityMax || undefined} data-sound={locked || quantity >= quantityMax ? undefined : 'step-up'} onClick={() => stepQuantity(1)}>+</button>
         <span className={styles.of}>of {quantityMax}</span>
         <button type="button" className={styles.max} disabled={heldForFight} {...busyProps} onClick={() => { if (!locked) setQuantity(quantityMax); }}>Max</button>
       </div>}
       {/* Sell sells at once (Buy back returns it); Salvage and Discard ask first. A button the item never has is left out. */}
       <div className={styles.sellRow}>
-        <button type="button" className={`${styles.rowButton} ${styles.rowSell}`} disabled={sellDisabled} {...busyProps} aria-label={material ? 'Sell' : sellLabel}
+        <button type="button" className={`${styles.rowButton} ${styles.rowSell}`} disabled={sellDisabled} {...ownSound} aria-label={material ? 'Sell' : sellLabel}
           aria-describedby={material ? (heldForFight ? setAsideId : undefined) : listedNote ? (state === 'listed' ? blockedId : listingId) : heldReason ? heldId : undefined}
           onClick={() => { if (material) void send({ kind: 'sell-item', itemId: item.id, quantity }); else void sellTile(tile, quantity); }}>
           <span>{here ? 'Selling…' : `Sell${many}`}</span>{sellGold && <small>{sellGold}</small>}</button>
@@ -864,7 +866,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       </div>
       <section ref={phoneCard.sheetRef} id={detailsId} aria-label="Item details" className={styles.details}
         onKeyDown={phoneCard.onKeyDown}>
-        {phoneCard.phone && choosable && <button type="button" className={styles.closeCard} aria-label={looksOn ? 'Close look card' : 'Close item card'} onClick={() => phoneCard.close()}>×</button>}
+        {phoneCard.phone && choosable && <button type="button" className={styles.closeCard} data-sound="close" aria-label={looksOn ? 'Close look card' : 'Close item card'} onClick={() => phoneCard.close()}>×</button>}
         {confirmation === 'stale' && <p ref={staleDiscardNotice} role="alert" tabIndex={-1}>Your inventory changed. Review the updated inventory before discarding.</p>}
         {salvageConfirmation === 'stale' && <p ref={staleSalvageNotice} role="alert" tabIndex={-1}>Your inventory changed. Review the updated inventory before salvaging.</p>}
         {/* A discard's or a material sale's line shows in the card while it lies over the grid (a phone), else at the section's end. */}
@@ -898,7 +900,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       {preview && <p id={previewNote} className="muted">Gear changes are unavailable in this preview.</p>}
       {changed.length > 0 && <div className="gear-pending">
         <p>{pendingNote(effective)}{keepsOtherChanges(owner) && ' Cancel changes puts the gear back; your other queued build changes stay.'}</p>
-        <button type="button" disabled={preview} {...busyProps} aria-describedby={preview ? previewNote : undefined} onClick={cancelGear}>Cancel changes</button>
+        <button type="button" disabled={preview} {...ownSound} aria-describedby={preview ? previewNote : undefined} onClick={cancelGear}>Cancel changes</button>
       </div>}
       {place === 'gear' && outcomes}
       {heldAt('gear')}
@@ -935,8 +937,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       if (!dialog.current?.open) setConfirmation(current => current === 'stale' ? current : null);
     }}>
       <h2 id="discard-heading">Confirm discard</h2><p>Discard {discardRequest?.quantity} × {confirmingItem ? itemName(confirmingItem) : ''}? This gives no gold or renown.</p>
-      <button autoFocus onClick={() => { dialog.current?.close(); setConfirmation(null); }}>Keep item</button>
-      <button {...busyProps} disabled={!canConfirmDiscard} onClick={() => {
+      <button autoFocus onClick={() => { dialog.current?.close(); setConfirmation(null); }} data-sound="cancel">Keep item</button>
+      <button {...ownSound} disabled={!canConfirmDiscard} onClick={() => {
         if (sending.current || !discardRequest || !canConfirmDiscard) return;
         dialog.current?.close();
         setConfirmation(null);
@@ -949,8 +951,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       <h2 id={`${panelId}-salvage-heading`}>{salvageHeading(salvagingItem ? itemName(salvagingItem) : '', salvageCount)}</h2>
       <p>{salvagingItem && yieldAmount !== null ? (salvageCount > 1 ? salvageSeveralBody(salvageCount, yieldAmount, salvagingItem.tier, upgradeRefund(salvagingItem))
         : salvageBody(itemName(salvagingItem), yieldAmount, salvagingItem.tier, upgradeRefund(salvagingItem))) : ''}</p>
-      <button type="button" autoFocus onClick={() => { salvageDialog.current?.close(); setSalvageConfirmation(null); }}>{salvageCount > 1 ? 'Keep items' : 'Keep item'}</button>
-      <button type="button" className={styles.drinkButton} {...busyProps} disabled={!canConfirmSalvage} onClick={() => {
+      <button type="button" autoFocus onClick={() => { salvageDialog.current?.close(); setSalvageConfirmation(null); }} data-sound="cancel">{salvageCount > 1 ? 'Keep items' : 'Keep item'}</button>
+      <button type="button" className={styles.drinkButton} {...ownSound} disabled={!canConfirmSalvage} onClick={() => {
         if (sending.current || !salvageRequest || !canConfirmSalvage) return;
         salvageDialog.current?.close(); setSalvageConfirmation(null);
         // A stack's box salvages its pieces as it sells them, its outcome above the card; a single piece's Salvage, one piece.
@@ -967,8 +969,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         <h2 id={`${panelId}-pick-heading`}>{pickedHeading(confirmingPicks.kind, totals.count, confirmingPicks.kind === 'sell' ? totals.gold : totals.salvage)}</h2>
         <ul className={styles.pickNames}>{pickedNames(pieces).map(line => <li key={line}>{line}</li>)}</ul>
         {confirmingPicks.kind === 'salvage' && <p>{PICKED_SALVAGE_NOTE}</p>}
-        <button type="button" autoFocus onClick={() => { pickDialog.current?.close(); setPickConfirm(null); }}>Keep items</button>
-        <button type="button" className={confirmingPicks.kind === 'sell' ? 'primary-button' : styles.drinkButton} {...busyProps} disabled={!canConfirmPicks} onClick={() => {
+        <button type="button" autoFocus onClick={() => { pickDialog.current?.close(); setPickConfirm(null); }} data-sound="cancel">Keep items</button>
+        <button type="button" className={confirmingPicks.kind === 'sell' ? 'primary-button' : styles.drinkButton} {...ownSound} disabled={!canConfirmPicks} onClick={() => {
           if (sending.current || sellLock.current || !canConfirmPicks) return;
           // The pieces confirmed, in the order a run sends them (each stack from its end, `pickedRun`).
           const kind = confirmingPicks.kind, list = pickedRun(owner, picked);

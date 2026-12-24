@@ -27,7 +27,7 @@ export function FriendSparScene({ replay, readLooks, onClose }: { replay: Friend
   return <dialog ref={dialog} className={shell.scene} aria-label={FRIENDLY_SPAR}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className={shell.sceneTop}>
-      <button ref={back} type="button" className={shell.sceneBack} data-scene-back="" data-sound-click="" onClick={onClose}>← Friends</button>
+      <button ref={back} type="button" className={shell.sceneBack} data-scene-back="" data-sound-click="" data-sound="cancel" onClick={onClose}>← Friends</button>
       <SoundSpeaker className={shell.sceneSpeaker} />
     </div>
     <div className={shell.sceneBody}>

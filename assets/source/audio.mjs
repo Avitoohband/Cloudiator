@@ -111,4 +111,70 @@ export const audioSources = {
     mixedFrom: ['RPG Sound Pack/inventory/cloth.wav', 'RPG Sound Pack/inventory/wood-small.wav'],
     sha256: '4ee97339e6561fcdf7890834dbd421c8e20422bdd6b8482726abdac83c758f04',
   },
+  // 2.0.8 Task 14 (Avi heard the sample page and approved it on 24 Dec): a sound for each kind of menu control, each made only from the
+  // pack's recordings; the button keeps `ui-click`. The bytes are used as approved and never encoded again.
+  'ui-tab': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/bottle.wav',
+    edits: 'Trim 0.105 to 0.185 s (one glassy tap); fade in 3 ms, out 45 ms; gain to the loudness target.',
+    sha256: 'b3f56c305688f0edb11ac6147ad39b6098f25203dfa5785375b88d07886924ce',
+  },
+  'ui-switch-on': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/interface/interface1.wav',
+    mixedFrom: ['RPG Sound Pack/interface/interface1.wav'],
+    edits: 'A = 0 to 0.13 s, 30 ms fade out. Two copies: A at speed 1.0 (first 70 ms) at 0 ms, then A at speed 1.5 (85 ms) at 75 ms; each tick 1 ms fade in, 30 ms fade out; gain to the loudness target.',
+    sha256: 'c85606073f1900ad36fdfaeac05830222ef42fe11eae0e9c0c70668ce8bedc62',
+  },
+  'ui-switch-off': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/interface/interface1.wav',
+    mixedFrom: ['RPG Sound Pack/interface/interface1.wav'],
+    edits: 'As switch on, order swapped: two copies, speed 1.5 (70 ms) at 0 ms, then speed 1.0 (110 ms) at 75 ms; gain to the loudness target.',
+    sha256: 'faede8c3bb34ef51e90cb17109c91bd5a16095517c4318f738fed22b95bad2f4',
+  },
+  'ui-open': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/battle/magic1.wav',
+    edits: 'Trim 0.06 to 0.70 s, speed glides 0.9 to 1.7 over 0.30 s; fade in 120 ms, out 70 ms; gain to the loudness target.',
+    sha256: 'e545b8530d4960fd8297b37e9d18dde7a8402b138f0ae2f24c618b4210490e3e',
+  },
+  'ui-close': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/battle/magic1.wav',
+    edits: 'The open sound (before loudness gain) reversed, then fade in 12 ms, out 90 ms; gain to the loudness target.',
+    sha256: '287bde2a05fa21b490564f41588c215f7d7583b6ea9e7bc4501f76704c1ba1d3',
+  },
+  'ui-confirm': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/metal-ringing.wav',
+    mixedFrom: ['RPG Sound Pack/inventory/metal-ringing.wav'],
+    edits: 'Trim 0.01 to 0.30 s. Two copies: speed 0.5, 90 ms, level 0.8, fades 2/30 ms; then at 80 ms speed 0.75, 160 ms, fades 2/110 ms; gain to the loudness target.',
+    sha256: '75a56f5530b8bc436d511d80b0d62433747250d6b4c9f2097f22e87811875bcc',
+  },
+  'ui-cancel': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/interface/interface1.wav',
+    edits: 'Trim 0 to 0.17 s, speed 0.72; fade in 1 ms, out 50 ms; gain to the loudness target.',
+    sha256: '2b9f953529677e3ba8e62696aaaa6d0b6b7261f5822c95efe6639327ff0f9214',
+  },
+  'ui-step-up': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/metal-small2.wav',
+    edits: 'Trim 0 to 0.07 s, speed 1.0, keep 45 ms; fades 1/25 ms; 3 LU quieter than the others; gain to the loudness target.',
+    sha256: 'c04db92e077ed4e368e2e145c4d96910c5468092ce361a115c3d3afdce9ab297',
+  },
+  'ui-step-down': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/inventory/metal-small2.wav',
+    edits: 'Trim 0 to 0.07 s, speed 0.72, keep 55 ms; fades 1/30 ms; 3 LU quieter than the others; gain to the loudness target.',
+    sha256: 'e3275dfb0b774ba74c116812d676ee699c7653b39e9f6cdbf08b65d830f9a60e',
+  },
+  'ui-refused': {
+    ...pack,
+    sourceFile: 'RPG Sound Pack/interface/interface1.wav',
+    mixedFrom: ['RPG Sound Pack/interface/interface1.wav'],
+    edits: 'A = 0 to 0.13 s, 30 ms fade out. Two copies at speed 0.55: 85 ms at 0 ms, then 125 ms at 95 ms at level 0.8; fades 1/30 ms; 1 LU quieter than the others; gain to the loudness target.',
+    sha256: '7b6d0e4ef397a68f1c55d3aacf585574b22de8a3398639e45ba15365de95110f',
+  },
 };

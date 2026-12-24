@@ -1346,15 +1346,15 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           {/* The saved look's status line. The live region is always there (hidden while empty), so the text, when it arrives, is announced. */}
           <div className={savedLook ? styles.signInNotice : styles.sr}>
             <p role="status" data-testid="look-saved">{savedLook ?? ''}</p>
-            {savedLook && <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setLookSaved(null)}>×</button>}
+            {savedLook && <button type="button" className={styles.dismiss} aria-label="Dismiss" data-sound="close" onClick={() => setLookSaved(null)}>×</button>}
           </div>
           <div className={skinRefunded ? styles.signInNotice : styles.sr}>
             <p role="status">{skinRefunded ? 'Skin refunded. Your normal look is back.' : ''}</p>
-            {skinRefunded && <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setSkinRefundNotice(null)}>×</button>}
+            {skinRefunded && <button type="button" className={styles.dismiss} aria-label="Dismiss" data-sound="close" onClick={() => setSkinRefundNotice(null)}>×</button>}
           </div>
           {signInNotice && <div className={styles.signInNotice} role="status">
             <p>{SIGN_IN_MESSAGES[signInNotice]}</p>
-            <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setSignInNotice(null)}>×</button>
+            <button type="button" className={styles.dismiss} aria-label="Dismiss" data-sound="close" onClick={() => setSignInNotice(null)}>×</button>
           </div>}
         </div>
       </div>

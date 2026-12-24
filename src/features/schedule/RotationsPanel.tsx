@@ -569,9 +569,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
         : 'Until then, today stays on the Regular schedule. Your Regular schedule is kept for later.'}</p>
       <p>Slots changed in Day plans and bookings stay as they are.</p>
       <div className={styles.row}>
-        <button type="button" className="primary-button" aria-disabled={busy || undefined} onClick={() => void submit({ kind: 'set-rotation-enabled',
+        <button type="button" className="primary-button" aria-disabled={busy || undefined} data-sound={busy ? undefined : 'confirm'} onClick={() => void submit({ kind: 'set-rotation-enabled',
           intent: regular ? 'pause' : 'restart', expectedVersion: asked.version, effectiveSlot: asked.effectiveSlot })}>{regular ? 'Use Regular schedule' : 'Use rotation'}</button>
-        <button type="button" className="outline-button" disabled={busy} onClick={closeConfirm}>Cancel</button>
+        <button type="button" className="outline-button" disabled={busy} onClick={closeConfirm} data-sound="cancel">Cancel</button>
       </div>
     </div>;
   }
@@ -739,7 +739,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
                 : <button type="button" className="primary-button" disabled={!pickerChoiceAllowed} onClick={() => chooseActivity()}>Use activity</button>}
               {dayPicker && picker.pinned && <button type="button" className="outline-button" disabled={retryingSlot ? retryingSlot.choice !== null : !pickerAllowed} aria-disabled={busy || undefined}
                 onClick={() => saveSlot(null)}>{clearLabel(picker.rotationDay)}</button>}
-              <button type="button" className="outline-button" disabled={busy} onClick={closePicker}>Cancel</button>
+              <button type="button" className="outline-button" disabled={busy} onClick={closePicker} data-sound="cancel">Cancel</button>
             </div></PanelFooter>
           </> : tab === 'days' ? calendar && calendarPanel(calendar)
           : selected ? <>
@@ -760,7 +760,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
               {draft ? <>
                 <button type="button" className="primary-button" aria-disabled={busy || undefined} onClick={() => void submit({ kind: 'save-rotation', days: draft.days,
                   expectedVersion: draft.version, effectiveSlot: draft.effectiveSlot }, draft.keep)}>Save rotation</button>
-                <button type="button" className="outline-button" disabled={busy} onClick={() => { setDraft(null); resetAttempt(); restore.current = restoreDraft.current; restoreOpener(); }}>Cancel</button>
+                <button type="button" className="outline-button" disabled={busy} data-sound="cancel" onClick={() => { setDraft(null); resetAttempt(); restore.current = restoreDraft.current; restoreOpener(); }}>Cancel</button>
               </> : <button id={`${panelId}-edit-rotation`} type="button" className={plan.inUse === 'regular' && !plan.next ? 'outline-button' : 'primary-button'} disabled={busy}
                 onClick={event => openDraft(true, event.currentTarget)}>Edit rotation</button>}
             </div></PanelFooter>

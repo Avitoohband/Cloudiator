@@ -38,7 +38,7 @@ export function MenuChooser({ menus, open, onChoose, onShop, zoom, onClose }: {
   // Named and linked to their menus as the edge rail's buttons are (the Shop opens Inventory and shops).
   const entry = (id: MenuId | 'shop', label: string, act: () => void) => (
     <button key={id} type="button" className={styles.chooserEntry} aria-label={label} aria-controls={`menu-${id === 'shop' ? 'inventory' : id}`}
-      data-menu-icon={id} aria-current={id === open ? 'page' : undefined} data-sound-click="" onClick={() => { finish(); act(); }}>
+      data-menu-icon={id} aria-current={id === open ? 'page' : undefined} data-sound-click="" data-sound="open" onClick={() => { finish(); act(); }}>
       <MenuIcon id={id} size={27} /><span>{label}</span>
     </button>
   );
@@ -50,7 +50,7 @@ export function MenuChooser({ menus, open, onChoose, onShop, zoom, onClose }: {
       <div className={styles.chooserBox}>
         <div className={styles.chooserHead}>
           <p className={styles.chooserTitle}>Camp menus</p>
-          <button type="button" className={styles.close} aria-label="Close" onClick={finish}>×</button>
+          <button type="button" className={styles.close} data-sound="close" aria-label="Close" onClick={finish}>×</button>
         </div>
         <nav className={styles.chooserMenus} aria-label="Game menus" data-testid="menu-rail" data-revealed="true">
           {menus.filter(menu => menu.id !== 'settings').flatMap(menu => menu.id === 'inventory' && onShop

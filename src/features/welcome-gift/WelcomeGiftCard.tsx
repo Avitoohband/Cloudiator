@@ -37,7 +37,7 @@ export function WelcomeGiftCard({ name, state, failed, stillBusy, onClaim, onLat
         <h2 id={titleId}>Welcome to the camp, {name}!</h2>
         <p className={styles.sub}>A starter pack for your first days. It goes straight to your bag.</p>
       </div>
-      <button type="button" className={styles.close} aria-label="Close" disabled={busy} onClick={onClose}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close" disabled={busy} onClick={onClose}>×</button>
     </div>
     <div className={styles.body}>
       <ul className={styles.items} aria-label="In the gift">
@@ -55,7 +55,7 @@ export function WelcomeGiftCard({ name, state, failed, stillBusy, onClaim, onLat
         {bag
           ? <button ref={primary} type="button" className={styles.primary} onClick={onOpenBag}>Open bag</button>
           : <button ref={primary} type="button" className={styles.primary} disabled={busy || waiting} onClick={onClaim}>{waiting ? 'Waiting…' : busy ? 'Claiming…' : 'Claim gift'}</button>}
-        <button ref={later} type="button" className={styles.secondary} disabled={busy} onClick={state === 'claimed' ? onClose : onLater}>
+        <button ref={later} type="button" data-sound="close" className={styles.secondary} disabled={busy} onClick={state === 'claimed' ? onClose : onLater}>
           {state === 'claimed' ? 'Close' : 'Later'}
         </button>
       </div>

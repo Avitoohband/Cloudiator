@@ -237,7 +237,7 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
     data-menu-size={menuPrefs.size} style={{ '--panel-zoom': PANEL_TEXT_ZOOM[menuPrefs.size] } as CSSProperties}>
     <header className={styles.head}>
       <h2 id={`${id}-title`}>Game Info</h2>
-      <button type="button" className={styles.close} aria-label="Close Game Info" onClick={onClose}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close Game Info" onClick={onClose}>×</button>
     </header>
     {update && <div className={styles.update} role="status">
       <p>Patch {update.number} is out</p>

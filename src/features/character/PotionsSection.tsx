@@ -110,10 +110,10 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
   return <div className={styles.potions} data-potions-section="">
     <p className={styles.intro}>Your potions in one place. Your gladiator can drink both kinds by itself.</p>
     <div className={styles.card} data-potion-card="stamina">
-      {allowance ? <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clock} busy={drinking.busy} drink={() => void drinking.drink()} compact />
+      {allowance ? <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clock} busy={drinking.busy} drink={() => void drinking.drink()} compact sounds />
         : <div className={styles.row}><PotionArt potion="stamina-potion" size={28} /><b>Stamina potion ×{stamina}</b></div>}
       {drinking.message && <p role="status">{drinking.message}</p>}{drinking.error && <p role="alert">{drinking.error}</p>}
-      {drinking.retry && <button type="button" aria-disabled={drinking.busy || undefined} onClick={() => void drinking.drink()}>Retry request</button>}
+      {drinking.retry && <button type="button" aria-disabled={drinking.busy || undefined} data-sound={drinking.busy ? undefined : 'none'} onClick={() => void drinking.drink()}>Retry request</button>}
       <label className={styles.switch}>
         <input type="checkbox" role="switch" checked={autoOn} disabled={preview} aria-disabled={switching || undefined} aria-describedby={switchHelp}
           onChange={() => { if (!switching) void toggle(); }} />

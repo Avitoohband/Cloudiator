@@ -101,7 +101,7 @@ export function SectionStrip({ sections, index, onGo }: { sections: readonly Sec
       {count > 1 && <>
         <div className={styles.turn}>
           <button type="button" className={styles.stripMove} aria-label={prev ? `Previous section: ${prev.name}` : 'Previous section'} aria-disabled={!prev}
-            onClick={back}>‹</button>
+            data-sound={prev ? 'cancel' : undefined} onClick={back}>‹</button>
           <span>{`${at + 1} / ${count}`}</span>
           <button type="button" className={styles.stripMove} aria-label={next ? `Next section: ${next.name}` : 'Next section'} aria-disabled={!next}
             onClick={forward}>›</button>
@@ -139,7 +139,7 @@ export function SectionPager({ sections, index, onGo }: { sections: readonly Sec
   return (
     <nav className={`${styles.pager} ${styles.sectionBar}`} aria-label="Section bar" data-pager="">
       <button type="button" className={styles.back} aria-label={prev ? `Previous section: ${prev.name}` : 'Previous section'} aria-disabled={!prev}
-        onClick={() => { if (prev) onGo(at - 1); }}>‹ {prev ? shown(prev) : 'Back'}</button>
+        data-sound={prev ? 'cancel' : undefined} onClick={() => { if (prev) onGo(at - 1); }}>‹ {prev ? shown(prev) : 'Back'}</button>
       <div className={styles.where}><span className={styles.label}><b>{at + 1} of {count}</b></span></div>
       <button type="button" className={styles.next} aria-label={next ? `Next section: ${next.name}` : 'Next section'} aria-disabled={!next}
         onClick={() => { if (next) onGo(at + 1); }}>{next ? shown(next) : 'Next'} ›</button>

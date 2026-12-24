@@ -143,7 +143,7 @@ export function FeedbackDialog({ actions, screen, canSeeMine, noGladiator = fals
       <p className={styles.limit}>{limitLine(left, nowMs)}</p>
       <div className={styles.actions}>
         {canSeeMine && <button type="button" className={styles.ghost} onClick={() => finish('mine')}>See my feedback</button>}
-        <button type="button" className={styles.gold} onClick={() => finish(null)}>Close</button>
+        <button type="button" className={styles.gold} onClick={() => finish(null)} data-sound="close">Close</button>
       </div>
     </> : <form onSubmit={submit} noValidate aria-busy={busy || undefined}>
       <h2 id={headingId} ref={heading} className={styles.heading} tabIndex={-1}>Send feedback</h2>
@@ -184,7 +184,7 @@ export function FeedbackDialog({ actions, screen, canSeeMine, noGladiator = fals
       <p className={left === 0 ? styles.limitZero : styles.limit}><span role="status">{limit.said}</span>{limit.wait}</p>
       {failed && <p className={styles.alert} role="alert">{failed}</p>}
       <div className={styles.actions}>
-        <button type="button" className={styles.ghost} onClick={() => { if (!sending.current) finish(null); }}>Cancel</button>
+        <button type="button" className={styles.ghost} onClick={() => { if (!sending.current) finish(null); }} data-sound="cancel">Cancel</button>
         {/* At 0 left Send stays focusable (aria-disabled), so a refused send keeps the focus; `submit` refuses it. */}
         <button type="submit" className={styles.gold} disabled={!ready && left !== 0} aria-disabled={busy || left === 0 || undefined}>Send</button>
       </div>

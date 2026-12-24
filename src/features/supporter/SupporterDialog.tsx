@@ -42,8 +42,8 @@ export function SupporterDialog({ open, title, children, id, closeLabel = 'Not n
   // replays its effects; the close event that close() queued then arrives while the dialog is open again, so it is no close.
   return <dialog id={id} ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={onClose} onKeyDown={trapTab} onClose={() => { if (open && !dialog.current?.open) onClose(); }}>
     <h2 id={heading}>{title}</h2>{children}<div className={styles.buttons}>
-      <button type="button" autoFocus onClick={onClose}>{closeLabel}</button>
-      {confirm != null && <button type="button" className={styles.primary} aria-label={confirmLabel}
+      <button type="button" autoFocus data-sound={closeLabel === 'Close' ? 'close' : 'cancel'} onClick={onClose}>{closeLabel}</button>
+      {confirm != null && <button type="button" className={styles.primary} data-sound="confirm" aria-label={confirmLabel}
         onClick={() => { dialog.current?.close(); onConfirm?.(); }}>{confirm}</button>}
     </div>
   </dialog>;

@@ -41,7 +41,7 @@ function DungeonShell() {
     <header className="topbar">
       <Link className="brand" href="/">CLOUDIATOR <span>CHRONICLES OF THE ARENA</span></Link>
       <div className="scene-top-actions">
-        <Link className="back-link" href={fixture ? '/game/?mode=fixture' : '/game/'} data-sound-click="">Back to camp</Link>
+        <Link className="back-link" data-sound="cancel" href={fixture ? '/game/?mode=fixture' : '/game/'} data-sound-click="">Back to camp</Link>
         <SoundSpeaker />
       </div>
     </header>

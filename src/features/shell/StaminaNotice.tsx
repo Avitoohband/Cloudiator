@@ -49,7 +49,7 @@ export function StaminaNotice({ kind = 'next', heading = 'Stamina', text, onOpen
           <span className={styles.staminaEyebrow}>{heading}</span>
           <p tabIndex={focusTarget ? -1 : undefined} data-focus-target={focusTarget ? '' : undefined}>{text}</p>
           {actions && <div className={styles.staminaActions}>
-            {drinking && <button type="button" className={styles.reload} aria-disabled={busy || undefined}
+            {drinking && <button type="button" className={styles.reload} aria-disabled={busy || undefined} data-sound={busy ? undefined : 'none'}
               onClick={() => { if (!busy) onDrink(); }}>Drink a stamina potion</button>}
             <button type="button" className={drinking ? styles.staminaOutline : styles.reload} onClick={onOpen}>Open schedule</button>
           </div>}
@@ -57,7 +57,7 @@ export function StaminaNotice({ kind = 'next', heading = 'Stamina', text, onOpen
           {note && <small className={styles.staminaFoot}>{note}</small>}
           {error && <small className={styles.staminaError} data-stamina-error="">{error}</small>}
         </div>
-        <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={onDismiss}>×</button>
+        <button type="button" className={styles.dismiss} data-sound="close" aria-label="Dismiss" onClick={onDismiss}>×</button>
       </>}
     </div>
   );

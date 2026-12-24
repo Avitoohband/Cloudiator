@@ -284,9 +284,9 @@ export function CodesTab() {
                 onClick={() => { setProblem(null); setConfirmId(code.id); }}>Cancel</button>}
               {state === 'active' && confirming && <div role="group" aria-label="Cancel this code" className={styles.codesConfirm}>
                 <span>Cancel this code? Players can no longer redeem it.</span>
-                <button type="button" className={styles.danger} aria-disabled={cancelling !== null || undefined} onClick={() => void cancel(code)}>Cancel code</button>
+                <button type="button" className={styles.danger} aria-disabled={cancelling !== null || undefined} data-sound={cancelling !== null ? undefined : 'confirm'} onClick={() => void cancel(code)}>Cancel code</button>
                 <button ref={keepButton} type="button" className={styles.ghost}
-                  onClick={() => { setConfirmId(null); focusAfter.current = { id: code.id, target: 'cancel' }; }}>Keep</button>
+                  data-sound="cancel" onClick={() => { setConfirmId(null); focusAfter.current = { id: code.id, target: 'cancel' }; }}>Keep</button>
               </div>}
               {problem?.id === code.id && <p role="alert" className={styles.feedbackProblem}>{problem.text}</p>}
             </li>;

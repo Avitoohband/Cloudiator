@@ -126,7 +126,7 @@ export function ChangeLookDialog({ owner, gateway, refresh, onClose, preview = f
       <div className={styles.actions}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
         <div className={styles.buttons}>
-          <button type="button" className={styles.cancel} disabled={busy} onClick={() => finish(false)}>Cancel</button>
+          <button type="button" className={styles.cancel} data-sound="cancel" disabled={busy} onClick={() => finish(false)}>Cancel</button>
           {/* Save stays focusable while the look is sent (aria-disabled; a press then does nothing): a natively disabled button would drop the focus. */}
           <button type="submit" className={styles.save} disabled={!busy && !dirty} aria-disabled={busy || undefined}>{busy ? 'Saving…' : 'Save look'}</button>
         </div>

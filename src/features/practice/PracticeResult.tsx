@@ -74,7 +74,7 @@ export function PracticeResult({ fight, back, again, change, looks: read = null 
       // Escape goes back through the history entry; the dialog stays open until the shell unmounts it.
       onCancel={event => { event.preventDefault(); backRef.current.go(); }}>
       <div className={shell.sceneTop}>
-        <button ref={backButton} type="button" className={shell.sceneBack} data-scene-back="" data-sound-click="" aria-label={`Back to ${back.label}`} onClick={() => back.go()}>
+        <button ref={backButton} type="button" className={shell.sceneBack} data-scene-back="" data-sound-click="" data-sound="cancel" aria-label={`Back to ${back.label}`} onClick={() => back.go()}>
           <span aria-hidden="true">←</span> {back.label}
         </button>
         <SoundSpeaker className={shell.sceneSpeaker} />

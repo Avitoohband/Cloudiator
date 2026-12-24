@@ -462,3 +462,119 @@ test.describe('the item card’s sounds', () => {
     expect(await heard(page)).toEqual(['sell', 'sell', 'salvage', 'salvage', 'discard', 'sell']);
   });
 });
+
+// ---- 2.0.8 Task 14: a sound for each kind of menu control -------------------------------------------------------------------------------
+// Each file is known in the page by a sum over its bytes (open and close are the same length, so a length would not tell them apart).
+const MENU_CUES = ['ui-click', 'ui-tab', 'ui-switch-on', 'ui-switch-off', 'ui-open', 'ui-close', 'ui-cancel', 'ui-step-up', 'ui-step-down', 'ui-refused', 'discard'] as const;
+type MenuCue = typeof MENU_CUES[number];
+const byteSum = (bytes: Uint8Array) => bytes.reduce((sum, byte, index) => (sum + byte * (index % 251 + 1)) % 2_147_483_647, bytes.length);
+const menuSums = Object.fromEntries(MENU_CUES.map(id => [id, byteSum(readFileSync(join('public', SOUND_MANIFEST[id].file!)))])) as Record<MenuCue, number>;
+
+test.describe('menu sounds', () => {
+  test.skip(production, 'These checks use the routed live owner (development transport only).');
+  test.beforeEach(async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    await quietArrivals(context);
+    await context.addInitScript(key => {
+      localStorage.setItem(key, JSON.stringify({ soundOn: true, musicVolume: 0, musicMuted: false, effectsVolume: 60, effectsMuted: false }));
+      const spy = window as unknown as { __heard: number[]; __decoded: number[]; __playing: number };
+      spy.__heard = []; spy.__decoded = []; spy.__playing = 0;
+      const sums = new WeakMap<AudioBuffer, number>();
+      const decode = AudioContext.prototype.decodeAudioData as (this: AudioContext, bytes: ArrayBuffer) => Promise<AudioBuffer>;
+      AudioContext.prototype.decodeAudioData = function (this: AudioContext, bytes: ArrayBuffer) {
+        const sum = new Uint8Array(bytes).reduce((total, byte, index) => (total + byte * (index % 251 + 1)) % 2_147_483_647, bytes.byteLength);
+        return decode.call(this, bytes).then(buffer => { sums.set(buffer, sum); spy.__decoded.push(sum); return buffer; });
+      } as typeof AudioContext.prototype.decodeAudioData;
+      const create = AudioContext.prototype.createBufferSource;
+      AudioContext.prototype.createBufferSource = function (this: AudioContext) {
+        const source = create.call(this);
+        const start = source.start.bind(source);
+        source.start = (...args: Parameters<AudioBufferSourceNode['start']>) => {
+          spy.__heard.push((source.buffer && sums.get(source.buffer)) ?? 0);
+          start(...args);
+          spy.__playing += 1;
+          source.addEventListener('ended', () => { spy.__playing -= 1; }, { once: true });
+        };
+        return source;
+      };
+    }, AUDIO_PREFS_KEY);
+  });
+
+  test('tabs, openers, switches, steppers and dialogs each make their own sound, and a control with its own sound only that', async ({ page, context }) => {
+    const flow = await inventoryFlow(context);
+    const boots = ['a', 'b', 'c'].map(() => ({ ...itemFixture(CATALOG_V1.items['light-boots:1:common']), id: randomUUID() }));
+    flow.state.inventory = boots;
+    flow.state.currentBuild.equipment = { weapon: null, offHand: null, head: null, body: null, feet: null };
+    await page.goto('/game/');
+    await campReady(page);
+
+    /** One pass over the controls, back where it started. `expectCue` hears what each press played. */
+    async function pass(expectCue: (act: () => Promise<unknown>, ...cues: MenuCue[]) => Promise<void>) {
+      const account = cornerChip(page).locator('[data-account-button]');
+      await expectCue(() => account.click(), 'ui-open');
+      await expectCue(() => account.click(), 'ui-close');
+
+      const settingsPanel = await openMenu(page, 'Settings');
+      // A button switch still shows its old state at the press. The phone layout has no pin switch.
+      const pin = settingsPanel.getByRole('switch', { name: 'Keep the menu open', exact: true });
+      if (await pin.count()) {
+        await expectCue(() => pin.click(), 'ui-switch-on');
+        await expectCue(() => pin.click(), 'ui-switch-off');
+      }
+      await settingsPanel.getByRole('button', { name: /^Send feedback/ }).click();
+      const feedback = page.locator('dialog[open]');
+      // A press on the label: the box hears the browser's own click, already toggled.
+      const label = feedback.getByText('Include game details', { exact: true });
+      await expectCue(() => label.click(), 'ui-switch-off');
+      await expectCue(() => label.click(), 'ui-switch-on');
+      await expectCue(() => feedback.getByRole('button', { name: 'Cancel', exact: true }).click(), 'ui-cancel');
+      await expectCue(() => closeMenu(page), 'ui-close');
+
+      const menu = await openMenu(page, 'Inventory and shops');
+      const sections = menu.getByRole('tablist', { name: 'Section tabs' });
+      await expectCue(() => sections.getByRole('tab', { name: 'Shops' }).click(), 'ui-tab');
+      // The tab already open says nothing.
+      await expectCue(() => sections.getByRole('tab', { name: 'Shops' }).click());
+      await expectCue(() => sections.getByRole('tab', { name: 'Inventory' }).click(), 'ui-tab');
+
+      const card = await selectItem(menu, boots[0].id);
+      const more = card.getByRole('button', { name: /^One more / }), fewer = card.getByRole('button', { name: /^One fewer / });
+      await expectCue(() => fewer.click({ force: true }), 'ui-refused');
+      await expectCue(() => more.click(), 'ui-step-up');
+      await expectCue(() => fewer.click(), 'ui-step-down');
+      await expectCue(() => card.getByRole('button', { name: 'Discard', exact: true }).click(), 'ui-click');
+      await expectCue(() => page.locator('dialog[open]').getByRole('button', { name: 'Keep item', exact: true }).click(), 'ui-cancel');
+      await closeItemCard(menu);
+      await closeMenu(page);
+      return menu;
+    }
+
+    // The first pass loads the sounds (an unloaded cue is dropped, never queued).
+    await pass(async act => { await act(); });
+    await page.waitForFunction(sums => sums.every(sum => (window as unknown as { __decoded: number[] }).__decoded.includes(sum)),
+      MENU_CUES.filter(id => id !== 'discard').map(id => menuSums[id]), { timeout: 20_000 });
+    const still = () => page.waitForFunction(() => (window as unknown as { __playing: number }).__playing === 0, undefined, { timeout: 20_000 });
+    const played = async () => (await page.evaluate(() => (window as unknown as { __heard: number[] }).__heard.splice(0)))
+      .map(sum => MENU_CUES.find(id => menuSums[id] === sum) ?? 'other');
+    await pass(async (act, ...cues) => {
+      await still();
+      await played();
+      await act();
+      await still();
+      expect(await played()).toEqual(cues);
+    });
+
+    // A press the server answers with a sound of its own plays only that one.
+    const menu = await openMenu(page, 'Inventory and shops');
+    const card = await selectItem(menu, boots[0].id);
+    await card.getByRole('button', { name: 'Discard', exact: true }).click();
+    await page.waitForFunction(sum => (window as unknown as { __decoded: number[] }).__decoded.includes(sum), menuSums['ui-click']);
+    await still();
+    await played();
+    // The discard cue loads at its first play; the press itself must add nothing.
+    await page.locator('dialog[open]').getByRole('button', { name: 'Confirm discard', exact: true }).click();
+    await expect.poll(() => flow.commands.filter(command => command.kind === 'discard-item').length).toBe(1);
+    await still();
+    expect((await played()).filter(cue => cue !== 'discard')).toEqual([]);
+  });
+});

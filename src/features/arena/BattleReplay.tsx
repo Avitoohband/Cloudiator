@@ -683,7 +683,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
               <button type="button" className={styles.gold} onClick={() => practice.again()}><IconText text={FIGHT_AGAIN} /></button>
               <button type="button" onClick={() => practice.change.go()}><LabelText text={practice.change.label} /></button>
             </> : endActions === 'navigation' && (next ? <button type="button" className={styles.gold} onClick={() => next.go()}><IconText text={nextLabel(next.opponent, compact)} /></button>
-              : back ? <button type="button" className={styles.gold} onClick={() => back.go()}><IconText text={`← ${back.label}`} /></button> : null)}
+              : back ? <button type="button" className={styles.gold} data-sound="cancel" onClick={() => back.go()}><IconText text={`← ${back.label}`} /></button> : null)}
           </div>
         </div>}
       </div>

@@ -431,7 +431,7 @@ export function PartyFightReplay({ gateway, fight, onBack, backLabel = 'Back', .
 }) {
   return <div className={styles.shell}>
     {onBack && <div className={styles.top}>
-      <button type="button" className={styles.button} data-sound-click="" onClick={onBack}>{backLabel}</button>
+      <button type="button" className={styles.button} data-sound-click="" data-sound="cancel" onClick={onBack}>{backLabel}</button>
       <SoundSpeaker />
     </div>}
     <LoadPartyFight key={`${fight.runId}:${fight.ordinal}`} gateway={gateway} fight={fight} {...options} />

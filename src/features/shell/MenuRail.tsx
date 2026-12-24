@@ -76,7 +76,7 @@ export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = '
 
   // Shop opens a section of Inventory and shops, not a panel of its own: it controls that panel and has no expanded state.
   const shopButton = onShop && <button key="shop" type="button" className={styles.railButton} aria-label="Shop" aria-controls="menu-inventory"
-    data-menu-icon="shop" data-sound-click="" onClick={() => onShop()} onPointerEnter={name('Shop')} onFocus={name('Shop')} onPointerLeave={() => setTip(null)}>
+    data-menu-icon="shop" data-sound-click="" data-sound="open" onClick={() => onShop()} onPointerEnter={name('Shop')} onFocus={name('Shop')} onPointerLeave={() => setTip(null)}>
     <MenuIcon id="shop" size={27} />
   </button>;
 

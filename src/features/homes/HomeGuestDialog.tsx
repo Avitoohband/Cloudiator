@@ -128,8 +128,8 @@ export function HomeGuestDialog({ notice, gateway, visitor, onClose }: {
     <header className={styles.visitHead}>
       <h2 ref={heading} id={titleId} tabIndex={-1}>{title}</h2>
       <div className={styles.buttons}>
-        {view && <button type="button" className={button} onClick={() => close(true)}>Leave home</button>}
-        <button type="button" className={button} aria-label="Close" onClick={() => close(true)}>×</button>
+        {view && <button type="button" className={button} data-sound="close" onClick={() => close(true)}>Leave home</button>}
+        <button type="button" className={button} aria-label="Close" data-sound="close" onClick={() => close(true)}>×</button>
       </div>
     </header>
     {view && closeUp !== null && <TrophyCloseUp key={closeUp} items={items} start={closeUp} tier={view.tier} ownerName={view.hostName}

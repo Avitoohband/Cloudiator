@@ -4,6 +4,10 @@ import { useEffect, useId, useSyncExternalStore } from 'react';
 import { AUDIO_PREFS_KEY, createAudioPreferencesStore, DEFAULT_AUDIO_PREFERENCES } from './preferences';
 import { createSoundController } from './sound-controller';
 import type { EffectId, SoundScene } from './sound-manifest';
+import { uiSoundFor } from './ui-sound';
+
+/** What a press is heard on; `uiSoundFor` then picks the sound, or silence. */
+const PRESSABLE = 'button, a[href], [role="button"], [role="tab"], [role="switch"], input[type="checkbox"], [data-sound-click]';
 
 const store = createAudioPreferencesStore(() => window.localStorage);
 const audio = createSoundController(store, {
@@ -65,10 +69,12 @@ function listenInBrowser() {
   function activate(event: MouseEvent) {
     if (!event.isTrusted || (event.detail === 0 && repeating) || !(event.target instanceof Element)) return;
     if (event.target.closest('[data-sound-control]')) return;
-    const control = event.target.closest('button, a[href], [role="button"], [data-sound-click]');
+    const control = event.target.closest(PRESSABLE);
     if (!control) return;
     audio.activate();
-    if (control.closest('[data-sound-click]')) playSound('ui-click');
+    // Read in the capture phase, so the control still shows the state the press found (a checkbox alone is already toggled).
+    const effect = uiSoundFor(control);
+    if (effect) playSound(effect);
   }
   if (!storageListening) {
     storageListening = true;

@@ -305,7 +305,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
             setPopover(null);
             social.open(row);
           }}>View</button>
-          <button type="button" className={styles.dismiss} aria-label="Close" onClick={() => {
+          <button type="button" className={styles.dismiss} aria-label="Close" data-sound="close" onClick={() => {
             friendAlert.dismiss();
             (messagesButton.current ?? toggle.current)?.focus();
           }}>×</button>

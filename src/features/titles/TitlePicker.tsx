@@ -207,7 +207,7 @@ export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview 
     <form className={styles.form} onSubmit={submit} noValidate aria-busy={busy}>
       <div className={styles.top}>
         <h2 id={headingId} ref={heading} className={styles.heading} tabIndex={-1}>Choose your title</h2>
-        <button type="button" className={styles.close} aria-label="Close" disabled={busy} onClick={() => finish(null)}>×</button>
+        <button type="button" className={styles.close} data-sound="close" aria-label="Close" disabled={busy} onClick={() => finish(null)}>×</button>
         <div className={styles.preview} data-testid="title-preview">
           {/* The camp's label, drawn as the camp draws it (decoration: IN MENUS says the same in words). */}
           <div className={styles.previewBox} aria-hidden="true">
@@ -247,7 +247,7 @@ export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview 
         <div className={styles.buttons}>
           {/* Wear title stays focusable while the title is sent (aria-disabled; a press then does nothing): a natively disabled button would drop the focus. */}
           <button type="submit" className={styles.wear} disabled={!busy && same} aria-disabled={busy || undefined}>Wear title</button>
-          <button type="button" className={styles.cancel} disabled={busy} onClick={() => finish(null)}>Cancel</button>
+          <button type="button" className={styles.cancel} data-sound="cancel" disabled={busy} onClick={() => finish(null)}>Cancel</button>
           {same && <span className={styles.why}>You wear this now</span>}
         </div>
       </div>

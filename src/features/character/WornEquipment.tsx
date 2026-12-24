@@ -297,6 +297,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   }
   // Command buttons stay focusable while a command is sent (aria-disabled, guarded in their handlers), as in the Inventory.
   const busyProps = busy ? { 'aria-disabled': true as const } : {};
+  /** Wear, Remove, Undo and Cancel changes are answered by the piece's own sound: no menu sound on top, and refused while busy. */
+  const ownSound = busy ? busyProps : { 'data-sound': 'none' };
   /**
    * A tile's preview (Task 33 fix 1): the pointer over it (not a finger: a tap chooses) and the keyboard's focus on it show its card. While the
    * keyboard is on the picker's action, the pointer previews nothing; leaving a tile goes back to the focused tile's card, else the chosen one's.
@@ -350,24 +352,24 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       : tiles.length ? 'Choose a piece to compare it with what you wear.' : 'You have nothing for this slot.';
     let action = null;
     if (removing) {
-      action = <button type="button" className={styles.wear} disabled={preview} {...busyProps} aria-describedby={preview ? previewId : undefined} onClick={() => remove(slot)}>Remove {now ? itemName(now) : 'the piece'}</button>;
+      action = <button type="button" className={styles.wear} disabled={preview} {...ownSound} aria-describedby={preview ? previewId : undefined} onClick={() => remove(slot)}>Remove {now ? itemName(now) : 'the piece'}</button>;
     } else if (chosenItem && tile && chosenState === 'queued') {
-      action = <button type="button" className={`${styles.wear} ${styles.undo}`} disabled={preview} {...busyProps} aria-label={`Undo wearing ${itemLabel(chosenItem)}`}
+      action = <button type="button" className={`${styles.wear} ${styles.undo}`} disabled={preview} {...ownSound} aria-label={`Undo wearing ${itemLabel(chosenItem)}`}
         aria-describedby={preview ? previewId : undefined} onClick={() => undo(slot)}>Undo</button>;
     } else if (chosenItem && chosenState === 'wearing') {
       action = <button type="button" className={styles.wear} disabled aria-label={`Wearing ${itemLabel(chosenItem)}`}>Wearing</button>;
     } else if (chosenItem && tile) {
-      action = <button type="button" className={styles.wear} disabled={preview || chosenBlocked !== null} {...busyProps} aria-describedby={describedBy}
+      action = <button type="button" className={styles.wear} disabled={preview || chosenBlocked !== null} {...ownSound} aria-describedby={describedBy}
         aria-label={`Wear ${itemLabel(chosenItem)}${chosenCount > 1 ? ` (one of ${chosenCount})` : ''}`} onClick={() => wear(tile)}>Wear {itemName(chosenItem)}</button>;
     }
     return <div ref={frame} className={styles.frame}>
       {/* The arrow keys inside the picker are its own (its grid moves with them): they never move My gladiator's section (Task 33). */}
       <div ref={picker} id={pickerId} className={styles.picker} role="dialog" aria-label={`Change ${name}`} tabIndex={-1} data-arrow-keys="" data-section-focus="">
         <div className={styles.head}>
-          <button type="button" className={styles.back} data-back="" onClick={() => closePicker(slot)}><span className={styles.backMark} aria-hidden="true">‹</span>Back</button>
+          <button type="button" className={styles.back} data-back="" data-sound="cancel" onClick={() => closePicker(slot)}><span className={styles.backMark} aria-hidden="true">‹</span>Back</button>
           <h4>{name}</h4>
           <small>Now: {nowName}</small>
-          <button type="button" className={styles.close} aria-label={`Close ${name} choices`} onClick={() => closePicker(slot)}>✕</button>
+          <button type="button" className={styles.close} data-sound="close" aria-label={`Close ${name} choices`} onClick={() => closePicker(slot)}>✕</button>
         </div>
         <div className={styles.body} data-picker-body="">
           <div className={styles.gridArea}>
@@ -482,13 +484,13 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
         return <div key={slot} className={styles.row}>
           <span className={styles.rowSlot}>{SLOT_NAMES[slot]}</span>
           <span className={styles.rowText}>Next: {then ? nextLabel(then) : 'Empty'}{pushed && <span className={styles.muted}> (two-handed weapon)</span>}</span>
-          {!pushed && <button type="button" className={styles.small} disabled={preview} {...busyProps} aria-label={`Undo ${SLOT_NAMES[slot]} change`} onClick={() => undo(slot)}>Undo</button>}
+          {!pushed && <button type="button" className={styles.small} disabled={preview} {...ownSound} aria-label={`Undo ${SLOT_NAMES[slot]} change`} onClick={() => undo(slot)}>Undo</button>}
         </div>;
       })}
       <p>{pendingNote(effective)}{keepsOtherChanges(owner) && ' Cancel changes puts the gear back; your other queued build changes stay.'}</p>
-      <button type="button" className={`${styles.small} ${styles.cancel}`} disabled={preview} {...busyProps} onClick={cancel}>Cancel changes</button>
+      <button type="button" className={`${styles.small} ${styles.cancel}`} disabled={preview} {...ownSound} onClick={cancel}>Cancel changes</button>
     </section>}
     {outcome && <p ref={outcomeRef} className={`${outcome.role === 'alert' ? styles.alert : styles.message}${stale ? ` ${styles.stale}` : ''}`} role={outcome.role} tabIndex={-1} inert={covered} {...target}>{outcome.text}</p>}
-    {retry && <button type="button" className={`${styles.small}${stale ? ` ${styles.stale}` : ''}`} inert={covered} {...busyProps} onClick={() => { if (attempt.current && !sending.current && !stale) void send(attempt.current, success.current); }}>Retry request</button>}
+    {retry && <button type="button" className={`${styles.small}${stale ? ` ${styles.stale}` : ''}`} inert={covered} {...ownSound} onClick={() => { if (attempt.current && !sending.current && !stale) void send(attempt.current, success.current); }}>Retry request</button>}
   </section>;
 }

@@ -35,9 +35,9 @@ export function LeaveBookingDialog({ words, busy, error, onKeep, onLeave }: {
       <div id={bodyId}><p>{marked(words.booked)}</p>{!error?.closed && !words.notice && <p>{words.after}</p>}</div>
       {error && <p id={errorId} role="alert" className={styles.dialogError}>{error.text}</p>}
       <div className={styles.dialogButtons}>
-        <button type="button" ref={keep} className={styles.keep} aria-disabled={busy || undefined} onClick={() => { if (!busy) onKeep(); }}>
+        <button type="button" ref={keep} className={styles.keep} aria-disabled={busy || undefined} data-sound={busy ? undefined : error?.closed ? 'close' : 'cancel'} onClick={() => { if (!busy) onKeep(); }}>
           {error?.closed ? 'Close' : words.keep}</button>
-        {!error?.closed && !words.notice && <button type="button" className={styles.go} aria-disabled={busy || undefined} onClick={() => { if (!busy) onLeave(); }}>{words.leave}</button>}
+        {!error?.closed && !words.notice && <button type="button" className={styles.go} aria-disabled={busy || undefined} data-sound={busy ? undefined : 'confirm'} onClick={() => { if (!busy) onLeave(); }}>{words.leave}</button>}
       </div>
     </div>
   </dialog>;

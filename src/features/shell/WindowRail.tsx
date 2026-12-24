@@ -19,7 +19,7 @@ export function WindowRail({ menus, open, place, onOpen, onShop }: {
 }) {
   const entry = (id: MenuId | 'shop', label: string, act: () => void) => (
     <button key={id} type="button" className={styles.route} aria-label={label} title={label} data-menu-icon={id}
-      aria-current={id === open ? 'page' : undefined} data-sound-click="" onClick={act}>
+      aria-current={id === open ? 'page' : undefined} data-sound-click="" data-sound="open" onClick={act}>
       <MenuIcon id={id} size={27} /><span className={styles.routeLabel}>{label}</span>
     </button>
   );

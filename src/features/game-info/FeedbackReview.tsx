@@ -184,7 +184,7 @@ export function FeedbackReview({ onCount }: {
                     </div>
                     <div className={styles.feedbackActions}>
                       <button type="button" className={styles.gold} disabled={!draft.trim()} aria-disabled={busy || undefined} onClick={() => void send(item)}>Send answer</button>
-                      <button type="button" className={styles.ghost} onClick={() => { openBox(null); setProblem(null); }}>Cancel</button>
+                      <button type="button" className={styles.ghost} onClick={() => { openBox(null); setProblem(null); }} data-sound="cancel">Cancel</button>
                     </div>
                   </div> : <div className={styles.feedbackActions}>
                     {item.suggestion !== null && <>

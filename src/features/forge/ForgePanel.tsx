@@ -68,7 +68,7 @@ export function ForgePanel({ owner, rules, busy, preview, outcome, upgrade, goTo
         <p className={inventory.matchCount}>{weapons.length} weapon{weapons.length === 1 ? '' : 's'} · upgrades stay with the weapon</p>
       </div>
       <section ref={phoneCard.sheetRef} id={detailsId} aria-label="Forge card" className={inventory.details} onKeyDown={phoneCard.onKeyDown}>
-        {phoneCard.phone && weapons.length > 0 && <button type="button" className={inventory.closeCard} aria-label="Close item card" onClick={() => phoneCard.close()}>×</button>}
+        {phoneCard.phone && weapons.length > 0 && <button type="button" className={inventory.closeCard} data-sound="close" aria-label="Close item card" onClick={() => phoneCard.close()}>×</button>}
         {inCard && outcome}
         {chosen ? <article className={inventory.card} data-testid={`forge-item-${chosen.id}`} data-rarity={chosen.rarity}>
           <div className={inventory.cardHead}><ItemIcon catalogId={chosen.catalogId} size={48} /><div><h3>{name}</h3>

@@ -50,7 +50,7 @@ export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, tim
     <div className={styles.head}>
       <div><p className={styles.eye}>Daily reward</p><h2 id={titleId}>Day {day} of 7</h2>
         <p className={styles.sub}>A reward each day you visit. Day 7 is the big one.</p></div>
-      <button type="button" className={styles.close} aria-label="Close" onClick={onClose} data-daily-close="">×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close" onClick={onClose} data-daily-close="">×</button>
     </div>
     <div className={styles.body}>
       {!shown && state.missed && <p className={styles.warn}>You missed a day, so the streak starts again at Day 1.</p>}
@@ -71,7 +71,7 @@ export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, tim
       {/* When Claim leaves under the focus, the shell's focus rescue gives it to this marked line, which a screen reader then reads. */}
       {shown ? <p className={styles.claimed} role="status" tabIndex={-1} data-focus-target=""><span aria-hidden="true">✓</span><span>Claimed today: <b>{claimedWords(shown)}</b></span></p>
         // Busy, Claim stays focusable (aria-disabled; `claim` ignores a press then): Chrome drops the focus of a disabled button.
-        : <button type="button" className={styles.claim} aria-label={`Claim ${rewardWords(day, level)}`} aria-disabled={busy || undefined} aria-busy={busy} onClick={onClaim} data-daily-claim="">
+        : <button type="button" className={styles.claim} aria-label={`Claim ${rewardWords(day, level)}`} aria-disabled={busy || undefined} aria-busy={busy} data-sound={busy ? undefined : 'none'} onClick={onClaim} data-daily-claim="">
           Claim {reward.gold ? <><AtlasIcon frame="money" size={18} />{reward.gold} gold</>
             : supplies(reward, 18).map(supply => <span key={supply.id} className={styles.supply}>{supply.icon}<span>{supply.amount}</span></span>)}
         </button>}

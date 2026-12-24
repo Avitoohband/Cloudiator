@@ -441,10 +441,10 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
         </div>
         <progress className={styles.bar} aria-label="Stamina" aria-describedby={staminaId} value={owner.stamina.current} max={owner.stamina.maximum} />
         {owner.staminaPotions && owner.inventory.some(item => item.catalogId === 'stamina-potion') &&
-          <StaminaPotionControl owner={owner} nowMs={now} clock={clockMode} busy={drinking.busy} drink={() => void drinking.drink()} compact />
+          <StaminaPotionControl owner={owner} nowMs={now} clock={clockMode} busy={drinking.busy} drink={() => void drinking.drink()} compact sounds />
         }
         {drinking.message && <p role="status">{drinking.message}</p>}{drinking.error && <p role="alert">{drinking.error}</p>}
-        {drinking.retry && <button type="button" aria-disabled={drinking.busy || undefined} onClick={() => void drinking.drink()}>Retry request</button>}
+        {drinking.retry && <button type="button" aria-disabled={drinking.busy || undefined} data-sound={drinking.busy ? undefined : 'none'} onClick={() => void drinking.drink()}>Retry request</button>}
         <XpBar owner={owner} rules={rules} nowMs={now} location={location} />
         {rules.version === 'v4' && <div className={styles.basePoints}>
           <p><strong>Base points: {pointsTotal(owner.currentBuild.allocations)} / {maximumBasePoints(rules)}</strong></p>

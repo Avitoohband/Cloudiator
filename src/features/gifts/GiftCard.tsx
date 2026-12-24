@@ -60,12 +60,12 @@ export function GiftCard({ gift, state, failed, stillBusy, onClaim, onLater, onO
         <h2 id={titleId}>{gift.title}</h2>
         <p className={styles.sub}>{gift.message}</p>
       </div>
-      <button type="button" className={styles.close} aria-label="Close" disabled={busy} onClick={onClose}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close" disabled={busy} onClick={onClose}>×</button>
     </div>
     {refused ? <div className={styles.body}>
       <p className={styles.warn} role="alert">{state === 'redeemed' ? 'You already claimed this gift.' : 'This gift has ended.'}</p>
       <div className={styles.row}>
-        <button ref={primary} type="button" className={styles.primary} onClick={onClose}>Close</button>
+        <button ref={primary} type="button" className={styles.primary} onClick={onClose} data-sound="close">Close</button>
       </div>
     </div> : <div className={styles.body}>
       <ul className={styles.items} aria-label="In the gift">
@@ -84,7 +84,7 @@ export function GiftCard({ gift, state, failed, stillBusy, onClaim, onLater, onO
         {bag
           ? <button ref={primary} type="button" className={styles.primary} onClick={onOpenBag}>Open bag</button>
           : <button ref={primary} type="button" className={styles.primary} disabled={busy || waiting} onClick={onClaim}>{waiting ? 'Waiting…' : busy ? 'Claiming…' : 'Claim gift'}</button>}
-        <button ref={later} type="button" className={styles.secondary} disabled={busy} onClick={state === 'claimed' ? onClose : onLater}>
+        <button ref={later} type="button" data-sound="close" className={styles.secondary} disabled={busy} onClick={state === 'claimed' ? onClose : onLater}>
           {state === 'claimed' ? 'Close' : 'Later'}
         </button>
       </div>

@@ -238,7 +238,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
       </div>
       <section ref={phoneCard.sheetRef} id={detailsId} aria-label="Offer details" className={inventory.details}
         onKeyDown={phoneCard.onKeyDown}>
-        {phoneCard.phone && count > 0 && <button type="button" className={inventory.closeCard} aria-label="Close item card" onClick={() => phoneCard.close()}>×</button>}
+        {phoneCard.phone && count > 0 && <button type="button" className={inventory.closeCard} data-sound="close" aria-label="Close item card" onClick={() => phoneCard.close()}>×</button>}
         {back ? <>
           {inCard && buyBackOutcome && <div className={styles.outcome}>{buyBackOutcome}</div>}
           {sales.length === 0 ? <div className={styles.emptyCard}><p>{BUY_BACK_EMPTY_CARD}</p></div>

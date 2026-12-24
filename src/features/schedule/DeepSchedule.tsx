@@ -172,7 +172,7 @@ export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, re
     {blocked && <p>Leave your dungeon party first.</p>}
     {error && (!blocked || error !== 'Leave your dungeon party first.') && <p role="alert">{error}</p>}
     <div className={styles.actions}>
-      <button type="button" ref={focusBack} onClick={onBack}>Back</button>
+      <button type="button" ref={focusBack} data-sound="cancel" onClick={onBack}>Back</button>
       {active && onWatch && <button type="button" onClick={() => onWatch(active.id)}>Watch live</button>}
       {booked && <button type="button" ref={matchesBooking ? action : undefined} aria-disabled={busy || undefined}
         onClick={event => askCancel(event.currentTarget)}>Cancel delve</button>}

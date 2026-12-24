@@ -28,7 +28,7 @@ export function PatchNotice({ number, compact, onReload, onLater }: {
       {number !== null && <>
         <p><b>{lead}</b>{rest}</p>
         <button type="button" className={styles.reload} onClick={onReload}>Reload</button>
-        <button type="button" className={styles.dismiss} aria-label="Later" onClick={onLater}>×</button>
+        <button type="button" className={styles.dismiss} data-sound="close" aria-label="Later" onClick={onLater}>×</button>
       </>}
     </div>
   );

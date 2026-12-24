@@ -4,6 +4,7 @@ import { SCENE_MUSIC, SOUND_MANIFEST, type EffectId, type MusicId, type SoundId,
 const FADE_TIME_CONSTANT = 0.025;
 const FADE_SECONDS = 0.12;
 const MAX_EFFECT_VOICES = 4;
+/** The least time between two menu sounds: every `ui-*` cue shares one timer, so fast presses of different controls never pile up. */
 const CLICK_INTERVAL_SECONDS = 0.08;
 
 type MusicLoad = { id: MusicId; controller: AbortController };
@@ -24,7 +25,7 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
   let musicLoad: MusicLoad | null = null;
   let readyMusic: { id: MusicId; buffer: AudioBuffer } | null = null;
   let music: MusicVoice | null = null;
-  let lastClick = -Infinity;
+  let lastMenuSound = -Infinity;
   const failed = new Set<SoundId>();
   const effects = new Map<EffectId, AudioBuffer>();
   const effectLoads = new Map<EffectId, AbortController>();
@@ -172,7 +173,8 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
         return;
       }
       if (voices.size >= MAX_EFFECT_VOICES) return;
-      if (id === 'ui-click' && context.currentTime - lastClick < CLICK_INTERVAL_SECONDS) return;
+      const menu = id.startsWith('ui-');
+      if (menu && context.currentTime - lastMenuSound < CLICK_INTERVAL_SECONDS) return;
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.connect(effectsBus);
@@ -183,7 +185,7 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
       try {
         source.start();
         voices.add(source);
-        if (id === 'ui-click') lastClick = context.currentTime;
+        if (menu) lastMenuSound = context.currentTime;
       } catch {
         source.disconnect();
         failed.add(id);

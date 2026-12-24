@@ -65,8 +65,8 @@ export function InvitationItem({ row, fresh, answer, failure, busy, onAnswer, on
       : confirming ? <span className={styles.confirm} role="group" aria-label={`${verb(confirming)} ${subject(row)}?`} data-invitation-confirm=""
         onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); leave(confirming); } }}>
         <span className={styles.confirmText}>{verb(confirming)} {subject(row)}?</span>
-        <button ref={cancel} type="button" className={styles.invitationButton} onClick={() => leave(confirming)}>Cancel</button>
-        <button type="button" className={`${styles.invitationButton} ${confirming === 'accept' ? styles.invitationPrimary : ''}`} onClick={() => confirm(confirming)}>{verb(confirming)}</button>
+        <button ref={cancel} type="button" data-sound="cancel" className={styles.invitationButton} onClick={() => leave(confirming)}>Cancel</button>
+        <button type="button" className={`${styles.invitationButton} ${confirming === 'accept' ? styles.invitationPrimary : ''}`} data-sound="confirm" onClick={() => confirm(confirming)}>{verb(confirming)}</button>
       </span>
       : <span className={styles.invitationActions}>
         <button ref={acceptButton} type="button" className={`${styles.invitationButton} ${styles.invitationPrimary}`} aria-label={`Accept ${subject(row)}`} aria-disabled={busy ? true : undefined}

@@ -215,7 +215,7 @@ export function RolePicker({ owner, gateway, rules, onClose, onSaved }: {
     <form className={styles.form} data-detail={detail ? 'true' : undefined} onSubmit={submit} aria-busy={loading || busy}>
       <header className={styles.header}>
         <h2 ref={heading} tabIndex={-1} id={headingId}>Choose a role</h2>
-        <button type="button" className={styles.close} aria-label="Close" onClick={finish} disabled={busy}>×</button>
+        <button type="button" className={styles.close} data-sound="close" aria-label="Close" onClick={finish} disabled={busy}>×</button>
       </header>
       <div className={styles.body} ref={body}>
         <p className={styles.intro} id={descriptionId}>For expeditions and dungeons.</p>
@@ -284,7 +284,7 @@ export function RolePicker({ owner, gateway, rules, onClose, onSaved }: {
         </div>}
       </div>
       <footer className={styles.footer}>
-        {detail && <button type="button" className={styles.back} disabled={busy} onClick={() => {
+        {detail && <button type="button" className={styles.back} data-sound="cancel" disabled={busy} onClick={() => {
           setDetail(false);
           requestAnimationFrame(() => {
             if (body.current) body.current.scrollTop = roleListScroll.current;

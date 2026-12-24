@@ -95,7 +95,7 @@ export function ArrivalBannerView({ banner, findReason, onFind, onDismiss }: {
         <span className={styles.wide}>Find {banner.findName}</span><span className={styles.narrow}>Find</span>
       </button>
       {findReason !== null && <span id={reasonId} className={styles.sr}>{findReason}</span>}
-      <button type="button" className={styles.close} aria-label="Dismiss" onClick={onDismiss}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Dismiss" onClick={onDismiss}>×</button>
     </div>
   );
 }

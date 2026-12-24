@@ -600,7 +600,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
               </button>;
             })}
           </div>}
-        <button type="button" className={styles.close} aria-label="Close messages" onClick={onClose}><Cross /></button>
+        <button type="button" className={styles.close} data-sound="close" aria-label="Close messages" onClick={onClose}><Cross /></button>
       </div>
       <PagingScope className={styles.paged} bodyClassName={styles.body}>
         {crossovers && eventMessageId !== null ? <CrossoverDetail key={eventMessageId} messageId={eventMessageId}

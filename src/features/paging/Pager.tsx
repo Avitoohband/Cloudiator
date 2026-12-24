@@ -48,7 +48,7 @@ export function Pager<T>({ list, show = false, label = 'Pages', keepKeyFocus = f
   const wideDots = Math.min(list.knownPages, MAX_DOTS.desktop) + (list.pages === null ? 1 : 0) > 8;
   return (
     <nav ref={nav} className={styles.pager} aria-label={label} data-pager="" data-dots={wideDots ? 'wide' : undefined}>
-      <button type="button" className={styles.back} aria-label="Previous page" aria-disabled={!list.canBack} onClick={back}>‹ Back</button>
+      <button type="button" className={styles.back} aria-label="Previous page" aria-disabled={!list.canBack} data-sound={list.canBack ? 'cancel' : undefined} onClick={back}>‹ Back</button>
       <div className={styles.where}>
         <span className={styles.label}>
           <b>{main}</b>

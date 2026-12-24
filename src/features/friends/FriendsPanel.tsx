@@ -247,7 +247,7 @@ export function FriendsPanel({ view, step, resumeReplayId, gateway, onClose, onN
   return <section ref={panel} className={styles.panel} role="dialog" aria-label={title} hidden={covered} style={position}>
     <header className={styles.head}>
       <h2 ref={heading} tabIndex={-1} data-friends-heading="">{title}</h2>
-      <button type="button" className={styles.close} aria-label="Close" onClick={back}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close" onClick={back}>×</button>
     </header>
     {tab !== 'blocked' && <div role="tablist" aria-label="Friends" className={styles.tabs}>
       {TABS.map(([key, label], index) => <button key={key} type="button" role="tab" id={`${ids}-${key}`}
@@ -285,7 +285,7 @@ export function FriendsPanel({ view, step, resumeReplayId, gateway, onClose, onN
               after(choice.kind === 'invite' ? 'spars' : 'friends', choice.kind === 'block' ? { kind: 'blocked' } : undefined))}>
             {choiceAction.text}
           </button>}
-          <button type="button" disabled={mutation.busy} onClick={back}>Cancel</button>
+          <button type="button" disabled={mutation.busy} onClick={back} data-sound="cancel">Cancel</button>
         </div>
       </div> : <>
         {failed && <p role="alert" className={styles.notice}>Try again later. <button type="button" onClick={() => setRevision(value => value + 1)}>Try again</button></p>}
@@ -303,10 +303,10 @@ export function FriendsPanel({ view, step, resumeReplayId, gateway, onClose, onN
     </div>
     {!choice && (tab === 'friends' || tab === 'requests' || target || page?.nextCursor || stack.length > 1) &&
       <footer className={`${styles.foot} ${styles.actions}`}>
-        {target ? <button type="button" onClick={() => select(tab)}>← Friends</button> : <>
+        {target ? <button type="button" data-sound="cancel" onClick={() => select(tab)}>← Friends</button> : <>
           {(tab === 'friends' || tab === 'requests') && <button type="button" onClick={onClose}>Find a gladiator</button>}
           {tab === 'friends' && <button type="button" id="friends-blocked" onClick={() => navigate({ kind: 'blocked' }, 'friends-blocked')}>Blocked players</button>}
-          {stack.length > 1 && <button type="button" onClick={() => { clear(); setStack(stack.slice(0, -1)); }}>Back</button>}
+          {stack.length > 1 && <button type="button" data-sound="cancel" onClick={() => { clear(); setStack(stack.slice(0, -1)); }}>Back</button>}
           {page?.nextCursor && <button type="button" onClick={() => { const next = page.nextCursor!; clear(); setStack([...stack, next]); }}>Next</button>}
         </>}
       </footer>}

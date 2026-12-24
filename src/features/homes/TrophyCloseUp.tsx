@@ -48,7 +48,7 @@ export function TrophyCloseUp({ items, start, tier, ownerName, heading, titles, 
   }}>
     <header className={styles.closeUpHead}>
       <strong>{heading}</strong>
-      <button type="button" className={styles.button} onClick={onClose}>Close trophy</button>
+      <button type="button" className={styles.button} onClick={onClose} data-sound="close">Close trophy</button>
     </header>
     <div className={styles.closeUpBody}>
       <div className={styles.showcase}><HomeTrophyArt trophy={item.trophyId} scale={12} /></div>

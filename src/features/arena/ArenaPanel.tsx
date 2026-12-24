@@ -90,7 +90,7 @@ export function ArenaCardView({ model, onWatch, onClose, headingRef }: { model: 
           <h3 id={titleId} ref={headingRef} tabIndex={-1}>{entrantName}{state.entrant?.botTeam && <BotTag />}</h3>
           {model.entrantTitle && <p className={styles.wornTitle} data-worn-title="">{model.entrantTitle}</p>}
         </div>
-        {onClose && <button type="button" className={styles.close} onClick={onClose} aria-label="Close the Arena card">Close</button>}
+        {onClose && <button type="button" className={styles.close} data-sound="close" onClick={onClose} aria-label="Close the Arena card">Close</button>}
       </header>
       <p className={styles.phase} role="status">{phaseTitle(state)}</p>
       <p className={styles.detail}>{phaseDetail(state, owner, reveal)}</p>
@@ -240,7 +240,7 @@ function ArenaCard({ selection, focusRequest, bridge, reads, owner, world, clock
 
   if (failure && !timeline) {
     return <article className={styles.card}>
-      <header className={styles.header}><h3 ref={heading} tabIndex={-1}>This Arena bout is not available</h3><button type="button" className={styles.close} onClick={onClose}>Close</button></header>
+      <header className={styles.header}><h3 ref={heading} tabIndex={-1}>This Arena bout is not available</h3><button type="button" className={styles.close} data-sound="close" onClick={onClose}>Close</button></header>
       <p className={styles.detail}>{arenaUnavailableText(failure)}</p>
     </article>;
   }

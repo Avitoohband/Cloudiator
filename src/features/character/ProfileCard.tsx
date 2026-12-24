@@ -477,7 +477,7 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
   const style = place ? ({ '--card-left': `${place.left}px`, '--card-top': `${place.top}px`, ...(place.width ? { '--card-width': `${place.width}px` } : {}) } as CSSProperties) : undefined;
   return (
     <section ref={card} className={styles.card} role="dialog" aria-label={`Profile: ${name}`} tabIndex={-1} style={style} data-profile-card="">
-      <button type="button" className={styles.close} aria-label="Close profile" onClick={onClose}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close profile" onClick={onClose}>×</button>
       {actor ? (
         <ProfileCard key={id} actor={actor} profile={loaded?.profile ?? null} profileFailed={loaded?.failed ?? false} own={ownerId === id} ownPlace={ownPlace} record={target.record}
           followReason={followReasonOf(actor, roster, sceneStatus)} following={following === id} nowMs={nowMs} onFollow={onFollow}

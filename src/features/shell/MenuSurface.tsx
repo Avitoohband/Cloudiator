@@ -100,12 +100,12 @@ export function MenuSurface({ menu, open, covered = false, paged = false, facts 
             {facts.map(fact => <p key={fact.label} className={styles.fact}><small>{fact.label}</small> <b>{fact.value}</b></p>)}
           </div>}
           <div className={styles.headActions}>
-            {onMenu && <button type="button" className={styles.menuButton} aria-label="Menu" aria-haspopup="dialog" data-sound-click=""
+            {onMenu && <button type="button" className={styles.menuButton} aria-label="Menu" aria-haspopup="dialog" data-sound-click="" data-sound="open"
               onClick={onMenu}><span aria-hidden="true">☰</span> Menu</button>}
             {chrome
-              ? <button type="button" className={styles.close} aria-label={chrome.back.label} title={chrome.back.label} data-menu-back=""
+              ? <button type="button" className={styles.close} aria-label={chrome.back.label} title={chrome.back.label} data-menu-back="" data-sound="cancel"
                 onClick={chrome.back.onBack}>‹</button>
-              : <button type="button" className={styles.close} aria-label="Close" data-menu-close="" onClick={onClose}>×</button>}
+              : <button type="button" className={styles.close} aria-label="Close" data-menu-close="" data-sound="close" onClick={onClose}>×</button>}
           </div>
         </div>
       </div>

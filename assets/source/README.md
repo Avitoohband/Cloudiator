@@ -64,9 +64,9 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
 
 ## Audio
 
-The sixteen MP3s under `public/assets/audio/` are approved media. `audio.mjs` pins their full SHA-256 hashes and credits. The build verifies the bytes and writes the relative paths and credits into both manifests. To replace a file, give the encoded MP3 a name with its new ten-digit hash prefix, update `audio.mjs` and `src/features/audio/sound-manifest.ts`, remove the superseded MP3, and rebuild. The untracked `.sfx-download/` and `.music-source/` folders hold the ZIP, extracted WAVs and working files.
+The twenty-six MP3s under `public/assets/audio/` are approved media. `audio.mjs` pins their full SHA-256 hashes and credits. The build verifies the bytes and writes the relative paths and credits into both manifests. To replace a file, give the encoded MP3 a name with its new ten-digit hash prefix, update `audio.mjs` and `src/features/audio/sound-manifest.ts`, remove the superseded MP3, and rebuild. The untracked `.sfx-download/` and `.music-source/` folders hold the ZIP, extracted WAVs and working files.
 
-The thirteen effects are by artisticdude (2.0.6 mixed seven of them from his recordings: `mixedFrom` in `audio.mjs` names every pack file). The listing declares CC0 and the downloaded ZIP contains no separate license notice or ZIP comment. Avi’s three music files were made under his Suno Pro plan. The individual song links and source WAV hashes are in `audio.mjs`. [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) · [Suno Pro commercial-use rights](https://help.suno.com/en/articles/2416769-do-i-own-the-songs-i-create-with-suno)
+The twenty-three effects are by artisticdude (2.0.6 mixed seven of them and 2.0.8 four of its ten menu sounds from his recordings: `mixedFrom` in `audio.mjs` names every pack file). The listing declares CC0 and the downloaded ZIP contains no separate license notice or ZIP comment. Avi’s three music files were made under his Suno Pro plan. The individual song links and source WAV hashes are in `audio.mjs`. [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) · [Suno Pro commercial-use rights](https://help.suno.com/en/articles/2416769-do-i-own-the-songs-i-create-with-suno)
 
 FFmpeg 7.1.1 and `libmp3lame` encoded 48 kHz CBR MP3 with metadata stripped and a Xing/LAME gapless header. The effects use 64 kbps mono. Trim only edge silence, based on a −55 dBFS threshold with a few milliseconds of margin. Fade the first 2 ms and last 4 ms, average the stereo channels, then apply the listed gain.
 
@@ -78,6 +78,8 @@ FFmpeg 7.1.1 and `libmp3lame` encoded 48 kHz CBR MP3 with metadata stripped and 
 | UI click | `interface/interface1.wav` | 0.015–0.142 | −1.83 |
 | Reward | `inventory/metal-ringing.wav` | 0.004–0.494 | −0.69 |
 | Level-up | `battle/magic1.wav` | 0.024–0.661 | 0 |
+
+The ten menu sounds of 2.0.8 (`ui-tab` to `ui-refused`) are the exception to the recipe above: 44.1 kHz mono, 128 kbps, made from the same pack and matched in loudness to the UI click. Each one's source and edits are its `edits` line in `audio.mjs`.
 
 The loops use 96 kbps stereo. Measure the beats in the source and take the range below with one second of preroll and 0.75 s after the cut. Use FFmpeg `atempo` with the listed factor to match the requested BPM while preserving pitch. At 48 kHz, start at `round(48000 / atempo)` frames into that segment. Take exactly `bars × 4 × 60 / BPM` seconds. Over the final 100 ms, blend the outgoing audio into the 100 ms immediately before the loop start with cosine and sine gains, so the last mixed sample leads into the first loop sample. Apply the gain before encoding.
 

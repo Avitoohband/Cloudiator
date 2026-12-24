@@ -102,7 +102,7 @@ export function GameInfoEditor({ tab, initial, selectedId, publishedVersion, onC
         </>}
       </>}
       <div className={styles.actions}>
-        <button type="button" onClick={onClose}>Close editor</button>
+        <button type="button" onClick={onClose} data-sound="close">Close editor</button>
         <button type="submit" disabled={!dirty || !!badEntry}>Save draft</button>
         <button type="button" disabled={dirty || saved.version === publishedVersion || error === 'conflict'} onClick={() => void submit('publish')}>Publish</button>
       </div>

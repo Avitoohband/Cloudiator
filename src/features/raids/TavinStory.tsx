@@ -25,10 +25,10 @@ export function TavinStory({ parts, onClose }: { parts: readonly StoryPart[]; on
         <p>{part.text}</p>
       </div>
       <div className={`${styles.row} ${styles.storyNav}`} data-story-nav="">
-        <button type="button" aria-disabled={first} onClick={() => { if (!first) setIndex(index - 1); }}>‹ Back</button>
+        <button type="button" aria-disabled={first} data-sound={first ? undefined : 'cancel'} onClick={() => { if (!first) setIndex(index - 1); }}>‹ Back</button>
         <button type="button" aria-disabled={last} onClick={() => { if (!last) setIndex(index + 1); }}>Next ›</button>
       </div>
-      <button type="button" onClick={onClose}>Close the story</button>
+      <button type="button" onClick={onClose} data-sound="close">Close the story</button>
     </section>
   );
 }

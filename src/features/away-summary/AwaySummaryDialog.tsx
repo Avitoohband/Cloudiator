@@ -128,7 +128,7 @@ export function AwaySummaryDialog({ summary, owner, actor, compact, onClose }: {
       <p className={styles.eyebrow}>Welcome back</p>
       <h2 id={id} ref={heading} tabIndex={-1}>While you were away</h2>
       <p className={styles.duration}><strong>{summary.duration}</strong> · {count(summary.resultCount)} {summary.resultCount === 1 ? 'result' : 'results'}</p>
-      <button type="button" className={styles.close} aria-label="Close" onClick={() => finish('dismiss')}>×</button>
+      <button type="button" className={styles.close} data-sound="close" aria-label="Close" onClick={() => finish('dismiss')}>×</button>
     </header>
 
     <div className={styles.body} data-testid="away-summary-body">

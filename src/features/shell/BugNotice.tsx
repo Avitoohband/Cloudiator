@@ -19,7 +19,7 @@ export function BugNotice({ notice, onDismiss }: {
     <div className={notice === null ? styles.sr : styles.bugNotice} role="status" data-bug-notice="" data-kind={notice?.kind}>
       {notice !== null && <>
         <p><b>{LEAD[notice.kind]}</b> {notice.text}</p>
-        <button type="button" className={styles.dismiss} aria-label="Dismiss notice" onClick={() => onDismiss(notice.id)}>×</button>
+        <button type="button" className={styles.dismiss} data-sound="close" aria-label="Dismiss notice" onClick={() => onDismiss(notice.id)}>×</button>
       </>}
     </div>
   );

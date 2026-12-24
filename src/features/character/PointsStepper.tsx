@@ -114,7 +114,7 @@ export function PointsStepper({ id, label, hint, name, value, floor, cap, minus 
     <div className={styles.name}><label htmlFor={fieldId} className={styles.label}>{label}</label>{hint}</div>
     <div className={styles.controls}>
       {before}
-      {minus && <button type="button" className={styles.step} aria-label={`Remove a point from ${name}`} aria-disabled={atFloor || undefined} data-focus-fallback={fallback}
+      {minus && <button type="button" className={styles.step} aria-label={`Remove a point from ${name}`} aria-disabled={atFloor || undefined} data-sound={atFloor ? undefined : 'step-down'} data-focus-fallback={fallback}
         onClick={step(-1, atFloor)}>−</button>}
       <input id={fieldId} className={styles.value} type="number" inputMode="numeric" min={floor} max={cap} step="1" value={waiting ?? value} {...fieldProps}
         // The focus selects the whole value, so the first digit typed replaces it (a phone types after the digits already there).
@@ -131,8 +131,8 @@ export function PointsStepper({ id, label, hint, name, value, floor, cap, minus 
         }}
         onKeyDown={event => { if (event.key === 'Enter' && waiting !== null) { event.preventDefault(); commit(false); } }}
         onBlur={() => { pressed.current = false; commit(true); }} />
-      <button type="button" className={styles.step} aria-label={`Add a point to ${name}`} aria-disabled={atCap || undefined} onClick={step(1, atCap)}>+1</button>
-      <button type="button" className={styles.step} aria-label={`Add 5 points to ${name}`} aria-disabled={atCap || undefined} onClick={step(5, atCap)}>+5</button>
+      <button type="button" className={styles.step} aria-label={`Add a point to ${name}`} aria-disabled={atCap || undefined} data-sound={atCap ? undefined : 'step-up'} onClick={step(1, atCap)}>+1</button>
+      <button type="button" className={styles.step} aria-label={`Add 5 points to ${name}`} aria-disabled={atCap || undefined} data-sound={atCap ? undefined : 'step-up'} onClick={step(5, atCap)}>+5</button>
       {after}
     </div>
   </div>;

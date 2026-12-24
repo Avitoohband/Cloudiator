@@ -326,7 +326,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
         <small>{ironwake ? 'Confirm books your next afternoon and evening for this run only.' : 'Confirm books your next afternoon for this trip only.'} Your Regular schedule comes back after.</small></p>}
       <footer className={styles.foot}>{back}
         {confirmStep && <button type="button" className={styles.primary} disabled={!chosenFriends.length}
-          aria-disabled={busy || undefined} onClick={() => void confirmTrip()}>Confirm trip</button>}</footer></>;
+          aria-disabled={busy || undefined} data-sound={busy ? undefined : 'confirm'} onClick={() => void confirmTrip()}>Confirm trip</button>}</footer></>;
   } else if (party) {
     const full = party.members.filter(member => member.status !== 'pending').length === 3;
     const ownRole = party.members.find(member => member.gladiatorId === owner.gladiatorId)?.pveRole;
@@ -370,7 +370,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   return <section className={styles.panel} style={position} role="dialog" aria-labelledby={id} data-dungeon-party=""
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
     <header className={styles.head}><h2 tabIndex={-1} ref={heading} id={id}>{title}</h2>
-      <button className={styles.close} type="button" aria-label="Back to Schedule" onClick={onClose}>×</button></header>
+      <button className={styles.close} type="button" data-sound="close" aria-label="Back to Schedule" onClick={onClose}>×</button></header>
     <div className={styles.body} ref={body}>
       {content}
       <p className={styles.sr} role="status">{notice || announcement}</p>

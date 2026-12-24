@@ -155,3 +155,26 @@ test('locks chapters after a live cap without disclosing a future loss or settle
   expect(recovering.chapters[5]).toMatchObject({ id: 'safe-point', revealed: true });
   expect(recovering.chapters[6]).toMatchObject({ id: 'back', revealed: false });
 });
+
+// 2.0.8 Task 10: the live view holds only the stages revealed when it last read; its own clock runs on past the last one's end.
+test('after a win the live view never says Preparing the dungeon', () => {
+  let wins = 0;
+  for (const fixture of [clear, fell, bossLost, lost]) {
+    const { summary: _summary, completion: _completion, ...running } = fixture.timeline;
+    const logs = logsOf(fixture);
+    for (const held of fixture.timeline.stages.filter(stage => stage.kind !== 'depart')) {
+      const stages = fixture.timeline.stages.filter(stage => stage.revealedAtMs <= held.revealedAtMs);
+      // From the last held stage's end (and the moment after it) to well past the slot: nothing newer has been read.
+      for (let time = held.endsAtMs; time <= at(fixture, 90); time += 500) {
+        const { phase } = renderDungeonStage({ ...running, stages }, time, logs);
+        expect(phase, `${held.label} at ${(time - fixture.startsAtMs) / MINUTE}`).not.toBe('preparing');
+      }
+      const after = renderDungeonStage({ ...running, stages }, held.endsAtMs, logs);
+      if (after.current?.outcome !== 'victory') continue;
+      wins += 1;
+      // A won room walks on; a won boss fight heads home.
+      expect(after.phase).toBe(held.kind === 'major' ? 'returning' : 'exploration');
+    }
+  }
+  expect(wins).toBeGreaterThanOrEqual(10);
+});

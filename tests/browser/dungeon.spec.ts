@@ -43,6 +43,80 @@ test('the fixed dungeon and replay addresses handle invalid links on direct load
 test.describe('the routed dungeon player flow', () => {
   test.beforeEach(() => { test.skip(production, 'Routed dungeons use development-only fixture transport.'); });
 
+  test('after a win the live view never says Preparing the dungeon', async ({ page, context }) => {
+    test.setTimeout(150_000);
+    await quietArrivals(context);
+    const key = 'full-victory' as const, { startsAtMs, activityId, timeline } = DUNGEON_FIXTURES[key];
+    const boss = timeline.stages.find(stage => stage.kind === 'major')!;
+    // The server's clock, set by each visit below and running in real time.
+    let serverNow = () => startsAtMs;
+    const live = await routeLiveReads(context, { ...dungeonLiveData(key), serverNowMs: () => serverNow() });
+    // Every label the view ever shows, however briefly.
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      (window as unknown as { __phases: string[] }).__phases = seen;
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-testid="dungeon-phase"]')?.textContent;
+        if (text && seen.at(-1) !== text) seen.push(text);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    const label = page.getByTestId('dungeon-phase');
+    // Each visit opens shortly before a stage ends, and the revision never changes: the view must read the next stage itself.
+    const across = async (endsAtMs: number, before: string, after: string, held: number) => {
+      const data = dungeonLiveData(key, { nowMs: endsAtMs - 12_000 });
+      const opened = Date.now();
+      live.setTimelines(data.timelines!);
+      serverNow = () => endsAtMs - 12_000 + (Date.now() - opened);
+      live.setWorld(data.world!);
+      await page.goto(`/dungeon/?activity=${activityId}`);
+      await expect(label).toHaveText(before);
+      await expect(label).toHaveText(after, { timeout: 30_000 });
+      await expect.poll(() => live.count('visible_events'), { timeout: 30_000 }).toBeGreaterThan(held);
+      await page.waitForTimeout(1_000);
+      expect(await page.evaluate(() => (window as unknown as { __phases: string[] }).__phases)).toEqual([before, after]);
+    };
+    // The next stage's read answers late, as on a slow connection: the gap after the fight is then there to see.
+    await page.goto('/dungeon/?activity=unknown');
+    let reads = 0;
+    await page.route(url => url.pathname.endsWith('/visible_events'), async route => {
+      reads += 1;
+      if (reads > 1) await new Promise(resolve => setTimeout(resolve, 1_500));
+      await route.fallback();
+    });
+    await across(boss.endsAtMs, 'Fighting the boss', 'Heading home', 1);
+    reads = 0;
+    await across(startsAtMs + 80 * MINUTE, 'Heading home', 'Back in camp', live.count('visible_events') + 1);
+  });
+
+  test('the Back in camp step stays on one line', async ({ page, context }, info) => {
+    await page.setViewportSize(info.project.name === 'mobile' ? { width: 360, height: 740 } : { width: 1280, height: 720 });
+    await routeDungeon(context, 'full-victory', { minute: 65 });
+    await page.goto(dungeonUrl('full-victory'));
+    const marks = page.getByRole('list', { name: 'Trip marks' }).getByRole('listitem');
+    await expect(marks).toHaveCount(6);
+    // The first and last steps (text only) each on one line.
+    for (const [index, words] of [[0, /^Left camp · /], [5, /^Back in camp · /]] as const) {
+      await expect(marks.nth(index)).toHaveText(words);
+      expect(await marks.nth(index).evaluate(item => {
+        const range = document.createRange();
+        range.selectNodeContents(item);
+        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+      }), await marks.nth(index).textContent() ?? '').toBe(1);
+    }
+    // No step over another, and all inside the list.
+    const boxes = await marks.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON() as DOMRect));
+    const list = (await page.getByRole('list', { name: 'Trip marks' }).boundingBox())!;
+    for (const [index, box] of boxes.entries()) {
+      expect(box.left).toBeGreaterThanOrEqual(list.x - 1);
+      expect(box.right).toBeLessThanOrEqual(list.x + list.width + 1);
+      for (const other of boxes.slice(index + 1)) {
+        expect(box.right <= other.left + 1 || other.right <= box.left + 1 || box.bottom <= other.top + 1 || other.bottom <= box.top + 1).toBe(true);
+      }
+    }
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await captureTaskShot(page, info.project.name === 'mobile' ? 'task10-marks-360.png' : 'task10-marks-1280.png');
+  });
+
   test('My gladiator Overview reopens the same live dungeon after closing it and returns keyboard focus', async ({ page, context }, info) => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
     await routeDungeon(context, 'full-victory', { minute: 33, owner: true });

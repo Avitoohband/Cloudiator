@@ -461,6 +461,57 @@ test.describe('followable expedition scenes', () => {
     await expect(result(page)).not.toContainText('Processing results');
   });
 
+  test('the live view does not flash Preparing while the next stage is read', async ({ page, context }) => {
+    // Live, as a visitor, shortly before encounter 1 ends; the next stage was published with it and shows from that moment.
+    const source = TIMELINES.woodland, fight = encounterStages('woodland')[0];
+    const opened = Date.now(), now = () => fight.endsAtMs - 12_000 + (Date.now() - opened);
+    const { summary: _summary, completion: _completion, ...running } = source;
+    await routeLiveReads(context, { world: { ...emptyWorld(now()), revision: 'live-1' }, serverNowMs: now,
+      timelines: { [source.activityId]: running } });
+    // That read answers late, as on a slow connection.
+    let reads = 0;
+    await page.route(url => url.pathname.endsWith('/visible_events'), async route => {
+      reads += 1;
+      if (reads > 1) await new Promise(resolve => setTimeout(resolve, 1_500));
+      await route.fallback();
+    });
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      (window as unknown as { __phases: string[] }).__phases = seen;
+      new MutationObserver(() => {
+        const text = document.querySelector('[aria-label="Current stage"] strong')?.textContent;
+        if (text && seen.at(-1) !== text) seen.push(text);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await page.goto(`/expedition/?activity=${source.activityId}`);
+    await expect(phase(page).locator('strong')).toHaveText('Fighting', { timeout: 30_000 });
+    await expect(phase(page).locator('strong')).toHaveText('Exploring', { timeout: 30_000 });
+    const seen = await page.evaluate(() => (window as unknown as { __phases: string[] }).__phases);
+    // The departure's words may show first (the fight is short); from the fight's on, only the next stage's.
+    expect(seen).not.toContain('Preparing');
+    expect(seen.slice(seen.indexOf('Fighting'))).toEqual(['Fighting', 'Exploring']);
+  });
+
+  test('the Deep shows no empty Result card while the trip runs', async ({ page, context }) => {
+    const source = TIMELINES.woodland, start = startOf('woodland');
+    const departure = { ...source.stages[0], label: 'The Deep' };
+    const { summary, ...running } = source;
+    // One minute into the trip, then after its result is revealed, both as a visitor on the Deep's own page.
+    let at = start + MIN;
+    const trip = { ...running, stages: [departure, ...source.stages.slice(1)] };
+    const live = await routeLiveReads(context, { world: emptyWorld(at), serverNowMs: () => at, timelines: { [source.activityId]: trip } });
+    await page.goto(`/deep/?activity=${source.activityId}`);
+    await expect(page.getByRole('heading', { name: 'The Deep', exact: true })).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole('list', { name: 'Activity log' })).toBeVisible();
+    await expect(result(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Result' })).toHaveCount(0);
+    const completion = { ...summary!, resolvedKind: 'deep' as const };
+    at = completion.settledAtMs + MIN;
+    live.setTimelines({ [source.activityId]: { ...trip, completion } });
+    await page.reload();
+    await expect(result(page)).toContainText('Delve cleared', { timeout: 45_000 });
+  });
+
   test('re-reads the timeline when the shared revision changes, and reads nothing for an unchanged one', async ({ page, context }) => {
     // Live, as a visitor: the Woodland Path departed 45 minutes ago and its encounter 2 (minute 40) is overdue.
     const now = Date.now();

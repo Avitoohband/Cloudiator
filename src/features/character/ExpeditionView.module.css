@@ -279,17 +279,26 @@
   color: var(--ink);
 }
 
+/*
+ * A dungeon's room names are long, so its four fights wrap. A grid, not the minute positions: "Left camp" and "Back in camp" at the
+ * ends take their own width on one line, and the fights share the rest, so no step stands over another at any width.
+ */
 @media (min-width: 761px) {
-  .marks.dungeonMarks { height: 3rem; }
-
-  .dungeonMarks li {
-    max-width: 16%;
-    white-space: normal;
+  .marks.dungeonMarks {
+    display: grid;
+    grid-template-columns: max-content repeat(4, minmax(0, 1fr)) max-content;
+    column-gap: 0.5rem;
+    height: auto;
   }
 
-  .dungeonMarks li:first-child,
-  .dungeonMarks li:last-child { max-width: 10%; }
+  .marks.dungeonMarks li {
+    position: static;
+    justify-content: center;
+    transform: none;
+    text-align: center;
+  }
 
+  .dungeonMarks li:not(:first-child, :last-child),
   .dungeonMarks .markButton { white-space: normal; }
 }
 
@@ -373,6 +382,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 1rem;
   align-items: start;
+}
+
+/* Alone (the Deep while its trip runs has no result card), the log takes the whole row. */
+.columns > :only-child {
+  grid-column: 1 / -1;
 }
 
 .card {

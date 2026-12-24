@@ -209,6 +209,10 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
     : fixture ? sampleMs : sampleMs + Math.max(0, localMs - (value?.at ?? localMs));
   const logs = useFightLogs(reads, timeline, liveMs);
   const live = timeline ? renderDungeonStage(timeline, liveMs, logs) : null;
+  // The next stage is revealed by time, not by a new world revision: passing the last held stage's end reads the timeline once.
+  const mark = live?.current && !live.current.final && live.phase !== 'settled' ? live.current.endsAtMs : null;
+  const markDue = mark !== null && liveMs >= mark;
+  useEffect(() => { if (markDue) reload(); }, [markDue, mark, reload]);
   const completion = timeline?.completion;
   const expiry = timeline?.summary?.replayExpiry ?? completion?.replayExpiry;
   const expired = !!expiry && !replayKept(expiry, liveMs);

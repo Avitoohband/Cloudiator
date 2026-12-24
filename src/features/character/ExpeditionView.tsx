@@ -368,6 +368,8 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   const { timeline, failure, read, count } = useTimelineReads(reads, activityId, anchor);
   const timelineRef = useRef(timeline);
   const [displayMs, setDisplayMs] = useState<number | null>(null);
+  // The read a passed reveal mark asked for is still in flight.
+  const [markReading, setMarkReading] = useState(false);
   const [reduced, setReduced] = useState(prefersReducedMotion);
   const titleId = useId();
   const resultId = useId();
@@ -598,7 +600,10 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
       if (document.visibilityState !== 'visible' || !timelineRef.current || !clock.current) return;
       const t = now();
       setDisplayMs(t);
-      if (passedRevealMark(marks.current, renderExpeditionStage(timelineRef.current, t, encounterCount))) void read();
+      if (passedRevealMark(marks.current, renderExpeditionStage(timelineRef.current, t, encounterCount))) {
+        setMarkReading(true);
+        void read().finally(() => setMarkReading(false));
+      }
       const p = planRef.current;
       if (modeRef.current !== 'trip' || !p) return;
       const at = position();
@@ -736,7 +741,11 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
     ? campPhase(vignette.kind, expedition, state.outcome, vignette.kind === 'resting' && gain && gain.before < gain.maximum ? gain.maximum - gain.before : null)
     // While the replay is prepared it shows the departure under the first chapter's words, so the live region says "Leaving camp"
     // once, not the live departure's words and then those (fix round 2).
-    : tripMode && !frame ? campPhase('leaving', expedition, null, null) : phaseText(shown, expedition);
+    : tripMode && !frame ? campPhase('leaving', expedition, null, null)
+    // A stage that just ended keeps its words while the next one is being read: "Preparing" is said only once that read
+    // came back without it.
+    : phaseText(!tripMode && markReading && shown.phase === 'preparing' && shown.current
+      ? renderExpeditionStage(timeline, shown.current.endsAtMs - 1, encounterCount) : shown, expedition);
   const banner = vignette ? campBanner(vignette.kind, restEndMs, state.displayNowMs, clockMode, vignette.kind === 'resting' ? ownerMaximum : null, compact) : null;
   const health = healthText(shown);
   const progress = state.progress;
@@ -808,7 +817,8 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
         </div>}
 
       <div className={styles.columns}>
-        <section className={styles.card} role="region" aria-labelledby={resultId}>
+        {/* The Deep's card has only a result to say: it is not there until there is one. */}
+        {(!deep || (resultShown && state.complete)) && <section className={styles.card} role="region" aria-labelledby={resultId}>
           <Section id={resultId}>Result</Section>
           {deep ? <>
             {resultShown && state.complete && <p className={styles.verdict}>{state.outcome === 'failure' ? 'Delve ended' : 'Delve cleared'}</p>}
@@ -837,7 +847,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
                         : 'Encounter replays are no longer kept; the result stays in your history for 90 days.'}</p>
                     </> : state.awaitingSummary ? <p role="status">Processing results…</p> : null}
                 </>}
-        </section>
+        </section>}
 
         <section className={styles.card} aria-labelledby={logId}>
           <Section id={logId}>Activity log</Section>

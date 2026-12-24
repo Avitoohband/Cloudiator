@@ -173,9 +173,13 @@ export function renderDungeonStage(timeline: RevealedTimeline, displayNowMs: num
   if (summary || completion) phase = 'settled';
   else if (current?.final) phase = 'arrived';
   else if (safe && currentStage) phase = 'safe-return';
-  else if (current && displayNowMs < current.endsAtMs) {
-    if (current.kind === 'travel') phase = 'returning';
-    if (current.kind === 'depart' || current.kind === 'exploration' || current.kind === 'room' || current.kind === 'major') phase = current.kind;
+  else if (current) {
+    // The last stage this copy of the timeline holds stands until the next one is read, also past its end (the next is revealed
+    // by time, and the view reads it only then): a won room walks on, a won boss fight heads home. 'preparing' is only for a
+    // copy with no stage at all.
+    if (current.outcome === 'victory') phase = current.kind === 'major' ? 'returning' : 'exploration';
+    else if (current.kind === 'travel') phase = 'returning';
+    else if (current.kind === 'depart' || current.kind === 'exploration' || current.kind === 'room' || current.kind === 'major') phase = current.kind;
   }
 
   const startMs = departure?.startedAtMs ?? 0;

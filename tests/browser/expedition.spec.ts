@@ -492,6 +492,40 @@ test.describe('followable expedition scenes', () => {
     expect(seen.slice(seen.indexOf('Fighting'))).toEqual(['Fighting', 'Exploring']);
   });
 
+  test('a late stage keeps saying Preparing while a 20-minute mark is read', async ({ page, context }) => {
+    // Live, as a visitor: encounter 1 is long over and nothing after it was published; the minute-40 mark is seconds away.
+    const source = TIMELINES.woodland, fight = encounterStages('woodland')[0];
+    const opened = Date.now(), now = () => startOf('woodland') + 40 * MIN - 12_000 + (Date.now() - opened);
+    const { summary: _summary, completion: _completion, ...running } = source;
+    const late = { ...running, stages: source.stages.filter(stage => stage.startedAtMs <= fight.startedAtMs) };
+    await routeLiveReads(context, { world: { ...emptyWorld(now()), revision: 'live-1' }, serverNowMs: now,
+      timelines: { [source.activityId]: late } });
+    let slow = false, held = 0, answered = 0;
+    await page.route(url => url.pathname.endsWith('/visible_events'), async route => {
+      const late = slow;
+      if (late) { held += 1; await new Promise(resolve => setTimeout(resolve, 1_500)); }
+      await route.fallback();
+      if (late) answered += 1;
+    });
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      (window as unknown as { __phases: string[] }).__phases = seen;
+      new MutationObserver(() => {
+        const text = document.querySelector('[aria-label="Current stage"] strong')?.textContent;
+        if (text && seen.at(-1) !== text) seen.push(text);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await page.goto(`/expedition/?activity=${source.activityId}`);
+    await expect(phase(page).locator('strong')).toHaveText('Preparing', { timeout: 30_000 });
+    // Every read from here on answers late. The mark's read is asked, answers without the next stage, and the words never change.
+    expect((await expeditionFlow.state(page)).minute).toBeLessThan(40);
+    slow = true;
+    await expect.poll(() => answered, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(held).toBeGreaterThan(0);
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => (window as unknown as { __phases: string[] }).__phases)).toEqual(['Preparing']);
+  });
+
   test('the Deep shows no empty Result card while the trip runs', async ({ page, context }) => {
     const source = TIMELINES.woodland, start = startOf('woodland');
     const departure = { ...source.stages[0], label: 'The Deep' };

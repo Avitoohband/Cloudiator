@@ -232,13 +232,13 @@ function useTimelineReads(reads: ExpeditionReads, activityId: string, onFirst: (
 /**
  * Whether the display clock (ticking only while the tab is visible) has passed a reveal mark it had ahead of it at an
  * earlier tick: the current stage's end and each 20-minute mark. Each mark asks for one read; nothing is due once the
- * expedition is complete. Everything else a read could bring arrives with a new shared revision.
+ * expedition is complete. Everything else a read could bring arrives with a new shared revision. The marks passed now.
  */
-function passedRevealMark(schedule: { pending: number[]; done: Set<number> }, state: ExpeditionSceneState): boolean {
+function passedRevealMarks(schedule: { pending: number[]; done: Set<number> }, state: ExpeditionSceneState): number[] {
   const passed = schedule.pending.filter(mark => mark <= state.displayNowMs && !schedule.done.has(mark));
   for (const mark of passed) schedule.done.add(mark);
   schedule.pending = expeditionRevealMarks(state);
-  return passed.length > 0;
+  return passed;
 }
 
 type WalkMs = (from: JourneyPoint, to: JourneyPoint) => number;
@@ -368,7 +368,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   const { timeline, failure, read, count } = useTimelineReads(reads, activityId, anchor);
   const timelineRef = useRef(timeline);
   const [displayMs, setDisplayMs] = useState<number | null>(null);
-  // The read a passed reveal mark asked for is still in flight.
+  // The read asked as the current stage ended is still in flight.
   const [markReading, setMarkReading] = useState(false);
   const [reduced, setReduced] = useState(prefersReducedMotion);
   const titleId = useId();
@@ -600,9 +600,13 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
       if (document.visibilityState !== 'visible' || !timelineRef.current || !clock.current) return;
       const t = now();
       setDisplayMs(t);
-      if (passedRevealMark(marks.current, renderExpeditionStage(timelineRef.current, t, encounterCount))) {
-        setMarkReading(true);
-        void read().finally(() => setMarkReading(false));
+      const ticked = renderExpeditionStage(timelineRef.current, t, encounterCount);
+      const passed = passedRevealMarks(marks.current, ticked);
+      if (passed.length) {
+        // Only the stage's own end holds its words: a later 20-minute mark leaves a late stage's "Preparing" alone.
+        const ending = !!ticked.current && passed.includes(ticked.current.endsAtMs);
+        if (ending) setMarkReading(true);
+        void read().finally(() => { if (ending) setMarkReading(false); });
       }
       const p = planRef.current;
       if (modeRef.current !== 'trip' || !p) return;

@@ -17,6 +17,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 | Video | Made | Covers |
 | --- | --- | --- |
+| [patch-2-0-7-day-with-biscuit](https://youtu.be/2kv4HiyBYso) | 2026-12-24 (public 24 Dec 15:13 Israel on Indigo Labs; "Cloudiator — New Patch: 2.0.7 — Name Your Pet, Two Cats, an Owl & Coats") | 2.0.7 (8706ebc3): all 10 released bullets, with the red tail only as its hint, plus the Wiki's Pets limits. The Camp Life special 111 "Hi, Friend" is a reel, not a patch video. |
 | [patch-2-0-6-world-woke-up](https://youtu.be/k1fGsX1-zR0) | 2026-12-23 (4:14; public 23 Dec 14:06 Israel on Indigo Labs) | 2.0.5 (no film of its own: the frozen-day fix, the gift, Known bug and Fixed notices in Admin messages) and 2.0.6 (29306501): its released features, including potion help; the Arena floor lines and the raider count are not shown. Kit `indigo-labs/cloudiator-patch-2-0-6`. |
 | [patch-2-0-4-find-your-way](https://youtu.be/EuBryEOF1WQ) | 2026-12-21 (3:37; public 21 Dec about 15:58 Israel on Indigo Labs) | 2.0.4: the 19 December fixes (3343fbc3), part 3 (0dc6465a) and the Meadow camp (b435d7d7); with the 19 Dec film this completes 2.0.4. Season 2 is not in it. Kit `indigo-labs/cloudiator-patch-2-0-4-part-3`. |
 | [patch-2-0-4-dressed-for-the-fight](https://youtu.be/kG1AUJHCQrw) | 2026-12-19 (4:19; public 19 Dec about 10:33 Israel on Indigo Labs) | 2.0.4 part 1 (18 Dec) and part 2 (19 Dec): all 12 released bullets. Part 3 (menus, schedule cards) is not in it. Kit `indigo-labs/cloudiator-patch-2-0-4`. |

@@ -2257,3 +2257,5 @@ files below) and the gate in parent `logs/p207-gate-20261224/`.
   (`6e85c917`) in Pages, with the Edge bundles of `29306501` only together with it and on Avi's go.
 - **Next:** the video session was told 2.0.7 is live, with the changelog, the Pets topic and the season labels. Avi's phone check of
   a dungeon with pets follows. 2.0.8 (armor made for her) is planned next.
+- **After:** Avi's phone check of a dungeon with pets: "Done, looks good (Recommended)". Future Updates v34 published 11:15 UTC on his go
+  ("Yes, publish it (Recommended)"): 35 plans, 10,490 bytes, every plan with a patch number (ideas 239 and 240).

@@ -1,8 +1,16 @@
 # Local identity backend and migrations
 
-## Pets, coats, pet reports and the fox (M64, patch 2.0.7), verified locally only
+## Pets, coats, pet reports and the fox (M64, patch 2.0.7), applied to production 2026-12-24
 
-**Not yet applied to production.** Each release step needs Avi's go.
+**Applied to production 2026-12-24 (13:00 Israel, 11:00 UTC; Avi's go: "Today 13:00 Israel (Recommended)").** The dry run named
+only this file (no seeds, no roles), linked history read back with it (64 entries), and the hosted access audit matched the
+local reference (1,253 hosted rows = M63's 1,223 + 30; 36 platform-default differences, no finding rows). `m64-state` read back
+the four new tables and the new column, the 10 functions, the 4 triggers, the 33 price-list rows at sort 70-102 (71 rows in all)
+and the three receipted kinds. **Measured on the populated database:** the push itself took about 3 s (11:00:19 to 11:00:22 UTC;
+the whole script, dry run to audit, 11:00:16 to 11:00:26), with no open transaction right before (`activity` empty). The six
+functions followed at 11:01 UTC (game-command v22, game-info v9, game-worker v13, payments v6) and the client at 11:01 UTC
+(release 8706ebc3, Pages deployment 8448223d). Evidence: parent `logs/p207-release-20261224/` (go-times.txt, `m64-*.json`,
+`audit-hosted/M64.csv`, `audit-M64-compare.txt`, `functions-before.txt`, `functions-after.txt`).
 
 `20261223115039_pets_fox.sql` follows M63. It is generated from the whole of `supabase/sql/74-pets-fox.sql` (SHA-256
 `4cbe640d3118aafe3390c120e8a25b22162f8b700599c614217c842289c265e9`) (Avi, 2026-12-22: the design "Approve it (Recommended)", the

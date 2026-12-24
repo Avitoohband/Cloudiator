@@ -8,7 +8,7 @@ screen, and which video already showed it. Updated 2026-11-01: patch 1.5 is live
 
 The last video, `messages-look-and-beds-update` (2026-10-29), covered patch 1.3. Since then:
 
-**In progress: 2.0.7** (your pets, and something with a red tail; built, not released)
+**Live 2026-12-24: 2.0.7** (your pets, and something with a red tail)
 
 - 2.0.7 · The Pets page (a pet's name, three lines, When you leave camp, coats, Try it on); every animal in camp is a player's pet, with a bubble, Pet and Report; pets on expeditions, in The Deep and in dungeons, live and in replays; the winged cat, the tabby cat, the owl and 30 coats in the Supporter shop; something with a red tail near the camp. Rows are in the tables below.
 
@@ -127,9 +127,9 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Camp bar and Find | A bar at the bottom of the camp says what your gladiator is doing and what comes next. Find moves the camera to it: a gold ring and the word You. The mark also shows for a moment when the game opens. At home the bar offers Open home; away it is the Watch button. | 2.0.6 | Live | Fixture camp → the bar at the bottom → Find | 2.0.6 film |
 | A livelier camp | Gladiators with nothing to do, and off-duty Ludus Nimbus fighters, sit by the campfire, practice at the dummies, visit the stalls or stroll around, instead of standing at the market. | 2.0.6 | Live | Live camp in the morning, a wide shot | 2.0.6 film |
 | Living water, a dock and a running fountain | Waves, a little shine and foam along the shore, a sailboat, two rowing boats and jumping fish. The gate bridge ends in a timber dock, and the fountain runs. Reduced motion keeps the water still. | 2.0.6 | Live | Fixture camp → the shore, the gate bridge and the fountain, by day and by night | 2.0.6 film |
-| Pets in camp | Every animal in camp is a player's pet: the camp's own cats, dogs, rabbits and birds left. Hover a pet (tap it on a phone) for a bubble with its name, whose pet it is and its next line. Pet gives hearts and a reaction (only on your screen). On somebody else's pet, Report asks once, then sends its words to the crew. A pet whose owner is in camp stays by its owner. | 2.0.7 | Built | Fixture camp: Talia's winged cat Mochi or Dara's tabby cat → hover or tap, then Pet | — |
-| A pet that stays in camp | With Stays in camp, a pet whose owner is out wanders slowly between the campfire and the tents, and can still be read and petted. Reduced motion keeps it still. | 2.0.7 | Built | Fixture camp: Dara's tabby cat while Dara is away | — |
-| Something with a red tail | Something with a red tail hides near the camp. Only this hint goes in Game Info and the patch notes. | 2.0.7 | Built | Ask Avi before filming it; never say where it hides or what it gives | — |
+| Pets in camp | Every animal in camp is a player's pet: the camp's own cats, dogs, rabbits and birds left. Hover a pet (tap it on a phone) for a bubble with its name, whose pet it is and its next line. Pet gives hearts and a reaction (only on your screen). On somebody else's pet, Report asks once, then sends its words to the crew. A pet whose owner is in camp stays by its owner. | 2.0.7 | Live | Fixture camp: Talia's winged cat Mochi or Dara's tabby cat → hover or tap, then Pet | — |
+| A pet that stays in camp | With Stays in camp, a pet whose owner is out wanders slowly between the campfire and the tents, and can still be read and petted. Reduced motion keeps it still. | 2.0.7 | Live | Fixture camp: Dara's tabby cat while Dara is away | — |
+| Something with a red tail | Something with a red tail hides near the camp. Only this hint goes in Game Info and the patch notes. | 2.0.7 | Live | Ask Avi before filming it; never say where it hides or what it gives | — |
 
 ### Your gladiator: creation, looks, class, attributes and build
 
@@ -162,7 +162,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Try this look | Try this look on each weapon skin and dye in the shop opens a fitting room: your own gladiator in the hall, the camp or on your expedition, with Sword, Axe, Spear and Bow, every skin, the armor dye, Show original and Reset. Nothing is worn or bought. | 2.0.4 | Live | Supporter shop › Weapon skins or Dyes → Try this look | 2.0.4 update |
 | Quicker buttons | The stamina notice has Drink a stamina potion, Attributes and stats always has Plan a build, and Save Prince Tavin has Read the story again. | 2.0.3 | Live | The stamina notice; My gladiator › Attributes and stats; Save Prince Tavin | 2.0.3 update |
 | Upgrade marks on gear | An upgraded piece shows +1, +2 or +3 on its tile in My gladiator and on the Marketplace Sell page, as in the Inventory. | 2.0.6 | Live | My gladiator › Worn equipment with an upgraded sword | 2.0.6 film |
-| The Pets page | My gladiator › Cosmetics › Pets: the pet moving on a patch of grass, its name (3 to 20 letters, numbers, spaces, - or _) and up to three lines of 60 characters with counters, When you leave camp (Comes along or Stays in camp), its coats with a $ on the ones in the shop, and one Save. All pets lists the six, with Wear or Try it on. Renaming is free; each pet keeps its own words and coat. | 2.0.7 | Built | Live (dev) mode with a test player who owns a pet (the browser spec's live transport) → My gladiator › Cosmetics › Pets | — |
+| The Pets page | My gladiator › Cosmetics › Pets: the pet moving on a patch of grass, its name (3 to 20 letters, numbers, spaces, - or _) and up to three lines of 60 characters with counters, When you leave camp (Comes along or Stays in camp), its coats with a $ on the ones in the shop, and one Save. All pets lists the six, with Wear or Try it on. Renaming is free; each pet keeps its own words and coat. | 2.0.7 | Live | Live (dev) mode with a test player who owns a pet (the browser spec's live transport) → My gladiator › Cosmetics › Pets | — |
 
 ### Schedule and stamina
 
@@ -205,7 +205,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Cinder Aerie on Party challenge | A party for The Cinder Aerie starts on Party challenge; choose Standard before you book for the easier run. | 2.0.3 | Live | Raids → The Cinder Aerie → Choose party | 2.0.3 update |
 | Raids you can watch | The real party walks from room to room and fights every guard and the boss, live and in replays, at The Cinder Aerie and Ironwake Redoubt. Your gladiator has the gold ring and the You tag; zoom, drag, and Follow to come back. | 2.0.6 | Live | Results › Your rewards → Replay on a raid | 2.0.6 film |
 | New maps outside the camp | New art for every place outside the camp: the seven expeditions, the new dungeons, The Deep and both raids, each with a dark backdrop of its own. | 2.0.6 | Live | Watch or replay a trip to each place | 2.0.6 film |
-| Pets on trips | A pet that comes along walks a step behind on expeditions, in The Deep and in dungeons, live and in replays, also in a whole trip's leaving and coming-home chapters. It stops when its owner stops, sits while they rest, waits at the side in a fight and hops after a win. In a party dungeon each member's own pet comes. A trip keeps the pet and coat it started with. Raids show none yet. Its bubble, Pet and Report work there too. | 2.0.7 | Built | `/expedition/?mode=fixture&activity=…` with the Woodland sample: Aster's camp dog in its honey coat; the dungeon spec's three-player run (a camp dog, a tabby cat and an owl) | — |
+| Pets on trips | A pet that comes along walks a step behind on expeditions, in The Deep and in dungeons, live and in replays, also in a whole trip's leaving and coming-home chapters. It stops when its owner stops, sits while they rest, waits at the side in a fight and hops after a win. In a party dungeon each member's own pet comes. A trip keeps the pet and coat it started with. Raids show none yet. Its bubble, Pet and Report work there too. | 2.0.7 | Live | `/expedition/?mode=fixture&activity=…` with the Woodland sample: Aster's camp dog in its honey coat; the dungeon spec's three-player run (a camp dog, a tabby cat and an owl) | — |
 
 ### Arena and tournaments
 
@@ -305,7 +305,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Sort by Level, rarest first | Sort by Level puts the rarest first within each level: level 30 Rare, Uncommon and Common, then level 27, and so on, in Inventory, the Shops, Buy back and the Marketplace. | 2.0.3 | Live | Inventory and shops → Sort: Level | 2.0.3 update |
 | Item card with the buttons on top | Wear, then Sell, Salvage and Discard with what each one gives, right under the item's name, and the numbers below. For a stack, choose how many. On a phone the card opens with the buttons in view. | 2.0.6 | Live | Inventory and shops → tap an item | 2.0.6 film |
 | Sounds for gear | Wearing makes a blacksmith, wood or plate sound; taking off, selling, salvaging and discarding have their own. | 2.0.6 | Live | Sound effects on → Inventory → Wear a sword, an axe, then armor | 2.0.6 film |
-| Cats, an owl and coats | Supporter shop › Pets: the winged cat, the tabby cat and the owl, $3.99 each (the owl flies where the others walk and lands when its owner stops), and 30 coats at $1.99 each, five for each of the six pets. A coat needs its pet ("Needs the Winged cat"), from a code too. Yours to keep; looks only. | 2.0.7 | Built | Live (dev) mode (the browser spec's live transport) → Inventory and shops › Supporter shop › Pets | — |
+| Cats, an owl and coats | Supporter shop › Pets: the winged cat, the tabby cat and the owl, $3.99 each (the owl flies where the others walk and lands when its owner stops), and 30 coats at $1.99 each, five for each of the six pets. A coat needs its pet ("Needs the Winged cat"), from a code too. Yours to keep; looks only. | 2.0.7 | Live | Live (dev) mode (the browser spec's live transport) → Inventory and shops › Supporter shop › Pets | — |
 
 ### Messages and notifications
 
@@ -339,7 +339,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Friend request note | A new friend request shows a short note with the sender's name. | 2.0.2 | Live | Live (dev) mode with two test players: send a request, watch the other tab | 2.0.2 update |
 | Friends button | My gladiator has a Friends button for your friends and requests. | 2.0.2 | Live | Fixture camp → My gladiator › Friends | 2.0.2 update |
 | Showoff card at level 30 | A level 30 gladiator's Showoff card shows the whole worn build again (it showed no gear). | 2.0.2 | Live | A level 30 gladiator's Showoff card | 2.0.3 update |
-| Report a pet's words | Report, on somebody else's pet in camp or on a trip, asks once ("Report Mochi's words to the crew?") and says "Thanks. The crew will take a look." Five reports per game day. The crew removes words that don't fit; the owner gets a message and can write new ones. | 2.0.7 | Built | Signed-in live (dev) camp → somebody else's pet → Report | — |
+| Report a pet's words | Report, on somebody else's pet in camp or on a trip, asks once ("Report Mochi's words to the crew?") and says "Thanks. The crew will take a look." Five reports per game day. The crew removes words that don't fit; the owner gets a message and can write new ones. | 2.0.7 | Live | Signed-in live (dev) camp → somebody else's pet → Report | — |
 
 ### Titles
 

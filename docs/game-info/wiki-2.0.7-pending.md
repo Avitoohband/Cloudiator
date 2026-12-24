@@ -1,5 +1,7 @@
 # Wiki changes to make when 2.0.7 ships
 
+**Applied 2026-12-24** with the 2.0.7 release (8706ebc3): published as Wiki v40 (26 topics, 36,965 bytes) and Future Updates v32 (31 plans, 9,328 bytes), with Avi's go ("Today 13:00 Israel (Recommended)"). `wiki.draft.json` and `future-updates.draft.json` now equal the published documents. Kit: parent `logs/p207-release-20261224/`.
+
 Pending: apply at the 2.0.7 release, on Avi's go. Staged 2026-12-24 at Task 14. Nothing here is published, and `wiki.draft.json` and `future-updates.draft.json` are NOT edited yet: as in 2.0.4, the release step applies these edits to the drafts, publishes them with Avi's go, and then marks this file Applied. Apply it only after the 2.0.7 client is live (the release order is database, Edge functions, client).
 
 Words for the secret in camp: only the hint "Something with a red tail hides near the camp." Nothing about where it is, what it gives, how often or when, here, in the Wiki, the changelog or Future Updates.

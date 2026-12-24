@@ -2224,3 +2224,36 @@ pet that is not the owl now decodes about what the camp does: 171.45 MB against 
 (+8.40 MB, +5.2 %) and 167.52 MB for the 2.0.7 camp; the heaviest page measured, the three-pet dungeon, is 173.81 MB (+10.76 MB
 over the 2.0.6 camp). Not measured: a real phone (memory, reloads, frame rate), the GPU copies of these textures, The Deep and
 replays (same trip scene), and a trip page reached from the camp without a reload.
+
+## Your pets, and something with a red tail (patch 2.0.7, M64) released — 2026-12-24
+
+Avi's go by form, 24 Dec about 07:10 Israel: "Today 13:00 Israel (Recommended)" (M64 in the 11:00-11:40 UTC slot, then Edge,
+client, Wiki, Future Updates and the patch note as drafted), the fox "Yes, release as is (Recommended)", reduced motion "Keep it
+(Recommended)", and a read-only season read and a phone check after. Run by the session timer at 12:57 Israel, steps A-F of the
+kit. Candidate `8706ebc3` (claude/2.0.7). Evidence: parent `logs/p207-release-20261224/` (RUNBOOK.md, go-times.txt and the
+files below) and the gate in parent `logs/p207-gate-20261224/`.
+
+- **Gate:** 12 of 12 on `8706ebc3` (24 Dec 02:06-04:55 Israel): unit, typecheck, assets, build, static, Edge, database 1,297
+  passed, browser 3,812 of 3,812 case identities in both modes; the Edge container start time stayed
+  `2026-12-21T20:12:12.861126358Z`.
+- **Checks before (12:57 Israel, read-only):** functions game-command v21, game-info v8, game-worker v12, payments v5,
+  season-pass v4, crossovers v4, all ACTIVE; `m64-state` M63 with 63 migrations and every M64 object absent (38 price-list rows);
+  `catchup` published = current slot 374606, no error, no open boundary; seasons 0 and 1 closed, 2 open (labels Season 1, 2 and
+  the current Season 3); `activity` empty; the live site served the 29 expected asset paths. origin/release `29306501` was an
+  ancestor of the candidate.
+- **M64 11:00 UTC:** see the M64 record in `migrations.md`: dry run, push (about 3 s), history 64, `AUDIT M64 MATCH` (1,253 hosted
+  rows, no finding rows), `m64-state` after as expected (10 functions, 4 triggers, 33 rows at sort 70-102, 71 in all).
+- **Edge 11:01 UTC:** game-command v22, game-info v9, game-worker v13, payment-checkout, payment-webhook and payment-reconcile v6,
+  all ACTIVE; season-pass v4 and crossovers v4 unchanged.
+- **Client 11:01 UTC:** release `29306501..8706ebc3` (fast-forward). The Cloudflare Pages check succeeded at 11:03:14 UTC,
+  deployment `8448223d-72e6-43d5-b4bc-4deb00193615`; the live asset paths equal the deployment's (30) and differ from the ones
+  before. A visitor look at the live camp: the camp opens, no console errors.
+- **Game Info 11:04 UTC:** the live Wiki v38 and Future Updates v30 read back equal to the kit's copies first (latest patch 2.0.6,
+  one editor). Wiki v40 published (26 topics, 36,965 bytes: the new Pets topic and five edits). Future Updates v32 published
+  (31 plans, 9,328 bytes: the three 2.0.7 plans left; no other plan was tagged 2.0.7). Both read back equal to the published
+  files. Patch note "Patch 2.0.7: your pets and their coats" is message 31, with 10 features; latest patch 2.0.7. The repo
+  drafts now equal the published documents.
+- **Rollback:** M64 has no down migration; the 2.0.6 client works on M64, so a client rollback is the 2.0.6 deployment
+  (`6e85c917`) in Pages, with the Edge bundles of `29306501` only together with it and on Avi's go.
+- **Next:** the video session was told 2.0.7 is live, with the changelog, the Pets topic and the season labels. Avi's phone check of
+  a dungeon with pets follows. 2.0.8 (armor made for her) is planned next.

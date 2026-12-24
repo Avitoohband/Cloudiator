@@ -36,9 +36,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
-## 2.0.7 — Your pets, and something with a red tail (in progress, not yet released)
-
-### Built
+## 2.0.7 — Your pets, and something with a red tail (2026-12-24)
 
 - Name your pet and write up to three lines it says, in My gladiator › Cosmetics › Pets. Renaming is free, and each pet keeps its own name, lines and coat.
 - Every animal in camp now belongs to a player: the camp's own cats, dogs, rabbits and birds have left. Hover a pet, or tap it on a phone, to see its name, whose it is and one of its lines. Press Pet to make it react.

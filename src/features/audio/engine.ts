@@ -32,6 +32,8 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
   /** Cues to have ready before their first play (a rare cue such as a friend request would otherwise drop its only play). */
   const warm = new Set<EffectId>();
   const voices = new Set<AudioBufferSourceNode>();
+  /** The menu sounds: fetched and decoded once, as soon as effects are on, so the first press of each kind is heard. */
+  const menuSounds = new Set((Object.keys(manifest) as SoundId[]).filter((id): id is EffectId => id.startsWith('ui-')));
 
   async function load(id: SoundId, controller: AbortController): Promise<AudioBuffer | null> {
     const file = manifest[id].file;
@@ -129,13 +131,17 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
     });
   }
 
-  function cancelEffectLoads() {
-    for (const controller of effectLoads.values()) controller.abort();
-    effectLoads.clear();
+  /** `keepMenu` leaves the menu sounds loading: they belong to no scene and are wanted while effects are on. */
+  function cancelEffectLoads(keepMenu: boolean) {
+    for (const [id, controller] of effectLoads) {
+      if (keepMenu && menuSounds.has(id)) continue;
+      controller.abort();
+      effectLoads.delete(id);
+    }
   }
 
-  function stopEffects() {
-    cancelEffectLoads();
+  function stopEffects(keepMenu: boolean) {
+    cancelEffectLoads(keepMenu);
     for (const voice of voices) {
       voice.onended = null;
       voice.disconnect();
@@ -147,18 +153,25 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
   return {
     sync(preferences: AudioPreferences, scene: SoundScene | null, foreground: boolean) {
       active = foreground;
+      const effectsOn = audioLevels(preferences).effects > 0;
       if (scene !== currentScene) {
-        cancelEffectLoads();
+        cancelEffectLoads(effectsOn);
         currentScene = scene;
       }
       const next = active ? audioLevels(preferences) : { music: 0, effects: 0 };
       if (levels.music !== next.music) musicBus.gain.setTargetAtTime(next.music, context.currentTime, FADE_TIME_CONSTANT);
-      if (levels.effects !== next.effects) effectsBus.gain.setTargetAtTime(next.effects, context.currentTime, FADE_TIME_CONSTANT);
+      if (levels.effects !== next.effects) {
+        // Not yet resumed (the press that resumes it is being heard): no fade, or the first short click would be swallowed by it.
+        if (context.state === 'suspended') effectsBus.gain.setValueAtTime(next.effects, context.currentTime);
+        else effectsBus.gain.setTargetAtTime(next.effects, context.currentTime, FADE_TIME_CONSTANT);
+      }
       levels = next;
       desiredMusic = scene && levels.music > 0 ? SCENE_MUSIC[scene] : null;
       reconcileMusic();
-      if (levels.effects === 0) stopEffects();
+      if (levels.effects === 0) stopEffects(effectsOn);
       else for (const id of warm) loadEffect(id);
+      // Also while the page waits for its first press (decoding needs no running context).
+      if (effectsOn) for (const id of menuSounds) loadEffect(id);
     },
     /** Has `id` ready before its first play: it loads while effects are audible (now or after a later sync) and never plays by itself. */
     preload(id: EffectId) {

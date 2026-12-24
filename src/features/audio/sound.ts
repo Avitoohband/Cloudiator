@@ -4,10 +4,10 @@ import { useEffect, useId, useSyncExternalStore } from 'react';
 import { AUDIO_PREFS_KEY, createAudioPreferencesStore, DEFAULT_AUDIO_PREFERENCES } from './preferences';
 import { createSoundController } from './sound-controller';
 import type { EffectId, SoundScene } from './sound-manifest';
-import { uiSoundFor } from './ui-sound';
+import { RADIO, uiSoundFor } from './ui-sound';
 
 /** What a press is heard on; `uiSoundFor` then picks the sound, or silence. */
-const PRESSABLE = 'button, a[href], [role="button"], [role="tab"], [role="switch"], input[type="checkbox"], [data-sound-click]';
+const PRESSABLE = `button, a[href], [role="button"], [role="tab"], [role="switch"], [role="radio"], input[type="checkbox"], ${RADIO}, [data-sound-click]`;
 
 const store = createAudioPreferencesStore(() => window.localStorage);
 const audio = createSoundController(store, {
@@ -72,8 +72,16 @@ function listenInBrowser() {
     const control = event.target.closest(PRESSABLE);
     if (!control) return;
     audio.activate();
+    // A native radio sounds on `change`, below: the one already chosen fires none.
+    if (control.matches(RADIO)) return;
     // Read in the capture phase, so the control still shows the state the press found (a checkbox alone is already toggled).
     const effect = uiSoundFor(control);
+    if (effect) playSound(effect);
+  }
+  function chosen(event: Event) {
+    const radio = event.target;
+    if (!event.isTrusted || !(radio instanceof Element) || !radio.matches(RADIO) || radio.closest('[data-sound-control]')) return;
+    const effect = uiSoundFor(radio);
     if (effect) playSound(effect);
   }
   if (!storageListening) {
@@ -88,6 +96,7 @@ function listenInBrowser() {
   let paint = requestAnimationFrame(() => { paint = requestAnimationFrame(audio.painted); });
   document.addEventListener('visibilitychange', visibility);
   document.addEventListener('click', activate, true);
+  document.addEventListener('change', chosen, true);
   document.addEventListener('keydown', keydown, true);
   document.addEventListener('keyup', keyup, true);
   window.addEventListener('focus', visibility);
@@ -99,6 +108,7 @@ function listenInBrowser() {
     cancelAnimationFrame(paint);
     document.removeEventListener('visibilitychange', visibility);
     document.removeEventListener('click', activate, true);
+    document.removeEventListener('change', chosen, true);
     document.removeEventListener('keydown', keydown, true);
     document.removeEventListener('keyup', keyup, true);
     window.removeEventListener('focus', visibility);

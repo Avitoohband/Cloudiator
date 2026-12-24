@@ -42,6 +42,15 @@ describe('the sound of a menu control', () => {
     expect(uiSoundFor(button({ 'data-sound': 'tab' }))).toBe('ui-tab');
   });
 
+  it('a radio plays the tab sound, and the checked one plays nothing', () => {
+    expect(uiSoundFor(element('div', { role: 'radio', 'aria-checked': 'false' }))).toBe('ui-tab');
+    expect(uiSoundFor(element('div', { role: 'radio', 'aria-checked': 'true' }))).toBeNull();
+    // A native radio reaches the classifier on `change` only, so it is always a new choice; the checked one's silence is the
+    // browser's (no change), pressed in tests/browser/sound.spec.ts.
+    expect(uiSoundFor(element('input', { type: 'radio' }, null, true))).toBe('ui-tab');
+    expect(uiSoundFor(element('input', { type: 'radio', 'aria-disabled': 'true' }))).toBe('ui-refused');
+  });
+
   it('a switch plays on or off by the state it turns to', () => {
     // A button switch still shows its old state when the press is heard.
     expect(uiSoundFor(button({ role: 'switch', 'aria-checked': 'false' }))).toBe('ui-switch-on');

@@ -508,68 +508,67 @@ test.describe('menu sounds', () => {
     await page.goto('/game/');
     await campReady(page);
 
-    /** One pass over the controls, back where it started. `expectCue` hears what each press played. */
-    async function pass(expectCue: (act: () => Promise<unknown>, ...cues: MenuCue[]) => Promise<void>) {
-      const account = cornerChip(page).locator('[data-account-button]');
-      await expectCue(() => account.click(), 'ui-open');
-      await expectCue(() => account.click(), 'ui-close');
-
-      const settingsPanel = await openMenu(page, 'Settings');
-      // A button switch still shows its old state at the press. The phone layout has no pin switch.
-      const pin = settingsPanel.getByRole('switch', { name: 'Keep the menu open', exact: true });
-      if (await pin.count()) {
-        await expectCue(() => pin.click(), 'ui-switch-on');
-        await expectCue(() => pin.click(), 'ui-switch-off');
-      }
-      await settingsPanel.getByRole('button', { name: /^Send feedback/ }).click();
-      const feedback = page.locator('dialog[open]');
-      // A press on the label: the box hears the browser's own click, already toggled.
-      const label = feedback.getByText('Include game details', { exact: true });
-      await expectCue(() => label.click(), 'ui-switch-off');
-      await expectCue(() => label.click(), 'ui-switch-on');
-      await expectCue(() => feedback.getByRole('button', { name: 'Cancel', exact: true }).click(), 'ui-cancel');
-      await expectCue(() => closeMenu(page), 'ui-close');
-
-      const menu = await openMenu(page, 'Inventory and shops');
-      const sections = menu.getByRole('tablist', { name: 'Section tabs' });
-      await expectCue(() => sections.getByRole('tab', { name: 'Shops' }).click(), 'ui-tab');
-      // The tab already open says nothing.
-      await expectCue(() => sections.getByRole('tab', { name: 'Shops' }).click());
-      await expectCue(() => sections.getByRole('tab', { name: 'Inventory' }).click(), 'ui-tab');
-
-      const card = await selectItem(menu, boots[0].id);
-      const more = card.getByRole('button', { name: /^One more / }), fewer = card.getByRole('button', { name: /^One fewer / });
-      await expectCue(() => fewer.click({ force: true }), 'ui-refused');
-      await expectCue(() => more.click(), 'ui-step-up');
-      await expectCue(() => fewer.click(), 'ui-step-down');
-      await expectCue(() => card.getByRole('button', { name: 'Discard', exact: true }).click(), 'ui-click');
-      await expectCue(() => page.locator('dialog[open]').getByRole('button', { name: 'Keep item', exact: true }).click(), 'ui-cancel');
-      await closeItemCard(menu);
-      await closeMenu(page);
-      return menu;
-    }
-
-    // The first pass loads the sounds (an unloaded cue is dropped, never queued).
-    await pass(async act => { await act(); });
+    // Every menu sound is decoded before the first press (effects are saved on), so each kind's first press is heard.
     await page.waitForFunction(sums => sums.every(sum => (window as unknown as { __decoded: number[] }).__decoded.includes(sum)),
       MENU_CUES.filter(id => id !== 'discard').map(id => menuSums[id]), { timeout: 20_000 });
     const still = () => page.waitForFunction(() => (window as unknown as { __playing: number }).__playing === 0, undefined, { timeout: 20_000 });
     const played = async () => (await page.evaluate(() => (window as unknown as { __heard: number[] }).__heard.splice(0)))
       .map(sum => MENU_CUES.find(id => menuSums[id] === sum) ?? 'other');
-    await pass(async (act, ...cues) => {
+    const expectCue = async (act: () => Promise<unknown>, ...cues: MenuCue[]) => {
       await still();
       await played();
       await act();
       await still();
       expect(await played()).toEqual(cues);
-    });
+    };
+
+    const account = cornerChip(page).locator('[data-account-button]');
+    await expectCue(() => account.click(), 'ui-open');
+    await expectCue(() => account.click(), 'ui-close');
+
+    const settingsPanel = await openMenu(page, 'Settings');
+    // A button switch still shows its old state at the press. The phone layout has no pin switch.
+    const pin = settingsPanel.getByRole('switch', { name: 'Keep the menu open', exact: true });
+    if (await pin.count()) {
+      await expectCue(() => pin.click(), 'ui-switch-on');
+      await expectCue(() => pin.click(), 'ui-switch-off');
+    }
+    await settingsPanel.getByRole('button', { name: /^Send feedback/ }).click();
+    const feedback = page.locator('dialog[open]');
+    // A radio sounds as a tab does; the one already chosen says nothing.
+    // "Idea" is chosen when the form opens.
+    const bug = feedback.getByRole('radio', { name: 'Bug', exact: true });
+    await expectCue(() => bug.click(), 'ui-tab');
+    await expectCue(() => bug.click());
+    // A press on the label: the box hears the browser's own click, already toggled.
+    const label = feedback.getByText('Include game details', { exact: true });
+    await expectCue(() => label.click(), 'ui-switch-off');
+    await expectCue(() => label.click(), 'ui-switch-on');
+    await expectCue(() => feedback.getByRole('button', { name: 'Cancel', exact: true }).click(), 'ui-cancel');
+    await expectCue(() => closeMenu(page), 'ui-close');
+
+    const menu = await openMenu(page, 'Inventory and shops');
+    const sections = menu.getByRole('tablist', { name: 'Section tabs' });
+    await expectCue(() => sections.getByRole('tab', { name: 'Shops' }).click(), 'ui-tab');
+    // The tab already open says nothing.
+    await expectCue(() => sections.getByRole('tab', { name: 'Shops' }).click());
+    await expectCue(() => sections.getByRole('tab', { name: 'Inventory' }).click(), 'ui-tab');
+
+    const card = await selectItem(menu, boots[0].id);
+    const more = card.getByRole('button', { name: /^One more / }), fewer = card.getByRole('button', { name: /^One fewer / });
+    await expectCue(() => fewer.click({ force: true }), 'ui-refused');
+    await expectCue(() => more.click(), 'ui-step-up');
+    await expectCue(() => fewer.click(), 'ui-step-down');
+    await expectCue(() => card.getByRole('button', { name: 'Discard', exact: true }).click(), 'ui-click');
+    await expectCue(() => page.locator('dialog[open]').getByRole('button', { name: 'Keep item', exact: true }).click(), 'ui-cancel');
+    await closeItemCard(menu);
+    await closeMenu(page);
 
     // A press the server answers with a sound of its own plays only that one.
-    const menu = await openMenu(page, 'Inventory and shops');
-    const card = await selectItem(menu, boots[0].id);
-    await card.getByRole('button', { name: 'Discard', exact: true }).click();
-    await page.waitForFunction(sum => (window as unknown as { __decoded: number[] }).__decoded.includes(sum), menuSums['ui-click']);
-    await still();
+    const again = await openMenu(page, 'Inventory and shops');
+    const chosen = await selectItem(again, boots[0].id);
+    await chosen.getByRole('button', { name: 'Discard', exact: true }).click();
+        await still();
     await played();
     // The discard cue loads at its first play; the press itself must add nothing.
     await page.locator('dialog[open]').getByRole('button', { name: 'Confirm discard', exact: true }).click();

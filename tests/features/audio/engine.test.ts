@@ -6,8 +6,11 @@ import { DEFAULT_AUDIO_PREFERENCES } from '../../../src/features/audio/preferenc
 import { SOUND_MANIFEST } from '../../../src/features/audio/sound-manifest';
 
 const mix = { ...DEFAULT_AUDIO_PREFERENCES, soundOn: true };
+/** The shipped catalog with the menu sounds (loaded as soon as effects are on) left without a file, for the other sounds' tests. */
+const withoutMenus = Object.fromEntries(Object.entries(SOUND_MANIFEST).map(([id, entry]) =>
+  [id, id.startsWith('ui-') ? { ...entry, file: null } : entry])) as typeof SOUND_MANIFEST;
 const configured = {
-  ...SOUND_MANIFEST,
+  ...withoutMenus,
   'camp-music': { ...SOUND_MANIFEST['camp-music'], file: '/audio/camp.1.ogg' },
   'arena-music': { ...SOUND_MANIFEST['arena-music'], file: '/audio/arena.1.ogg' },
   'dungeon-music': { ...SOUND_MANIFEST['dungeon-music'], file: '/audio/dungeon.1.ogg' },
@@ -35,6 +38,8 @@ function fakeAudio() {
   return { context: rawContext as unknown as AudioContext, rawContext, gains, sources, request };
 }
 
+const MENU_FILES = Object.entries(SOUND_MANIFEST).filter(([id]) => id.startsWith('ui-')).map(([, entry]) => entry.file!);
+
 async function flushLoads() {
   for (let step = 0; step < 14; step++) await Promise.resolve();
 }
@@ -42,7 +47,7 @@ async function flushLoads() {
 describe('audio engine', () => {
   it('keeps the shipped catalog silent until opt-in and loads each sound on demand', async () => {
     const { context, request, sources } = fakeAudio();
-    const engine = createAudioEngine(context, SOUND_MANIFEST, request);
+    const engine = createAudioEngine(context, withoutMenus, request);
     engine.sync(DEFAULT_AUDIO_PREFERENCES, 'camp', true);
     engine.play('potion');
     await flushLoads();
@@ -137,7 +142,7 @@ describe('audio engine', () => {
 
   it('warms a preloaded cue only while effects are audible, and never plays it by itself', async () => {
     const { context, request, sources } = fakeAudio();
-    const engine = createAudioEngine(context, SOUND_MANIFEST, request);
+    const engine = createAudioEngine(context, withoutMenus, request);
     engine.preload('friend-request');
     engine.sync({ ...mix, musicMuted: true, effectsMuted: true }, 'camp', true);
     engine.sync({ ...mix, musicMuted: true }, 'camp', false);
@@ -165,6 +170,41 @@ describe('audio engine', () => {
     expect(sources).toHaveLength(0);
     expect(alert.observe([fresh, old], false)).toEqual(fresh);
     expect(sources).toHaveLength(1);
+  });
+
+  it('has every menu sound decoded before the first press, so a kind\'s first play is heard without a fetch', async () => {
+    const { context, rawContext, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, SOUND_MANIFEST, request);
+    // The page before its first press: effects on, nothing audible yet.
+    engine.sync({ ...mix, musicMuted: true }, 'camp', false);
+    await flushLoads();
+    expect(MENU_FILES).toHaveLength(11);
+    expect(request.mock.calls.map(([path]) => path)).toEqual(MENU_FILES);
+    expect(rawContext.decodeAudioData).toHaveBeenCalledTimes(11);
+    expect(sources).toHaveLength(0);
+    engine.sync({ ...mix, musicMuted: true }, 'camp', true);
+    engine.play('ui-refused');
+    expect(sources).toHaveLength(1);
+    expect(request).toHaveBeenCalledTimes(11);
+  });
+
+  it('loads the menu sounds only once effects are on, and once a visit: a failed one stays silent', async () => {
+    const { context, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, SOUND_MANIFEST, request);
+    engine.sync({ ...mix, effectsMuted: true }, 'camp', true);
+    engine.sync({ ...mix, musicMuted: true, effectsVolume: 0 }, 'camp', true);
+    expect(request.mock.calls.map(([path]) => path)).toEqual([SOUND_MANIFEST['camp-music'].file]);
+    // The first menu sound's file (the click) is missing.
+    request.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    engine.sync({ ...mix, musicMuted: true }, 'camp', true);
+    // A change of scene while they load does not start them again.
+    engine.sync({ ...mix, musicMuted: true }, 'arena', true);
+    await flushLoads();
+    engine.sync({ ...mix, musicMuted: true }, 'camp', true);
+    engine.play('ui-click');
+    await flushLoads();
+    expect(request).toHaveBeenCalledTimes(1 + 11);
+    expect(sources.filter(voice => !voice.loop)).toHaveLength(0);
   });
 
   it('fast menu sounds are spaced like the click', async () => {

@@ -32,16 +32,45 @@ describe('sound gesture and paint boundary', () => {
   });
 
   it('does not unlock from saved-on state, synthetic toggles, or storage updates', async () => {
-    const { controller, preferences, createContext, loadEngine } = mockController('{"soundOn":true}');
+    const { controller, preferences, createContext, context, engine } = mockController('{"soundOn":true}');
     controller.painted();
     controller.toggle();
     controller.toggle();
     preferences.receive('{"soundOn":true,"effectsVolume":40}');
-    expect(createContext).not.toHaveBeenCalled();
-    expect(loadEngine).not.toHaveBeenCalled();
-    controller.activate();
     expect(createContext).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(loadEngine).toHaveBeenCalledTimes(1));
+    expect(context.resume).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(engine.sync).toHaveBeenCalled());
+    // A context the browser starts by itself is no unlock either.
+    context.state = 'running';
+    context.dispatchEvent(new Event('statechange'));
+    expect(engine.sync.mock.calls.every(([, , audible]) => audible === false)).toBe(true);
+    controller.play('ui-click');
+    expect(engine.play).not.toHaveBeenCalled();
+    controller.activate();
+    expect(engine.sync).toHaveBeenLastCalledWith(expect.objectContaining({ soundOn: true }), 'camp', true);
+  });
+
+  it('loads the engine before the first press when sound effects are on, and that press is heard at once', async () => {
+    const { controller, context, engine, loadEngine } = mockController('{"soundOn":true}');
+    vi.mocked(context.resume).mockReturnValueOnce(new Promise(() => {}));
+    controller.painted();
+    await vi.waitFor(() => expect(engine.sync).toHaveBeenCalled());
+    expect(loadEngine).toHaveBeenCalledTimes(1);
+    expect(context.resume).not.toHaveBeenCalled();
+    // The press: the context is still suspended when its sound is asked for.
+    controller.activate();
+    controller.play('ui-open');
+    expect(context.state).toBe('suspended');
+    expect(engine.sync).toHaveBeenLastCalledWith(expect.objectContaining({ soundOn: true }), 'camp', true);
+    expect(engine.play).toHaveBeenCalledWith('ui-open');
+  });
+
+  it('makes no context before the first press while sound effects are off', () => {
+    for (const saved of [null, '{"soundOn":true,"effectsMuted":true}', '{"soundOn":true,"effectsVolume":0}']) {
+      const { controller, createContext } = mockController(saved);
+      controller.painted();
+      expect(createContext).not.toHaveBeenCalled();
+    }
   });
 
   it('reports blocking, retries only from the recovery action, and shares current settings', async () => {

@@ -18,6 +18,8 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
   let engine: AudioEngine | null = null;
   let engineRequested = false;
   let unlocked = false;
+  /** A player's gesture has asked for sound: only then does a running context count as unlocked. */
+  let gestured = false;
   let denied = false;
   let unavailable = false;
   let resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -38,6 +40,25 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
     return scene !== null && running() && audible();
   }
 
+  /** Running, or a gesture's resume is on its way: a source started now is heard as soon as the context runs. */
+  function live() {
+    return running() || (foreground && resumeTimer !== null);
+  }
+
+  function effectsOn() {
+    return audioLevels(store.read()).effects > 0;
+  }
+
+  /** The one context, created here or in the first gesture; false when the browser has none. */
+  function ensureContext() {
+    if (!context) {
+      context = services.createContext();
+      if (!context) { unavailable = true; return false; }
+      context.addEventListener('statechange', stateChanged);
+    }
+    return true;
+  }
+
   function read() {
     const preferences = store.read();
     const interrupted = foreground && unlocked && context?.state !== 'running';
@@ -50,8 +71,8 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
     const previous = snapshot;
     const next = read();
     if (engine) {
-      engine.sync(next.preferences, scene, running());
-    } else if (context && !engineRequested && painted && eligible()) {
+      engine.sync(next.preferences, scene, live());
+    } else if (context && !engineRequested && painted && (eligible() || (!gestured && effectsOn()))) {
       engineRequested = true;
       void services.loadEngine(context).then(loaded => {
         engine = loaded;
@@ -68,7 +89,7 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
         clearTimeout(resumeTimer);
         resumeTimer = null;
       }
-      unlocked = true;
+      unlocked = gestured;
       denied = false;
     }
     refresh();
@@ -77,11 +98,8 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
   function unlock(retry: boolean) {
     if (!foreground || !audible() || unavailable || resumeTimer !== null || (!retry && read().blocked)) return;
     try {
-      if (!context) {
-        context = services.createContext();
-        if (!context) { unavailable = true; return; }
-        context.addEventListener('statechange', stateChanged);
-      }
+      if (!ensureContext() || !context) return;
+      gestured = true;
       if (context.state === 'running') {
         stateChanged();
         return;
@@ -98,6 +116,8 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
       }
       try { void context.resume().then(settled, settled); }
       catch { settled(); }
+      // The press that unlocks is heard too: the engine is made audible while the resume is on its way.
+      refresh();
     } catch (error) {
       denied = error instanceof DOMException && error.name === 'NotAllowedError';
       unavailable = !denied;
@@ -114,7 +134,14 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
     },
     setForeground(value: boolean) { foreground = value; refresh(); },
     setScene(value: SoundScene | null) { scene = value; refresh(); },
-    painted() { painted = true; refresh(); },
+    painted() {
+      painted = true;
+      // With sound effects on, the context is made now (suspended; nothing is resumed) so the menu sounds are ready for the first press.
+      if (!unavailable && effectsOn()) {
+        try { ensureContext(); } catch { /* The first gesture tries again. */ }
+      }
+      refresh();
+    },
     activate() { unlock(false); },
     retry(trusted = false) { if (trusted) unlock(true); },
     toggle(trusted = false) {
@@ -128,7 +155,7 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
       store.update(change);
       if (trusted && !wasAudible) unlock(false);
     },
-    play(effect: EffectId) { if (eligible()) engine?.play(effect); },
+    play(effect: EffectId) { if (scene !== null && live() && audible()) engine?.play(effect); },
     /** Has `effect` loaded ahead of its first play; it creates and resumes nothing (the engine waits for the player's gesture). */
     preload(effect: EffectId) {
       preloads.add(effect);

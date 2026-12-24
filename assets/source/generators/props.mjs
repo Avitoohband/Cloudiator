@@ -53,24 +53,7 @@ function finish(P, opts = {}) {
 
 export { proto as propCanvas, finish as finishProp };
 
-function box(P, base, W, D, h, faces) {
-  const { c, m } = P;
-  const N = base;
-  const E = add(N, [32 * W, 16 * W]);
-  const S = add(N, [32 * (W - D), 16 * (W + D)]);
-  const Wv = add(N, [-32 * D, 16 * D]);
-  if (faces.left) c.stamp(m().polygon([Wv, S, up(S, h), up(Wv, h)]), faces.left);
-  if (faces.right) c.stamp(m().polygon([S, E, up(E, h), up(S, h)]), faces.right);
-  if (faces.top) c.stamp(m().polygon([up(N, h), up(E, h), up(S, h), up(Wv, h)]), faces.top);
-  return { N, E, S, Wv };
-}
-
 /** Texture helpers: return fill functions over a mask. */
-const planks = (light, mid, dark, pitch = 4) => (x, y, mk) => {
-  if (!mk.has(x - 1, y)) return light;
-  if (!mk.has(x + 1, y) || !mk.has(x, y + 1)) return dark;
-  return x % pitch === 0 ? dark : mid;
-};
 const bricks = (light, mid, dark, mortar) => (x, y, mk) => {
   if (!mk.has(x, y - 1)) return light;
   if (!mk.has(x, y + 1)) return dark;
@@ -80,16 +63,6 @@ const bricks = (light, mid, dark, mortar) => (x, y, mk) => {
 };
 
 // ------------------------------------------------------------------ camp structures
-function bench() {
-  const P = proto(1, 1, 12);
-  const { c, m, g } = P;
-  const ctr = g(0.5, 0.5);
-  c.stamp(m().rect(ctr[0] - 9, ctr[1] - 2, 3, 6), 'wood3');
-  c.stamp(m().rect(ctr[0] + 6, ctr[1] - 2, 3, 6), 'wood3');
-  c.stamp(m().rect(ctr[0] - 12, ctr[1] - 5, 24, 4), planks('wood1', 'wood2', 'wood3', 6));
-  return finish(P, { walkable: true, layer: 'floor', sortY: 0 });
-}
-
 function logSeat() {
   const P = proto(1, 1, 10);
   const { c, m, g } = P;
@@ -97,19 +70,6 @@ function logSeat() {
   c.stamp(m().rect(ctr[0] - 11, ctr[1] - 4, 20, 7), (x, y, mk) => (y % 3 === 0 ? 'wood3' : shade('wood1', 'wood2', 'wood3')(x, y, mk)));
   c.stamp(m().ellipse(ctr[0] + 10, ctr[1] - 0.5, 2.5, 3.6), shade('sand1', 'sand2', 'wood2'));
   return finish(P, { walkable: true, layer: 'floor', sortY: 0 });
-}
-
-function table() {
-  const P = proto(2, 1, 24);
-  const { c, m } = P;
-  box(P, add(P.N, [0, 0]), 2, 1, 1, {});
-  const top = box(P, up(P.g(0.2, 0.2), 12), 1.6, 0.6, 3, { left: 'wood3', right: 'wood4', top: planks('wood1', 'wood1', 'wood2', 6) });
-  for (const leg of [P.g(0.3, 0.75), P.g(1.7, 0.75), P.g(1.7, 0.3)]) c.stamp(m().rect(leg[0] - 1, leg[1] - 10, 2, 10), 'wood3');
-  const mid = lerp(up(top.N, 3), up(top.S, 3), 0.5);
-  c.stamp(m().ellipse(mid[0] - 8, mid[1] - 1, 3, 1.6), shade('wood1', 'wood2', 'wood3'));
-  c.stamp(m().ellipse(mid[0] + 7, mid[1] + 1, 3, 1.6), shade('wood1', 'wood2', 'wood3'));
-  c.stamp(m().ellipse(mid[0], mid[1] - 3, 2, 1.2), shade('crimson1', 'crimson2', 'crimson3'));
-  return finish(P);
 }
 
 function campfire(frame = 0) {
@@ -196,30 +156,6 @@ function weaponRack() {
     if (kind === 'axe') c.stamp(m().polygon([[b[0] + dx, b[1] - top + 2], [b[0] + dx + 5, b[1] - top - 1], [b[0] + dx + 5, b[1] - top + 6], [b[0] + dx, b[1] - top + 5]]), 'steel2');
     if (kind === 'sword') c.stamp(m().line(b[0] + dx - 2, b[1] - 9, b[0] + dx + 2, b[1] - 9, 1), 'gold2');
   }
-  return finish(P);
-}
-
-function barrel() {
-  const P = proto(1, 1, 24);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().rect(b[0] - 7, b[1] - 16, 15, 16).ellipse(b[0] + 0.5, b[1], 7.5, 3.5), (x, y, mk) => {
-    if (y === Math.round(b[1] - 12) || y === Math.round(b[1] - 4)) return 'steel3';
-    return planks('wood1', 'wood2', 'wood3', 3)(x, y, mk);
-  });
-  c.stamp(m().ellipse(b[0] + 0.5, b[1] - 16, 7.5, 3.5), shade('wood2', 'wood3', 'wood3'));
-  return finish(P);
-}
-
-function well() {
-  const P = proto(1, 1, 40);
-  const { c, m, g } = P;
-  const b = g(0.5, 0.5);
-  c.stamp(m().ellipse(b[0], b[1] - 4, 12, 6).rect(b[0] - 12, b[1] - 10, 24, 6), bricks('stone1', 'stone2', 'stone3', 'stone4'));
-  c.paint(m().ellipse(b[0], b[1] - 10, 9, 4), 'water3');
-  c.stamp(m().rect(b[0] - 11, b[1] - 32, 2, 22), 'wood2');
-  c.stamp(m().rect(b[0] + 9, b[1] - 32, 2, 22), 'wood2');
-  c.stamp(m().polygon([[b[0] - 14, b[1] - 30], [b[0], b[1] - 38], [b[0] + 14, b[1] - 30]]), shade('crimson1', 'crimson2', 'crimson3'));
   return finish(P);
 }
 
@@ -444,9 +380,9 @@ export function arenaGatePost(side, faces, centre = [23, 23]) {
 // poles, gate pillar and arch, trees, bushes, rocks and flowers) are gone; `dummy` stays for the training schedule card.
 // The final review removed the last ones nothing drew: the crate, the sacks and today's Arena gate posts.
 // 2.0.8 (idea 245): the camp takes its bench, log seat, table, campfire, torch, racks, barrel and well from
-// meadow-props.mjs. The drawings above stay under their names: the schedule cards keep them (their palette is pre-Meadow),
-// and the trip maps keep this campfire.
-export { bench, logSeat, table, campfire, torch, weightRack, weaponRack, barrel, well };
+// meadow-props.mjs. The older log seat, campfire, torch and racks stay here: the schedule cards keep them (their palette is
+// pre-Meadow), and the trip maps keep this campfire.
+export { logSeat, campfire, torch, weightRack, weaponRack };
 
 export function renderCampProps() {
   return [{ name: 'dummy', ...dummy() }];

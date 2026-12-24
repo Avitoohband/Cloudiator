@@ -100,9 +100,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "actors/her.4cf3e7c6c7.png",
-      "sha256": "4cf3e7c6c7504f724b0cb81c9dc4116fc59bec1ec175d49c4f2c0db3d8cf7c5e",
-      "bytes": 483838,
+      "file": "actors/her.ec8a75f253.png",
+      "sha256": "ec8a75f253c0685dd9a4ad8b4b74b509a7c5d0f9f5da1c26ae09b68d7ece6843",
+      "bytes": 483827,
       "source": "generated",
       "generator": "assets/source/generators/her-armor.mjs",
       "inputs": [
@@ -131,7 +131,7 @@
     },
     {
       "file": "actors/her.json",
-      "sha256": "ec870b01118f3a373275109a35839b875e664f328e3f0891c85daafbd2a6c6fc",
+      "sha256": "2f8e215bbaa3e811eee62f8e4ee67415ca3ad5a2e880094b4a6b600abe3cf728",
       "bytes": 548629,
       "source": "generated",
       "generator": "assets/source/generators/her-armor.mjs",

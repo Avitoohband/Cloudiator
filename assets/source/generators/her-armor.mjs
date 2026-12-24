@@ -154,7 +154,14 @@ export function helmHair(style, r = RAMP.gray) {
     const [hx, hy] = p.head, sway = Math.max(-1.6, Math.min(1.6, (pose.nearLeg[0] - pose.farLeg[0]) / 26)) - pose.lean * 0.25;
     // Lying, the hair turns with her head and spreads on the ground behind her.
     const P = pose.rotate ? (x, y, k = 0) => add(p.head, spin(pose, [x + sway * k, y])) : (x, y, k = 0) => [hx + x + sway * k, hy + y];
-    const lock = (c, pts, w) => { const k = m(); pts.slice(1).forEach((q, i) => k.limb(...pts[i], ...q, w[i], w[i + 1])); c.stamp(k, strands); };
+    const shape = (pts, w) => { const k = m(); pts.slice(1).forEach((q, i) => k.limb(...pts[i], ...q, w[i], w[i + 1])); return k; };
+    const lock = (c, pts, w) => {
+      let k = shape(pts, w);
+      // Lying, a lock never reaches into the frame's bottom border (row 62, where the 1 px border would cut it): the ground
+      // stops it, and it lies flat along row 61, outline included. Only a lock that would reach that far changes.
+      if (pose.rotate && k.bounds().maxY > FRAME - 4) k = shape(pts.map(([x, y], i) => [x, Math.min(y, FRAME - 2.6 - w[i] / 2)]), w);
+      c.stamp(k, strands);
+    };
     const hanging = pose.rotate ? 'back' : view === 'front' ? 'nearArm' : 'head';
     if (view === 'front') {
       part('head', c => lock(c, [P(-3.4, 0), P(-4.4, 3), P(-4.2, 5.4, 0.4)], style === 'short' ? [6, 5.4, 3.4] : [6, 5.4, 4.6]));

@@ -262,7 +262,7 @@ describe('gladiator animation package', () => {
 
   it('keeps a transparent border and never clips art against it in any actor atlas', () => {
     const size = 64;
-    for (const atlasKey of ['gladiators', 'npcs', 'creatures']) {
+    for (const atlasKey of ['gladiators', 'npcs', 'creatures', 'her']) {
       const atlas = manifest.atlases[atlasKey];
       const { width, rgba } = image(atlas.image);
       for (const [name, frame] of Object.entries(atlas.frames)) {

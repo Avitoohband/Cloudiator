@@ -14,7 +14,7 @@ import { petKey, type PetRef, type PetWordsMemory } from '../lib/api/pets';
 import type { PetControl } from './camp-life-scene';
 import { petOwnerLine } from './camp-life';
 import type { TalkFrame } from './camp-scene';
-import { PetBubble } from './TalkBubble';
+import { PetBubble } from './PetBubble';
 import type { TripPetHooks, TripPetLayer } from './trip-pets';
 import styles from './TripPetControls.module.css';
 

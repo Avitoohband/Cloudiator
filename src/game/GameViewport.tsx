@@ -37,7 +37,8 @@ import type { CampDebugState, CampSceneHandle, FoxControl, PropDebug, TalkFrame 
 import type { PetControl } from './camp-life-scene';
 import { petOwnerLine } from './camp-life';
 import { DEFAULT_LABEL_PREFS, type LabelPrefs } from './labels';
-import { PetBubble, TalkBubble, type TalkInsets } from './TalkBubble';
+import { PetBubble } from './PetBubble';
+import { TalkBubble, type TalkInsets } from './TalkBubble';
 import type { CommandResult, FindFoxCommand, FindFoxValue, ReportPetCommand, ReportPetValue } from '@contracts/commands';
 import { createFoxFinder, foxDay } from './fox';
 import type { PetId } from '@domain/pets';

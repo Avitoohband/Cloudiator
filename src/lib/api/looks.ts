@@ -1,7 +1,7 @@
 import type { DyeOn, DyeStock, OwnerLooks, PaidLooks, WornExtras } from '@contracts/reads';
 import { isSku } from '@contracts/payments';
 import { DYE_IDS, isDyeId, type DyeId } from '@domain/dyes';
-import { isPetId, PET_COATS, petLineOf, petNameOf, type PetId, type PetWords } from '@domain/pets';
+import { isPetId, PET_COATS, PET_LINES_MAX, petLineOf, petNameOf, type PetId, type PetWords } from '@domain/pets';
 import { isWeaponSkinId } from '@domain/weapon-skins';
 import { isSkinId, SKINS } from '@domain/skins';
 import { isSeasonBanner, isSeasonReward } from './season-pass';
@@ -31,8 +31,6 @@ export function dyeStockOf(raw: unknown): DyeStock | undefined {
 }
 /** 2.0.7: the coat id when `pet` has a coat of that id, else null (the pet's own colors): a newer server's coat is dropped. */
 export const knownPetCoat = (pet: PetId, coat: unknown): string | null => typeof coat === 'string' && Object.hasOwn(PET_COATS[pet], coat) ? coat : null;
-/** The most lines a pet has (SQL74's `private.valid_pet_lines`). */
-const PET_LINES = 3;
 /**
  * 2.0.7: one pet's words as this client may show them, always as plain text: the name when it is already trimmed and keeps the name rule,
  * else null (its kind shows); each line that is already trimmed and safe (`petLineOf`), at most three; the coat as `knownPetCoat`. Anything
@@ -41,7 +39,7 @@ const PET_LINES = 3;
 export function petWordsOf(pet: PetId, raw: unknown): PetWords {
   const value = record(raw) ? raw : {};
   const name = typeof value.name === 'string' && petNameOf(value.name) === value.name ? value.name : null;
-  const lines = Array.isArray(value.lines) ? value.lines.filter((line): line is string => typeof line === 'string' && petLineOf(line) === line).slice(0, PET_LINES) : [];
+  const lines = Array.isArray(value.lines) ? value.lines.filter((line): line is string => typeof line === 'string' && petLineOf(line) === line).slice(0, PET_LINES_MAX) : [];
   return { name, lines, coat: knownPetCoat(pet, value.coat) };
 }
 /**

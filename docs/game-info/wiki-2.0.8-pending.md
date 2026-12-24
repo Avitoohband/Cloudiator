@@ -5,8 +5,8 @@ Pending: apply at the 2.0.8 release, on Avi's go. Staged 2026-12-25 at Task 12. 
 ## Size check (measured 25 December)
 
 - `wiki.draft.json` today: 26 topics, 37,894 bytes on disk (2-space JSON), 36,745 compact, 36,965 as jsonb text.
-- After these edits: 26 topics, about 38,072 bytes on disk, 36,923 compact, 37,143 as jsonb text (+178). Limits: 40 topics, 40,000 bytes as jsonb text, so about 2,850 bytes stay free.
-- Topic bodies (characters, limit 4,000 each): Gear and builds 1,608 to 1,841; Titles and profiles 1,063 to 1,046; Supporter shop 3,475 to 3,458; Season pass 1,031 to 1,014.
+- After these edits: 26 topics, about 38,085 bytes on disk, 36,936 compact, 37,156 as jsonb text (+191). Limits: 40 topics, 40,000 bytes as jsonb text, so about 2,844 bytes stay free.
+- Topic bodies (characters, limit 4,000 each): Gear and builds 1,608 to 1,841; Titles and profiles 1,063 to 1,046; Supporter shop 3,475 to 3,458; Season pass 1,031 to 1,014; Training and leveling 815 to 798; Classes and attributes 1,846 to 1,829; Menus and settings 1,933 to 1,984.
 - Measured by applying the edits below to a copy of the draft. Remeasure after applying.
 
 ## Future Updates marks for release
@@ -52,3 +52,31 @@ Cosmetics has been its own section of My gladiator since 2.0.4 part 3. These thr
   with:
 
   > Wear it from the gift button or My gladiator › Cosmetics.
+
+Plan a build has been its own section of My gladiator since 2.0.4 part 3. These two topics still put it under Worn equipment.
+
+- **Training and leveling** (`training`). Replace:
+
+  > My gladiator → Worn equipment → Plan a build
+
+  with:
+
+  > My gladiator → Plan a build
+
+- **Classes and attributes** (`attributes`). Replace:
+
+  > My gladiator › Worn equipment › Plan a build
+
+  with:
+
+  > My gladiator › Plan a build
+
+The menu sounds. This topic already says where to adjust or mute Sound effects.
+
+- **Menus and settings** (`interface`). Replace:
+
+  > Wearing, taking off, selling, salvaging and discarding gear each have a sound.
+
+  with:
+
+  > Wearing, taking off, selling, salvaging and discarding gear each have a sound. Buttons, tabs, switches and menus have sounds too.

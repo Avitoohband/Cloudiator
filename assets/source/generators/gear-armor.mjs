@@ -6,7 +6,7 @@ import { inks, studio } from './gear-inks.mjs';
 
 const lightKit = level => [15, 20, 25].includes(level);
 
-function headgear(level, rear, colors) {
+export function headgear(level, rear, colors) {
   const { c, stamp, finish } = studio(level, undefined, colors);
   if (lightKit(level)) {
     stamp(25, 18,
@@ -74,7 +74,7 @@ function headgear(level, rear, colors) {
   return finish();
 }
 
-function mantle(level, colors) {
+export function mantle(level, colors) {
   const { stamp, polygon, line, c } = studio(level, undefined, colors);
   if (lightKit(level)) {
     const tips = level === 15 ? [[18, 44], [20, 44], [19, 47]] :
@@ -96,7 +96,7 @@ function mantle(level, colors) {
   return c;
 }
 
-function coat(level, colors) {
+export function coat(level, colors) {
   const chest = studio(level, undefined, colors), arm = studio(level, undefined, colors);
   const { stamp } = chest;
   const light = lightKit(level);
@@ -144,7 +144,7 @@ function coat(level, colors) {
   return { chest: chest.c, shoulder: arm.c };
 }
 
-function footwear(level, far, colors) {
+export function footwear(level, far, colors) {
   const { stamp, c } = studio(level, undefined, colors);
   const light = lightKit(level);
   const x = 26;
@@ -161,7 +161,7 @@ function footwear(level, far, colors) {
 
 // The rear view shows the fastening and central folds on the inside of the
 // trailing silhouette. Each mantle terminates above its matching boot trim.
-function backPanel(level, colors) {
+export function backPanel(level, colors) {
   const { stamp, polygon, line, c } = studio(level, undefined, colors);
   const hem = { 15: 45, 17: 47, 20: 49, 22: 48, 25: 46, 27: 51, 30: 52 }[level];
   polygon('f', [[24, 33], [36, 32], [37, hem - 4], [34, hem - 2], [30, hem - 1], [26, hem - 2], [22, hem]]);
@@ -182,7 +182,7 @@ function backPanel(level, colors) {
 
 // Nearest-neighbour inverse sampling keeps a continuous edge at -45 degrees.
 // The outer tips of the plume fold in on the final, prone defeat pose.
-function place(c, src, [cx, cy], [ox, oy], rotation, mirror = false, folded = false) {
+export function place(c, src, [cx, cy], [ox, oy], rotation, mirror = false, folded = false) {
   const sign = mirror ? -1 : 1;
   const a = rotation * Math.PI / 180;
   const cos = Math.cos(a), sin = Math.sin(a);
@@ -208,7 +208,7 @@ function place(c, src, [cx, cy], [ox, oy], rotation, mirror = false, folded = fa
 
 // The last defeat frame leaves just five pixels behind the crown. Lay the
 // ornaments along the floor rather than losing the plumes at the frame edge.
-function fallenCrest(level, c, head, colors) {
+export function fallenCrest(level, c, head, colors) {
   const { stamp } = studio(level, c, colors);
   const x = Math.round(head[0]) - 11, y = Math.round(head[1]);
   if (level === 15) stamp(x, y + 4, '..aatg', '.abc', 'abc', '..abc', '.ab', 'a');

@@ -31,7 +31,7 @@ wear the other cut (the body decides).
 ## Approaches
 
 - **A, chosen (*mine*).** Her own layers, drawn by the same generator from the same art: the original stamps are refitted row by row to her
-  shape. Her hands and feet stay where his are, so weapons, shields and every pose are shared.
+  shape. Her hands and feet stay where his are, so weapons, shields and every pose are shared. *Superseded 2026-12-24: the shared weapons, shields and bows left 1-pixel slits over her slimmer body; Avi chose "Fix in 2.0.8 (Recommended)", so they get a fit for her body (plan Task 15). Poses stay shared.*
 - **B.** Reshape his pictures while the game runs. No extra art, but no open face and no clean edges.
 - **C.** A completely separate drawing for each set. Freest, but nine sets of art to keep in step with every later change.
 

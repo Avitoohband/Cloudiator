@@ -317,8 +317,9 @@ function eyesLook(appearance: Appearance | null, skin: SkinId, costume: string, 
  *
  * 2.0.8: a female body draws her cut of every armor (`her.pieces`; a piece without one draws the shared layer). Under her body
  * armor is her body alone, under her boots her body and clothes; her skirt takes the sash's place with her early armor, and her
- * hair shows under head gear. Weapons, shields and dye boots are shared by both bodies. `cut: 'shared'` draws her in the shared
- * layers; `cut` changes nothing for a male body or a full-body skin.
+ * hair shows under head gear. Weapons, shields and dye boots are shared by both bodies; over her body, her fill for each of them
+ * (`her.fills`, Task 15) goes first, under her body. `cut: 'shared'` draws her in the shared layers; `cut` changes nothing for a
+ * male body or a full-body skin.
  *
  * 2.0.4 `extras` (`activeExtras`) change looks only; hands and the shield rule still come from the equipment. Without a
  * full-body skin, a weapon skin of the equipped weapon's kind takes that weapon's place, and an armor dye adds the dye boots
@@ -362,6 +363,10 @@ export function layersFor(silhouettes: readonly string[], appearance: Appearance
   if (weapon) out.push(weapon);
   if (gear.genericShield) out.push(gear.genericShield);
   out.push('held');
+  // Task 15: under her body, her fill for each piece she draws, so his piece over her slimmer body leaves no slit.
+  if (her && out[0] === her.base.body) {
+    out.unshift(...[gear.tierShield, weapon, gear.genericShield].flatMap(id => (id && own(her.fills, id)) || []));
+  }
   return out;
 }
 

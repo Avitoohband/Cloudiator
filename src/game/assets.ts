@@ -185,11 +185,12 @@ export type AssetManifest = {
       /**
        * Her cut (2.0.8): her own layers on her own sheet (`atlas`), with their tints. `pieces` maps each shared armor layer (the
        * early sets and the tier armor) to her cut of it, `helmHair` each hair layer to her hair under a helmet; `base` is her body
-       * and clothes under her armor, `skirt` her skirt with her early armor.
+       * and clothes under her armor, `skirt` her skirt with her early armor. `fills` (Task 15) maps each weapon, shield and bow
+       * layer to her fill under it: his outline ink where his piece would leave a slit over her slimmer body.
        */
       her: {
         atlas: string; layers: { id: string; tint?: TintKey }[]; pieces: Record<string, string>; helmHair: Record<string, string>;
-        base: { body: string; cloth: string }; skirt: string;
+        base: { body: string; cloth: string }; skirt: string; fills: Record<string, string>;
       };
       animations: ActorAnimations<ActionId | AttackVariant>; attackVariants: Record<string, AttackVariant>; notes: string;
       walk: { tilesPerSecond: number };
@@ -340,7 +341,7 @@ export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
 
 // ------------------------------------------------------------------ validators
 
-/** Every frame and anchor lies inside its image; actor frames are 64x64, tiles 64x32; frames never overlap. */
+/** Every frame and anchor lies inside its image; actor frames are 64x64, tiles 64x32; frames never overlap (two may share one cell). */
 export function validateFrameBounds(manifest: AssetManifest): string[] {
   const errors: string[] = [];
   const { actorWidth, actorHeight, tileWidth, tileHeight } = manifest.pixelScale;
@@ -359,7 +360,9 @@ export function validateFrameBounds(manifest: AssetManifest): string[] {
       for (let j = i + 1; j < sorted.length && sorted[j].y < sorted[i].y + sorted[i].h; j += 1) {
         const a = sorted[i];
         const b = sorted[j];
-        if (a.x < b.x + b.w && b.x < a.x + a.w) errors.push(`${atlas.key}: ${a.name} overlaps ${b.name}`);
+        // Two frames may share one cell exactly (her sheet packs a repeated frame once, 2.0.8 Task 15); never part of one.
+        const same = a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+        if (!same && a.x < b.x + b.w && b.x < a.x + a.w) errors.push(`${atlas.key}: ${a.name} overlaps ${b.name}`);
       }
     }
   }

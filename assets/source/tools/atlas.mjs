@@ -1,10 +1,13 @@
 // Packs named frames into a sheet. Fixed-size frames go on a grid (actors, tiles);
 // variable-size frames use shelf packing (props, icons). Output is deterministic.
+import { createHash } from 'node:crypto';
 import { PixelCanvas } from './canvas.mjs';
 
 /**
  * @param {{ name: string, canvas: PixelCanvas, anchorX: number, anchorY: number }[]} frames
- * @param {{ columns?: number, padding?: number, maxWidth?: number }} opts
+ * @param {{ columns?: number, padding?: number, maxWidth?: number, dedupe?: boolean }} opts
+ * `dedupe` (grid only): a frame whose pixels repeat an earlier frame's shares that frame's cell (each keeps its own name and
+ * anchor), so a sheet of many repeated or blank frames takes fewer rows. Off by default: those sheets pack as before.
  */
 export function packAtlas(frames, opts = {}) {
   const padding = opts.padding ?? 0;
@@ -16,13 +19,15 @@ export function packAtlas(frames, opts = {}) {
     const fw = frames[0].canvas.width;
     const fh = frames[0].canvas.height;
     const columns = opts.columns ?? Math.max(1, Math.min(frames.length, Math.floor((opts.maxWidth ?? 2048) / (fw + padding))));
-    frames.forEach((f, i) => {
-      const x = (i % columns) * (fw + padding);
-      const y = Math.floor(i / columns) * (fh + padding);
-      placements.push({ f, x, y });
+    const cells = new Map();
+    frames.forEach(f => {
+      const key = opts.dedupe ? createHash('sha256').update(f.canvas.data).digest('hex') : placements.length;
+      let i = cells.get(key);
+      if (i === undefined) cells.set(key, i = cells.size);
+      placements.push({ f, x: (i % columns) * (fw + padding), y: Math.floor(i / columns) * (fh + padding) });
     });
-    width = Math.min(frames.length, columns) * (fw + padding) - padding;
-    height = Math.ceil(frames.length / columns) * (fh + padding) - padding;
+    width = Math.min(cells.size, columns) * (fw + padding) - padding;
+    height = Math.ceil(cells.size / columns) * (fh + padding) - padding;
   } else {
     const maxWidth = opts.maxWidth ?? 1024;
     let x = 0;

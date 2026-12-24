@@ -2294,3 +2294,20 @@ stays one untrimmed sheet (the trimmed fallback was not needed). It loads only w
 a woman in armor (209.19 MB) is now the heaviest page measured; the 2.0.7 heaviest was the three-pet dungeon, 173.81 MB. Not
 measured: a real phone (memory, reloads, frame rate), the GPU copies of these textures, and a dungeon, raid or the Deep with a
 woman in armor.
+
+**Task 15 (weapons, shields and bows fit her body), measured again.** Her sheet gained a fill layer under each of his 38
+weapons, shields and bows (outline ink only), and now packs a frame that repeats another's pixels into that frame's cell: 4,970
+frames in 2,050 cells, `actors/her.3d4a29bba2.png` (3072×2752, 33,816,576 bytes decoded, was 37,748,736). Same probe and
+summarizer, their hashes checked against `provenance.sha256` before the run, on the development server with the private
+config. Evidence: parent `logs/her-armor-20261224/gear/memory/` (JSON lists, screenshots, `summary.txt`, `run.log`,
+`provenance.sha256` of both scripts and the new sheet and table).
+
+| Page at 360 px | 2.0.8 at Task 6 | 2.0.8 at Task 15 | Change |
+|---|---|---|---|
+| Camp (fixture), no woman in her cut | 169.78 MB | 169.78 MB | none |
+| Camp (fixture), women in her cut | 207.53 MB | 203.60 MB | −3.93 MB (her sheet) |
+| Trip with a camp dog along | 171.45 MB | 171.45 MB | none |
+| Trip with a camp dog along, walked by a woman in armor | 209.19 MB | 205.26 MB | −3.93 MB (her sheet) |
+
+Raw totals: 169,779,224, 203,595,800, 171,446,096 and 205,262,672 bytes. Every other picture has the same name and size. Her
+frame table `actors/her.json`, which the client bundles, grew from 548,629 to 1,219,787 bytes (18,255 to 31,525 gzip).

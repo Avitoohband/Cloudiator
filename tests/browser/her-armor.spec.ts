@@ -99,8 +99,11 @@ test.describe('the camp loads her sheet once, only for a woman in armor', () => 
     const { sheets, problems } = watch(page);
     await openFixtureCamp(page);
     const cases = [
-      { who: CAMILLA, hers: ['her-body', 'her-gear-crest-boots', 'her-gear-summit-plate', 'her-helm-hair-ponytail', 'her-gear-sunbreak-helm'] },
-      { who: JUNIA, hers: ['her-body', 'her-armor-heavy', 'her-skirt', 'her-helm-hair-long', 'her-head-helmet', 'her-head-helmet-crest'] },
+      // Her fill under each weapon and shield she carries (Task 15) goes first, under her body.
+      { who: CAMILLA, hers: ['her-fill-gear-summit-shield', 'her-fill-gear-sunbreak-blade', 'her-body', 'her-gear-crest-boots', 'her-gear-summit-plate',
+        'her-helm-hair-ponytail', 'her-gear-sunbreak-helm'] },
+      { who: JUNIA, hers: ['her-fill-weapon-sword', 'her-fill-offhand-shield', 'her-body', 'her-armor-heavy', 'her-skirt', 'her-helm-hair-long',
+        'her-head-helmet', 'her-head-helmet-crest'] },
     ];
     for (const { who, hers } of cases) {
       await expect.poll(() => herSprites(page, who.gladiatorId), { timeout: 20_000, message: who.name }).toEqual(hers);

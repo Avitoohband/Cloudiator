@@ -10,6 +10,7 @@ import { renderGladiator } from '../../assets/source/generators/gladiator.mjs';
 import { MARKERS } from '../../assets/source/generators/dyes.mjs';
 import { GEAR, gearPainters } from '../../assets/source/generators/gear.mjs';
 import { FACE, HER_LAYERS, HER_PAINTERS, herHead, renderHerFrames } from '../../assets/source/generators/her-armor.mjs';
+import { HER_FILL_GEAR, herFillId, renderHerFills } from '../../assets/source/generators/her-gear.mjs';
 import { herSkeleton, renderHer } from '../../assets/source/generators/her-rig.mjs';
 import { GLADIATOR_ACTIONS } from '../../assets/source/generators/poses.mjs';
 import { lerp } from '../../assets/source/generators/rig.mjs';
@@ -156,7 +157,7 @@ describe('her armor', () => {
     const dark = (d: Uint8Array, i: number) => Math.max(d[i], d[i + 1], d[i + 2]) <= 0x48;
     const bare: string[] = [];
     for (const id of ['her-armor-light', 'her-armor-heavy', 'her-cloth']) for (const { suffix } of POSES) {
-      const stack = ['her-body', 'her-skirt', 'her-cloth', id].map(l => hers.get(`${l}/${suffix}`)!.canvas), piece = stack[3];
+      const stack = [...(id === 'her-cloth' ? ['her-body'] : ['her-body', 'her-skirt']), id].map(l => hers.get(`${l}/${suffix}`)!.canvas), piece = stack[stack.length - 1];
       const filled = (x: number, y: number) => stack.some(s => s.opaque(x, y));
       for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) {
         if (!piece.opaque(x, y) || dark(piece.data, (y * 64 + x) * 4)) continue;
@@ -183,25 +184,28 @@ const { her } = manifest.actors.gladiator;
 const EARLY = ['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest'];
 
 describe('her sheet', () => {
-  it('her sheet holds 32 layers of 71 frames and stays under 4096 px', () => {
+  it('her sheet holds 32 layers and 38 gear fills of 71 frames and stays under 4096 px', () => {
     const atlas = manifest.atlases[her.atlas];
     expect(atlas.kind).toBe('actor');
-    expect([atlas.width, atlas.height]).toEqual([3072, 3072]);
+    // Task 15: a frame that repeats another's pixels shares its cell, so 4,970 frames fit 2,050 cells (43 rows of 48).
+    expect([atlas.width, atlas.height]).toEqual([3072, 2752]);
     expect(Math.max(atlas.width, atlas.height)).toBeLessThan(4096);
-    // Every frame of her 32 layers, in the order they were drawn, each a whole 64x64 cell with his pivot.
-    expect(Object.keys(atlas.frames)).toHaveLength(2272);
-    expect(Object.keys(atlas.frames)).toEqual([...hers.keys()]);
+    // Every frame of her 32 layers, then of her 38 fills, in the order they were drawn, each a whole 64x64 cell with his pivot.
+    const drawn = new Map([...hers, ...(renderHerFills() as Frame[]).map(f => [f.name, f] as const)]);
+    expect(Object.keys(atlas.frames)).toHaveLength(2272 + 38 * 71);
+    expect(Object.keys(atlas.frames)).toEqual([...drawn.keys()]);
+    expect(new Set(Object.values(atlas.frames).map(f => `${f.x},${f.y}`)).size).toBe(2050);
     const table = JSON.parse(readFileSync(join(PUBLIC, atlas.data), 'utf8')) as { frames: Record<string, { trimmed: boolean }> };
     const his = manifest.atlases[manifest.actors.gladiator.atlas].frames;
     const { width, height, rgba } = decodePng(readFileSync(join(PUBLIC, atlas.image)));
-    expect([width, height]).toEqual([3072, 3072]);
+    expect([width, height]).toEqual([3072, 2752]);
     const wrong: string[] = [];
     for (const [name, f] of Object.entries(atlas.frames)) {
       const theirs = his[`body-female/${name.split('/').slice(1).join('/')}`];
       if (f.w !== 64 || f.h !== 64 || table.frames[name].trimmed) wrong.push(`${name}: ${f.w}x${f.h} trimmed ${table.frames[name].trimmed}`);
       if (f.anchorX !== theirs.anchorX || f.anchorY !== theirs.anchorY) wrong.push(`${name}: anchor ${f.anchorX},${f.anchorY}`);
       // The cell holds exactly the frame her painters draw.
-      const own = hers.get(name)!.canvas.data;
+      const own = drawn.get(name)!.canvas.data;
       for (let row = 0; row < 64; row += 1) {
         const start = ((f.y + row) * width + f.x) * 4;
         if (!Buffer.from(rgba.subarray(start, start + 256)).equals(Buffer.from(own.subarray(row * 256, row * 256 + 256)))) {
@@ -211,7 +215,7 @@ describe('her sheet', () => {
       }
     }
     expect(wrong).toEqual([]);
-  }, 30_000);
+  }, 60_000);
 
   it('the her record names every piece, her hair under helmets and her base', () => {
     expect(her.atlas).toBe('her');
@@ -225,7 +229,10 @@ describe('her sheet', () => {
       { id: 'her-armor-light' }, { id: 'her-armor-heavy' }, { id: 'her-head-hood' }, { id: 'her-head-helmet' },
       { id: 'her-head-helmet-crest', tint: 'cloth' },
       ...ARMOR.map(t => ({ id: `her-${t.layer}` })),
+      // Task 15: her fill under each of his 38 weapons, shields and bows, untinted.
+      ...Object.keys(HER_FILL_GEAR).map(id => ({ id: herFillId(id) })),
     ]);
+    expect(her.fills).toEqual(Object.fromEntries(Object.keys(HER_FILL_GEAR).map(id => [id, herFillId(id)])));
     expect(her.pieces).toEqual(Object.fromEntries([...EARLY, ...ARMOR.map(t => t.layer)].map(id => [id, `her-${id}`])));
     expect(Object.keys(her.pieces)).toHaveLength(26);
     expect(her.helmHair).toEqual({ hair: 'her-helm-hair', 'hair-long': 'her-helm-hair-long', 'hair-ponytail': 'her-helm-hair-ponytail' });
@@ -238,7 +245,7 @@ describe('her sheet', () => {
     // Each piece names a layer he draws, and every layer the record names has its frames on her sheet.
     const shared = new Set([...manifest.actors.gladiator.layers.map(l => l.id), ...ARMOR.map(t => t.layer)]);
     for (const id of [...Object.keys(her.pieces), ...Object.keys(her.helmHair)]) expect(shared.has(id), id).toBe(true);
-    const named = [...Object.values(her.pieces), ...Object.values(her.helmHair), her.base.body, her.base.cloth, her.skirt];
+    const named = [...Object.values(her.pieces), ...Object.values(her.helmHair), her.base.body, her.base.cloth, her.skirt, ...Object.values(her.fills)];
     expect(new Set(named)).toEqual(new Set(her.layers.map(l => l.id)));
     const frames = manifest.atlases[her.atlas].frames;
     for (const { id } of her.layers) for (const { suffix } of POSES) expect(frames[`${id}/${suffix}`], `${id}/${suffix}`).toBeDefined();

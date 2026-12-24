@@ -81,7 +81,44 @@ describe('her cut', () => {
 
   it('dye boots and weapons draw the shared layer', () => {
     expect(layersFor(['sword', 'round-shield', 'heavy-armor', 'feet-heavy'], female(), null, dyed))
-      .toEqual(['her-body', 'hair', 'her-armor-heavy', 'her-skirt', 'dye-boots-heavy', 'weapon-sword', 'offhand-shield', 'held']);
+      .toEqual(['her-fill-weapon-sword', 'her-fill-offhand-shield', 'her-body', 'hair', 'her-armor-heavy', 'her-skirt', 'dye-boots-heavy',
+        'weapon-sword', 'offhand-shield', 'held']);
+  });
+
+  it('her fills go under her body, one for each weapon, shield or bow she draws (Task 15)', () => {
+    expect(layersFor(['summit-plate', 'sunbreak-blade', 'summit-shield'], female()))
+      .toEqual(['her-fill-gear-summit-shield', 'her-fill-gear-sunbreak-blade', 'her-body', 'hair', 'her-gear-summit-plate',
+        'gear-summit-shield', 'gear-sunbreak-blade', 'held']);
+    // A worn weapon skin draws its own layer, and so its own fill.
+    expect(layersFor(['bow', 'crest-boots'], female(), null, { ...NO_EXTRAS, weaponSkin: 'firebird-bow' }))
+      .toEqual(['her-fill-skin-firebird-bow', 'her-body', 'her-cloth', 'hair', 'her-gear-crest-boots', 'accent', 'skin-firebird-bow', 'held']);
+    // A two-handed weapon hides the shield, and its fill goes with it.
+    expect(layersFor(['spear', 'round-shield', ...HEAVY], female()).filter(id => id.startsWith('her-fill-'))).toEqual(['her-fill-weapon-spear']);
+    // No fill where her body is not drawn: the shared base, the shared cut, him, the legacy look, a full-body skin, and asleep.
+    const none = (layers: string[]) => layers.filter(id => id.startsWith('her-fill-'));
+    expect(none(layersFor(['sword', 'round-shield', 'leather-hood'], female()))).toEqual([]);
+    expect(none(layersFor(['sword', 'round-shield'], female()))).toEqual([]);
+    expect(none(layersFor(['sword', 'round-shield', ...HEAVY], female(), null, NO_EXTRAS, 'shared'))).toEqual([]);
+    expect(none(layersFor(['sword', 'round-shield', ...HEAVY], male))).toEqual([]);
+    expect(none(layersFor(['sword', 'round-shield', ...HEAVY], null))).toEqual([]);
+    expect(none(layersFor(['sword', ...HEAVY], female(), 'ashroad-ronin', { ...NO_EXTRAS, showWeapon: true }))).toEqual([]);
+    expect(none(sleepLayersFor(['sword', 'round-shield', ...HEAVY], female()))).toEqual([]);
+  });
+
+  it('every weapon, shield and bow has its fill on her sheet', () => {
+    const { her } = manifest.actors.gladiator;
+    const gear = [
+      'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield',
+      ...Object.values(manifest.actors.gladiator.gear!.templates).filter(t => t.slot === 'weapon' || t.slot === 'offHand').map(t => t.layer),
+      ...Object.values(manifest.actors.gladiator.weaponSkins.items).map(s => s.layer),
+    ];
+    expect(gear).toHaveLength(38);
+    expect(her.fills).toEqual(Object.fromEntries(gear.map(id => [id, `her-fill-${id}`])));
+    for (const fill of Object.values(her.fills)) {
+      expect(her.layers, fill).toContainEqual({ id: fill });
+      expect(layerAtlas(fill, manifest), fill).toBe('her');
+      expect(layerTintKey(fill, {}), fill).toBeNull();
+    }
   });
 
   it('a full-body skin draws no her layer', () => {

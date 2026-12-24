@@ -88,7 +88,9 @@ describe('fighter looks', () => {
     const legacy = fighterLook(p, manifest);
     const look: Appearance = { body: 'female', hair: 'ponytail', skin: 4, hairColor: 3, cloth: 11 };
     const chosen = fighterLook(p, manifest, new Map([['g1', look]]));
-    expect(chosen.layers.map(l => l.id)).toEqual(['her-body', 'hair-ponytail', 'her-armor-light', 'her-skirt', 'weapon-sword', 'offhand-shield', 'held']);
+    // Her fills (2.0.8 Task 15) go under her body, one for each piece she carries.
+    expect(chosen.layers.map(l => l.id)).toEqual(['her-fill-weapon-sword', 'her-fill-offhand-shield', 'her-body', 'hair-ponytail', 'her-armor-light',
+      'her-skirt', 'weapon-sword', 'offhand-shield', 'held']);
     expect(Object.fromEntries(chosen.layers.map(l => [l.id, l.tint]))).toMatchObject({
       'her-body': SKIN_TONES[4].tint, 'her-skirt': CLOTH_COLOURS[11].tint, 'hair-ponytail': HAIR_COLOURS[3].tint,
       'her-armor-light': null, 'weapon-sword': null, held: null,
@@ -159,7 +161,8 @@ describe('fighter looks', () => {
     // Each layer's frames are on its own sheet (hers: `her`).
     const atlasOf = new Map(plan.looks[0].layers.map(l => [l.id, l.atlas]));
     for (const name of frame.fighters[0].frames) expect(manifest.atlases[atlasOf.get(name.split('/')[0])!].frames[name], name).toBeDefined();
-    expect(frame.fighters[0].frames[0]).toMatch(/^her-body\//);
+    // Her body is the first layer drawn after her fills (2.0.8 Task 15).
+    expect(frame.fighters[0].frames.find(name => !name.startsWith('her-fill-'))).toMatch(/^her-body\//);
   });
 
   it('uses the thrust and shoot attacks for spears and bows', () => {

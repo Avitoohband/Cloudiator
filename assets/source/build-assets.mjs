@@ -15,6 +15,7 @@ import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
 import { GEAR, GEAR_PAINTERS } from './generators/gear.mjs';
 import { BOOT_PAINTERS, MARKERS, MATERIAL_PAINTERS, buildDyes, renderDyeIcons } from './generators/dyes.mjs';
 import { HER_LAYERS, renderHerFrames } from './generators/her-armor.mjs';
+import { HER_FILL_GEAR, herFillId, renderHerFills } from './generators/her-gear.mjs';
 import { SKIN_EQUIPMENT, SKIN_EQUIPMENT_PAINTERS } from './generators/skin-equipment.mjs';
 import { WEAPON_SKINS, WEAPON_SKIN_PAINTERS, renderWeaponSkinIcons } from './generators/weapon-skins.mjs';
 import { FITTING_ROOM, renderFittingRoom } from './generators/fitting-room.mjs';
@@ -127,19 +128,23 @@ const cosmeticFrames = selectFrames(cosmetics);
 // hair layer it follows. Her sheet is packed after every other sheet; her pieces go through the dye pass as his do.
 const herFrames = renderHerFrames();
 const herMaterialFrames = renderHerFrames(MARKERS).map(f => ({ ...f, name: 'material-' + f.name }));
+// Task 15: her fill under each weapon, shield and bow he draws (her-gear.mjs), so his piece over her slimmer body leaves no
+// slit. Not dyed: it is outline ink only.
+const herFillFrames = renderHerFills();
 const her = {
   atlas: 'her',
-  layers: HER_LAYERS.map(({ id, tint }) => (tint ? { id, tint } : { id })),
+  layers: [...HER_LAYERS.map(({ id, tint }) => (tint ? { id, tint } : { id })), ...Object.keys(HER_FILL_GEAR).map(id => ({ id: herFillId(id) }))],
   pieces: Object.fromEntries(HER_LAYERS.filter(l => ['head', 'body', 'feet'].includes(l.slot)).map(l => [l.shared, l.id])),
   helmHair: Object.fromEntries(HER_LAYERS.filter(l => l.slot === 'hair').map(l => [l.id.replace('her-helm-', ''), l.id])),
   base: { body: 'her-body', cloth: 'her-cloth' },
   skirt: 'her-skirt',
+  fills: Object.fromEntries(Object.keys(HER_FILL_GEAR).map(id => [id, herFillId(id)])),
 };
 const dyes = buildDyes([...gearFrames, ...cosmeticFrames, ...herFrames], [...selectFrames(MATERIAL_PAINTERS), ...herMaterialFrames], her.pieces);
 const RIG = [src('generators/rig.mjs'), src('generators/poses.mjs'), src('generators/outfits.mjs')];
 const gearSources = ['pve30', 'gladiator', 'skins', 'gear-armor', 'gear-hands', 'gear-inks'].map(name => src(`generators/${name}.mjs`));
 const dyeSources = [...RIG, ...gearSources, src('generators/gear.mjs')];
-const HER_ARMOR = src('generators/her-armor.mjs'), HER_RIG = src('generators/her-rig.mjs');
+const HER_ARMOR = src('generators/her-armor.mjs'), HER_RIG = src('generators/her-rig.mjs'), HER_GEAR = src('generators/her-gear.mjs');
 emitJson(dyes.art.details, dyes.details, src('generators/dyes.mjs'), [...dyeSources, src('generators/skin-equipment.mjs'), HER_ARMOR, HER_RIG]);
 addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 48 }, [...RIG, src('generators/skins.mjs')]);
 Object.assign(animations, gladiator.animations);
@@ -323,8 +328,10 @@ addAtlas(homes.art.atlas, 'homes/room.png', roomFrames, 'backdrop', HOME_SOURCE,
   [src('generators/props.mjs'), RAID_ART_SOURCE, ...houseSources]);
 
 // ----------------------------------------------------------------- her sheet (2.0.8)
-// 32 layers x 71 frames on a 48-column grid: 3072 x 3072, untrimmed, loaded only when a woman in armor is drawn.
-addAtlas(her.atlas, 'actors/her.png', actorFrames(herFrames), 'actor', HER_ARMOR, { columns: 48, padding: 0 }, [...dyeSources, HER_RIG]);
+// Her 32 layers and her 38 gear fills x 71 frames on a 48-column grid, untrimmed, loaded only when a woman in armor is drawn.
+// A frame that repeats another's pixels (a blank one, a still pose) shares its cell, so the sheet stays under 3072 x 3072.
+addAtlas(her.atlas, 'actors/her.png', actorFrames([...herFrames, ...herFillFrames]), 'actor', HER_ARMOR, { columns: 48, padding: 0, dedupe: true },
+  [...dyeSources, HER_RIG, HER_GEAR, src('generators/weapon-skins.mjs')]);
 
 // ----------------------------------------------------------------- manifest
 const actionMap = (prefix, actions, ne) => Object.fromEntries(actions.map(a => [a, {

@@ -1201,10 +1201,10 @@
    "kind": "backdrop"
   },
   "her": {
-   "image": "actors/her.dc3516e8a9.png",
+   "image": "actors/her.3d4a29bba2.png",
    "data": "actors/her.json",
    "width": 3072,
-   "height": 3072,
+   "height": 2752,
    "kind": "actor"
   }
  },
@@ -15976,6 +15976,120 @@
      },
      {
       "id": "her-gear-crest-boots"
+     },
+     {
+      "id": "her-fill-weapon-sword"
+     },
+     {
+      "id": "her-fill-weapon-axe"
+     },
+     {
+      "id": "her-fill-weapon-spear"
+     },
+     {
+      "id": "her-fill-weapon-bow"
+     },
+     {
+      "id": "her-fill-offhand-shield"
+     },
+     {
+      "id": "her-fill-gear-slatewater-axe"
+     },
+     {
+      "id": "her-fill-gear-reedstring-bow"
+     },
+     {
+      "id": "her-fill-gear-ford-buckler"
+     },
+     {
+      "id": "her-fill-gear-siltgate-blade"
+     },
+     {
+      "id": "her-fill-gear-canal-pike"
+     },
+     {
+      "id": "her-fill-gear-sluice-shield"
+     },
+     {
+      "id": "her-fill-gear-cinderstep-axe"
+     },
+     {
+      "id": "her-fill-gear-embercord-bow"
+     },
+     {
+      "id": "her-fill-gear-ashwood-shield"
+     },
+     {
+      "id": "her-fill-gear-bellows-blade"
+     },
+     {
+      "id": "her-fill-gear-ashvault-spear"
+     },
+     {
+      "id": "her-fill-gear-clinker-shield"
+     },
+     {
+      "id": "her-fill-gear-stormglass-axe"
+     },
+     {
+      "id": "her-fill-gear-ridgewire-bow"
+     },
+     {
+      "id": "her-fill-gear-stormglass-shield"
+     },
+     {
+      "id": "her-fill-gear-chainward-blade"
+     },
+     {
+      "id": "her-fill-gear-skychain-spear"
+     },
+     {
+      "id": "her-fill-gear-bastion-shield"
+     },
+     {
+      "id": "her-fill-gear-sunbreak-blade"
+     },
+     {
+      "id": "her-fill-gear-horizon-bow"
+     },
+     {
+      "id": "her-fill-gear-summit-shield"
+     },
+     {
+      "id": "her-fill-skin-firebird-sword"
+     },
+     {
+      "id": "her-fill-skin-firebird-axe"
+     },
+     {
+      "id": "her-fill-skin-firebird-spear"
+     },
+     {
+      "id": "her-fill-skin-firebird-bow"
+     },
+     {
+      "id": "her-fill-skin-frostglass-sword"
+     },
+     {
+      "id": "her-fill-skin-frostglass-axe"
+     },
+     {
+      "id": "her-fill-skin-frostglass-spear"
+     },
+     {
+      "id": "her-fill-skin-frostglass-bow"
+     },
+     {
+      "id": "her-fill-skin-wildthorn-sword"
+     },
+     {
+      "id": "her-fill-skin-wildthorn-axe"
+     },
+     {
+      "id": "her-fill-skin-wildthorn-spear"
+     },
+     {
+      "id": "her-fill-skin-wildthorn-bow"
      }
     ],
     "pieces": {
@@ -16015,7 +16129,47 @@
      "body": "her-body",
      "cloth": "her-cloth"
     },
-    "skirt": "her-skirt"
+    "skirt": "her-skirt",
+    "fills": {
+     "weapon-sword": "her-fill-weapon-sword",
+     "weapon-axe": "her-fill-weapon-axe",
+     "weapon-spear": "her-fill-weapon-spear",
+     "weapon-bow": "her-fill-weapon-bow",
+     "offhand-shield": "her-fill-offhand-shield",
+     "gear-slatewater-axe": "her-fill-gear-slatewater-axe",
+     "gear-reedstring-bow": "her-fill-gear-reedstring-bow",
+     "gear-ford-buckler": "her-fill-gear-ford-buckler",
+     "gear-siltgate-blade": "her-fill-gear-siltgate-blade",
+     "gear-canal-pike": "her-fill-gear-canal-pike",
+     "gear-sluice-shield": "her-fill-gear-sluice-shield",
+     "gear-cinderstep-axe": "her-fill-gear-cinderstep-axe",
+     "gear-embercord-bow": "her-fill-gear-embercord-bow",
+     "gear-ashwood-shield": "her-fill-gear-ashwood-shield",
+     "gear-bellows-blade": "her-fill-gear-bellows-blade",
+     "gear-ashvault-spear": "her-fill-gear-ashvault-spear",
+     "gear-clinker-shield": "her-fill-gear-clinker-shield",
+     "gear-stormglass-axe": "her-fill-gear-stormglass-axe",
+     "gear-ridgewire-bow": "her-fill-gear-ridgewire-bow",
+     "gear-stormglass-shield": "her-fill-gear-stormglass-shield",
+     "gear-chainward-blade": "her-fill-gear-chainward-blade",
+     "gear-skychain-spear": "her-fill-gear-skychain-spear",
+     "gear-bastion-shield": "her-fill-gear-bastion-shield",
+     "gear-sunbreak-blade": "her-fill-gear-sunbreak-blade",
+     "gear-horizon-bow": "her-fill-gear-horizon-bow",
+     "gear-summit-shield": "her-fill-gear-summit-shield",
+     "skin-firebird-sword": "her-fill-skin-firebird-sword",
+     "skin-firebird-axe": "her-fill-skin-firebird-axe",
+     "skin-firebird-spear": "her-fill-skin-firebird-spear",
+     "skin-firebird-bow": "her-fill-skin-firebird-bow",
+     "skin-frostglass-sword": "her-fill-skin-frostglass-sword",
+     "skin-frostglass-axe": "her-fill-skin-frostglass-axe",
+     "skin-frostglass-spear": "her-fill-skin-frostglass-spear",
+     "skin-frostglass-bow": "her-fill-skin-frostglass-bow",
+     "skin-wildthorn-sword": "her-fill-skin-wildthorn-sword",
+     "skin-wildthorn-axe": "her-fill-skin-wildthorn-axe",
+     "skin-wildthorn-spear": "her-fill-skin-wildthorn-spear",
+     "skin-wildthorn-bow": "her-fill-skin-wildthorn-bow"
+    }
    },
    "animations": {
     "idle": {
@@ -20443,9 +20597,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/her.dc3516e8a9.png",
-   "sha256": "dc3516e8a9309abc5f5c4ddf1b1e614315a79a58c7197a38392c1da22b5cde25",
-   "bytes": 483609,
+   "file": "actors/her.3d4a29bba2.png",
+   "sha256": "3d4a29bba23e6ea95ac44e50c2846a2aeeac5a83db36033c0abdd5521b186c43",
+   "bytes": 376179,
    "source": "generated",
    "generator": "assets/source/generators/her-armor.mjs",
    "inputs": [
@@ -20455,12 +20609,14 @@
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gear.mjs",
     "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/her-gear.mjs",
     "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
     "assets/source/generators/skins.mjs",
+    "assets/source/generators/weapon-skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -20474,8 +20630,8 @@
   },
   {
    "file": "actors/her.json",
-   "sha256": "0586aa2d5ee6a94f2d7e3b79b346ac879c73ab78a08984663e8d6ef2ef42cd80",
-   "bytes": 548629,
+   "sha256": "23bdfa22cc64fccd8ff7646059ac293f96345297230b8183c9e37846f9372f44",
+   "bytes": 1219787,
    "source": "generated",
    "generator": "assets/source/generators/her-armor.mjs",
    "inputs": [
@@ -20485,12 +20641,14 @@
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gear.mjs",
     "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/her-gear.mjs",
     "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
     "assets/source/generators/skins.mjs",
+    "assets/source/generators/weapon-skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",

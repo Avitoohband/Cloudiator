@@ -86,7 +86,7 @@ describe('level 15-30 gear looks', () => {
   it('finds each layer in its atlas', () => {
     expect(layerAtlas('gear-summit-plate', manifest)).toBe('looks');
     expect(layerAtlas('body', manifest)).toBe('gladiators');
-    expect(actorAtlasKeys(manifest)).toEqual(['gladiators', 'looks', 'pets']);
+    expect(actorAtlasKeys(manifest)).toEqual(['gladiators', 'looks', 'pets', 'her']);
     expect(campAtlasKeys(manifest, camp)).toContain('looks');
   });
 

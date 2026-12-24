@@ -260,16 +260,18 @@ describe('actor routines', () => {
     for (const id of SLEEP_HIDDEN_LAYERS) expect(asleep, id).not.toContain(id);
     expect([...SLEEP_HIDDEN_LAYERS].sort()).toEqual(['armor-heavy', 'armor-light', 'dye-boots-heavy', 'dye-boots-light', 'head-helmet', 'head-helmet-crest', 'head-hood']);
     const awake = layersFor(gear, look);
-    expect(awake).toContain('head-helmet');
+    expect(awake).toContain('her-head-helmet');
     expect(awake).not.toContain('hair-ponytail');
     expect(sleepLayersFor(gear, { ...look, hair: 'bald' }).some(id => id.startsWith('hair'))).toBe(false);
     expect(sleepLayersFor(['hood:1', 'leather-hood', 'light-armor:1:common'])).toEqual(['body', 'cloth', 'hair', 'accent', 'held']);
     const routine = lookFor(look, actor(1, 'rest').gladiatorId, gear);
     expect(routine.sleepLayers).toEqual(asleep);
     const all = spriteLayers(routine);
-    expect(all).toEqual(LAYER_ORDER.filter(id => routine.layers.includes(id) || routine.sleepLayers.includes(id)));
+    // Her armor is outside LAYER_ORDER: the sprites keep both looks' own draw orders.
+    expect(all.filter(id => routine.layers.includes(id))).toEqual(routine.layers);
+    expect(all.filter(id => routine.sleepLayers.includes(id))).toEqual(routine.sleepLayers);
     expect(all).toContain('hair-ponytail');
-    expect(all).toContain('head-helmet');
+    expect(all).toContain('her-head-helmet');
     expect(shownLayers(routine, 'sit')).toEqual(new Set(routine.layers));
     expect(shownLayers(routine, 'eat')).toEqual(new Set(routine.layers));
     expect(shownLayers(routine, 'sleep')).toEqual(new Set(routine.sleepLayers));
@@ -337,7 +339,7 @@ describe('actor routines', () => {
     const id = actor(1, 'rest').gladiatorId;
     const look = (patch: Partial<Appearance>, set: string[] = ['weapon-sword', 'offhand-shield']) =>
       lookFor({ body: 'male', hair: 'short', skin: 0, hairColor: 0, cloth: 0, ...patch }, id, set);
-    // A female body and clothes replace the male ones; every other layer is shared.
+    // A female body and clothes replace the male ones; her armor has its own cut (her-looks.test.ts).
     const female = look({ body: 'female' }).layers;
     expect(female).toEqual(['body-female', 'cloth-female', 'hair', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
     expect(female).not.toContain('body');
@@ -348,12 +350,13 @@ describe('actor routines', () => {
     // Bald draws no hair layer of any kind.
     expect(look({ hair: 'bald' }).layers.filter(l => l.startsWith('hair'))).toEqual([]);
     expect(look({ hair: 'bald', body: 'female' }).layers).toEqual(['body-female', 'cloth-female', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
-    // Head gear hides any hair, as it hides short hair today (a helmet keeps its crest).
+    // Head gear hides any hair (a helmet keeps its crest); hers shows under it as her own layers (her-looks.test.ts).
     for (const hair of HAIRS) for (const body of BODIES) {
       expect(look({ hair, body }, ['head-hood']).layers.filter(l => l.startsWith('hair')), `${body} ${hair} hood`).toEqual([]);
       const helmet = look({ hair, body }, ['head-helmet', 'armor-heavy']).layers;
       expect(helmet.filter(l => l.startsWith('hair')), `${body} ${hair} helmet`).toEqual([]);
-      expect(helmet).toEqual(expect.arrayContaining(['head-helmet', 'head-helmet-crest', 'armor-heavy']));
+      const cut = body === 'female' ? 'her-' : '';
+      expect(helmet).toEqual(expect.arrayContaining(['head-helmet', 'head-helmet-crest', 'armor-heavy'].map(id => cut + id)));
     }
     // Colours come from the chosen palette indices, not from the id.
     expect(look({ skin: 4, hairColor: 5, cloth: 11 }).tint).toEqual({ skin: SKIN_TONES[4].tint, hair: HAIR_COLOURS[5].tint, cloth: CLOTH_COLOURS[11].tint });
@@ -362,13 +365,15 @@ describe('actor routines', () => {
   });
 
   it('draws every layer a chosen look names from the manifest, in manifest order', () => {
-    const ids = new Set(manifest.actors.gladiator.layers.map(l => l.id));
-    const tinted = new Map(manifest.actors.gladiator.layers.map(l => [l.id, l.tint]));
+    const all = [...manifest.actors.gladiator.layers, ...manifest.actors.gladiator.her.layers];
+    const ids = new Set(all.map(l => l.id));
+    const tinted = new Map(all.map(l => [l.id, l.tint]));
     const sets = [[], ['weapon-axe', 'armor-heavy', 'head-helmet', 'offhand-shield'], ['weapon-bow', 'armor-light', 'head-hood']];
     for (const body of BODIES) for (const hair of HAIRS) for (const set of sets) {
       const { layers } = lookFor({ body, hair, skin: 2, hairColor: 3, cloth: 4 }, 'g', set);
       expect(layers.every(l => ids.has(l)), `${body} ${hair}`).toBe(true);
-      expect(layers, `${body} ${hair}`).toEqual(LAYER_ORDER.filter(l => layers.includes(l)));
+      // Her armored order is pinned in her-looks.test.ts.
+      if (body === 'male' || !set.length) expect(layers, `${body} ${hair}`).toEqual(LAYER_ORDER.filter(l => layers.includes(l)));
       // The layer a look swaps in is tinted exactly as the layer it replaces.
       for (const l of layers.filter(l => /^(body|cloth|hair)/.test(l))) expect(tinted.get(l), l).toBe(l.startsWith('body') ? 'skin' : l.startsWith('cloth') ? 'cloth' : 'hair');
     }

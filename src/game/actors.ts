@@ -158,7 +158,14 @@ const BOOTS_TEMPLATE: Readonly<Record<string, string>> = { 'feet-light': 'light-
 const EYES = GLADIATOR.skinEquipment;
 const GRIP_LAYERS: ReadonlySet<string> = new Set(Object.values(EYES.grips));
 const SLEEVE_LAYERS: ReadonlySet<string> = new Set([...Object.values(EYES.sleeves), ...Object.values(EYES.armed).map(armed => armed.sleeve)]);
-const LAYER_TINTS: ReadonlyMap<string, TintKey> = new Map(GLADIATOR.layers.flatMap(layer => layer.tint ? [[layer.id, layer.tint] as const] : []));
+/** The tint of every tinted layer, his and (2.0.8) hers, from the manifest. */
+const LAYER_TINTS: ReadonlyMap<string, TintKey> = new Map([...GLADIATOR.layers, ...GLADIATOR.her.layers]
+  .flatMap(layer => layer.tint ? [[layer.id, layer.tint] as const] : []));
+/** Every layer of her cut (2.0.8), on her own sheet. */
+const HER_LAYERS: ReadonlySet<string> = new Set(GLADIATOR.her.layers.map(layer => layer.id));
+
+/** Which cut a female body's armor is drawn in (2.0.8): her own layers, or the ones both bodies shared until then. */
+export type Cut = 'her' | 'shared';
 
 /** Which pose depth (`skinEquipment.poses[frame]`) an eyes layer follows: bows and their grip, shields, or any other weapon. */
 type EyeRole = 'weapon' | 'bow' | 'shield';
@@ -305,15 +312,21 @@ function eyesLook(appearance: Appearance | null, skin: SkinId, costume: string, 
 /**
  * The layers a gladiator draws, in draw order. Without an `appearance` (the legacy look) that is the male body, its clothes
  * and short hair; otherwise a female body swaps in `body-female` and `cloth-female`, and the hair style picks its own layer (or
- * none when bald). Head gear hides any hair; every equipment layer is shared by both bodies. A skin draws its costume instead of
- * clothes and gear, and its head piece after the hair (a hood in place of the hair).
+ * none when bald). Head gear hides any hair. A skin draws its costume instead of clothes and gear, and its head piece after the
+ * hair (a hood in place of the hair).
+ *
+ * 2.0.8: a female body draws her cut of every armor (`her.pieces`; a piece without one draws the shared layer). Under her body
+ * armor is her body alone, under her boots her body and clothes; her skirt takes the sash's place with her early armor, and her
+ * hair shows under head gear. Weapons, shields and dye boots are shared by both bodies. `cut: 'shared'` draws her in the shared
+ * layers; `cut` changes nothing for a male body or a full-body skin.
  *
  * 2.0.4 `extras` (`activeExtras`) change looks only; hands and the shield rule still come from the equipment. Without a
  * full-body skin, a weapon skin of the equipped weapon's kind takes that weapon's place, and an armor dye adds the dye boots
  * over generic boots, right before the accent (or a tier coat). With a full-body skin, the eyes (`showWeapon`, `showShield`)
  * draw that gear over the costume (`eyesLook`); with both eyes off the costume draws no gear, as before.
  */
-export function layersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS): string[] {
+export function layersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS,
+  cut: Cut = 'her'): string[] {
   const female = appearance?.body === 'female';
   const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
   const costume = skinLayerFor(appearance, skin);
@@ -323,16 +336,27 @@ export function layersFor(silhouettes: readonly string[], appearance: Appearance
   const { tier, has } = gear;
   const armor = tier.body ? null : has('armor-heavy') ? 'armor-heavy' : has('armor-light') ? 'armor-light' : null;
   const head = has('head-helmet') ? 'head-helmet' : has('head-hood') ? 'head-hood' : null;
-  const out = [female ? 'body-female' : 'body', female ? 'cloth-female' : 'cloth'];
+  const her = female && cut === 'her' ? GLADIATOR.her : null;
+  const drawn = (id: string) => own(her?.pieces ?? {}, id) ?? id;
+  const early = armor && drawn(armor);
+  const coat = tier.body && drawn(tier.body.layer);
+  const boots = tier.feet && drawn(tier.feet.layer);
+  const skirt = her && early && HER_LAYERS.has(early) ? her.skirt : null;
+  const out = her && [early, coat].some(id => id && HER_LAYERS.has(id)) ? [her.base.body]
+    : her && boots && HER_LAYERS.has(boots) ? [her.base.body, her.base.cloth]
+      : [female ? 'body-female' : 'body', female ? 'cloth-female' : 'cloth'];
   if (!head && !tier.head && hair) out.push(hair);
-  if (tier.feet && !armor) out.push(tier.feet.layer);
-  if (armor) out.push(armor);
+  if (boots && !early) out.push(boots);
+  if (early) out.push(early);
+  if (skirt) out.push(skirt);
   if (gear.dyeBoots && extras.armorDye) out.push(gear.dyeBoots);
-  if (!tier.body) out.push('accent');
-  if (tier.feet && armor) out.push(tier.feet.layer);
-  if (tier.body) out.push(tier.body.layer);
-  if (tier.head) out.push(tier.head.layer);
-  else if (head) out.push(head, ...(head === 'head-helmet' ? ['head-helmet-crest'] : []));
+  if (!tier.body && !skirt) out.push('accent');
+  if (boots && early) out.push(boots);
+  if (coat) out.push(coat);
+  const helmHair = (head || tier.head) && hair ? own(her?.helmHair ?? {}, hair) : undefined;
+  if (helmHair) out.push(helmHair);
+  if (tier.head) out.push(drawn(tier.head.layer));
+  else if (head) out.push(...(head === 'head-helmet' ? [head, 'head-helmet-crest'] : [head]).map(drawn));
   if (gear.tierShield) out.push(gear.tierShield);
   const weapon = weaponSkinLayer(extras.weaponSkin, gear.kind) ?? gear.weapon;
   if (weapon) out.push(weapon);
@@ -359,13 +383,20 @@ const WEAPON_SKIN_LAYERS: ReadonlySet<string> = new Set(Object.values(GLADIATOR.
  * A worn weapon skin is put away too (final review F3): its sleep frames are empty, and a sleeper must not load the `pets` sheet
  * (about 49 MiB decoded) for them. It is left out, not swapped for the regular weapon, so the bed adds no dyed weapon layer.
  */
-export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS): string[] {
+export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS,
+  cut: Cut = 'her'): string[] {
   const costume = skinLayerFor(appearance, skin);
   if (costume) return skinLook(appearance, costume, null);
   return layersFor(silhouettes.filter(silhouette => {
     const tier = gearRecord(silhouette);
     return tier ? !SLEEP_TIER_SLOTS.has(tier.slot) : !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '');
-  }), appearance, skin, extras).filter(id => !SLEEP_HIDDEN_LAYERS.has(id) && !WEAPON_SKIN_LAYERS.has(id));
+  }), appearance, skin, extras, cut).filter(id => !SLEEP_HIDDEN_LAYERS.has(id) && !WEAPON_SKIN_LAYERS.has(id));
+}
+
+/** Whether her cut draws any of her own layers for this look, so her sheet is needed (2.0.8). */
+export function herNeeded(silhouettes: readonly string[], appearance: Appearance | null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS): boolean {
+  // A sleeper wears no armor, so the awake look alone decides.
+  return layersFor(silhouettes, appearance, skin, extras).some(id => HER_LAYERS.has(id));
 }
 
 /**

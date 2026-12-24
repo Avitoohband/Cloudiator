@@ -88,15 +88,15 @@ describe('fighter looks', () => {
     const legacy = fighterLook(p, manifest);
     const look: Appearance = { body: 'female', hair: 'ponytail', skin: 4, hairColor: 3, cloth: 11 };
     const chosen = fighterLook(p, manifest, new Map([['g1', look]]));
-    expect(chosen.layers.map(l => l.id)).toEqual(['body-female', 'cloth-female', 'hair-ponytail', 'armor-light', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
+    expect(chosen.layers.map(l => l.id)).toEqual(['her-body', 'hair-ponytail', 'her-armor-light', 'her-skirt', 'weapon-sword', 'offhand-shield', 'held']);
     expect(Object.fromEntries(chosen.layers.map(l => [l.id, l.tint]))).toMatchObject({
-      'body-female': SKIN_TONES[4].tint, 'cloth-female': CLOTH_COLOURS[11].tint, 'hair-ponytail': HAIR_COLOURS[3].tint, accent: CLOTH_COLOURS[11].tint,
-      'armor-light': null, 'weapon-sword': null, held: null,
+      'her-body': SKIN_TONES[4].tint, 'her-skirt': CLOTH_COLOURS[11].tint, 'hair-ponytail': HAIR_COLOURS[3].tint,
+      'her-armor-light': null, 'weapon-sword': null, held: null,
     });
     // The replay draws exactly what the camp draws for the same actor.
     const camp = lookFor(look, 'g1', silhouettes);
     expect(chosen.layers.map(l => l.id)).toEqual(camp.layers);
-    expect(chosen.layers.find(l => l.id === 'cloth-female')!.tint).toBe(camp.tint.cloth);
+    expect(chosen.layers.find(l => l.id === 'her-skirt')!.tint).toBe(camp.tint.cloth);
     // Nobody to look up, a legacy (null) entry, an entry for someone else, or an invalid one: the legacy look, unchanged.
     expect(legacy.layers.map(l => l.id)).toEqual(['body', 'cloth', 'hair', 'armor-light', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
     expect(fighterLook(p, manifest, new Map())).toEqual(legacy);
@@ -132,15 +132,17 @@ describe('fighter looks', () => {
     expect(first.gladiatorId).not.toBeNull();
     const look: Appearance = { body: 'female', hair: 'long', skin: 2, hairColor: 5, cloth: 7 };
     const plan = planStage(log, manifest, new Map([[first.gladiatorId!, look]]));
-    expect(plan.looks[0].layers.map(l => l.id)).toEqual(expect.arrayContaining(['body-female', 'cloth-female']));
+    expect(plan.looks[0].layers.map(l => l.id)).toEqual(expect.arrayContaining(['her-body']));
     expect(plan.looks[0].layers.map(l => l.id)).not.toContain('body');
     // The other fighter, and a plan without looks, stay legacy.
     expect(plan.looks[1]).toEqual(planStage(log, manifest).looks[1]);
     expect(planStage(log, manifest).looks[0].layers.map(l => l.id)).toContain('body');
     // Every drawn frame of the chosen look exists in the atlas.
     const frame = stageAt(plan, 0, stageLayout(manifest, 960, 372));
-    for (const name of frame.fighters[0].frames) expect(manifest.atlases[frame.fighters[0].atlas].frames[name], name).toBeDefined();
-    expect(frame.fighters[0].frames[0]).toMatch(/^body-female\//);
+    // Each layer's frames are on its own sheet (hers: `her`).
+    const atlasOf = new Map(plan.looks[0].layers.map(l => [l.id, l.atlas]));
+    for (const name of frame.fighters[0].frames) expect(manifest.atlases[atlasOf.get(name.split('/')[0])!].frames[name], name).toBeDefined();
+    expect(frame.fighters[0].frames[0]).toMatch(/^her-body\//);
   });
 
   it('uses the thrust and shoot attacks for spears and bows', () => {

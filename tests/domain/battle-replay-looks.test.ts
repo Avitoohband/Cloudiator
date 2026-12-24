@@ -169,7 +169,7 @@ describe('replay looks: waiting for the read', () => {
     await vi.advanceTimersByTimeAsync(LOOKS_TIMEOUT_MS);
     const looks: LookMap = settled.mock.calls[0][0];
     expect([...looks]).toEqual([[ASTER, FEMALE]]);
-    expect(layerIds(pvp, looks)[0]).toContain('body-female');
+    expect(layerIds(pvp, looks)[0]).toContain('her-body');
     expect(layerIds(pvp, looks)[1]).toContain('body');
   });
 
@@ -303,7 +303,7 @@ describe('replay looks: waiting for the read', () => {
     const look = replayLookOf({ appearance: FEMALE, skin: null, extras });
     const at = (nowMs: number) => lookFor(look.appearance, ASTER, ['weapon-sword', 'armor-light'], look.skin, manifest, activeExtras(look.extras, nowMs));
     expect(at(1_999).layers).toContain('skin-firebird-sword');
-    expect(at(1_999).dyes).toEqual({ 'armor-light': 'gold', accent: 'gold' });
+    expect(at(1_999).dyes).toEqual({ 'her-armor-light': 'gold', accent: 'gold' });
     expect(at(2_000).dyes).toEqual({});
     expect(at(2_000).layers).toContain('skin-firebird-sword');
   });

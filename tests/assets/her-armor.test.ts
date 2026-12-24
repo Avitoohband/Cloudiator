@@ -150,6 +150,22 @@ describe('her armor', () => {
     }
   });
 
+  it('her early armor and her chest wrap keep their outline where her waist cuts them', () => {
+    // Her cut clears each torso piece outside her torso. The pixel left at the cut must be outline, so no leather, steel or
+    // cloth touches the ground beside her waist (Task 6 review: 52 leather and 61 iron frames had lost it, and the wrap too).
+    const dark = (d: Uint8Array, i: number) => Math.max(d[i], d[i + 1], d[i + 2]) <= 0x48;
+    const bare: string[] = [];
+    for (const id of ['her-armor-light', 'her-armor-heavy', 'her-cloth']) for (const { suffix } of POSES) {
+      const stack = ['her-body', 'her-skirt', 'her-cloth', id].map(l => hers.get(`${l}/${suffix}`)!.canvas), piece = stack[3];
+      const filled = (x: number, y: number) => stack.some(s => s.opaque(x, y));
+      for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) {
+        if (!piece.opaque(x, y) || dark(piece.data, (y * 64 + x) * 4)) continue;
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !filled(x + dx, y + dy))) bare.push(`${id}/${suffix} ${x},${y}`);
+      }
+    }
+    expect(bare.length, bare.slice(0, 12).join(' ')).toBe(0);
+  });
+
   it('her tier pieces keep their outline in marker inks', () => {
     for (const { layer } of ARMOR) for (const { suffix } of POSES) {
       const name = `her-${layer}/${suffix}`, own = hers.get(name)!.canvas.data, ink = marked().get(name)!.data;

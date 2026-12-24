@@ -132,7 +132,7 @@ it('pins every dyed frame including studs, trim and other same-colour exceptions
   const herLayers = layers.filter(layer => layer.startsWith('her-'));
   expect(herLayers).toHaveLength(26);
   expect(pin(layers.filter(layer => !layer.startsWith('her-')))).toBe('6265ee7b1a3d5beed58891c0b245eafd5ab91ae8ca3bee3b35b89f292688175e');
-  expect(pin(herLayers)).toBe('657c86f6e9cd4b94c9747b83827d4dfd3609020f5f9c2774fa3d740da4d91816');
+  expect(pin(herLayers)).toBe('70c178eb8bcd63d394810dbb2eff15432c0865b4e6e5ef66d0df6cb29955fa3d');
 });
 
 it('matches every original and dyed tier weapon and shield to the approved idle pixels', () => {

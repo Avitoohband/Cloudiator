@@ -1201,7 +1201,7 @@
    "kind": "backdrop"
   },
   "her": {
-   "image": "actors/her.ec8a75f253.png",
+   "image": "actors/her.dc3516e8a9.png",
    "data": "actors/her.json",
    "width": 3072,
    "height": 3072,
@@ -20443,9 +20443,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/her.ec8a75f253.png",
-   "sha256": "ec8a75f253c0685dd9a4ad8b4b74b509a7c5d0f9f5da1c26ae09b68d7ece6843",
-   "bytes": 483827,
+   "file": "actors/her.dc3516e8a9.png",
+   "sha256": "dc3516e8a9309abc5f5c4ddf1b1e614315a79a58c7197a38392c1da22b5cde25",
+   "bytes": 483609,
    "source": "generated",
    "generator": "assets/source/generators/her-armor.mjs",
    "inputs": [
@@ -20474,7 +20474,7 @@
   },
   {
    "file": "actors/her.json",
-   "sha256": "2f8e215bbaa3e811eee62f8e4ee67415ca3ad5a2e880094b4a6b600abe3cf728",
+   "sha256": "0586aa2d5ee6a94f2d7e3b79b346ac879c73ab78a08984663e8d6ef2ef42cd80",
    "bytes": 548629,
    "source": "generated",
    "generator": "assets/source/generators/her-armor.mjs",

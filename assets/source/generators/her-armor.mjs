@@ -11,7 +11,7 @@ import { GLADIATOR_LAYERS, PAINTERS } from './gladiator.mjs';
 import { renderHer, turned } from './her-rig.mjs';
 import { RAMP } from './outfits.mjs';
 import { GLADIATOR_ACTIONS } from './poses.mjs';
-import { FRAME, add, lerp } from './rig.mjs';
+import { FRAME, SLOT_ORDER, add, lerp } from './rig.mjs';
 
 const LIGHT = [15, 20, 25];
 const m = () => new Mask(FRAME, FRAME);
@@ -200,13 +200,36 @@ export function herBoots(level, colors) {
 }
 
 // ---- the two early sets (leather, iron) with the same cut.
-/** Clear a torso part outside her torso above the hips (her chest and waist); the hanging plates and kilt keep their length. */
+/** Her body as her-body draws it, once per frame (keyed by the frame's joints). */
+const bodies = new WeakMap();
+const herBody = ctx => {
+  if (!bodies.has(ctx.p)) bodies.set(ctx.p, renderHer(ctx.pose, ctx.view, PAINTERS['body-female'], true));
+  return bodies.get(ctx.p);
+};
+const BODY_SLOTS = ['farLeg', 'nearLeg', 'farArm', 'torso', 'head', 'nearArm'];
+/** Every pixel of a piece that shows beside open ground (neither the piece nor her body) or beside a `cleared` pixel turns
+ *  to outline, so the piece keeps its outline where her slimmer body leaves it bare, and never grows wider. A part's
+ *  pixels under her body parts in front are hidden, as renderHer hides them. */
+function keepOutline(c, ctx, slot, cleared = c.mask()) {
+  const order = SLOT_ORDER[ctx.view], hidden = c.mask();
+  for (const front of order.slice(order.indexOf(slot) + 1)) if (BODY_SLOTS.includes(front)) hidden.union(ctx.shapes[front].dilate());
+  const body = herBody(ctx), shows = (x, y) => c.opaque(x, y) && !hidden.has(x, y);
+  const open = (x, y) => !shows(x, y) && (cleared.has(x, y) || !body.opaque(x, y));
+  const edge = [];
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    if (shows(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => open(x + dx, y + dy))) edge.push([x, y]);
+  }
+  for (const [x, y] of edge) c.set(x, y, 'outline');
+}
+/** Clear a torso part outside her torso above the hips (her chest and waist); the hanging plates and kilt keep their length.
+ *  The cut edge keeps its outline. */
 function fitTorso(c, ctx) {
-  const { p, pose } = ctx, keep = ctx.shapes.torso.dilate(), hip = Math.round(p.hip[1]) - 1;
+  const { p, pose, shapes } = ctx, keep = shapes.torso.dilate(), hip = Math.round(p.hip[1]) - 1, cleared = c.mask();
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
     const above = pose.rotate ? untwist(pose, [x + 0.5 - p.hip[0], y + 0.5 - p.hip[1]])[1] < -1 : y < hip;
-    if (above && !keep.has(x, y)) c.clearPixel(x, y);
+    if (above && !keep.has(x, y) && c.opaque(x, y)) { c.clearPixel(x, y); cleared.add(x, y); }
   }
+  keepOutline(c, ctx, 'torso', cleared);
 }
 /** Pleated cloth hanging from her hips: a hem at the bottom and every third pleat dark. Lying, the pleats run along her body. */
 function pleats(ctx, { hem, dark, phase, fill }) {
@@ -223,7 +246,7 @@ function pleats(ctx, { hem, dark, phase, fill }) {
 const hipPolygon = (ctx, pts) => m().polygon(pts.map(q => add(ctx.p.hip, turned(ctx.pose, q))));
 const cut = (painter, light) => ctx => painter({ ...ctx, part: (slot, draw) => ctx.part(slot, c => {
   draw(c);
-  if (slot !== 'torso') return;
+  if (slot !== 'torso') return keepOutline(c, ctx, slot);
   fitTorso(c, ctx);
   const { p, pose, view } = ctx;
   if (light) {
@@ -235,13 +258,15 @@ const cut = (painter, light) => ctx => painter({ ...ctx, part: (slot, draw) => c
   // A seam under the bust and a glint at the neckline.
   if (view === 'front') {
     const seam = light ? 'leather3' : 'steel4', glint = light ? 'leather1' : 'white';
+    // Only on the piece, never on its outline or beside it.
+    const mark = ([x, y], name) => { const q = c.get(Math.round(x), Math.round(y)); if (q && q !== 'outline') c.set(x, y, name); };
     if (pose.rotate) {
-      for (let i = -2; i < 4; i++) c.set(...add(p.neck, turned(pose, [i, 6])), seam);
-      c.set(...add(p.neck, turned(pose, [1, 4])), glint); c.set(...add(p.neck, turned(pose, [2, 4])), glint);
+      for (let i = -2; i < 4; i++) mark(add(p.neck, turned(pose, [i, 6])), seam);
+      mark(add(p.neck, turned(pose, [1, 4])), glint); mark(add(p.neck, turned(pose, [2, 4])), glint);
     } else {
       const y = Math.round(p.neck[1] + 4), x = Math.round(p.neck[0]);
-      for (let i = -2; i < 4; i++) c.set(x + i, y + 2, seam);
-      c.set(x + 1, y, glint); c.set(x + 2, y, glint);
+      for (let i = -2; i < 4; i++) mark([x + i, y + 2], seam);
+      mark([x + 1, y], glint); mark([x + 2, y], glint);
     }
   }
 }) });

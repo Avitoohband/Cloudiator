@@ -10,6 +10,9 @@ import { CAMP_PET_CAP, campPets, petStayPose, petStayRoutine, petStays, stayingS
 import { petPose } from '@/game/pets';
 import { createSceneBridge } from '@/game/bridge';
 import { createCampScene } from '@/game/camp-scene';
+import { CampLifeScene } from '@/game/camp-life-scene';
+import { worldToScreen } from '@/game/iso';
+import { drawSlices } from '@/game/depth';
 import { withOwnerLooks } from '@/features/character/looks';
 import { ownerLooksOf } from '@/lib/api/looks';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
@@ -274,10 +277,10 @@ function stub(known: Record<string, unknown> = {}): any {
 function liveCamp(actors: readonly PublicActor[]) {
   let now = slot * SLOT_MS + 60_000;
   const start = now;
-  const P = { Scene: class { constructor(_config: unknown) {} }, Loader: { Events: {} }, Geom: { Rectangle: Object.assign(class {}, { Contains: () => false }) } };
+  const P = stub({ Scene: class { constructor(_config: unknown) {} }, Loader: { Events: {} }, Geom: stub({ Rectangle: Object.assign(class {}, { Contains: () => false }) }) });
   const world = { ...worldFixture, slotIndex: slot, actors: [...actors] };
   const { scene, handle } = createCampScene(P as unknown as typeof import('phaser'), { manifest, atlasData: {}, assetBase: '/assets/', world,
-    bridge: createSceneBridge(), now: () => now, onReady() {}, onError() {} });
+    bridge: createSceneBridge(), now: () => now, onReady() {}, onError(_kind, message) { throw new Error(message); } });
   const sprite = () => stub({ texture: stub({ key: 'pets' }), frame: stub({ name: 'frame' }) });
   const cam = stub({ zoom: 1, width: 1280, height: 720, worldView: { x: -1e6, y: -1e6, width: 2e6, height: 2e6, right: 1e6, bottom: 1e6 } });
   Object.assign(scene, { add: stub({ sprite }), cameras: { main: cam }, textures: stub({ exists: () => true }), input: stub(), game: stub(), load: stub(), cache: stub(),
@@ -289,6 +292,12 @@ function liveCamp(actors: readonly PublicActor[]) {
     world,
     frame(ms: number) { now = start + ms; live.tick(now, 16); return handle.debug(); },
     next(next: readonly PublicActor[]) { live.applyWorld({ ...world, actors: [...next] }); },
+    /** Runs the scene's own `create`, with `opaqueAt` standing in for the atlases' pixels. */
+    build(opaqueAt: (frame: string, atlas: string) => boolean) {
+      Object.assign(scene, { events: stub(), scale: stub(), tweens: stub(), time: stub(), renderer: stub(),
+        opaqueAt: (frame: string, _x: number, _y: number, from = camp.propsAtlas) => opaqueAt(frame, from) });
+      (scene as unknown as { create(): void }).create();
+    },
     dispose: () => handle.dispose(),
   };
 }
@@ -327,6 +336,35 @@ describe('a pet whose owner sets off (2.0.8 Task 11)', () => {
     state = scene.frame(120_000);
     expect(state.actors.filter(a => a.kind === 'player')).toEqual([]);
     expect(state.pets.map(p => [p.ownerId, p.stays])).toEqual([[stays, true]]);
+    scene.dispose();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a pet behind the house entrance (2.0.8 final review)', () => {
+  it('is judged from the entrance\'s own frame and atlas, not the camp\'s prop atlas', () => {
+    const { prop, atlas } = manifest.homes.entrance;
+    expect(atlas).not.toBe(camp.propsAtlas);
+    // The camp hands its pets' scene the question "is this spot behind scenery?"; take it from there.
+    let occluded: ((x: number, y: number) => boolean) | null = null;
+    const update = vi.spyOn(CampLifeScene.prototype, 'update').mockImplementation((...args) => { occluded = args[3]; });
+    // Making the camp draws a texture or two on a canvas.
+    vi.stubGlobal('document', stub({ hidden: false }));
+    const scene = liveCamp([]);
+    const asked: string[] = [];
+    // As a real atlas would: only the entrance's own frame, read from its own atlas, has pixels here.
+    scene.build((frame, from) => {
+      if (frame !== prop.frame) return false;
+      asked.push(from);
+      return from === atlas;
+    });
+    scene.frame(0);
+    // A spot just behind one of the house's drawn slices (screen space, as the scene places them).
+    const at = worldToScreen(prop.x, prop.y), slice = drawSlices(prop, manifest.atlases[atlas].frames[prop.frame])[0];
+    const hidden = occluded!(at.x + slice.left + slice.width / 2, at.y + slice.depthOffset - 1);
+    expect(asked).toEqual([atlas]);
+    expect(hidden).toBe(true);
+    update.mockRestore();
     scene.dispose();
     vi.unstubAllGlobals();
   });

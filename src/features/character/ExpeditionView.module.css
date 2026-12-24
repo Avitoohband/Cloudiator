@@ -245,7 +245,8 @@
 
 /*
  * The named marks under the strip (Patch A Task 9), each at its minute (0, 20, 40, 60, 80): the first starts there, the last
- * ends there. A narrow screen lists them in rows instead.
+ * ends there. A dungeon trip's marks on screens 761 px and wider lie on an even grid instead (.dungeonMarks below). A narrow screen
+ * lists them in rows.
  */
 .marks {
   position: relative;

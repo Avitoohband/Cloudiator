@@ -2212,7 +2212,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   }
 
   function sceneryOccluded(x: number, y: number): boolean {
-    for (const group of propGroups) if (propCoversAnimal(group, map.propsAtlas, x, y)) return true;
+    for (const group of propGroups) if (propCoversAnimal(group, group.atlas, x, y)) return true;
     for (const { group, atlas } of seasonalProps) if (propCoversAnimal(group, atlas, x, y)) return true;
     return false;
   }

@@ -9,7 +9,7 @@ import {
   PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, PREVIEW_SCALE, actorLayers, choose, frameId, frameLayers, groupLabels, layerStyle, lookFromDraft, lookRandom, lookSummary, nextFrame,
   previewLayers, rerollLook, swatchColour, swatchName, swatchesOf,
 } from '@/features/character/look-picker';
-import { portraitCut, spriteAtlases } from '@/features/character/use-atlases';
+import { portraitCut, spriteAtlases, spriteTables } from '@/features/character/use-atlases';
 import type { Atlas } from '@/features/character/look-atlas';
 
 // The look step of the creation dialog (Task 6 of the gladiator appearance change): the pure rules behind the picker and its
@@ -348,5 +348,65 @@ describe('2.0.8 her cut in the portrait (Task 5)', () => {
     expect(actorLayers(female, 'c1', SET_30, null, NO_EXTRAS, 'her')).toEqual(hers);
     // His look is the same in both cuts.
     expect(actorLayers({ ...female, body: 'male' }, 'c1', SET_30, null, NO_EXTRAS, 'shared')).toEqual(actorLayers({ ...female, body: 'male' }, 'c1', SET_30));
+  });
+
+  // Fix round 1: a DOM sprite paints her layers as CSS backgrounds of her sheet's image, so her frame table alone is not enough: until
+  // the image is decoded too she would be drawn without her body and armor. Her table is handed out only once both are in.
+  it('hands her frame table to a portrait only once her image is decoded too, and a failure keeps the shared cut for the visit', async () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const base = new Map([['gladiators', table], ['looks', table]]);
+    /** A loader whose table and image the test settles by hand, and what a portrait would hold from it. */
+    const harness = () => {
+      const images: string[] = [], tables: string[] = [];
+      let decode!: () => void, refuse!: (error: Error) => void, tableIn!: () => void, tableOut!: (error: Error) => void;
+      const loads = spriteTables({
+        table: key => { tables.push(key); return key === 'her' ? new Promise<typeof table>((resolve, reject) => { tableIn = () => resolve(table); tableOut = reject; }) : Promise.resolve(table); },
+        image: key => { images.push(key); return new Promise<void>((resolve, reject) => { decode = resolve; refuse = reject; }); },
+      });
+      const held = new Map(base);
+      const ask = (key: string) => loads.load(key).then(loaded => { held.set(key, loaded); }, () => { /* The art did not load. */ });
+      return { images, tables, held, ask, decode: () => decode(), refuse: () => refuse(new Error('image')), tableIn: () => tableIn(), tableOut: () => tableOut(new Error('table')) };
+    };
+
+    // The table is in, the image is not decoded yet: no her table, so the shared cut. Both in: her cut.
+    const slow = harness();
+    void slow.ask('her');
+    slow.tableIn();
+    await flush();
+    expect(slow.held.has('her')).toBe(false);
+    expect(portraitCut(slow.held)).toBe('shared');
+    slow.decode();
+    await flush();
+    expect(portraitCut(slow.held)).toBe('her');
+    expect(slow.images).toEqual(['her']);
+
+    // The image fails: the shared cut, and for the rest of the visit (never asked again).
+    const broken = harness();
+    void broken.ask('her');
+    broken.tableIn();
+    broken.refuse();
+    await flush();
+    expect(portraitCut(broken.held)).toBe('shared');
+    await broken.ask('her');
+    expect(portraitCut(broken.held)).toBe('shared');
+    expect(broken.images).toEqual(['her']);
+    expect(broken.tables).toEqual(['her']);
+
+    // The table fails (the image came): the shared cut for the visit too.
+    const noTable = harness();
+    void noTable.ask('her');
+    noTable.decode();
+    noTable.tableOut();
+    await flush();
+    await noTable.ask('her');
+    expect(portraitCut(noTable.held)).toBe('shared');
+    expect(noTable.tables).toEqual(['her']);
+
+    // The other tables come as before, with no image decoded for them.
+    const plain = harness();
+    await plain.ask('looks');
+    await plain.ask('pets');
+    expect(plain.held.has('pets')).toBe(true);
+    expect(plain.images).toEqual([]);
   });
 });

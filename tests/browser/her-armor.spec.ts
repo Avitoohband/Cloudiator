@@ -201,6 +201,39 @@ test.describe('her profile card and the fitting room draw from her sheet', () =>
     await shot(card, 'profile-card', info);
   });
 
+  // Fix round 1: her table alone is not enough for a DOM sprite, whose layers are CSS backgrounds of her image. Until the image is
+  // fetched and decoded the card keeps the whole shared cut (body, armor, helm), and when it fails it keeps it for the visit.
+  for (const outcome of ['arrives late', 'fails'] as const) {
+    test(`her profile card keeps the shared cut while her image ${outcome === 'fails' ? 'fails' : 'loads'}`, async ({ page, context }) => {
+      let release!: () => void;
+      const held = new Promise<void>(resolve => { release = resolve; });
+      await page.route(url => isHerSheet(url.href), async route => { await held; if (outcome === 'fails') await route.abort(); else await route.continue(); });
+      await showChoice(context, { standings: 50 });
+      await openFixtureCamp(page);
+      const roster = await openMenu(page, 'Gladiators');
+      const row = roster.getByRole('button', { name: `Profile: ${CAMILLA.name}`, exact: true }).first();
+      await pageTo(roster, row);
+      await row.scrollIntoViewIfNeeded();
+      await row.click();
+      const look = page.getByRole('dialog', { name: `Profile: ${CAMILLA.name}`, exact: true }).getByTestId('profile-look');
+      const ids = () => look.locator('[data-layer]').evaluateAll(spans => spans.map(span => span.getAttribute('data-layer')));
+      // Her frame table has had time to come; her image has not: the shared cut, whole.
+      await expect.poll(ids, { timeout: 20_000 }).toEqual(expect.arrayContaining(['body-female', 'gear-summit-plate', 'gear-sunbreak-helm', 'gear-crest-boots']));
+      await page.waitForTimeout(1_500);
+      expect((await ids()).filter(id => id?.startsWith('her-'))).toEqual([]);
+      release();
+      if (outcome === 'arrives late') {
+        await expect(look.locator('[data-layer="her-body"]')).toBeAttached({ timeout: 20_000 });
+        await expect(look.locator('[data-layer="body-female"], [data-layer="gear-summit-plate"]')).toHaveCount(0);
+      }
+      else {
+        await page.waitForTimeout(1_500);
+        expect(await ids()).toEqual(expect.arrayContaining(['body-female', 'gear-summit-plate', 'gear-sunbreak-helm']));
+        expect((await ids()).filter(id => id?.startsWith('her-'))).toEqual([]);
+      }
+    });
+  }
+
   test('the fitting room draws her in her cut from her sheet', async ({ page, context }, info) => {
     const flow = await supporterFlow(context, { skins: true, now: Date.now() });
     const { owner, world } = flow;

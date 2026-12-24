@@ -14,15 +14,27 @@ function slimmed(fn) {
 }
 
 /**
- * Her torso: bust, cinched waist and hips. `points` are her skeleton's joints; in the front view the chest points where
- * she faces (screen right).
+ * The frame offset of an offset measured on her upright body: a lying pose turns it, and the sleeper's shear slants it, as
+ * `skeleton` moves her joints. Upright poses keep it exactly.
  */
-export function herTorso(points, view) {
+export function turned(pose, [dx, dy]) {
+  const r = (pose.rotate ?? 0) * Math.PI / 180;
+  const cos = Math.cos(r);
+  const sin = Math.sin(r);
+  const x = dx * cos - dy * sin;
+  return [x, dx * sin + dy * cos + (pose.shear ?? 0) * x];
+}
+
+/**
+ * Her torso: bust, cinched waist and hips. `points` are her skeleton's joints; in the front view the chest points where
+ * she faces (screen right). Lying down (`pose.rotate`), the widths turn with her body.
+ */
+export function herTorso(points, view, pose = {}) {
   const { neck, hip } = points;
   const waist = lerp(neck, hip, 0.62);
   const bust = lerp(neck, hip, 0.3);
   const forward = view === 'front' ? 0.9 : 0;
-  const at = (q, dx, dy = 0) => [q[0] + dx, q[1] + dy];
+  const at = (q, dx, dy = 0) => { const [x, y] = turned(pose, [dx, dy]); return [q[0] + x, q[1] + y]; };
   return [
     at(neck, -4.2, -0.4), at(neck, 4.2, -0.4), at(bust, 4.4 + forward), at(waist, 2.9),
     at(hip, 4.4, 0.5), at(hip, -4.4, 0.5), at(waist, -2.9), at(bust, -4.2),
@@ -45,7 +57,7 @@ export function herSkeleton(pose, view) {
   S.shapes = {
     nearLeg: limbs.nearLeg.clone().union(limbs.nearFoot), farLeg: limbs.farLeg.clone().union(limbs.farFoot),
     nearArm: limbs.nearArm, farArm: limbs.farArm,
-    torso: new Mask(FRAME, FRAME).polygon(herTorso(p, view)).union(limbs.neck), head: limbs.head,
+    torso: new Mask(FRAME, FRAME).polygon(herTorso(p, view, S.pose)).union(limbs.neck), head: limbs.head,
   };
   return S;
 }
@@ -65,6 +77,7 @@ export function renderHer(pose, view, painter, clip = false) {
     painter({ ...S, part: (slot, draw) => parts.push({ slot, draw }) });
     parts.sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot));
     for (const { slot, draw } of parts) {
+      if (!order.includes(slot)) throw new Error(`Unknown slot ${slot}`);
       const temp = new PixelCanvas(FRAME, FRAME);
       draw(temp);
       const occluder = new Mask(FRAME, FRAME);

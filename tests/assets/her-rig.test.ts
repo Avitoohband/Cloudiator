@@ -37,6 +37,22 @@ describe('her rig', () => {
     }
   });
 
+  it('her torso turns with her skeleton when she lies down', () => {
+    // A torso drawn across the upright axis collapses to a sliver once the body lies flat; turned with the skeleton it keeps
+    // about its standing area (rotation and the sleeper's shear both keep area).
+    const area = (mask: { forEach(fn: (x: number, y: number) => void): void }) => { let n = 0; mask.forEach(() => { n += 1; }); return n; };
+    const upright = area(herMasks(FRAMES[0].pose, 'front').torso);
+    for (const { name, pose, view } of FRAMES.filter(f => f.pose.rotate)) {
+      expect(area(herMasks(pose, view).torso), name).toBeGreaterThan(upright * 0.85);
+      expect(area(herMasks(pose, view).torso), name).toBeLessThan(upright * 1.15);
+    }
+  });
+
+  it('refuses a part on an unknown slot, as the game renderer does', () => {
+    expect(() => renderHer(FRAMES[0].pose, 'front', ({ part }: { part: (slot: string, draw: () => void) => void }) => part('tail', () => {})))
+      .toThrow('Unknown slot tail');
+  });
+
   it('her body stays inside her masks', () => {
     const outside: string[] = [];
     for (const { name, pose, view } of FRAMES) {

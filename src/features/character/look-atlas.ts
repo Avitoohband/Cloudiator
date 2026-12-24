@@ -15,6 +15,8 @@ const IMPORTS: Record<string, () => Promise<{ default: unknown }>> = {
   pets: () => import('../../../public/assets/actors/pets.json'),
   // 2.0.7: the owl has an atlas of its own; loaded only where an owl is drawn.
   owl: () => import('../../../public/assets/actors/owl.json'),
+  // 2.0.8: her cut of the armor; loaded only where a woman in armor is drawn (the shared cut is drawn until it is in).
+  her: () => import('../../../public/assets/actors/her.json'),
   // 2.0.4: the fitting room's backdrops.
   closeups: () => import('../../../public/assets/battle/closeups.json'),
 };

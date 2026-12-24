@@ -115,11 +115,16 @@ test.describe('camp draws both bodies with level 27 and 30 weapons', () => {
     for (const c of cases) {
       await wear(c.gear, c.look);
       await expect.poll(async () => (await layersOf(subject.id))?.some(l => l.id === c.weapon) ?? false, { timeout: 20_000, message: c.name }).toBe(true);
-      const layers = (await layersOf(subject.id))!;
       const female = c.look !== null;
-      expect(layers.some(l => l.id === (female ? 'body-female' : 'body')), `${c.name} body`).toBe(true);
+      // 2.0.8: the fixture camp's women in armor load her sheet, and a woman in the set is then drawn in her cut: her body, armor and
+      // helm from her sheet (her sleep layers keep the shared base), the weapon and shield from the gear sheet as before.
+      if (female) await expect.poll(async () => (await layersOf(subject.id))?.some(l => l.id === 'her-body') ?? false, { timeout: 20_000, message: c.name }).toBe(true);
+      const layers = (await layersOf(subject.id))!;
+      expect(layers.find(l => l.id === (female ? 'her-body' : 'body'))?.texture, `${c.name} body`).toBe(female ? 'her' : 'gladiators');
       expect(layers.some(l => l.id === (female ? 'body' : 'body-female')), `${c.name} other body`).toBe(false);
-      for (const id of [c.weapon, c.helm]) expect(layers.find(l => l.id === id)?.texture, `${c.name} ${id}`).toBe(gearTexture);
+      expect(layers.find(l => l.id === c.weapon)?.texture, `${c.name} ${c.weapon}`).toBe(gearTexture);
+      const helm = female ? `her-${c.helm}` : c.helm;
+      expect(layers.find(l => l.id === helm)?.texture, `${c.name} ${helm}`).toBe(female ? 'her' : gearTexture);
       // A spear and a bow are two-handed: no shield layer, tier or generic, is drawn with them.
       const twoHanded = /spear|bow/.test(c.weapon);
       expect(layers.some(l => l.id === c.shield), `${c.name} shield`).toBe(!twoHanded);

@@ -546,6 +546,20 @@ test.describe('the camp draws dyes, frees their textures and shows the eyes (cam
     await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
   }
   const players = async (page: Page) => (await page.evaluate(() => window.__cloudiatorCamp!.state()!)).actors.filter(a => a.kind === 'player');
+  /**
+   * The first awake player drawn in the male body from the middle of the list on: the layers these checks name (the costume's and its
+   * eyes, the armor's) are his, and a sleeper shows no eyes. 2.0.8 added two women to the fixture camp, which moved a woman (her
+   * costume, her cut of the armor) into the middle of the list.
+   */
+  const maleSubject = async (page: Page) => {
+    const all = await players(page);
+    const women = await page.evaluate(ids => {
+      const world = window.__cloudiatorCamp!.world()!;
+      return ids.filter(id => world.actors.find(a => a.gladiatorId === id)?.appearance?.body === 'female');
+    }, all.map(a => a.id));
+    const from = Math.floor(all.length / 2);
+    return [...all.slice(from), ...all.slice(0, from)].find(a => a.action !== 'sleep' && !women.includes(a.id))!.id;
+  };
   type Look = { equipmentSilhouettes?: string[]; looks?: Record<string, unknown>; location?: string };
   /** Pushes a world in which each named gladiator wears the given look (null: leaves the world). */
   const dress = (page: Page, changes: Record<string, Look | null>) => page.evaluate(changes => {
@@ -567,7 +581,7 @@ test.describe('the camp draws dyes, frees their textures and shows the eyes (cam
 
   test('a dye that ends while the camp is open stops drawing without a reload', async ({ page }) => {
     await openCamp(page);
-    const all = await players(page), subject = all[Math.floor(all.length / 2)].id;
+    const subject = await maleSubject(page);
     const now = await campNow(page);
     await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), now);
     expect(await textures(page)).toBe(0);
@@ -614,7 +628,7 @@ test.describe('the camp draws dyes, frees their textures and shows the eyes (cam
 
   test('eyes show the weapon and shield over a full-body skin and two hands hide the shield', async ({ page }, info) => {
     await openCamp(page);
-    const all = await players(page), subject = all[Math.floor(all.length / 2)].id;
+    const subject = await maleSubject(page);
     const sprites = async () => (await layersOf(page, subject)).map(l => l.id);
     const shown = async () => (await stateOf(page, subject))!.layers;
     const named = (ids: string[], layer: string) => ids.filter(id => id.replace(/^(back|front):/, '') === layer);

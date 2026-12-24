@@ -9,6 +9,8 @@ import {
   PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, PREVIEW_SCALE, actorLayers, choose, frameId, frameLayers, groupLabels, layerStyle, lookFromDraft, lookRandom, lookSummary, nextFrame,
   previewLayers, rerollLook, swatchColour, swatchName, swatchesOf,
 } from '@/features/character/look-picker';
+import { portraitCut, spriteAtlases } from '@/features/character/use-atlases';
+import type { Atlas } from '@/features/character/look-atlas';
 
 // The look step of the creation dialog (Task 6 of the gladiator appearance change): the pure rules behind the picker and its
 // live preview. The preview draws exactly what the camp draws for a gladiator with no gear, so it is built on `lookFor`.
@@ -323,5 +325,28 @@ describe('2.0.4 dyes and eyes in the portrait (Task 8)', () => {
       expect(new Set(drawn.map(atlasLayer)).size).toBe(drawn.length);
       for (const layer of drawn) expect(frameId(layer, frame)).toBe(`${atlasLayer(layer)}/idle/se/${frame}`);
     }
+  });
+});
+
+describe('2.0.8 her cut in the portrait (Task 5)', () => {
+  const SET_30 = ['sunbreak-helm', 'summit-plate', 'crest-boots', 'sunbreak-blade', 'summit-shield'];
+  const female: Appearance = { body: 'female', hair: 'ponytail', skin: 2, hairColor: 4, cloth: 6 };
+  const table = { frames: {}, meta: { size: { w: 1, h: 1 } } } as Atlas;
+
+  it('asks for her sheet for a woman in armor and draws the shared cut until its frames are in', () => {
+    const hers = actorLayers(female, 'c1', SET_30);
+    expect(spriteAtlases(hers)).toEqual(['gladiators', 'looks', 'her']);
+    expect(spriteAtlases(actorLayers({ ...female, body: 'male' }, 'c1', SET_30))).toEqual(['gladiators', 'looks']);
+    expect(spriteAtlases(actorLayers(female, 'c1', ['sword:1:common']))).toEqual(['gladiators', 'looks']);
+    // Before her frame table is in (or when it did not load) the portrait draws the shared cut, never her layers without a sheet.
+    const before = new Map([['gladiators', table], ['looks', table]]);
+    expect(portraitCut(before)).toBe('shared');
+    const shared = actorLayers(female, 'c1', SET_30, null, NO_EXTRAS, portraitCut(before));
+    expect(shared.some(layer => layer.atlas === 'her')).toBe(false);
+    expect(shared.map(layer => layer.id)).toEqual(expect.arrayContaining(['body-female', 'gear-summit-plate']));
+    expect(portraitCut(new Map(before).set('her', table))).toBe('her');
+    expect(actorLayers(female, 'c1', SET_30, null, NO_EXTRAS, 'her')).toEqual(hers);
+    // His look is the same in both cuts.
+    expect(actorLayers({ ...female, body: 'male' }, 'c1', SET_30, null, NO_EXTRAS, 'shared')).toEqual(actorLayers({ ...female, body: 'male' }, 'c1', SET_30));
   });
 });

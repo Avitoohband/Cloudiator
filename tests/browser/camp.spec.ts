@@ -795,11 +795,12 @@ test.describe('living isometric camp', () => {
     expect(asleep.action).toBe('sleep');
     expect(asleep.layers).toEqual(['body-female', 'cloth-female', 'hair-ponytail', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
     for (const id of HIDDEN) expect(asleep.layers, id).not.toContain(id);
-    // Awake, the helmet covers the hair.
+    // Awake, the helmet covers the hair. 2.0.8: the fixture camp's women in armor load her sheet, and an awake woman in armor is then
+    // drawn in her cut of the helmet and armor (her sleep layers above are the shared base).
+    await expect.poll(async () => (await read(awake.id)).layers, { timeout: 20_000 }).toEqual(expect.arrayContaining(['her-head-helmet', 'her-head-helmet-crest', 'her-armor-heavy']));
     const up = await read(awake.id);
     expect(up.action).not.toBe('sleep');
-    expect(up.layers).toEqual(expect.arrayContaining(['head-helmet', 'head-helmet-crest', 'armor-heavy']));
-    for (const id of HAIR) expect(up.layers, id).not.toContain(id);
+    for (const id of [...HIDDEN, ...HAIR]) expect(up.layers, id).not.toContain(id);
   });
 
   test('sorts every prop slice and actor by the shared depth rule', async ({ page }) => {

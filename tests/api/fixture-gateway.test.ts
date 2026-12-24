@@ -132,8 +132,8 @@ test('fixture owner reads cannot share mutable state with callers', async () => 
 test('fixture public actors omit private owner management state', async () => {
   const gateway = createFixtureGateway();
   const world = await gateway.world();
-  // The owner, the current slot's Arena entrants (Task 17) and a gladiator resting at home (Task 23.9).
-  expect(world.actors).toHaveLength(15);
+  // The owner, the current slot's Arena entrants (Task 17), a gladiator resting at home (Task 23.9) and two women in armor (2.0.8).
+  expect(world.actors).toHaveLength(17);
   const actor = world.actors[0];
   expect(actor.name).toBe('Aster');
   expect(actor.location).toBe('training');

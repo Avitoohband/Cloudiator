@@ -327,9 +327,13 @@ export function loadAssetManifest(): AssetManifest {
   return cached;
 }
 
-/** Bootstrap textures. A seasonal image is requested separately when its theme is active, and the `owl` atlas when an owl is drawn. */
+/**
+ * Bootstrap textures. A seasonal image is requested separately when its theme is active, the `owl` atlas when an owl is drawn,
+ * and (2.0.8) her sheet when a woman in armor is drawn: it decodes to about 37.7 MB, so it is left out here (`camp-looks.ts`).
+ */
 export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
-  const keys = [...actorAtlasKeys(manifest), 'npcs', 'effects', map.tilesAtlas, map.propsAtlas];
+  const her = manifest.actors.gladiator.her.atlas;
+  const keys = [...actorAtlasKeys(manifest).filter(key => key !== her), 'npcs', 'effects', map.tilesAtlas, map.propsAtlas];
   if (map.id === 'camp') keys.push(manifest.homes.entrance.atlas, manifest.campWater.atlas);
   return [...new Set(keys)];
 }

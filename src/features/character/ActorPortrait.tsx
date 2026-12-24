@@ -3,7 +3,8 @@
 // The profile card's portrait draws the same effective look as camp, with a viewer option to show gear. A DOM sprite uses the idle
 // loop facing south-east (a still frame under reduced motion), on the preview's green ground, at scale 2. Decorative: the name and
 // the class line say who it is. 2.0.4: the weapon skin, the eyes and the running dyes too (a dyed layer drawn from its own repainted
-// frames once they are ready, never undyed); the dyes stop at their end.
+// frames once they are ready, never undyed); the dyes stop at their end. 2.0.8: a woman in armor asks for her sheet and is drawn in the
+// shared cut until its frames are in (and when they do not load).
 import { useEffect, useMemo, useState } from 'react';
 import type { PublicActor } from '@contracts/reads';
 import { skinHeadFor, skinLayerFor } from '../../game/actors';
@@ -11,7 +12,7 @@ import { activeExtras, type ActiveExtras } from '../../game/dye-looks';
 import { PREVIEW_ANCHOR, PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, actorLayers, frameId, frameLayers, hexColour, layerStyle, nextFrame } from './look-picker';
 import { atlasImage } from './look-atlas';
 import { useDyedFrames } from './dyed-frames';
-import { SPRITE_ATLASES, useAtlases } from './use-atlases';
+import { SPRITE_ATLASES, portraitCut, spriteAtlases, useAtlases } from './use-atlases';
 import { useDyeClock } from './useDyeClock';
 import { useReducedMotion } from './LookPreview';
 import styles from './ProfileCard.module.css';
@@ -48,10 +49,13 @@ export function ActorPortrait({ actor, showGear = false, previewScale, extras: g
   const skinArt = costume ? [costume, skinHeadFor(requestedSkin)?.layer].filter((layer): layer is string => !!layer) : [];
   const skin = costume && atlas && skinArt.every(layer => Array.from({ length: PREVIEW_FRAME_COUNT }, (_, i) => frameId(layer, i)).every(id => atlas.frames[id]))
     ? requestedSkin : null;
-  const layers = useMemo(() => actorLayers(appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin, extras),
+  const hers = useMemo(() => actorLayers(appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin, extras),
     [appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin, extras]);
-  // The pets atlas (weapon skins, eyes, dye boots) loads only for a look that draws from it.
-  const needed = [...new Set([...SPRITE_ATLASES, ...layers.map(layer => layer.atlas)])].join(',');
+  const cut = portraitCut(atlases);
+  const layers = useMemo(() => cut === 'her' ? hers : actorLayers(appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin, extras, 'shared'),
+    [cut, hers, appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin, extras]);
+  // The pets atlas (weapon skins, eyes, dye boots) and her sheet load only for a look that draws from them.
+  const needed = spriteAtlases(hers).join(',');
   useEffect(() => { setAtlasKeys(current => current.join(',') === needed ? current : needed.split(',')); }, [needed]);
   const dyedUrl = useDyedFrames(layers, atlases);
   const scale = previewScale ?? SCALE;

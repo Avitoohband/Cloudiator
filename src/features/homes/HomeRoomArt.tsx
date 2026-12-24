@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { PublicActor } from '@contracts/reads';
-import { atlasLayer, layerTintKey, lookFor, visibleLayers } from '@/game/actors';
+import { atlasLayer, layerTintKey, lookFor, visibleLayers, type Cut } from '@/game/actors';
 import { loadAssetManifest, type FrameRect, type TilePoint } from '@/game/assets';
 import { activeExtras, NO_EXTRAS } from '@/game/dye-looks';
 import { applyDye, loadDyeDetails, type DyeDetails } from '@/game/dye-swap';
@@ -25,11 +25,14 @@ export function homeArtSpots(tier: HomeArtTier) {
   return room.tiers[tier].spots;
 }
 
-/** The look the room draws at `nowMs`: the camp's, with the skin and (2.0.4) the worn extras still running; a bot wears neither. */
-export function homeActorLook(actor: HomeActor, nowMs: number = serverNowMs()) {
+/**
+ * The look the room draws at `nowMs`: the camp's, with the skin and (2.0.4) the worn extras still running; a bot wears neither.
+ * 2.0.8 `cut`: her cut, or the shared one when her sheet did not load.
+ */
+export function homeActorLook(actor: HomeActor, nowMs: number = serverNowMs(), cut: Cut = 'her') {
   const bot = actor.botTeam === 'ludus-nimbus';
   return lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes, bot ? null : actor.looks?.skin, assets,
-    bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs));
+    bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs), cut);
 }
 
 /** The layers the room draws, in draw order: awake or in bed, one side of each eyes copy for the pose's first south-east frame. */
@@ -57,11 +60,11 @@ function sheet(path: string): Promise<HTMLImageElement> {
 }
 
 /**
- * The atlases a home actor draws from: the base one, the looks atlas only when a tier gear layer is drawn, and (2.0.4) the pets
- * atlas only when a weapon skin, an eyes copy or dye boots are.
+ * The atlases a home actor draws from: the base one, the looks atlas only when a tier gear layer is drawn, (2.0.4) the pets
+ * atlas only when a weapon skin, an eyes copy or dye boots are, and (2.0.8) her sheet only when her cut of the armor is.
  */
-export function atlasesFor(actor: HomeActor, sleeping: boolean, nowMs: number = serverNowMs()): string[] {
-  const layers = drawnLayers(homeActorLook(actor, nowMs), sleeping);
+export function atlasesFor(actor: HomeActor, sleeping: boolean, nowMs: number = serverNowMs(), cut: Cut = 'her'): string[] {
+  const layers = drawnLayers(homeActorLook(actor, nowMs, cut), sleeping);
   return actorAtlasKeys(assets).filter(key => key === assets.actors.gladiator.atlas || layers.some(id => layerAtlas(id, assets) === key));
 }
 
@@ -71,9 +74,9 @@ function drawFrame(ctx: CanvasRenderingContext2D, image: CanvasImageSource, f: F
 
 function drawGladiator(
   ctx: CanvasRenderingContext2D, sheets: ReadonlyMap<string, HTMLImageElement>, actor: HomeActor, at: TilePoint, sleeping: boolean,
-  nowMs: number, details: DyeDetails | null,
+  nowMs: number, details: DyeDetails | null, cut: Cut,
 ) {
-  const look = homeActorLook(actor, nowMs);
+  const look = homeActorLook(actor, nowMs, cut);
   const layers = drawnLayers(look, sleeping);
   // A dyed layer is repainted (no tint) once the dye details are here; without them it is drawn undyed and tinted.
   const dyes = details ? look.dyes : {};
@@ -140,11 +143,16 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
     let live = true;
     const draw = async () => {
       const dyed = !!actor && Object.keys(homeActorLook(actor, nowMs).dyes).length > 0;
-      const [image, sheets, details] = await Promise.all([
+      const sheetsOf = (cut: Cut) => actor
+        ? Promise.all(atlasesFor(actor, sleeping, nowMs, cut).map(async key => [key, await sheet(assets.atlases[key].image).catch(() => null)] as const)) : null;
+      const [image, herSheets, details] = await Promise.all([
         sheet(roomAtlas.image),
-        actor ? Promise.all(atlasesFor(actor, sleeping, nowMs).map(async key => [key, await sheet(assets.atlases[key].image).catch(() => null)] as const)) : null,
+        sheetsOf('her'),
         dyed ? loadDyeDetails('/assets/').catch(() => null) : null,
       ]);
+      // 2.0.8 (ruling R5): when her sheet did not load, she is drawn in the shared cut, from the sheets that cut needs.
+      const cut: Cut = herSheets?.some(([key, loaded]) => key === assets.actors.gladiator.her.atlas && loaded === null) ? 'shared' : 'her';
+      const sheets = cut === 'her' ? herSheets : await sheetsOf('shared');
       const gladiators = sheets && new Map(sheets.filter((entry): entry is readonly [string, HTMLImageElement] => entry[1] !== null));
       if (!live) return;
       const ctx = canvas.current?.getContext('2d');
@@ -165,7 +173,7 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
       }));
       if (actor && gladiators?.has(assets.actors.gladiator.atlas)) {
         const point = sleeping ? room.sleep : room.visitor;
-        pieces.push({ depth: point.y, draw: () => drawGladiator(ctx, gladiators, actor, point, sleeping, nowMs, details) });
+        pieces.push({ depth: point.y, draw: () => drawGladiator(ctx, gladiators, actor, point, sleeping, nowMs, details, cut) });
       }
       pieces.sort((a, b) => a.depth - b.depth);
       for (const piece of pieces) piece.draw();

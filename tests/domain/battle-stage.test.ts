@@ -126,6 +126,23 @@ describe('fighter looks', () => {
     expect(fighterLook(wolf, manifest, looks)).toEqual(fighterLook(wolf, manifest));
   });
 
+  it('2.0.8: a woman in the level 30 set fights in her cut from her sheet; a man in the same set never touches it', () => {
+    const set30 = ['sunbreak-blade:30:rare', 'summit-shield:30:rare', 'sunbreak-helm:30:rare', 'summit-plate:30:rare', 'crest-boots:30:rare'];
+    const her: Appearance = { body: 'female', hair: 'ponytail', skin: 2, hairColor: 4, cloth: 6 };
+    const him: Appearance = { body: 'male', hair: 'short', skin: 2, hairColor: 4, cloth: 6 };
+    const fighter = combatant({ equipmentSilhouettes: set30 });
+    const hers = fighterLook(fighter, manifest, new Map([['x', her]]));
+    expect(hers.layers.map(l => l.id)).toEqual(expect.arrayContaining(['her-body', 'her-gear-summit-plate', 'her-gear-sunbreak-helm', 'her-gear-crest-boots']));
+    for (const layer of hers.layers) {
+      // Her layers, and only hers, come from her sheet; every idle frame a replay draws is on the sheet the layer names.
+      expect(layer.atlas === manifest.actors.gladiator.her.atlas, layer.id).toBe(layer.id.startsWith('her-'));
+      expect(manifest.atlases[layer.atlas].frames[`${layer.id}/idle/se/0`], layer.id).toBeDefined();
+    }
+    const his = fighterLook(fighter, manifest, new Map([['x', him]]));
+    expect(his.layers.some(l => l.atlas === manifest.actors.gladiator.her.atlas)).toBe(false);
+    expect(fighterLook(fighter, manifest).layers.some(l => l.atlas === manifest.actors.gladiator.her.atlas)).toBe(false);
+  });
+
   it('stages a replay with the looks it is given, frame by frame in the same layers', () => {
     const log = FIXTURE_BATTLE_LOGS.pvp;
     const first = log.participants[0];

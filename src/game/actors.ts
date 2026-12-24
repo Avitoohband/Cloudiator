@@ -536,14 +536,16 @@ export function legacyAppearance(gladiatorId: string): Appearance {
  * palette indices. A missing or invalid value (an actor projected before the look existed, a stale cached read) is the legacy look.
  * 2.0.4 `extras` (`activeExtras` of the worn look at the screen's time) add the weapon skin, the eyes and the dye boots, and `dyes`
  * names the color of each dyed layer (empty without a running dye).
+ * 2.0.8 `cut`: her cut (the default) or the shared one, which a screen draws while her sheet is not in (plan Task 5); a man's
+ * look is the same in both.
  */
 export function lookFor(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown, manifest?: AssetManifest,
-  extras: ActiveExtras = NO_EXTRAS): Pick<ActorRoutine, 'layers' | 'sleepLayers' | 'tint' | 'dyes'> {
+  extras: ActiveExtras = NO_EXTRAS, cut: Cut = 'her'): Pick<ActorRoutine, 'layers' | 'sleepLayers' | 'tint' | 'dyes'> {
   const normal = validAppearance(appearance) ? appearance : null;
   const layer = skinLayerFor(normal, skin);
   const costume = layer && (!manifest || availableCostumes(manifest).has(layer)) ? skin : null;
-  const layers = layersFor(silhouettes, normal, costume, extras);
-  const sleepLayers = sleepLayersFor(silhouettes, normal, costume, extras);
+  const layers = layersFor(silhouettes, normal, costume, extras, cut);
+  const sleepLayers = sleepLayersFor(silhouettes, normal, costume, extras, cut);
   return {
     layers,
     sleepLayers,
@@ -554,16 +556,16 @@ export function lookFor(appearance: Appearance | null, gladiatorId: string, silh
 
 /**
  * A gladiator's camp routine for the slot. Its look wears the actor's public extras as they stand at `nowMs`: a dye that has
- * ended by then is not drawn. A Ludus Nimbus bot wears no skin and no extras.
+ * ended by then is not drawn. A Ludus Nimbus bot wears no skin and no extras. 2.0.8 `cut` as in `lookFor`: only the look depends on it.
  */
-export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest, nowMs: number = serverNowMs()): ActorRoutine {
+export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest, nowMs: number = serverNowMs(), cut: Cut = 'her'): ActorRoutine {
   const kind = locationKind(actor.location);
   const seed = hashString(`${actor.gladiatorId}/${slotIndex}`);
   const idle = kind === 'idle' ? idlePlace(actor.gladiatorId, slotIndex) : null;
   const variants = VARIANTS[kind];
   const bot = actor.botTeam === 'ludus-nimbus';
   const look = lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes,
-    bot ? null : actor.looks?.skin, manifest, bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs));
+    bot ? null : actor.looks?.skin, manifest, bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs), cut);
   return {
     gladiatorId: actor.gladiatorId,
     slotIndex,
@@ -613,6 +615,8 @@ export type LayoutOptions = {
   previous?: Map<string, Placement>;
   /** The time the looks are drawn at (default: now), so a dye that has ended is not drawn (`planActorRoutine`). */
   nowMs?: number;
+  /** 2.0.8: the cut the looks are drawn in (default her cut); the camp draws the shared one while her sheet is not in. */
+  cut?: Cut;
 };
 
 const AROUND_ARENA = new WeakMap<MapData, SpectatorSpot[]>();
@@ -655,7 +659,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   for (const zone of map.zones) for (const s of zone.stations) if (s.npc) people.add(`${s.x},${s.y}`);
   const taken = new Set<string>([...people, ...(options.blocked ?? [])]);
   const claim = (tiles: readonly TilePoint[]) => { for (const { x, y } of tiles) { taken.add(`${x},${y}`); people.add(`${x},${y}`); } };
-  const routines = actors.map(a => planActorRoutine(a, slotIndex, options.manifest, options.nowMs));
+  const routines = actors.map(a => planActorRoutine(a, slotIndex, options.manifest, options.nowMs, options.cut));
   // Keep previous spots for actors whose zone and variant did not change (and pairs whose partner stays).
   const previous = options.previous;
   const kept = new Set<string>();

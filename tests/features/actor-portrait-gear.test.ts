@@ -5,19 +5,22 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SKINS } from '@domain/skins';
 import gladiators from '../../public/assets/actors/gladiators.json';
+import her from '../../public/assets/actors/her.json';
 import looks from '../../public/assets/ui/looks.json';
 import manifest from '../../public/assets/manifest.json';
 
 let tables = new Map<string, unknown>();
-vi.mock('../../src/features/character/use-atlases', () => ({ SPRITE_ATLASES: ['gladiators', 'looks'], useAtlases: () => tables }));
+// Only the loading hook is replaced; the module's pure helpers (2.0.8 `portraitCut`, `spriteAtlases`) stay as they are.
+vi.mock('../../src/features/character/use-atlases', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/features/character/use-atlases')>(), useAtlases: () => tables }));
 
-const actor = (showGearSkin: string | null) => ({
-  gladiatorId: 'a0000000-0000-4000-8000-000000000001', appearance: null, equipmentSilhouettes: ['summit-plate'],
+const actor = (showGearSkin: string | null, appearance: unknown = null) => ({
+  gladiatorId: 'a0000000-0000-4000-8000-000000000001', appearance, equipmentSilhouettes: ['summit-plate'],
   looks: { banner: 'none', pet: null, skin: showGearSkin, owned: [], bagSlotsBought: 0 }, botTeam: null,
 }) as never;
-const render = async (props: { skin?: string | null; showGear?: boolean }) => {
+const render = async (props: { skin?: string | null; showGear?: boolean; appearance?: unknown }) => {
   const { ActorPortrait } = await import('../../src/features/character/ActorPortrait');
-  return renderToStaticMarkup(createElement(ActorPortrait, { actor: actor(props.skin ?? null), showGear: props.showGear }));
+  return renderToStaticMarkup(createElement(ActorPortrait, { actor: actor(props.skin ?? null, props.appearance), showGear: props.showGear }));
 };
 const looksImage = `/assets/${manifest.atlases.looks.image}`;
 
@@ -43,5 +46,22 @@ describe('Show gear draws the tier pieces under a skin', () => {
     const skin = Object.keys(SKINS)[0];
     expect(await render({ skin, showGear: true })).toContain('data-layer="gear-summit-plate"');
     expect(await render({ skin, showGear: false })).not.toContain('data-layer="gear-summit-plate"');
+  });
+});
+
+describe('2.0.8: a woman in armor in the portrait', () => {
+  const female = { body: 'female', hair: 'long', skin: 1, hairColor: 2, cloth: 3 };
+  it('draws the shared cut until her frame table is in (or when it does not load), then her cut from her sheet', async () => {
+    tables = new Map<string, unknown>([['gladiators', gladiators], ['looks', looks]]);
+    const shared = await render({ appearance: female });
+    expect(shared).toContain('data-layer="body-female"');
+    expect(shared).toContain('data-layer="gear-summit-plate"');
+    expect(shared).not.toContain('data-layer="her-');
+    tables = new Map<string, unknown>([['gladiators', gladiators], ['looks', looks], ['her', her]]);
+    const hers = await render({ appearance: female });
+    const plate = /<span[^>]*data-layer="her-gear-summit-plate"[^>]*>/.exec(hers)?.[0] ?? '';
+    expect(plate).toContain(`background-image:url(/assets/${manifest.atlases.her.image})`);
+    expect(hers).toContain('data-layer="her-body"');
+    expect(hers).not.toContain('data-layer="gear-summit-plate"');
   });
 });

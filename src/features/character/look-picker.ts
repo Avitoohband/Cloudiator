@@ -6,7 +6,7 @@ import {
 } from '@domain/appearance';
 import type { DyeId } from '@domain/dyes';
 import rawManifest from '../../../public/assets/manifest.json';
-import { atlasLayer, eyeShownLayers, layerTintKey, lookFor } from '../../game/actors';
+import { atlasLayer, eyeShownLayers, layerTintKey, lookFor, type Cut } from '../../game/actors';
 import { NO_EXTRAS, type ActiveExtras } from '../../game/dye-looks';
 import { layerAtlas } from '../../game/gear-looks';
 import type { AssetManifest } from '../../game/assets';
@@ -117,11 +117,12 @@ export type PreviewLayer = { id: string; tint: number | null; atlas: string; dye
  * from the silhouettes included, each tinted by the colour its manifest entry names, exactly as the scenes do (`layerTintKey`: a dyed
  * layer takes no tint, a costume grip the skin tint). The `held` layer is left out: it holds only what is carried and a sleeper's eye
  * cover, and every idle frame of it is empty. The profile card's portrait draws these (Task 11c). `extras` (2.0.4, `activeExtras` at
- * the screen's time) add the weapon skin, the eyes and the running dyes.
+ * the screen's time) add the weapon skin, the eyes and the running dyes. 2.0.8 `cut`: her cut, whose layers draw from her sheet, or
+ * the shared one, which a portrait draws while her sheet's frames are not in (`portraitCut`).
  */
 export function actorLayers(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown,
-  extras: ActiveExtras = NO_EXTRAS): PreviewLayer[] {
-  const { layers, tint, dyes } = lookFor(appearance, gladiatorId, silhouettes, skin, undefined, extras);
+  extras: ActiveExtras = NO_EXTRAS, cut: Cut = 'her'): PreviewLayer[] {
+  const { layers, tint, dyes } = lookFor(appearance, gladiatorId, silhouettes, skin, undefined, extras, cut);
   return layers.filter(id => id !== 'held').map(id => {
     const key = layerTintKey(id, dyes);
     const layer = atlasLayer(id);

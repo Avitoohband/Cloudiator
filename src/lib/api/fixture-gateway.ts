@@ -32,6 +32,7 @@ import { RESULTS_FIXTURE, resultPages } from '../../../tests/fixtures/results';
 import { FIXTURE_MARKET, marketPages } from '../../../tests/fixtures/market';
 import { FIXTURE_SEASONS } from '../../../tests/fixtures/seasons';
 import { RESTING_ACTOR, RESTING_OWNER, RESTING_PROFILE, restingActor } from '../../../tests/fixtures/resting';
+import { HER_ARMOR_ACTORS } from '../../../tests/fixtures/her-armor';
 import { FIXTURE_INBOX, FIXTURE_MESSAGES, FIXTURE_NOTIFICATIONS } from '../../../tests/fixtures/messages';
 import { myBoutTimelines } from '../../../tests/fixtures/my-bouts';
 import { PATCH_1_4, SEED_PATCHES, linkNotes } from '../../../tests/fixtures/patches';
@@ -82,12 +83,12 @@ const HISTORY_ENTRIES: ReadonlyMap<string, HistoryEntry[]> = (() => {
   return lists;
 })();
 /**
- * The owner plus the current slot's Arena entrants, warming up at the fixture time (minute 40), and Otho, resting at home
- * (Task 23.9: listed, not drawn in the camp).
+ * The owner plus the current slot's Arena entrants, warming up at the fixture time (minute 40), Otho, resting at home
+ * (Task 23.9: listed, not drawn in the camp), and (2.0.8) two women in armor training in the yard, so the camp draws her cut.
  */
 /** A fixture actor wearing the title the preview gives its name (`FIXTURE_TITLES`: the owner, the Arena gladiators and the crowd), or none. */
 const titled = (actor: PublicActor): PublicActor => (FIXTURE_TITLES[actor.name] ? { ...actor, title: FIXTURE_TITLES[actor.name] } : actor);
-const FIXTURE_WORLD = { ...worldFixture, actors: [...worldFixture.actors, ...ARENA_WORLD_ACTORS, RESTING_ACTOR].map(titled) };
+const FIXTURE_WORLD = { ...worldFixture, actors: [...worldFixture.actors, ...ARENA_WORLD_ACTORS, RESTING_ACTOR, ...HER_ARMOR_ACTORS].map(titled) };
 const OWNER_ID = RESTING_OWNER.gladiatorId;
 /**
  * The public profiles with their card data (Task 11c): sample builds, creation times and each standings row's record. Aster, the preview's

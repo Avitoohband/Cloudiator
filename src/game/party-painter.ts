@@ -6,7 +6,7 @@ import type { PartyRole } from '@contracts/events';
 import type { PublicActor } from '@contracts/reads';
 import type { DyeId } from '@domain/dyes';
 import type { ActionId, AssetManifest, Direction, EffectId } from './assets';
-import { atlasLayer, equippedWeapon, eyeShownLayers, layersFor, lookFor, tintFor } from './actors';
+import { atlasLayer, equippedWeapon, eyeShownLayers, layersFor, lookFor, tintFor, type Cut } from './actors';
 import { frameIndex, NPC_CLOTH } from './battle-stage';
 import { activeExtras, dyeWait, NO_EXTRAS, nextDyeEndMs } from './dye-looks';
 import { dyeDetailsNow, keepDyeDetails, type DyeDetails } from './dye-swap';
@@ -60,17 +60,18 @@ export function partyLook(actor: PublicActor | undefined, gladiatorId: string | 
 
 /**
  * How a unit is drawn at `nowMs`: a hireling in the neutral NPC grey; a gladiator with its skin and (2.0.4) its worn extras
- * (weapon skin, eyes, the dyes still running); a bot in its plain look.
+ * (weapon skin, eyes, the dyes still running); a bot in its plain look. 2.0.8 `cut`: her cut (her layers from her sheet), or the
+ * shared one while her sheet is not in.
  */
 export function partyUnitLook(unit: Pick<PaintLook, 'id' | 'role' | 'gladiatorId' | 'appearance' | 'skin' | 'extras' | 'silhouettes'>, manifest: AssetManifest,
-  nowMs: number): DrawnLook & { dyes: Readonly<Record<string, DyeId>> } {
+  nowMs: number, cut: Cut = 'her'): DrawnLook & { dyes: Readonly<Record<string, DyeId>> } {
   if (unit.role === 'hireling') {
     const layers = layersFor(unit.silhouettes);
     return { layers, sleepLayers: layers, tint: { ...tintFor(unit.id), cloth: NPC_CLOTH }, dyes: {} };
   }
   const gladiator = unit.role === 'gladiator';
   const look = lookFor(unit.appearance, unit.gladiatorId ?? unit.id, unit.silhouettes, gladiator ? unit.skin : null, manifest,
-    gladiator ? activeExtras(unit.extras, nowMs) : NO_EXTRAS);
+    gladiator ? activeExtras(unit.extras, nowMs) : NO_EXTRAS, cut);
   return { layers: look.layers, sleepLayers: look.layers, tint: look.tint, dyes: look.dyes };
 }
 
@@ -137,7 +138,8 @@ export function createPartyPainter(P: Phaser, scene: PhaserNS.Scene, deps: {
 
   /**
    * A look whose art is not here yet is drawn in its plain look until its atlases (the pets atlas) load, and undyed until the dye
-   * details load; then the picture is painted again. Art that failed to load is not asked for again.
+   * details load; then the picture is painted again. Art that failed to load is not asked for again. 2.0.8: a woman in armor whose
+   * plain look still needs her sheet is drawn in the shared cut until it is in (and for good if it failed, ruling R5).
    */
   function lookNow(unit: PaintUnit, nowMs: number): DrawnLook & { dyes: Readonly<Record<string, DyeId>> } {
     const look = partyUnitLook(unit, manifest, nowMs);
@@ -146,7 +148,9 @@ export function createPartyPainter(P: Phaser, scene: PhaserNS.Scene, deps: {
       void loadLookArt(scene, manifest, deps.atlasData, deps.assetBase, look).then(loaded => { details ??= loaded; }, () => { artFailed = true; })
         .then(() => { loadingArt = false; deps.repaint(); });
     }
-    return lookArtReady(scene, manifest, { ...look, dyes: {} }, details) ? look : partyUnitLook({ ...unit, extras: undefined }, manifest, nowMs);
+    if (lookArtReady(scene, manifest, { ...look, dyes: {} }, details)) return look;
+    const plain = partyUnitLook({ ...unit, extras: undefined }, manifest, nowMs);
+    return lookArtReady(scene, manifest, { ...plain, dyes: {} }, details) ? plain : partyUnitLook({ ...unit, extras: undefined }, manifest, nowMs, 'shared');
   }
 
   function drawUnit(unit: PaintUnit, labels: LabelBox[], reduced: boolean, nowMs: number) {

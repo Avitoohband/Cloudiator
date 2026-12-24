@@ -133,3 +133,36 @@ describe('the pets atlas only for a look that needs it (2.0.4)', () => {
     expect(sameLook(dyed, { ...dyed, dyes: { ...dyed.dyes, accent: 'black' } })).toBe(false);
   });
 });
+
+describe('her sheet only for a look that needs it (2.0.8)', () => {
+  const SET_30 = ['sunbreak-helm', 'summit-plate', 'crest-boots', 'sunbreak-blade', 'summit-shield'];
+  const FEMALE = { body: 'female', hair: 'long', skin: 1, hairColor: 2, cloth: 3 } as const;
+  const hers = (silhouettes: string[]): GladiatorLook => ({ key: ID, name: 'Camilla', ...lookFor(FEMALE, ID, silhouettes, null, manifest) });
+
+  it('a woman in armor adds her sheet; a man, a legacy look or a woman without armor never do', () => {
+    expect(lookAtlasKeys(manifest, [hers(SET_30)])).toContain('her');
+    expect(lookAtlasKeys(manifest, [hers(['sword', 'heavy-armor'])])).toContain('her');
+    expect(lookAtlasKeys(manifest, [hers(['sword'])])).not.toContain('her');
+    expect(lookAtlasKeys(manifest, [look(SET_30), look(['sword', 'heavy-armor'])])).not.toContain('her');
+    const him = { key: ID, name: 'Aster', ...lookFor({ ...FEMALE, body: 'male' }, ID, SET_30, null, manifest) };
+    expect(lookAtlasKeys(manifest, [him])).not.toContain('her');
+  });
+
+  it('the expedition and the trip camp load her sheet only for her look', () => {
+    const expedition = (hero: GladiatorLook) => preloaded(createExpeditionScene(P, { ...sceneDeps, environment: 'woodland', state: () => null, look: hero }).scene);
+    expect(expedition(hers(SET_30)).atlases).toContain('her');
+    expect(expedition(look(SET_30)).atlases).not.toContain('her');
+    const trip = (hero: GladiatorLook) => preloaded(createTripCampScene(P, { ...sceneDeps, vignette: () => null, look: hero, following: true }).scene);
+    expect(trip(hers(['sword', 'heavy-armor'])).atlases).toContain('her');
+    expect(trip(look(['sword', 'heavy-armor'])).atlases).not.toContain('her');
+  });
+
+  it('the home room loads her sheet for a woman in armor awake, never asleep, and draws the shared cut without it', () => {
+    const woman = { gladiatorId: ID, appearance: FEMALE, equipmentSilhouettes: SET_30 as never[], looks: { banner: null, pet: null } };
+    expect(atlasesFor(woman, false, NOW)).toContain('her');
+    expect(atlasesFor(woman, true, NOW)).not.toContain('her');
+    // The shared cut (drawn when her sheet did not load) needs the gear atlas instead.
+    expect(atlasesFor(woman, false, NOW, 'shared')).toEqual(['gladiators', 'looks']);
+    expect(atlasesFor({ ...woman, appearance: { ...FEMALE, body: 'male' } }, false, NOW)).not.toContain('her');
+  });
+});

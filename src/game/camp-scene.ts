@@ -27,7 +27,9 @@ import { petPose, type PetPose } from './pets';
 import { petLoop, type PetLoop } from './pet-art';
 import { campPets, petStayPose, petStays, stayingSlot } from './pet-stay';
 import { titleById } from '@domain/titles';
-import { atlasLayer, campActorTag, layersFor, layoutCamp, planActorRoutine, spriteLayers, visibleLayers, type Placement } from './actors';
+import { atlasLayer, campActorTag, layersFor, layoutCamp, spriteLayers, visibleLayers, type Placement } from './actors';
+import { campCut, campNeedsHer, campRoutine } from './camp-looks';
+import { onDemandAtlases, type AtlasState } from './on-demand-atlases';
 import { ARENA_REVEAL_MS } from './arena-stage';
 import {
   ARENA_GATE, ARENA_JOG_PACE, arenaRings, campArenaFights, fightStatus, hasArenaTimeline, updateRingSchedule, type ArenaRing, type CampFight, type FightStatus, type RingSlot, type RingSpot,
@@ -456,8 +458,28 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   /** The rounds of the pets staying in camp while their owners are out, by owner id, and the owners and slots they were planned for. */
   let stays = new Map<string, NpcRoutine>();
   let staysKey = '';
-  /** A pet atlas outside the bootstrap (the owl's) while it loads, or after it failed: its pets are not drawn until it is in. */
-  const petAtlasLoads = new Map<string, 'loading' | 'failed'>();
+  /**
+   * Atlases outside the bootstrap, each fetched once the first time something drawn needs it (`onDemandAtlasReady`): the owl's
+   * (2.0.7, R3), whose pets are not drawn until it is in, and (2.0.8) her sheet, whose arrival redraws the women in armor, drawn in
+   * the shared cut until then. One that failed stays failed for the visit (ruling R5: she keeps the shared cut).
+   */
+  const herAtlas = gladiator.her.atlas;
+  const onDemand = onDemandAtlases({
+    exists: key => scene.textures.exists(key),
+    fetch: (key, settle) => {
+      const atlas = manifest.atlases[key];
+      if (!atlas) return false;
+      const image = new window.Image();
+      image.onload = () => {
+        if (!live()) { settle(null); return; }
+        settle(scene.textures.exists(key) || !!scene.textures.addAtlas(key, image, deps.atlasData[atlas.data] as object));
+      };
+      image.onerror = () => { settle(false); };
+      image.src = `${deps.assetBase}${atlas.image}`;
+      return true;
+    },
+    arrived: key => { if (key === herAtlas && live()) scene.relook(deps.now()); },
+  });
   let campLife: CampLifeScene | null = null;
   /**
    * Task 13: the fox's tail behind today's tree (src/game/fox.ts): the day it was placed for, its spot, image and focus ring, the frame
@@ -941,7 +963,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       }, () => { dyeDetailsLoading = false; /* No details: the dyes stay undrawn. */ });
     }
 
-    /** A dye ended or the dye details arrived: each placed gladiator's look is planned again at `now`, and a changed one restyled. */
+    /**
+     * A dye ended, the dye details arrived or (2.0.8) her sheet came in: each placed gladiator's look is planned again at `now`, and a
+     * changed one restyled (only the women in armor change when her sheet comes in; nobody else is rebuilt).
+     */
     relook(now: number) {
       relookAt = Infinity;
       if (!world) return;
@@ -950,7 +975,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       for (const [id, placement] of placements) {
         const actor = actors.get(id);
         if (!actor) continue;
-        const next: Placement = { ...placement, routine: planActorRoutine(actor, slotIndex, manifest, now) };
+        const next: Placement = { ...placement, routine: campRoutine(actor, slotIndex, manifest, now, onDemand.state(herAtlas)) };
         placements.set(id, next);
         const v = views.get(id);
         if (v?.kind !== 'player') continue;
@@ -966,7 +991,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const initial = !worldApplied;
       worldApplied = true;
       const now = deps.now();
-      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, blocked, previous: placements, manifest, nowMs: now });
+      const cut = campCut(this.herSheet(next.actors, next.slotIndex, now));
+      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, blocked, previous: placements, manifest, nowMs: now, cut });
       placements = layout.placements;
       this.planStays(next);
       const seen = new Set<string>();
@@ -1443,7 +1469,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         }
         if (!pose) continue;
         const loop = petLoop(manifest, drawn.pet, drawn.coat, pose.action, pose.dir);
-        if (!loop || !this.petAtlasReady(loop.atlas)) continue;
+        if (!loop || !this.onDemandAtlasReady(loop.atlas)) continue;
         occupiedPets.push(pose); wanted.add(id);
         const frame = loop.frames[reducedMotion ? 0 : loopFrame(loop, now + offsetMs)];
         let pet = pets.get(id);
@@ -1459,21 +1485,21 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       for (const [id, pet] of pets) if (!wanted.has(id)) { pet.sprite.destroy(); pets.delete(id); }
     }
 
-    /** Whether a pet atlas is in; one outside the bootstrap (the owl's) is fetched the first time it is needed, once (2.0.7, R3). */
-    petAtlasReady(key: string): boolean {
-      if (this.textures.exists(key)) return true;
-      const atlas = manifest.atlases[key];
-      if (!atlas || petAtlasLoads.has(key)) return false;
-      petAtlasLoads.set(key, 'loading');
-      const image = new window.Image();
-      image.onload = () => {
-        if (!live()) { petAtlasLoads.delete(key); return; }
-        if (this.textures.exists(key) || this.textures.addAtlas(key, image, deps.atlasData[atlas.data] as object)) petAtlasLoads.delete(key);
-        else petAtlasLoads.set(key, 'failed');
-      };
-      image.onerror = () => { petAtlasLoads.set(key, 'failed'); };
-      image.src = `${deps.assetBase}${atlas.image}`;
-      return false;
+    /**
+     * Whether an atlas outside the bootstrap is in; it is fetched the first time it is needed, once (the owl's, 2.0.7 R3; her sheet,
+     * 2.0.8): loading, then in or failed, and failed stays failed for the visit.
+     */
+    onDemandAtlasReady(key: string): boolean {
+      return onDemand.ready(key);
+    }
+
+    /**
+     * 2.0.8: where her sheet stands for these actors. The first time someone the camp draws wears her cut it is asked for; until it
+     * is in, the camp draws the shared cut (`campCut`).
+     */
+    herSheet(actors: readonly PublicActor[], slotIndex: number, now: number): AtlasState {
+      if (onDemand.state(herAtlas) === 'absent' && campNeedsHer(actors, slotIndex, manifest, now)) this.onDemandAtlasReady(herAtlas);
+      return onDemand.state(herAtlas);
     }
 
     /**

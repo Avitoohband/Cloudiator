@@ -221,6 +221,11 @@
       "body": "Gear above Rare is coming: Epic and Legendary, maybe with a rarity in between, harder to find and stronger than Rare.",
       "patch": "2.1",
       "title": "Epic and Legendary gear"
+    },
+    {
+      "id": "something-watching",
+      "body": "Something is watching the camp at night.",
+      "title": "Something is watching"
     }
   ]
 }

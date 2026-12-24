@@ -120,7 +120,10 @@ async function reapply(source: string) {
  * (pet-needed), which SQL57's block rolls back, and redeem_coupon (pet-needed) and supporter_shop_v2 (the new items hidden), which
  * SQL70's block rolls back; its section C restates begin_payment_capture (a coat order whose pet is gone is cancelled), which SQL49's
  * block rolls back; and receipted_command_kinds with set-pet, report-pet and find-fox, which the SQL64, SQL70 and SQL72 closes drop:
- * the end of its block closes the chain last. New tables, rollout metadata,
+ * the end of its block closes the chain last. SQL75 (M65, 2.0.8) restates supporter_shop_v2 (the shop pets through
+ * private.is_pet_shop_sku), which SQL74's block rolls back, title_rules (the Camp Advisor), which the SQL22-24 replays and the SQL45-58
+ * blocks roll back, and give_title (the Camp Advisor has one holder), which re-committing SQL23 rolls back; it restates no
+ * receipted_command_kinds, so SQL74's close still ends the chain. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -144,7 +147,7 @@ async function reapplyEconomy() {
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
     [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards'],
     [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place'], [69, 'level-17-armor'], [70, 'weapon-skins-dyes'],
-    [71, 'season-close'], [72, 'gifts'], [74, 'pets-fox']] as const;
+    [71, 'season-close'], [72, 'gifts'], [74, 'pets-fox'], [75, 'pet-words']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');

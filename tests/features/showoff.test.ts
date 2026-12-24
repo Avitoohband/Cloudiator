@@ -23,25 +23,27 @@ const PROFILE: ProfileRead = {
 const render = (profile = PROFILE, banner: 'arena' | null = 'arena') => renderToStaticMarkup(createElement(ShowoffCard, { profile, looks: { banner, pet: null }, onClose() {} })).replaceAll('<!-- -->', '');
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
+// The total counts every title but the release, event, Deep and Season pass ones a card's owner does not hold: 40 since 2.0.8's Camp
+// Advisor (SQL75), a hand-given title counted like the Game Master's.
 it("draws Atticus's card: Silver league, Pathfinder first with ★, six titles, 31 / 2nd / 2 / 58, five gear slots (showoff)", () => {
   const html = render(), words = text(html);
   expect(html).toContain('aria-label="Atticus, showoff card"');
   expect(html).toContain('aria-label="Close"');
-  for (const value of ['Showoff card · Silver league', 'Atticus', 'Pathfinder', 'Duelist', 'Level 2', 'Silver league', 'Worn gear', 'Sword +2', 'Weapon', 'Off hand', 'Head', 'Body', 'Feet', 'None', 'Titles · 6 of 39', '★ Pathfinder', 'Arena evenings won', '31', 'Best tournament', '2nd', 'Dungeon clears', 'Expeditions won', '58']) expect(words).toContain(value);
+  for (const value of ['Showoff card · Silver league', 'Atticus', 'Pathfinder', 'Duelist', 'Level 2', 'Silver league', 'Worn gear', 'Sword +2', 'Weapon', 'Off hand', 'Head', 'Body', 'Feet', 'None', 'Titles · 6 of 40', '★ Pathfinder', 'Arena evenings won', '31', 'Best tournament', '2nd', 'Dungeon clears', 'Expeditions won', '58']) expect(words).toContain(value);
   expect(words.indexOf('★ Pathfinder')).toBeLessThan(words.indexOf('Wanderer'));
   expect(html.match(/data-showoff-slot=/g)).toHaveLength(5);
 });
 it('counts Pioneer only on a holder’s card and stars it only when worn', () => {
   const holder = { ...PROFILE, titles: [...PROFILE.titles, 'pioneer'], titlesEarned: 7 };
   const unworn = text(render(holder));
-  expect(unworn).toContain('Titles · 7 of 40');
+  expect(unworn).toContain('Titles · 7 of 41');
   expect(unworn).toContain('Pioneer');
   expect(unworn).not.toContain('★ Pioneer');
   expect(unworn).toContain('★ Pathfinder');
 
   const worn = text(render({ ...holder, actor: { ...holder.actor, title: 'pioneer' } }));
   expect(worn).toContain('Atticus Pioneer');
-  expect(worn).toContain('Titles · 7 of 40 ★ Pioneer');
+  expect(worn).toContain('Titles · 7 of 41 ★ Pioneer');
   expect(text(render())).not.toContain('Pioneer');
 });
 it('shows no gold, renown, rating, schedule or stamina (showoff)', () => {
@@ -55,7 +57,7 @@ it('writes the looks line only with a banner (showoff)', () => {
 it('shows no titles yet and unavailable achievements without inventing counts (showoff)', () => {
   const html = render({ ...PROFILE, titles: [], achievements: null });
   expect(text(html)).toContain('No titles yet.');
-  expect(text(html)).toContain('Titles · 0 of 39');
+  expect(text(html)).toContain('Titles · 0 of 40');
   expect(html.match(/<dd>—<\/dd>/g)).toHaveLength(4);
 });
 it('draws a Platinum or Diamond (2.0) card without a league badge until their art lands (showoff)', () => {

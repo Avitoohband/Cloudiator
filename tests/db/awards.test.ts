@@ -303,7 +303,8 @@ describe('never earned by play', () => {
     // Every ordinary title is still granted.
     expect(await idsOf(f.gid)).toEqual([...BY_PLAY].sort());
     expect(BY_PLAY).toHaveLength(35);
-    expect(GIVEN).toEqual(['game-master', 'high-ground', 'quality-evaluation-lead']);
+    // 2.0.8 (SQL75): the Camp Advisor, a fourth hand-given title.
+    expect(GIVEN).toEqual(['game-master', 'high-ground', 'quality-evaluation-lead', 'camp-advisor']);
   });
 
   it('never awards hand-given or release titles with a real settlement', async () => {
@@ -455,9 +456,10 @@ it('ships M46 completed from 54-quality-title.sql: the 40 rules with their sourc
   expect(shipped.map(({ name }) => name)).toEqual(['private.title_rules']);
   expect(code.match(/^create (?:or replace )?function /gim)).toHaveLength(1);
   expect(shipped[0].body).toBe(expected[0].body);
-  // M46 shipped the 2.0.1 catalog: today's less Winter Supporter, which SQL58 (2.0.2) adds.
+  // M46 shipped the 2.0.1 catalog: today's less Winter Supporter, which SQL58 (2.0.2) adds, and the Camp Advisor, which SQL75 (2.0.8)
+  // adds.
   expect(JSON.parse(shipped[0].body.match(/'(\[[^']*\])'::jsonb/)![1])).toEqual(
-    TITLES_V1.filter(({ id }) => id !== 'winter-supporter').map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
+    TITLES_V1.filter(({ id }) => id !== 'winter-supporter' && id !== 'camp-advisor').map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
 
   // The source's ACL statements and no other, after the function: the revoke, then the grant to the backend.
   const acls = source.match(/^(?:revoke|grant) [^;]*;/gm)!;

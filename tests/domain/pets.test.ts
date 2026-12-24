@@ -6,7 +6,9 @@ import { pointAlong } from '../../src/game/paths';
 import { readFileSync } from 'node:fs';
 import { PET_LOOKS } from '@contracts/commands';
 import { isSku, skuName } from '@contracts/payments';
-import { foxGold, isPetCoatSku, PET_COATS, PET_IDS, PET_NAMES, PET_REACTIONS, petCoatOf, petLineOf, petNameOf } from '@domain/pets';
+import { foxGold, isPetCoatSku, PET_COATS, PET_IDS, PET_LINES_MAX, PET_NAMES, PET_REACTIONS, petCoatOf, petLineOf, petNameOf, STACKED_MARKS }
+  from '@domain/pets';
+import { markClass, markRanges, sqlMarkClass } from '../fixtures/mark-ranges';
 
 const map = { ...loadAssetManifest().maps.find(map => map.id === 'camp')!, width: 8, height: 6, walkable: Array(6).fill('11111111'), props: [] };
 const owner: Placement = { gladiatorId: 'owner', x: 3, y: 2, facing: 'se', action: 'idle', zone: 'merchants', stationId: null,
@@ -130,6 +132,33 @@ describe('pet words', () => {
     }
     // Zero-width joiners are ordinary text in emoji.
     expect(petLineOf('👨\u200D👩')).toBe('👨\u200D👩');
+  });
+
+  // 2.0.8 (2.0.7 final review, item 8; SQL75): one letter with 59 marks stacked on it was a tower over the camp. Four or more marks
+  // (Unicode category M) in a row are refused; one to three on a letter stay, so Hebrew niqqud, Thai and Devanagari keep working.
+  it('refuses four or more marks in a row and keeps niqqud, Thai and Devanagari', () => {
+    expect(petLineOf('a\u0301\u0301\u0301\u0301')).toBeNull();
+    expect(petLineOf('a\u0301\u0301\u0301')).toBe('a\u0301\u0301\u0301');
+    // Four marks of four scripts in a row are still four marks.
+    expect(petLineOf('a\u0301\u05b8\u0e48\u093f')).toBeNull();
+    // שָּׁלוֹם (shin with qamats, dagesh and the shin dot: three marks), ที่นี่ and क्षत्रिय.
+    const shalom = '\u05e9\u05b8\u05bc\u05c1\u05dc\u05d5\u05b9\u05dd', thai = '\u0e17\u0e35\u0e48\u0e19\u0e35\u0e48';
+    const devanagari = '\u0915\u094d\u0937\u0924\u094d\u0930\u093f\u092f';
+    expect(Math.max(...shalom.match(/\p{M}+/gu)!.map(run => run.length))).toBe(3);
+    for (const line of [shalom, thai, devanagari, `${shalom} ${thai} ${devanagari}`]) expect(petLineOf(line), line).toBe(line);
+    expect(STACKED_MARKS.test('a\u0301\u0301\u0301\u0301')).toBe(true);
+    expect(STACKED_MARKS.test(shalom)).toBe(false);
+  });
+
+  it('allows at most three lines a pet', () => {
+    expect(PET_LINES_MAX).toBe(3);
+  });
+
+  // PostgreSQL's regular expressions have no \p{M}: SQL75's private.stacked_marks lists every range. This keeps that list equal to
+  // \p{M} under the Node in use, so a Node with a newer Unicode fails here until SQL restates the list.
+  it('the SQL mark ranges equal \\p{M}', () => {
+    const source = readFileSync('supabase/sql/75-pet-words.sql', 'utf8').replace(/\r\n/g, '\n');
+    expect(sqlMarkClass(source)).toBe(markClass(markRanges()));
   });
 });
 

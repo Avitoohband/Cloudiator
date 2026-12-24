@@ -10,7 +10,7 @@ import { validAppearance } from '../domain/appearance.ts';
 import { isSkinId } from '../domain/skins.ts';
 import { isWeaponSkinId } from '../domain/weapon-skins.ts';
 import { DYE_IDS, isDyeId } from '../domain/dyes.ts';
-import { isPetId, PET_COATS, petLineOf, petNameOf } from '../domain/pets.ts';
+import { isPetId, PET_COATS, PET_LINES_MAX, petLineOf, petNameOf } from '../domain/pets.ts';
 import { titleById } from '../domain/titles.ts';
 import { HEALTH_POTION_SHARES, POTION_BUY_LIMIT, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
@@ -153,7 +153,7 @@ export function parseCommand(value: unknown): GameCommand | null {
       const pet = value.pet, lines = value.lines;
       valid = shape('pet', 'name', 'lines', 'coat', 'stays') && isPetId(pet)
         && (value.name === null || typeof value.name === 'string' && petNameOf(value.name) === value.name)
-        && Array.isArray(lines) && lines.length <= 3 && lines.every(line => typeof line === 'string' && petLineOf(line) === line)
+        && Array.isArray(lines) && lines.length <= PET_LINES_MAX && lines.every(line => typeof line === 'string' && petLineOf(line) === line)
         && (value.coat === null || typeof value.coat === 'string' && Object.hasOwn(PET_COATS[pet], value.coat))
         && typeof value.stays === 'boolean'; break;
     }

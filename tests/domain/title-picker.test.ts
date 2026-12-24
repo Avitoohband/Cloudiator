@@ -27,7 +27,7 @@ describe('the picker', () => {
     expect(pickerCounts(aster())).toEqual({ earned: 8, all: 36 });
     expect(pickerCounts({ titles: [] })).toEqual({ earned: 0, all: 36 });
     expect(pickerCounts(withAsterAward(aster()))).toEqual({ earned: 9, all: 37 });
-    expect(TITLES_V1).toHaveLength(41);
+    expect(TITLES_V1).toHaveLength(42);
   });
 
   it('lists Pioneer after Founder only when held, in both picker tabs and their counts', () => {
@@ -47,7 +47,7 @@ describe('the picker', () => {
 
   it('shows a hand-given title only to its holder, in Earned and in All', () => {
     const rowsOf = (owner: OwnerState, view: 'earned' | 'all') => pickerGroups(owner, view).flatMap(g => g.rows);
-    const given = ['game-master', 'high-ground', 'quality-evaluation-lead'];
+    const given = ['game-master', 'high-ground', 'quality-evaluation-lead', 'camp-advisor'];
     for (const view of ['earned', 'all'] as const) {
       expect(rowsOf(aster(), view).some(r => given.includes(r.id)), view).toBe(false);
     }
@@ -120,7 +120,7 @@ describe('the picker', () => {
     const rows = groups.flatMap(g => g.rows);
     expect(rows.map(r => r.id)).toEqual(TITLE_FAMILIES.flatMap(family => TITLES_V1
       .filter(title => title.family === family.id
-        && !['game-master', 'high-ground', 'quality-evaluation-lead', 'winter-supporter', 'pioneer'].includes(title.id))
+        && !['game-master', 'high-ground', 'quality-evaluation-lead', 'camp-advisor', 'winter-supporter', 'pioneer'].includes(title.id))
       .map(title => title.id)));
     const row = (id: string) => rows.find(r => r.id === id)!;
     expect(row('pathfinder')).toEqual({ id: 'pathfinder', name: 'Pathfinder', rule: '50 expeditions won', earned: false, progress: '34 of 50', share: 0.68 });

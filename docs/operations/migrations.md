@@ -1,5 +1,68 @@
 # Local identity backend and migrations
 
+## The pet-line rule, the shared pet helpers and the Camp Advisor title (M65, patch 2.0.8), not yet applied to production
+
+`20261224215951_pet_words.sql` follows M64. It is generated from the whole of `supabase/sql/75-pet-words.sql` (SHA-256
+`55a8f3a108636c1c121a2259f39e94530b55d87dca96733d0098157b5cf875a4`) (plan `docs/superpowers/plans/2026-12-24-2-0-8-her-armor.md`,
+Task 8, from the 2.0.7 final review; the Camp Advisor: Avi, 2026-12-24, idea 243, "The title is unique"). The sealed migration
+SHA-256 is `13e3cb08c74418240ac3fa05c58f56adeef1f6e14bcf42b219b82a2e8e773eae`. Evidence: parent `logs/m65-20261224/`.
+
+- **What changes.** Three helpers, each `immutable`, invoker, an empty search path and EXECUTE for `service_role` only:
+  `private.valid_pet_name` (the pet name rule, stated once), `private.is_pet_shop_sku` (the two cats and the owl, stated once) and
+  `private.stacked_marks` (four or more marks, Unicode category M, in a row; its class lists the 321 `\p{M}` ranges of Node 22.19,
+  Unicode 16.0, and `tests/domain/pets.test.ts` keeps it equal to `STACKED_MARKS` in `supabase/functions/_shared/domain/pets.ts`).
+  A guard (a DO block) stops the migration with `pet lines with stacked marks exist` if a saved line already breaks the rule. Then
+  `private.valid_pet_lines` refuses a line with stacked marks too (one to three marks stay: Hebrew niqqud, Thai, Devanagari).
+  Restated to call the helpers, with no other change: `pet_words_name_check`, `public.set_pet`, `entitlement_products_check`,
+  `paid_catalog_product_check`, the `clear_revoked_pet` trigger and `public.supporter_shop_v3`. The replay block restates
+  `public.supporter_shop_v2` (the shop pets through the helper), `private.title_rules` (the Camp Advisor, measure `award`, after
+  Quality Evaluation Lead: 42 rules) and `private.give_title` (the Camp Advisor has one holder: giving it to another gladiator is
+  refused with 23505 `camp-advisor has one holder`, writing nothing, under the title's own advisory lock taken after the account lock
+  and the gladiator row; given again to its holder it answers `given: false` as before; the other hand-given titles are given as
+  before). `public.set_looks` is not restated: it names neither rule. No new table, column, policy or row; no function is SECURITY
+  DEFINER.
+- **Generation.** The labelled stack was reset to M64; fingerprint (3,313 lines), audit (1,289 rows), history (64), registry (13),
+  the gift row and the price list (148 rows) matched M64's replay byte for byte (`source-reset`). SQL75's first application followed a
+  RED `test:db` run on that reset, whose fixtures removed two `rules_versions` rows, so its capture (`source-clean`) is superseded
+  (`NOTES.txt`). A fresh reset (`source-reset2`, equal to `source-reset`) then took SQL75 once through the psql fallback (exit 0); the
+  source-applied state (`source-clean2`: fingerprint 3,316, audit 1,292) added exactly 3 audit rows (EXECUTE for `service_role` on the
+  three helpers); the functions changed are exactly three new and six restated with a change (`give_title`, `title_rules`,
+  `valid_pet_lines`, `set_pet`, `supporter_shop_v2`, `supporter_shop_v3`); registry, history, the gift row and the price list did not
+  change; source lint passed; advisors equal M64's replay byte for byte. CLI 2.120.0 ran `db pull pet_words --local --schema
+  public,private --diff-engine pg-delta --yes` (21:59:50 to 21:59:59 UTC, image list unchanged from M64's). The draft (405 lines, 29
+  statements) dropped the trigger and the three restated CHECKs first, emitted the nine function bodies (character for character the
+  source's) with ACL statements only for the three new helpers, created the trigger after the functions and added the three CHECKs
+  last; it had no guard (the generator does not see a DO block) and no reload.
+- **Completion** (`complete-m65.mjs`, hashed before its one run, which passed every check): a provenance header,
+  `SET local check_function_bodies = off;`, SQL75's sections 1-6 and its replay block verbatim, its guard included, in place of the
+  generated statements (checked to cover them one for one; against the clean M64 fingerprint no function is re-emitted unchanged; the
+  generated trigger equals the source's; each CHECK and the trigger follow the helper they call; the guard follows
+  `private.stacked_marks` and precedes the restated line rule; the 20 dollar-quote delimiters intact), then the schema reload last.
+  365 lines, LF.
+- **Replay.** A clean M01-M65 reset matched the source-applied fingerprint, audit, registry, gift row and price list byte for byte
+  and added exactly M65 to history (65 entries). Lint passed; advisors equal the source-applied state's byte for byte (INFO only, no
+  WARN or ERROR).
+- **Tests.** RED before SQL75 and the domain change (`red-domain.log`, `red-db.log`). "Ships M65" (`tests/db/pets-words.test.ts`)
+  failed on the as-generated draft (`ships-m65-red.log`) and passed on the completion. On the clean M65 replay, the full
+  `npm run test:db` passed 1,307 with 23 skipped in 84 files (882 s; one skipped file with 23 cases, as M64's
+  fake-PayPal Edge payments file), with the Edge runtime settled and its start time unchanged (`full-db.log`). Vitest
+  5,766/5,766 (429 files); typecheck passed (`typecheck.log`).
+- **Release order** (not executed here; each step needs Avi's go). 1. DB: M65 to production with `--db-url`, `--skip-vault` and
+  `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate` false, exactly the M65 filename and empty
+  `seeds` and `roles`; then `db push`, and read M65 back from linked history. If the guard stops the push, nothing is applied: read
+  the offending lines with the owner first. 2. Edge, after M65 is verified: `game-command` (the stacked-marks rule in `petLineOf`,
+  `PET_LINES_MAX`, and the Camp Advisor in `TITLES_V1`, which `wear-title` checks). The other functions bundle the changed domain files
+  but use none of the changed parts, so they stay as they are. 3. Client: Pages, with the deployment proof (the pet editor's line rule
+  and the title's name; an older client shows nothing for a title id it does not know). 4. Only after the client is live and on
+  Avi's go: give the Camp Advisor with the owner-run `private.give_title`; no gladiator is named in the repo. Before the new
+  `game-command`, a line with stacked marks reaches SQL and is answered `invalid` like any line outside the rule. Locks (from
+  PostgreSQL's lock rules and M60's measurement; not measured for M65), each held until the commit: ACCESS EXCLUSIVE on
+  `public.pet_words` (the restated name CHECK reads every row once; the guard reads every row), `private.entitlement_products` and
+  `public.paid_catalog` (each restated CHECK reads every row once; all small) and `public.entitlements` (`drop trigger if exists`
+  before the trigger). While held, `set-pet`, every owner read (`public.owner_state` reads `pet_words`) and every payment step and shop read wait. Push at a quiet minute,
+  20-60 minutes after a slot cutoff with no open boundary; right before it, M28's `pg_stat_activity` query. After the push, the
+  hosted access audit (`scripts/access-audit.sql`) must equal M64's plus exactly the 3 rows above.
+
 ## Pets, coats, pet reports and the fox (M64, patch 2.0.7), applied to production 2026-12-24
 
 **Applied to production 2026-12-24 (13:00 Israel, 11:00 UTC; Avi's go: "Today 13:00 Israel (Recommended)").** The dry run named

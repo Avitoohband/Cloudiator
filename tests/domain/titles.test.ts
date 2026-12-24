@@ -5,7 +5,8 @@ import { STORED_COUNTERS, TITLES_V1, TITLE_FAMILIES, titleById } from '@domain/t
 // docs/superpowers/plans/2026-11-06-hand-given-titles-1-7-1.md, "Global constraints") and patch 2.0.1's third, Quality Evaluation
 // Lead (Avi, 2026-12-02; docs/ROADMAP.md): [id, name, family id, rule, measure, threshold, tier]. The measure `award` is produced by
 // no counter, trigger or back-fill: only the owner's private.give_title grants them. Patch 2.0.2 adds Winter Supporter (measure
-// `season-pass`): only a Winter pass claim at 1 claimed day writes it (SQL58).
+// `season-pass`): only a Winter pass claim at 1 claimed day writes it (SQL58). Patch 2.0.8 adds a fourth hand-given title, the Camp
+// Advisor (Avi, 2026-12-24, idea 243), after Quality Evaluation Lead; it has one holder at a time (SQL75).
 const SPEC_ROWS = [
   ['founder', 'Founder', 'special', 'Made in Season 1', 'founder', 1, null],
   ['pioneer', 'Pioneer', 'special', 'Created a gladiator before Cloudiator 2.0.', 'pioneer-release', 1, null],
@@ -14,6 +15,7 @@ const SPEC_ROWS = [
   ['game-master', 'Game Master', 'special', "The game's Game Master", 'award', 1, null],
   ['high-ground', 'High Ground', 'special', 'Given by the Game Master', 'award', 1, null],
   ['quality-evaluation-lead', 'QEL', 'special', 'Quality Evaluation Lead', 'award', 1, null],
+  ['camp-advisor', 'Camp Advisor', 'special', "The camp's advisor", 'award', 1, null],
   ['winter-supporter', 'Winter Supporter', 'special', 'A Winter pass reward at 1 claimed day.', 'season-pass', 1, null],
   ['wanderer', 'Wanderer', 'expeditions', '10 expeditions won', 'expeditions-won', 10, 1],
   ['pathfinder', 'Pathfinder', 'expeditions', '50 expeditions won', 'expeditions-won', 50, 2],
@@ -51,9 +53,9 @@ const SPEC_ROWS = [
 ];
 
 describe('the titles catalog', () => {
-  it('lists the 41 titles in the picker order', () => {
+  it('lists the 42 titles in the picker order', () => {
     expect(TITLES_V1.map(t => t.id)).toEqual(['founder', 'pioneer', 'old-guard', 'bannerman', 'game-master', 'high-ground', 'quality-evaluation-lead',
-      'winter-supporter', 'wanderer', 'pathfinder', 'trailblazer',
+      'camp-advisor', 'winter-supporter', 'wanderer', 'pathfinder', 'trailblazer',
       'wolfbane', 'raiders-bane', 'troll-slayer', 'den-breaker', 'warlords-end', 'kingslayer', 'dungeoneer',
       'tiro', 'disciplined', 'doctore', 'bloodied', 'crowd-pleaser', 'lion',
       'invictus', 'finalist', 'victor', 'triumphator', 'medalist', 'champion', 'thrice-crowned', 'collector', 'curator',
@@ -75,10 +77,10 @@ describe('the titles catalog', () => {
     expect(row('founder')).toEqual(['Founder', 'Made in Season 1', 'founder', 1, null]);
     expect(TITLES_V1.map(t => [t.id, t.name, t.family, t.rule, t.measure, t.threshold, t.tier])).toEqual(SPEC_ROWS);
   });
-  it('has 36 earned rules, three hand-given titles, one release title and one Winter pass title', () => {
+  it('has 36 earned rules, four hand-given titles, one release title and one Winter pass title', () => {
     expect(TITLES_V1.filter(t => t.measure === 'award').map(t => [t.id, t.name, t.rule])).toEqual([
       ['game-master', 'Game Master', "The game's Game Master"], ['high-ground', 'High Ground', 'Given by the Game Master'],
-      ['quality-evaluation-lead', 'QEL', 'Quality Evaluation Lead']]);
+      ['quality-evaluation-lead', 'QEL', 'Quality Evaluation Lead'], ['camp-advisor', 'Camp Advisor', "The camp's advisor"]]);
     expect(TITLES_V1.filter(t => t.measure === 'award').every(t => t.family === 'special' && t.threshold === 1 && t.tier === null)).toBe(true);
     expect(TITLES_V1.filter(t => t.measure === 'pioneer-release').map(t => t.id)).toEqual(['pioneer']);
     expect(TITLES_V1.filter(t => t.measure === 'season-pass').map(t => [t.id, t.name, t.family, t.threshold, t.tier]))

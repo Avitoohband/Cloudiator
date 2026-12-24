@@ -37,6 +37,9 @@ export function petCoatOf(sku: PetCoatSku): { pet: PetId; coat: string } {
   return { pet: pet as PetId, coat };
 }
 
+/** At most this many lines a pet (SQL's private.valid_pet_lines). */
+export const PET_LINES_MAX = 3;
+
 /** The gladiator name rule, on the trimmed text: the trimmed name, or null when it is not allowed. */
 export function petNameOf(raw: string): string | null {
   const name = raw.trim();
@@ -44,11 +47,16 @@ export function petNameOf(raw: string): string | null {
 }
 /** Control characters, lone surrogates, line and paragraph separators, and the text-direction marks, embeddings, overrides and isolates. */
 const UNSAFE_IN_LINE = /[\p{Cc}\p{Cs}\u2028\u2029\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
-/** The trimmed line of 1 to 60 code points (as SQL's char_length), in any language, or null. */
+/**
+ * 2.0.8: four or more marks (Unicode category M) in a row, which stack into a tower over the camp. One to three on a letter stay
+ * (Hebrew niqqud, Thai, Devanagari). SQL's private.stacked_marks lists the same ranges (tests/domain/pets.test.ts keeps them equal).
+ */
+export const STACKED_MARKS = /\p{M}{4,}/u;
+/** The trimmed line of 1 to 60 code points (as SQL's char_length), in any language, with no stacked marks, or null. */
 export function petLineOf(raw: string): string | null {
   const line = raw.trim();
   const length = Array.from(line).length;
-  return length >= 1 && length <= 60 && !UNSAFE_IN_LINE.test(line) ? line : null;
+  return length >= 1 && length <= 60 && !UNSAFE_IN_LINE.test(line) && !STACKED_MARKS.test(line) ? line : null;
 }
 
 /** `line` follows the pet's name when it is petted ("Mochi purrs."); `own` are said when its owner wrote no lines. */

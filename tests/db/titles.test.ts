@@ -81,12 +81,13 @@ describe('the titles catalog and awarding', () => {
       p.prosecdef as definer, p.proconfig as config from pg_proc p where p.oid='private.title_rules()'::regprocedure`;
     expect(rules).toEqual(TITLES_V1.map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
     // Pioneer is a release rule after Founder. The hand-given rules still follow Bannerman: 2.0.1's Quality Evaluation Lead after
-    // High Ground. 2.0.2's Winter Supporter (SQL58), a Winter pass reward, follows it.
-    expect(rules).toHaveLength(41);
+    // High Ground, and 2.0.8's Camp Advisor (SQL75) after it. 2.0.2's Winter Supporter (SQL58), a Winter pass reward, follows them.
+    expect(rules).toHaveLength(42);
     expect(rules[1]).toEqual({ id: 'pioneer', measure: 'pioneer-release', threshold: 1, tier: null });
-    expect(rules.slice(3, 9)).toEqual([{ id: 'bannerman', measure: 'banner', threshold: 1, tier: null },
+    expect(rules.slice(3, 10)).toEqual([{ id: 'bannerman', measure: 'banner', threshold: 1, tier: null },
       { id: 'game-master', measure: 'award', threshold: 1, tier: null }, { id: 'high-ground', measure: 'award', threshold: 1, tier: null },
       { id: 'quality-evaluation-lead', measure: 'award', threshold: 1, tier: null },
+      { id: 'camp-advisor', measure: 'award', threshold: 1, tier: null },
       { id: 'winter-supporter', measure: 'season-pass', threshold: 1, tier: null },
       { id: 'wanderer', measure: 'expeditions-won', threshold: 10, tier: 1 }]);
     expect({ volatility, definer, config }).toEqual({ volatility: 'i', definer: false, config: ['search_path=""'] });
@@ -1209,6 +1210,62 @@ const firstsAt = async (gid: string) => (await sql`select catalog_id, first_at_m
 /** Absent and 0 read alike (private.title_measures, owner_state's titleProgress). */
 const nonzero = (counters: Record<string, number>) => Object.fromEntries(Object.entries(counters).filter(([, value]) => value !== 0));
 const historyTitles = (ids: string[], at: number) => ids.map(id => ({ id, at, activity: null, source: 'history', detail: null }));
+
+// Patch 2.0.8 (Avi, 24 Dec 2026, idea 243; SQL75): the Camp Advisor, a hand-given title like the Game Master's. "The title is unique":
+// private.give_title refuses it while another gladiator holds it, as it refuses its other cases (an exception with its own SQLSTATE,
+// writing nothing), and gives it again to its holder as it does today.
+describe('the Camp Advisor (2.0.8, SQL75)', () => {
+  const give = async (gid: string, titleId: string) =>
+    (await sql`select private.give_title(${gid}::uuid, ${titleId}::text) as result`)[0].result as { ok: boolean; given: boolean; worn: string };
+  const holders = async () => (await sql`select gladiator_id from public.gladiator_titles where title_id='camp-advisor'`).map(r => r.gladiator_id);
+
+  it('Camp Advisor has one holder', async () => {
+    const first = await holder(), second = await holder();
+    expect(await give(first.gid, 'camp-advisor')).toEqual({ ok: true, given: true, worn: 'camp-advisor' });
+    // Given again to its holder: as today, not given, nothing written.
+    const version = await rowVersion(first.gid);
+    expect(await give(first.gid, 'camp-advisor')).toEqual({ ok: true, given: false, worn: 'camp-advisor' });
+    expect(await rowVersion(first.gid)).toBe(version);
+    // To a second gladiator: refused, writing nothing; the first keeps it.
+    const titles = await titlesOf(second.gid), secondVersion = await rowVersion(second.gid), revision = await worldRevision();
+    expect(await failure(() => give(second.gid, 'camp-advisor'))).toEqual({ code: '23505', message: 'camp-advisor has one holder' });
+    expect([await titlesOf(second.gid), await wornOf(second.gid), await rowVersion(second.gid), await worldRevision()])
+      .toEqual([titles, 'tiro', secondVersion, revision]);
+    expect([await holders(), await wornOf(first.gid)]).toEqual([[first.gid], 'camp-advisor']);
+    expect(await idsOf(first.gid)).toEqual(['camp-advisor', 'tiro', 'wanderer']);
+    // The other hand-given titles still have many holders.
+    for (const f of [first, second]) expect(await give(f.gid, 'game-master')).toMatchObject({ ok: true, given: true });
+  });
+
+  it('gives it to one of two gladiators asked at once: the second waits for the first and is refused', async () => {
+    const first = await holder(), second = await holder();
+    await withSessions(async (a, b) => {
+      expect((await a.q`select private.give_title(${first.gid}::uuid, 'camp-advisor') as result`)[0].result)
+        .toEqual({ ok: true, given: true, worn: 'camp-advisor' });
+      // Another account and another gladiator row: only the title's own lock makes the second give wait.
+      const giving = b.q`select private.give_title(${second.gid}::uuid, 'camp-advisor') as result`.execute()
+        .then(() => null, (error: { code?: string; message?: string }) => ({ code: error.code, message: error.message }));
+      await blockedBy(b, a);
+      await a.q`commit`;
+      expect(await giving).toEqual({ code: '23505', message: 'camp-advisor has one holder' });
+    });
+    expect(await holders()).toEqual([first.gid]);
+    expect(await wornOf(second.gid)).toBe('tiro');
+  });
+
+  it('is worn only by its holder, like the other hand-given titles', async () => {
+    const first = await holder(), other = await holder();
+    await give(first.gid, 'camp-advisor');
+    const back = wear('tiro');
+    expect(await wearRpc(first.id, back.operationId, back)).toMatchObject({ ok: true, value: { titleId: 'tiro' } });
+    const again = wear('camp-advisor');
+    expect(await wearRpc(first.id, again.operationId, again)).toMatchObject({ ok: true, value: { titleId: 'camp-advisor' } });
+    const theirs = wear('camp-advisor');
+    expect(await wearRpc(other.id, theirs.operationId, theirs)).toEqual({ ok: false, code: 'invalid' });
+    expect([await wornOf(first.gid), await wornOf(other.gid)]).toEqual(['camp-advisor', 'tiro']);
+    expect((await visitorReads(first.gid)).actor.title).toBe('camp-advisor');
+  });
+});
 
 describe('the history back-fill', () => {
   afterEach(async () => {

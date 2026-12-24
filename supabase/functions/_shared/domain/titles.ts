@@ -34,6 +34,8 @@ export const TITLES_V1: readonly TitleDefinition[] = freezeDomain([
   row('high-ground', 'High Ground', 'special', 'Given by the Game Master', 'award', 1),
   // Patch 2.0.1 (Avi, 2026-12-02): a third hand-given title. Its 23-character name is Avi's; the other names keep the spec's 18.
   row('quality-evaluation-lead', 'QEL', 'special', 'Quality Evaluation Lead', 'award', 1),
+  // Patch 2.0.8 (Avi, 2026-12-24, idea 243): a fourth hand-given title, with one holder at a time (SQL75's private.give_title).
+  row('camp-advisor', 'Camp Advisor', 'special', "The camp's advisor", 'award', 1),
   // Patch 2.0.2 (Avi, 2026-12-03): the Winter pass's title, so a buyer has something to show from the first day.
   row('winter-supporter', 'Winter Supporter', 'special', 'A Winter pass reward at 1 claimed day.', 'season-pass', 1),
   row('wanderer', 'Wanderer', 'expeditions', '10 expeditions won', 'expeditions-won', 10, 1),

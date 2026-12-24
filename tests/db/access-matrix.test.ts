@@ -360,6 +360,8 @@ const SERVICE_ROLE = [
   'function private.initial_schedule_revision(): EXECUTE',
   'function private.inventory_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.is_event_skin_sku(text): EXECUTE',
+  // 2.0.8 (SQL75): the shop pets, stated once; the price-list CHECKs, the refund trigger's condition and the shop reads call it.
+  'function private.is_pet_shop_sku(text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
   'function private.league_rank(text): EXECUTE',
   // 2.0.4 (SQL69, M60): the raised armor of a level 17 piece, for its insert trigger and the one-time data step.
@@ -467,6 +469,8 @@ const SERVICE_ROLE = [
   'function private.settle_activity_core(uuid, uuid, jsonb): EXECUTE',
   'function private.settle_rewards(uuid): EXECUTE',
   'function private.slot_phase(bigint): EXECUTE',
+  // 2.0.8 (SQL75): four or more marks in a row, read by private.valid_pet_lines (the CHECK on public.pet_words.lines).
+  'function private.stacked_marks(text): EXECUTE',
   'function private.sweep_exhausted_leases(bigint): EXECUTE',
   'function private.title_measures(uuid, bigint): EXECUTE',
   'function private.title_rules(): EXECUTE',
@@ -484,6 +488,8 @@ const SERVICE_ROLE = [
   'function private.valid_message_body(jsonb): EXECUTE',
   // 2.0.7 (SQL74 A): the CHECK on public.pet_words.lines calls it, so the backend that writes the words (set_pet) needs EXECUTE.
   'function private.valid_pet_lines(jsonb): EXECUTE',
+  // 2.0.8 (SQL75): the pet name rule, stated once; the CHECK on public.pet_words.name and set_pet call it.
+  'function private.valid_pet_name(text): EXECUTE',
   'function private.valid_preparation(uuid, jsonb): EXECUTE',
   'function private.valid_tournament_outcomes(text, text, text, text, jsonb): EXECUTE',
   'function public.advance_boundary(bigint, uuid): EXECUTE',
@@ -1495,8 +1501,9 @@ describe('release access matrix', () => {
       // 2.0.7 (SQL74 B): a refunded or revoked cat or owl comes off the gladiator, and a coat off its pet's words.
       { tgname: 'clear_revoked_pet', enabled: 'O',
         definition: 'CREATE TRIGGER clear_revoked_pet AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
-          + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND ((new.sku = ANY (ARRAY['winged-cat'::text, "
-          + "'tabby-cat'::text, 'owl'::text])) OR starts_with(new.sku, 'coat:'::text)))) "
+          // 2.0.8 (SQL75): the shop pets through private.is_pet_shop_sku.
+          + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND (private.is_pet_shop_sku(new.sku) "
+          + "OR starts_with(new.sku, 'coat:'::text)))) "
           + 'EXECUTE FUNCTION private.clear_revoked_pet()' },
       { tgname: 'clear_revoked_skin', enabled: 'O',
         definition: 'CREATE TRIGGER clear_revoked_skin AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
@@ -1661,6 +1668,22 @@ describe('release access matrix', () => {
     // The Game Info audit trail still takes the backend's INSERT alone (Clear and Keep write their lines through it).
     expect(lines(rows.filter(r => relationOf(r.object) === 'private.game_info_audit')).map(l => l.split(' md5:')[0])).toEqual([
       'policy private.game_info_audit.backend_insert service_role INSERT permissive', 'relation private.game_info_audit service_role INSERT']);
+  });
+
+  it('runs the pet helpers as the backend only: immutable, invoker, an empty search path (2.0.8, SQL75)', async () => {
+    const rows = await audit();
+    const HELPERS = ['private.valid_pet_name(text)', 'private.is_pet_shop_sku(text)', 'private.stacked_marks(text)'];
+    // Each is called by a CHECK, a trigger condition or a command the backend runs; no client role or PUBLIC may call one.
+    expect(lines(rows.filter(r => r.section === 'function' && HELPERS.includes(r.object))))
+      .toEqual(HELPERS.map(fn => `function ${fn} service_role EXECUTE`).sort());
+    for (const fn of HELPERS) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        l.lanname as language from pg_proc p join pg_language l on l.oid=p.prolang where p.oid=to_regprocedure(${fn})`, fn)
+        .toEqual([{ definer: false, volatility: 'i', config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}',
+          language: 'sql' }]);
+    }
+    // The Camp Advisor's give (private.give_title, restated) stays the owner's alone.
+    expect(rows.filter(r => r.section === 'function' && r.object === 'private.give_title(uuid, text)')).toEqual([]);
   });
 
   it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {

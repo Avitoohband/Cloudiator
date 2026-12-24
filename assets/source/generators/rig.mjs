@@ -25,7 +25,8 @@ export const SLOT_ORDER = {
   front: ['back', 'farLeg', 'nearLeg', 'farArm', 'torso', 'head', 'shield', 'nearArm', 'weapon', 'held'],
   back: ['shield', 'farLeg', 'nearLeg', 'farArm', 'torso', 'back', 'head', 'nearArm', 'weapon', 'held'],
 };
-const BODY_SLOTS = new Set(['farLeg', 'nearLeg', 'farArm', 'torso', 'head', 'nearArm']);
+/** The body's own depth slots: each cuts every part drawn in a slot behind it. */
+export const BODY_SLOTS = new Set(['farLeg', 'nearLeg', 'farArm', 'torso', 'head', 'nearArm']);
 
 const DEFAULT_POSE = {
   lean: 0, breath: 0, air: 0, shiftX: 0, head: [0, 0], rotate: 0, shear: 0, seat: null,
@@ -151,17 +152,19 @@ export function torsoPolygon(S) {
  * @param {object} pose
  * @param {'front'|'back'} view
  * @param {Record<string, (ctx) => void>} painters
- * @param {{ scale?: number }} opts
+ * @param {{ scale?: number, occluderShapes?: Record<string, Mask> }} opts `occluderShapes` (2.0.8 Task 15): the body
+ *   parts that cut each part, per depth slot, in place of this skeleton's own (`bodyShapes`); the painters still get his.
  * @returns {Record<string, PixelCanvas>}
  */
 export function renderLayers(pose, view, painters, opts = {}) {
   const S = skeleton(pose, view, opts.scale ?? 1);
   const shapes = bodyShapes(S);
+  const cutters = opts.occluderShapes ?? shapes;
   const order = SLOT_ORDER[view];
   const occluders = {};
   for (let i = 0; i < order.length; i += 1) {
     const m = new Mask(FRAME, FRAME);
-    for (const slot of order.slice(i + 1)) if (BODY_SLOTS.has(slot)) m.union(shapes[slot].dilate());
+    for (const slot of order.slice(i + 1)) if (BODY_SLOTS.has(slot)) m.union(cutters[slot].dilate());
     occluders[order[i]] = m;
   }
   const result = {};

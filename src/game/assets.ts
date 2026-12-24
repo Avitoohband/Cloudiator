@@ -341,10 +341,14 @@ export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
 
 // ------------------------------------------------------------------ validators
 
-/** Every frame and anchor lies inside its image; actor frames are 64x64, tiles 64x32; frames never overlap (two may share one cell). */
+/**
+ * Every frame and anchor lies inside its image; actor frames are 64x64, tiles 64x32; frames never overlap. Only her sheet, packed
+ * with `dedupe` (2.0.8 Task 15), may give two frames one cell, and then exactly the same cell.
+ */
 export function validateFrameBounds(manifest: AssetManifest): string[] {
   const errors: string[] = [];
   const { actorWidth, actorHeight, tileWidth, tileHeight } = manifest.pixelScale;
+  const sharesCells = manifest.actors.gladiator.her.atlas;
   for (const atlas of Object.values(manifest.atlases)) {
     const rects = Object.entries(atlas.frames);
     for (const [name, r] of rects) {
@@ -360,8 +364,8 @@ export function validateFrameBounds(manifest: AssetManifest): string[] {
       for (let j = i + 1; j < sorted.length && sorted[j].y < sorted[i].y + sorted[i].h; j += 1) {
         const a = sorted[i];
         const b = sorted[j];
-        // Two frames may share one cell exactly (her sheet packs a repeated frame once, 2.0.8 Task 15); never part of one.
-        const same = a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+        // Her sheet packs a repeated frame once, so two of its frames may share one cell exactly; never part of one.
+        const same = atlas.key === sharesCells && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
         if (!same && a.x < b.x + b.w && b.x < a.x + a.w) errors.push(`${atlas.key}: ${a.name} overlaps ${b.name}`);
       }
     }

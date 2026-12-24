@@ -1,10 +1,9 @@
 // Her rig (2.0.8): the female skeleton and renderer her cut of every armor is drawn on. His poses with narrower shoulders
 // and slimmer limbs; her hands and feet stay where his are, so weapons, shields and every pose are shared.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
-import { DIMS, FRAME, SLOT_ORDER, clearBorder, lerp, limbShapes, skeleton } from './rig.mjs';
+import { BODY_SLOTS, DIMS, FRAME, SLOT_ORDER, clearBorder, lerp, limbShapes, skeleton } from './rig.mjs';
 
 export const SLIM = { legW: [4.5, 3.4, 2.9], armW: [3.0, 2.7, 2.5], hand: 1.7 };
-const BODY_SLOTS = new Set(['farLeg', 'nearLeg', 'farArm', 'torso', 'head', 'nearArm']);
 
 /** Run `fn` with her limb widths in the rig's shared DIMS, which painters and limbShapes read. */
 function slimmed(fn) {

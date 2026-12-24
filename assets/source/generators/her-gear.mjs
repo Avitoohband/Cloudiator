@@ -5,16 +5,15 @@
 // her body (actors.ts `layersFor`), so her body, clothes, armor, hair and the piece itself all cover it: it shows only where
 // her figure would leave open ground beside the piece. No gear colour is involved, so every dye of the piece keeps working,
 // and his frames are untouched.
-import { Mask, PixelCanvas } from '../tools/canvas.mjs';
+import { PixelCanvas } from '../tools/canvas.mjs';
 import { PALETTE, hexToRgba } from '../tools/palette.mjs';
 import { GEAR, GEAR_PAINTERS } from './gear.mjs';
 import { PAINTERS } from './gladiator.mjs';
 import { herMasks, renderHer } from './her-rig.mjs';
 import { GLADIATOR_ACTIONS } from './poses.mjs';
-import { FRAME, SLOT_ORDER, bodyShapes, clearBorder, renderLayers, skeleton } from './rig.mjs';
+import { FRAME, clearBorder, renderLayers } from './rig.mjs';
 import { WEAPON_SKINS, WEAPON_SKIN_PAINTERS } from './weapon-skins.mjs';
 
-const BODY_SLOTS = new Set(['farLeg', 'nearLeg', 'farArm', 'torso', 'head', 'nearArm']);
 const VIEW_DIR = { front: 'se', back: 'ne' };
 const INK = hexToRgba(PALETTE.outline);
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -35,26 +34,6 @@ export const HER_FILL_BACKING = Object.fromEntries([
   ...['body', 'cloth', 'accent', 'armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest'].map(id => [id, PAINTERS[id]]),
   ...Object.values(GEAR.templates).filter(t => ['head', 'body', 'feet'].includes(t.slot)).map(t => [t.layer, GEAR_PAINTERS[t.layer]]),
 ]);
-
-/** His piece on his skeleton, painted exactly as his frame is, but cut by her body parts in front instead of his. */
-function hisPieceHerCut(pose, view, painter, shapes) {
-  const S = skeleton(pose, view), order = SLOT_ORDER[view];
-  const parts = [];
-  painter({ ...S, shapes: bodyShapes(S), part: (slot, draw) => parts.push({ slot, draw }) });
-  parts.sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot));
-  const out = new PixelCanvas(FRAME, FRAME);
-  for (const { slot, draw } of parts) {
-    if (!order.includes(slot)) throw new Error(`Unknown slot ${slot}`);
-    const temp = new PixelCanvas(FRAME, FRAME);
-    draw(temp);
-    const occluder = new Mask(FRAME, FRAME);
-    for (const front of order.slice(order.indexOf(slot) + 1)) if (BODY_SLOTS.has(front)) occluder.union(shapes[front].dilate());
-    temp.erase(occluder);
-    out.blit(temp, 0, 0);
-  }
-  clearBorder(out);
-  return out;
-}
 
 const alpha = canvas => {
   const m = new Uint8Array(FRAME * FRAME);
@@ -95,12 +74,13 @@ export function renderHerFills(gear = HER_FILL_GEAR, backing = HER_FILL_BACKING,
     for (const view of def.views) {
       const anchor = def.anchor ? { anchorX: def.anchor.x, anchorY: def.anchor.y } : {};
       def.frames.forEach((pose, i) => {
-        const shapes = herMasks(pose, view), body = renderHer(pose, view, herBody, true);
+        const body = renderHer(pose, view, herBody, true);
         const behind = new Uint8Array(FRAME * FRAME);
         for (const canvas of Object.values(renderLayers(pose, view, backing))) alpha(canvas).forEach((v, q) => { if (v) behind[q] = 1; });
-        const his = renderLayers(pose, view, gear);
-        for (const [id, painter] of Object.entries(gear)) {
-          const canvas = herFill(his[id], hisPieceHerCut(pose, view, painter, shapes), body, behind);
+        // His pieces as his frames draw them, and the same pieces cut by her body parts in front instead of his.
+        const his = renderLayers(pose, view, gear), cut = renderLayers(pose, view, gear, { occluderShapes: herMasks(pose, view) });
+        for (const id of Object.keys(gear)) {
+          const canvas = herFill(his[id], cut[id], body, behind);
           frames.push({ name: `${herFillId(id)}/${action}/${VIEW_DIR[view]}/${i}`, canvas, ...anchor });
         }
       });

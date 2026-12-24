@@ -210,10 +210,16 @@ describe('his weapons, shields and bows over her body', () => {
     expect([shared.frames.f3.x, shared.frames.f3.y]).toEqual([0, 4]);
     const two = pack(frames.slice(0, 3), { columns: 2, dedupe: true });
     expect([two.sheet.width, two.sheet.height]).toEqual([8, 4]);
-    // The manifest contract lets two frames share a cell exactly, and still refuses any other overlap.
+    // The manifest contract lets two frames of her sheet share a cell exactly, and refuses any other overlap, and a shared cell
+    // in any other sheet.
     const rect = (x: number) => ({ x, y: 0, w: 64, h: 64, anchorX: 32, anchorY: 58 });
-    const atlas = { key: 't', image: 't.png', data: 't.json', width: 160, height: 64, kind: 'actor', frames: { a: rect(0), b: rect(0), c: rect(80), d: rect(32) } };
-    expect(validateFrameBounds({ ...manifest, atlases: { t: atlas } } as unknown as AssetManifest)).toEqual(['t: a overlaps d', 't: b overlaps d', 't: d overlaps c']);
+    const atlas = (key: string) => ({ key, image: `${key}.png`, data: `${key}.json`, width: 160, height: 64, kind: 'actor',
+      frames: { a: rect(0), b: rect(0), c: rect(80), d: rect(32) } });
+    const hers = G.her.atlas;
+    expect(validateFrameBounds({ ...manifest, atlases: { [hers]: atlas(hers), [G.atlas]: atlas(G.atlas) } } as unknown as AssetManifest)).toEqual([
+      `${hers}: a overlaps d`, `${hers}: b overlaps d`, `${hers}: d overlaps c`,
+      `${G.atlas}: a overlaps b`, `${G.atlas}: a overlaps d`, `${G.atlas}: b overlaps d`, `${G.atlas}: d overlaps c`,
+    ]);
   });
 
   it('nothing new shows where she carries no gear', () => {

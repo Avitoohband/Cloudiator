@@ -37,6 +37,17 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
+## 2.0.8 — Armor made for her (in progress, not yet released)
+
+### Built
+
+- A female gladiator now wears her own cut of every armor: an open face, her hair out behind a half helmet or hood, a waist, a skirt and slimmer boots. It is the same item, with the same stats and price.
+- Her armor shows wherever your gladiator appears: camp, Arena, trips, replays, portraits, cards and previews. Dyes work on it, and weapons, shields and bows fit her.
+- The camp's well, benches, log seats, table, campfire, torches, weight rack, weapon rack and barrels are redrawn in the Meadow style.
+- Menus now have sounds for buttons, tabs, choices, switches, opening and closing, confirm, cancel and the plus and minus buttons. They follow your Sound effects setting.
+- Fix: after a dungeon win the live view no longer says Preparing the dungeon again, The Deep shows no empty Result card, Back in camp stays on one line, and a trip's status no longer flickers.
+- Fix: a pet walks beside its owner to the gate, and pressing Wear or Try it on among your pets keeps the menu still.
+
 ## 2.0.7 — Your pets, and something with a red tail (2026-12-24)
 
 - Name your pet and write up to three lines it says, in My gladiator › Cosmetics › Pets. Renaming is free, and each pet keeps its own name, lines and coat.

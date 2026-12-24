@@ -8,6 +8,10 @@ screen, and which video already showed it. Updated 2026-11-01: patch 1.5 is live
 
 The last video, `messages-look-and-beds-update` (2026-10-29), covered patch 1.3. Since then:
 
+**Built, not yet released: 2.0.8** (armor made for her)
+
+- 2.0.8 · Her own cut of every armor for a female gladiator; the last old camp pieces in the Meadow style; a sound for each kind of menu control; fixes to trip views and pets. Rows are in the tables below.
+
 **Live 2026-12-24: 2.0.7** (your pets, and something with a red tail)
 
 - 2.0.7 · The Pets page (a pet's name, three lines, When you leave camp, coats, Try it on); every animal in camp is a player's pet, with a bubble, Pet and Report; pets on expeditions, in The Deep and in dungeons, live and in replays; the winged cat, the tabby cat, the owl and 30 coats in the Supporter shop; something with a red tail near the camp. Rows are in the tables below.
@@ -130,6 +134,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Pets in camp | Every animal in camp is a player's pet: the camp's own cats, dogs, rabbits and birds left. Hover a pet (tap it on a phone) for a bubble with its name, whose pet it is and its next line. Pet gives hearts and a reaction (only on your screen). On somebody else's pet, Report asks once, then sends its words to the crew. A pet whose owner is in camp stays by its owner. | 2.0.7 | Live | Fixture camp: Talia's winged cat Mochi or Dara's tabby cat → hover or tap, then Pet | 2.0.7 film |
 | A pet that stays in camp | With Stays in camp, a pet whose owner is out wanders slowly between the campfire and the tents, and can still be read and petted. Reduced motion keeps it still. | 2.0.7 | Live | Fixture camp: Dara's tabby cat while Dara is away | 2.0.7 film |
 | Something with a red tail | Something with a red tail hides near the camp. Only this hint goes in Game Info and the patch notes. | 2.0.7 | Live | Ask Avi before filming it; never say where it hides or what it gives | 2.0.7 film |
+| Camp pieces in the Meadow style | The well, benches, log seats, table, campfire, torches, weight rack, weapon rack and barrels are redrawn to match the Meadow camp. The schedule cards and trip maps keep the older drawings. | 2.0.8 | Built | Fixture camp, zoomed in: the well, the training yard and the campfire | — |
 
 ### Your gladiator: creation, looks, class, attributes and build
 
@@ -163,6 +168,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Quicker buttons | The stamina notice has Drink a stamina potion, Attributes and stats always has Plan a build, and Save Prince Tavin has Read the story again. | 2.0.3 | Live | The stamina notice; My gladiator › Attributes and stats; Save Prince Tavin | 2.0.3 update |
 | Upgrade marks on gear | An upgraded piece shows +1, +2 or +3 on its tile in My gladiator and on the Marketplace Sell page, as in the Inventory. | 2.0.6 | Live | My gladiator › Worn equipment with an upgraded sword | 2.0.6 film |
 | The Pets page | My gladiator › Cosmetics › Pets: the pet moving on a patch of grass, its name (3 to 20 letters, numbers, spaces, - or _) and up to three lines of 60 characters with counters, When you leave camp (Comes along or Stays in camp), its coats with a $ on the ones in the shop, and one Save. All pets lists the six, with Wear or Try it on. Renaming is free; each pet keeps its own words and coat. | 2.0.7 | Live | Live (dev) mode with a test player who owns a pet (the browser spec's live transport) → My gladiator › Cosmetics › Pets | 2.0.7 film |
+| Armor made for her | A female gladiator wears her own cut of every armor: an open face, her own hair out behind a half helmet or hood (none when bald), a waist, a flared or pleated skirt and slimmer boots. Same item, stats and price; dyes, weapon skins and season looks work, and item pictures in the bag stay as they were. It shows everywhere a gladiator is drawn. | 2.0.8 | Built | Fixture camp: the two women in armor training in the yard; or a female gladiator in Plan a build and the looks previews | — |
 
 ### Schedule and stamina
 
@@ -374,6 +380,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Watch any tournament | Open any league's tournament and watch its bouts, even when your gladiator is not in it. It opens on your own league, marked "(yours)". | 1.9 | Built | Live (dev) mode with a test player, not the fixture camp (the fixture preview has no league buttons): Tournaments → the League buttons above the bracket, your own marked "(yours)" → pick another league | — |
 | Replay keys | Space or K plays and pauses, the arrows skip 5 s, N and P change bout, F the speed, R restarts. | 1.5 | Live | Open a replay and use its keys | — |
 | Phone menus: half or full screen | Settings › Menu › Menus open on a phone. The choice and the size S, M or L stay after you close a menu. | 2.0.6 | Live | Phone: Settings › Menu › Menus open | 2.0.6 film |
+| Menu sounds | Each kind of menu control has its own sound: buttons, tabs, radio choices, switches, opening and closing, confirm, cancel and the plus and minus steppers. They follow Settings › Sound › Sound effects, and sound starts off. | 2.0.8 | Built | Sound on → open a menu, change tabs, flip a switch in Settings, close it | — |
 | Text size everywhere | Messages and Game Info follow the size S, M or L you pick. | 2.0.6 | Live | Settings › Menu → L, then Messages and Game Info | 2.0.6 film |
 
 ### Under the hood

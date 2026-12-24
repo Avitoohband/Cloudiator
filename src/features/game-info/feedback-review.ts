@@ -8,7 +8,7 @@
 // client does not know (a newer server's) reads as none, so the item still shows.
 import type { FeedbackAnsweredVia, FeedbackDetails, FeedbackStatus, OwnerFeedbackItem } from '@contracts/reads';
 import { isFeedbackCategory, validFeedbackDetails } from '@domain/feedback';
-import { getBrowserClient } from '../../lib/api/client';
+import { invokeGameInfo } from './invoke';
 
 export type FeedbackFilter = 'new' | 'answered' | 'all';
 /** S-03 (2.0): `rate-limited` (HTTP 429) when the account's shared command budget (60 a rolling minute with game-command) is spent. */
@@ -19,24 +19,6 @@ const STATUSES: readonly string[] = ['new', 'read', 'answered'] satisfies Feedba
 const ANSWERED_VIA: readonly string[] = ['owner', 'claude-approved'] satisfies FeedbackAnsweredVia[];
 const whole = (value: unknown, min = 0): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** One posted action: its JSON answer on success, or the refusal its status names. */
-async function invoke(body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | Refusal> {
-  const unavailable: Refusal = { ok: false, code: 'unavailable' };
-  try {
-    const client = getBrowserClient();
-    if (!client) return unavailable;
-    const { data, error } = await client.functions.invoke('game-info', { body });
-    if (error) {
-      const response = 'context' in error ? error.context : null;
-      if (!(response instanceof Response)) return unavailable;
-      const code: ReviewCode = response.status === 403 ? 'forbidden' : response.status === 400 ? 'invalid' : response.status === 404 ? 'not-found'
-        : response.status === 409 ? 'conflict' : response.status === 429 ? 'rate-limited' : 'unavailable';
-      return { ok: false, code };
-    }
-    return record(data) && data.ok === true ? { ok: true, data } : unavailable;
-  } catch { return unavailable; }
-}
 
 /** One item of the list, or null when any part of it is malformed. */
 export function feedbackItemOf(value: unknown): OwnerFeedbackItem | null {
@@ -56,7 +38,7 @@ export function feedbackItemOf(value: unknown): OwnerFeedbackItem | null {
 
 /** The feedback with that status (or all), newest first, and how many are new in all. */
 export async function listFeedback(filter: FeedbackFilter): Promise<{ ok: true; items: OwnerFeedbackItem[]; newCount: number } | Refusal> {
-  const answer = await invoke({ tab: 'feedback', action: 'list', filter });
+  const answer = await invokeGameInfo({ tab: 'feedback', action: 'list', filter });
   if (!answer.ok) return answer;
   const { items, newCount } = answer.data;
   if (!Array.isArray(items) || !whole(newCount)) return { ok: false, code: 'unavailable' };
@@ -65,7 +47,7 @@ export async function listFeedback(filter: FeedbackFilter): Promise<{ ok: true; 
 
 /** New becomes Read (Read and Answered stay). */
 export async function markFeedbackRead(id: number): Promise<{ ok: true } | Refusal> {
-  const answer = await invoke({ tab: 'feedback', action: 'mark-read', id });
+  const answer = await invokeGameInfo({ tab: 'feedback', action: 'mark-read', id });
   return answer.ok ? { ok: true } : answer;
 }
 
@@ -75,6 +57,6 @@ export async function markFeedbackRead(id: number): Promise<{ ok: true } | Refus
  * `conflict` if the item no longer holds that suggestion: Claude replaced it, or it was answered).
  */
 export async function answerFeedback(id: number, text: string, suggestion?: { suggestedAtMs: number }): Promise<{ ok: true } | Refusal> {
-  const answer = await invoke({ tab: 'feedback', action: 'answer', id, text, ...(suggestion ? { fromSuggestion: true, suggestedAtMs: suggestion.suggestedAtMs } : {}) });
+  const answer = await invokeGameInfo({ tab: 'feedback', action: 'answer', id, text, ...(suggestion ? { fromSuggestion: true, suggestedAtMs: suggestion.suggestedAtMs } : {}) });
   return answer.ok ? { ok: true } : answer;
 }

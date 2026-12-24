@@ -1,4 +1,5 @@
 import { getBrowserClient } from '../../lib/api/client';
+import { invokeGameInfo } from './invoke';
 
 export type GameInfoTab = 'wiki' | 'future';
 export type GameInfoEntry = { id: string; title: string; body: string; patch?: string; video?: string; videoLength?: string };
@@ -88,20 +89,10 @@ export async function loadDraftGameInfo(): Promise<GameInfoPages> {
 
 export async function editGameInfo(command: Command): Promise<EditResult> {
   const unavailable = { ok: false, code: 'unavailable' } as const;
+  const answer = await invokeGameInfo(command);
+  if (!answer.ok) return { ok: false, code: answer.code === 'not-found' ? 'unavailable' : answer.code };
   try {
-    const client = getBrowserClient();
-    if (!client) return unavailable;
-    const { data, error } = await client.functions.invoke('game-info', { body: command });
-    if (error) {
-      const response = 'context' in error ? error.context : null;
-      if (!(response instanceof Response)) return unavailable;
-      if (response.status === 403) return { ok: false, code: 'forbidden' };
-      if (response.status === 409) return { ok: false, code: 'conflict' };
-      if (response.status === 400) return { ok: false, code: 'invalid' };
-      if (response.status === 429) return { ok: false, code: 'rate-limited' };
-      return unavailable;
-    }
-    const page = data?.ok === true ? parseGameInfo(data, command.tab) : null;
+    const page = parseGameInfo(answer.data, command.tab);
     return page ? { ok: true, ...page } : unavailable;
   } catch { return unavailable; }
 }

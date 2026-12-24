@@ -24,7 +24,7 @@ describe('listReportedPets', () => {
     const owl = pet({ gladiatorId: '66666666-6666-4666-8666-666666666666', pet: 'owl', name: null, lines: [], reports: 1 });
     invoke.answer = ok({ ok: true, pets: [{ ...pet(), audit: 'x' }, owl], extra: 1 });
     expect(await listReportedPets()).toEqual({ ok: true, pets: [pet(), owl] });
-    expect(invoke.calls).toEqual([['game-info', { body: { tab: 'pets', action: 'list' } }]]);
+    expect(invoke.calls).toEqual([['game-info', { body: { tab: 'pets', action: 'list' }, timeout: 20_000 }]]);
     invoke.answer = ok({ ok: true, pets: [] });
     expect(await listReportedPets()).toEqual({ ok: true, pets: [] });
   });
@@ -59,8 +59,8 @@ describe('clearPetWords and keepPetWords', () => {
     invoke.answer = ok({ ok: true, outcome: 'kept', reports: 1 });
     expect(await keepPetWords(pet({ pet: 'owl' }))).toEqual({ ok: true, reports: 1 });
     const { gladiatorId, version } = pet();
-    expect(invoke.calls).toEqual([['game-info', { body: { tab: 'pets', action: 'clear', gladiatorId, pet: 'winged-cat', version } }],
-      ['game-info', { body: { tab: 'pets', action: 'keep', gladiatorId, pet: 'owl', version } }]]);
+    expect(invoke.calls).toEqual([['game-info', { body: { tab: 'pets', action: 'clear', gladiatorId, pet: 'winged-cat', version }, timeout: 20_000 }],
+      ['game-info', { body: { tab: 'pets', action: 'keep', gladiatorId, pet: 'owl', version }, timeout: 20_000 }]]);
   });
 
   it('are unavailable for another action\'s answer, and pass a conflict on', async () => {

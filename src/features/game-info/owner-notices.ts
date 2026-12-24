@@ -1,12 +1,12 @@
 // Patch 2.0.3 (SQL66, M58, idea 145): a Game Info editor's bug and fix notices through the `game-info` Edge function. List (the live
 // notices newest first, the 10 most recently ended and how many were posted this UTC day), post (a "Known bug" or "Fixed" line for 1 to 48
-// hours) and end (a live one, at once). A refusal is its code, named by the HTTP status as in owner-codes.ts, and for a field or a cap
+// hours) and end (a live one, at once). A refusal is its code, named by the HTTP status (invoke.ts), and for a field or a cap
 // its reason, read from the answer's JSON body. Answers are read defensively: unknown keys are dropped, a malformed notice is left out
 // and a malformed list is refused.
 import { NOTICES_REFUSAL_REASONS, noticeOf, type NoticeKind, type NoticesRefusalReason, type OwnerNotice } from '@contracts/owner-notices';
-import { getBrowserClient } from '../../lib/api/client';
 import type { ClockMode } from '../../lib/clock-setting';
 import { dayText, timeOfDay } from '../../lib/time-format';
+import { invokeGameInfo } from './invoke';
 
 export type NoticesCode = 'forbidden' | 'invalid' | 'rate-limited' | 'not-found' | 'conflict' | 'unavailable';
 export type NoticesRefusal = { ok: false; code: NoticesCode; reason?: NoticesRefusalReason };
@@ -16,26 +16,9 @@ export type NoticesList = { live: OwnerNotice[]; ended: OwnerNotice[]; postedTod
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const unavailable: NoticesRefusal = { ok: false, code: 'unavailable' };
-const STATUS_CODES: Readonly<Record<number, NoticesCode>> = { 400: 'invalid', 403: 'forbidden', 404: 'not-found', 409: 'conflict', 429: 'rate-limited' };
 
-/** One posted notices action: its JSON answer on success, or the refusal its status (and body's reason) names. */
-async function invoke(body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | NoticesRefusal> {
-  try {
-    const client = getBrowserClient();
-    if (!client) return unavailable;
-    const { data, error } = await client.functions.invoke('game-info', { body: { tab: 'notices', ...body } });
-    if (error) {
-      const response = 'context' in error ? error.context : null;
-      if (!(response instanceof Response)) return unavailable;
-      const code = STATUS_CODES[response.status] ?? 'unavailable';
-      const answer: unknown = await response.json().catch(() => null);
-      const reason = record(answer) && typeof answer.reason === 'string' && (NOTICES_REFUSAL_REASONS as readonly string[]).includes(answer.reason)
-        ? answer.reason as NoticesRefusalReason : null;
-      return reason && code !== 'unavailable' ? { ok: false, code, reason } : { ok: false, code };
-    }
-    return record(data) && data.ok === true ? { ok: true, data } : unavailable;
-  } catch { return unavailable; }
-}
+/** One posted notices action. */
+const invoke = (body: Record<string, unknown>) => invokeGameInfo({ tab: 'notices', ...body }, { reasons: NOTICES_REFUSAL_REASONS });
 
 /** The list answer with its well-formed notices, or null when its shape is wrong. */
 export function noticesListOf(value: unknown): NoticesList | null {

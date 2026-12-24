@@ -1,13 +1,13 @@
 // Patch 2.0.3 (the owner Codes tab, M54): a Game Info editor's codes through the `game-info` Edge function. List (the items a code can
 // hold, the 50 newest codes and how many the tab made today), make (the code text comes back once, only in this answer) and cancel (an
-// active code). A refusal is its code, named by the HTTP status as in feedback-review.ts, and for a field or the day's cap its reason,
+// active code). A refusal is its code, named by the HTTP status (invoke.ts), and for a field or the day's cap its reason,
 // read from the answer's JSON body. Answers are read defensively: unknown keys are dropped, a malformed entry is left out and a
 // malformed list is refused. The code text is returned to the caller and never stored or logged here.
 import { isSeasonPassSku, isSku, skuName } from '@contracts/payments';
 import { isShopPetSku } from '@domain/pets';
 import { CODES_REFUSAL_REASONS, type CodesRefusalReason, type OwnerCode, type OwnerCodeItem } from '@contracts/owner-codes';
-import { getBrowserClient } from '../../lib/api/client';
 import { isSeasonReward, SEASON_REWARDS } from '../../lib/api/season-pass';
+import { invokeGameInfo } from './invoke';
 
 export type CodesCode = 'forbidden' | 'invalid' | 'rate-limited' | 'not-found' | 'conflict' | 'unavailable';
 export type CodesRefusal = { ok: false; code: CodesCode; reason?: CodesRefusalReason };
@@ -21,26 +21,9 @@ const CODE = /^[A-Z0-9][A-Z0-9-]{2,38}[A-Z0-9]$/;
 const whole = (value: unknown, min = 0): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const unavailable: CodesRefusal = { ok: false, code: 'unavailable' };
-const STATUS_CODES: Readonly<Record<number, CodesCode>> = { 400: 'invalid', 403: 'forbidden', 404: 'not-found', 409: 'conflict', 429: 'rate-limited' };
 
-/** One posted codes action: its JSON answer on success, or the refusal its status (and body's reason) names. */
-async function invoke(body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | CodesRefusal> {
-  try {
-    const client = getBrowserClient();
-    if (!client) return unavailable;
-    const { data, error } = await client.functions.invoke('game-info', { body: { tab: 'codes', ...body } });
-    if (error) {
-      const response = 'context' in error ? error.context : null;
-      if (!(response instanceof Response)) return unavailable;
-      const code = STATUS_CODES[response.status] ?? 'unavailable';
-      const answer: unknown = await response.json().catch(() => null);
-      const reason = record(answer) && typeof answer.reason === 'string' && (CODES_REFUSAL_REASONS as readonly string[]).includes(answer.reason)
-        ? answer.reason as CodesRefusalReason : null;
-      return reason && code !== 'unavailable' ? { ok: false, code, reason } : { ok: false, code };
-    }
-    return record(data) && data.ok === true ? { ok: true, data } : unavailable;
-  } catch { return unavailable; }
-}
+/** One posted codes action. */
+const invoke = (body: Record<string, unknown>) => invokeGameInfo({ tab: 'codes', ...body }, { reasons: CODES_REFUSAL_REASONS });
 
 /** One item a code can hold, with exactly its four keys, or null when malformed. */
 export function codeItemOf(value: unknown): OwnerCodeItem | null {

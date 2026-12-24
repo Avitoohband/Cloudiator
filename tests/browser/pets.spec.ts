@@ -578,16 +578,23 @@ test.describe('Camp › every animal is somebody\'s pet', () => {
   });
 
   // 2.0.7 final review (issue 8): a line of 60 code points may be one letter with 59 combining marks stacked into a tower. Each text box
-  // of the bubble clips what reaches beyond it (a little room above and below kept, so niqqud and other marks show whole); the server rule
-  // against such stacks comes in a later patch. Its letters are painted a colour the camp never has, and none of it may show outside.
+  // of the bubble clips what reaches beyond it (a little room above and below kept, so niqqud and other marks show whole). Since 2.0.8
+  // the line rule refuses four or more marks in a row (`petLineOf`), so that line is never drawn; the tallest one allowed (three marks a
+  // letter) is painted a colour the camp never has, and none of it may show outside.
   test('a line of one letter and 59 stacked marks stays inside its bubble; a line with niqqud shows whole', async ({ page, context }, info) => {
     const phone = info.project.name === 'mobile';
     const stacked = 'a' + '\u0301\u0300\u0302\u0303\u0308\u030A\u030B\u030C\u0306\u0307'.repeat(6).slice(0, 59);
     const niqqud = 'שָׁלוֹם לְכֻלָּם, אֲנִי הַיַּנְשׁוּף';
     expect([...stacked]).toHaveLength(60);
-    const at = await petCamp(page, context, { words: { [NOOR]: { name: 'Hoot', lines: [stacked, niqqud], coat: null } } }).then(() => openPetBubble(page, NOOR, phone));
+    expect(petLineOf(stacked)).toBeNull();
+    // Fifteen letters with three marks each: the most code points (60) and marks in a row (3) a line may have.
+    const tallest = 'a\u0301\u0302\u030A'.repeat(15);
+    expect(petLineOf(tallest)).toBe(tallest);
+    const at = await petCamp(page, context, { words: { [NOOR]: { name: 'Hoot', lines: [stacked, tallest, niqqud], coat: null } } }).then(() => openPetBubble(page, NOOR, phone));
     const line = page.getByTestId('pet-bubble-line');
-    await expect(line).toHaveText(stacked);
+    // The stacked line is left out: the bubble opens on the next one, of two.
+    await expect(line).toHaveText(tallest);
+    await expect(petBubble(page).locator('[data-dot]')).toHaveCount(2);
     await expectBubbleInside(page);
     await line.evaluate(el => { (el as HTMLElement).style.color = '#ff00ff'; });
     await frames(page);
@@ -615,11 +622,11 @@ test.describe('Camp › every animal is somebody\'s pet', () => {
       }, [shot, box] as const);
     };
     const seen = await spilled();
-    await captureTaskShot(page, phone ? 'item8-stacked-marks-painted-360.png' : 'item8-stacked-marks-painted-desktop.png');
+    await captureTaskShot(page, phone ? 'item8-tallest-marks-painted-360.png' : 'item8-tallest-marks-painted-desktop.png');
     expect(seen.inside).toBeGreaterThan(0);
     expect(seen.outside).toBe(0);
     await line.evaluate(el => { (el as HTMLElement).style.color = ''; });
-    await captureTaskShot(page, phone ? 'item8-stacked-marks-360.png' : 'item8-stacked-marks-desktop.png');
+    await captureTaskShot(page, phone ? 'item8-tallest-marks-360.png' : 'item8-tallest-marks-desktop.png');
     // The next line: Hebrew with niqqud, in its own direction, whole and wrapped inside the bubble.
     if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
     await expect(line).toHaveText(niqqud);

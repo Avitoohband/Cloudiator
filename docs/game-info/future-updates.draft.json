@@ -61,10 +61,22 @@
       "title": "A town of homes, and marriages"
     },
     {
+      "id": "menu-click-sounds",
+      "body": "Every button you press in the menus will make a sound.",
+      "patch": "2.0.9",
+      "title": "A sound on every click"
+    },
+    {
       "id": "more-game-sounds",
       "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music.",
       "patch": "2.1",
       "title": "More sounds in the game"
+    },
+    {
+      "id": "bigger-camp-map",
+      "body": "Scroll past the edges of the camp to reach more places, like the dungeon entrance and the expedition roads. A small map in the corner will show where you are.",
+      "patch": "2.1",
+      "title": "A bigger world and a minimap"
     },
     {
       "id": "friend-search",

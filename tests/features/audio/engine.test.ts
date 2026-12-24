@@ -207,6 +207,47 @@ describe('audio engine', () => {
     expect(sources.filter(voice => !voice.loop)).toHaveLength(0);
   });
 
+  /** An engine with a menu sound, a game cue and a hit decoded, ready to play. */
+  async function loadedEngine() {
+    const audio = fakeAudio();
+    const engine = createAudioEngine(audio.context, SOUND_MANIFEST, audio.request);
+    engine.sync({ ...mix, musicMuted: true }, 'camp', true);
+    for (const id of ['reward', 'hit'] as const) engine.preload(id);
+    await flushLoads();
+    return { ...audio, engine };
+  }
+
+  it('a game cue cuts a menu sound that is still sounding', async () => {
+    const { engine, rawContext, sources, gains } = await loadedEngine();
+    engine.play('ui-open');
+    rawContext.currentTime = 0.03;
+    engine.play('reward');
+    expect(sources).toHaveLength(2);
+    const [menu, reward] = sources;
+    // A very short fade, then the stop, so it does not click.
+    expect(gains[2].gain.setTargetAtTime).toHaveBeenCalledWith(0, 0.03, expect.any(Number));
+    expect(menu.stop).toHaveBeenCalledTimes(1);
+    expect((menu.stop.mock.calls[0] as unknown[])[0]).toBeCloseTo(0.04, 5);
+    expect(reward.start).toHaveBeenCalledTimes(1);
+    expect(reward.stop).not.toHaveBeenCalled();
+    // Cut once: a second cue finds nothing left to cut, and a menu sound never cuts a cue.
+    engine.play('hit');
+    rawContext.currentTime = 0.2;
+    engine.play('ui-click');
+    expect(menu.stop).toHaveBeenCalledTimes(1);
+    expect(reward.stop).not.toHaveBeenCalled();
+  });
+
+  it('a game cue after the menu sound ended cuts nothing', async () => {
+    const { engine, rawContext, sources } = await loadedEngine();
+    engine.play('ui-open');
+    sources[0].onended?.();
+    rawContext.currentTime = 0.4;
+    engine.play('reward');
+    expect(sources[0].stop).not.toHaveBeenCalled();
+    expect(sources[1].start).toHaveBeenCalledTimes(1);
+  });
+
   it('fast menu sounds are spaced like the click', async () => {
     const { context, rawContext, request, sources } = fakeAudio();
     const engine = createAudioEngine(context, SOUND_MANIFEST, request);

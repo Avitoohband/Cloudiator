@@ -6,6 +6,9 @@ const FADE_SECONDS = 0.12;
 const MAX_EFFECT_VOICES = 4;
 /** The least time between two menu sounds: every `ui-*` cue shares one timer, so fast presses of different controls never pile up. */
 const CLICK_INTERVAL_SECONDS = 0.08;
+/** A menu sound a game cue cuts fades this fast (the time constant, then the stop), so it does not click. */
+const CUT_TIME_CONSTANT = 0.003;
+const CUT_SECONDS = 0.01;
 
 type MusicLoad = { id: MusicId; controller: AbortController };
 type MusicVoice = { id: MusicId; source: AudioBufferSourceNode; gain: GainNode; fading: boolean };
@@ -32,6 +35,8 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
   /** Cues to have ready before their first play (a rare cue such as a friend request would otherwise drop its only play). */
   const warm = new Set<EffectId>();
   const voices = new Set<AudioBufferSourceNode>();
+  /** The menu sounds still sounding, each through a gain of its own so a game cue can cut it. */
+  const menuVoices = new Map<AudioBufferSourceNode, GainNode>();
   /** The menu sounds: fetched and decoded once, as soon as effects are on, so the first press of each kind is heard. */
   const menuSounds = new Set((Object.keys(manifest) as SoundId[]).filter((id): id is EffectId => id.startsWith('ui-')));
 
@@ -148,6 +153,17 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
       voice.stop();
     }
     voices.clear();
+    menuVoices.clear();
+  }
+
+  /** The game cue wins: a press that also brings a reward or a level (its menu just opened) is not two sounds at once. */
+  function cutMenuVoices() {
+    for (const [source, gain] of menuVoices) {
+      gain.gain.setTargetAtTime(0, context.currentTime, CUT_TIME_CONSTANT);
+      source.stop(context.currentTime + CUT_SECONDS);
+      voices.delete(source);
+    }
+    menuVoices.clear();
   }
 
   return {
@@ -185,20 +201,30 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
         loadEffect(id);
         return;
       }
-      if (voices.size >= MAX_EFFECT_VOICES) return;
       const menu = id.startsWith('ui-');
+      if (!menu) cutMenuVoices();
+      if (voices.size >= MAX_EFFECT_VOICES) return;
       if (menu && context.currentTime - lastMenuSound < CLICK_INTERVAL_SECONDS) return;
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.connect(effectsBus);
+      const own = menu ? context.createGain() : null;
+      if (own) {
+        source.connect(own);
+        own.connect(effectsBus);
+      } else source.connect(effectsBus);
       source.onended = () => {
         voices.delete(source);
+        menuVoices.delete(source);
         source.disconnect();
+        own?.disconnect();
       };
       try {
         source.start();
         voices.add(source);
-        if (menu) lastMenuSound = context.currentTime;
+        if (own) {
+          menuVoices.set(source, own);
+          lastMenuSound = context.currentTime;
+        }
       } catch {
         source.disconnect();
         failed.add(id);

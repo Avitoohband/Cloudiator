@@ -3,6 +3,7 @@
     {
       "id": "crossovers",
       "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, starts soon and runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
+      "patch": "2.1",
       "title": "Limited-time skins and titles"
     },
     {
@@ -31,19 +32,21 @@
     },
     {
       "id": "prize-draws",
-      "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. You earn your chance by playing; no purchase is needed. Details come later.",
+      "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. We will announce each draw in the game and in our WhatsApp group. Press Join the draw in the game to enter; it is free, one entry per player, and no purchase is needed. Winners are announced in the game and the group, and their prize codes arrive in Messages, ready for Redeem a code.",
       "patch": "2.1",
       "title": "Prize draws for pets and skins"
     },
     {
       "id": "more-ludus-nimbus-bots",
       "body": "New Ludus Nimbus gladiators at higher levels will join parties and Arena nights for the level 15 to 30 dungeons, The Deep and raids.",
+      "patch": "2.1",
       "title": "More Ludus Nimbus gladiators"
     },
     {
       "id": "feedback-follow-ups",
-      "title": "Follow up on an answered report",
-      "body": "After the team answers your feedback, you will be able to press Escalate and write back, up to 3 times. The team can answer again each time."
+      "body": "After the team answers your feedback, you will be able to press Escalate and write back, up to 3 times. The team can answer again each time.",
+      "patch": "2.0.9",
+      "title": "Follow up on an answered report"
     },
     {
       "id": "more-pets",
@@ -53,12 +56,14 @@
     },
     {
       "id": "town-and-marriage",
-      "body": "Later: a town where you can see every gladiator's home, and gladiators can marry each other. A wedding costs money and brings special titles and looks.",
+      "body": "A town where you can see every gladiator's home, and gladiators can marry each other. A wedding costs money and brings special titles and looks.",
+      "patch": "2.1",
       "title": "A town of homes, and marriages"
     },
     {
       "id": "more-game-sounds",
       "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music.",
+      "patch": "2.1",
       "title": "More sounds in the game"
     },
     {
@@ -70,6 +75,7 @@
     {
       "id": "message-filters",
       "body": "A Player messages filter will show messages between players, and invitations will count once, in Messages.",
+      "patch": "2.0.9",
       "title": "A Player messages filter"
     },
     {
@@ -81,6 +87,7 @@
     {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",
       "body": "Preview Firebird Villa, Frostglass Keep and Wildthorn Cottage inside and out in the Supporter shop. Each style costs $4.99 and comes with every piece, so you can mix roofs, doors, furniture, banners and rugs. Your look carries over from the Lodge to the Trophy room and Great hall. Decorations give no extra trophy spots or combat bonuses.",
+      "patch": "2.0.9",
       "title": "House skins for every upgrade"
     },
     {
@@ -91,8 +98,9 @@
     },
     {
       "id": "plain-weapons-bigger",
-      "title": "Plain weapons you can see",
-      "body": "The plain starter weapons will be drawn bigger, so a gladiator with a plain weapon clearly holds it, in the camp and when you try on a look."
+      "body": "The plain starter weapons will be drawn bigger, so a gladiator with a plain weapon clearly holds it, in the camp and when you try on a look.",
+      "patch": "2.0.9",
+      "title": "Plain weapons you can see"
     },
     {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",
@@ -109,21 +117,19 @@
     {
       "id": "entry-cf1ae480-1413-4936-9c9b-bbd777577de0",
       "body": "Hover an attribute in any menu to see what it does and which stats it changes. Hover a stat to see where every point comes from: each attribute with its calculation, and every other bonus such as gear, upgrades and titles, with the total.",
+      "patch": "2.0.9",
       "title": "Full help on attributes and stats"
-    },
-    {
-      "id": "entry-c817605d-7a71-488c-9acf-be6065eaca08",
-      "body": "We will announce prize draws in the game and in our WhatsApp group. Press Join the draw in the game to enter; it is free, one entry per player. Winners are announced in the game and the group, and their prize codes arrive in Messages, ready for Redeem a code.",
-      "title": "Free draws with prize codes"
     },
     {
       "id": "entry-2f272fdf-0810-465b-95bd-a13df122e4f3",
       "body": "A new skin is coming to the Supporter shop: all black, with dark clothes, a black hoodie and sharp edges.",
+      "patch": "2.1",
       "title": "A new all-black skin"
     },
     {
       "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
       "body": "A History tab in the Marketplace will list your past listings: what sold and for how much, and what was cancelled or expired.",
+      "patch": "2.0.9",
       "title": "Marketplace history"
     },
     {
@@ -135,11 +141,13 @@
     {
       "id": "entry-4765579a-50c8-4449-b1a1-011744ec16fc",
       "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
+      "patch": "2.1",
       "title": "The Cinder Aerie without friends"
     },
     {
       "id": "entry-721694f6-3af7-49ba-842d-3e2748f99224",
       "body": "A new Activities menu shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
+      "patch": "2.0.9",
       "title": "An Activities menu"
     },
     {
@@ -150,24 +158,57 @@
     },
     {
       "id": "rest-at-home",
-      "title": "Resting at home, seen at home",
-      "body": "When your gladiator rests at home, invited guests can see them asleep on the cot while they look at your trophies."
+      "body": "When your gladiator rests at home, invited guests can see them asleep on the cot while they look at your trophies.",
+      "patch": "2.1",
+      "title": "Resting at home, seen at home"
     },
     {
       "id": "emotes",
-      "title": "Emotes: dances and gestures",
-      "body": "Choose a dance or gesture for your gladiator to do after a win: after an Arena or tournament bout, and when a boss falls in a dungeon. Everyone watching the replay sees it. The first set: Pony Ride, Coin Shower, Camp Groove, The Swing, Handstand, Robot and Disco Point, in a new Emotes tab of the Supporter shop. Crowd Bow and Flex are free for everyone. Later, you can dance in camp too."
+      "body": "Choose a dance or gesture for your gladiator to do after a win: after an Arena or tournament bout, and when a boss falls in a dungeon. Everyone watching the replay sees it. The first set: Pony Ride, Coin Shower, Camp Groove, The Swing, Handstand, Robot and Disco Point, in a new Emotes tab of the Supporter shop. Crowd Bow and Flex are free for everyone. Later, you can dance in camp too.",
+      "patch": "2.1",
+      "title": "Emotes: dances and gestures"
     },
     {
       "id": "class-change-and-reset",
-      "title": "Change your class, or reset your points",
-      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too."
+      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
+      "patch": "2.0.9",
+      "title": "Change your class, or reset your points"
     },
     {
       "id": "balance-pass",
       "title": "A balance pass",
       "body": "Heavier gear will need more Endurance to carry. Precision will be worth raising, and the spear and the other two-handed weapons will get a real edge over a sword and shield. We test every change in simulated fights first.",
       "patch": "2.1"
+    },
+    {
+      "id": "role-levels-past-5",
+      "body": "Tank, Summoner, Buffer and Ranger will go past role level 5, with more abilities to unlock as you keep playing your role.",
+      "patch": "2.1",
+      "title": "More PvE role levels"
+    },
+    {
+      "id": "richer-party-adventures",
+      "body": "Playing in a party will have more to it: fights where each role matters, and more reasons to bring a Tank, a Summoner, a Buffer and a Ranger together.",
+      "patch": "2.1",
+      "title": "Richer party adventures"
+    },
+    {
+      "id": "story-after-veyr",
+      "body": "The quest line will continue with new chapters after Veyr and Tavin's rescue.",
+      "patch": "2.1",
+      "title": "The story goes on after Veyr"
+    },
+    {
+      "id": "level-30-dungeons-raids",
+      "body": "More dungeons and raids for level 30 gladiators, with better gear to win and ways to upgrade it.",
+      "patch": "2.1",
+      "title": "New dungeons and raids at level 30"
+    },
+    {
+      "id": "epic-legendary-gear",
+      "body": "Gear above Rare is coming: Epic and Legendary, maybe with a rarity in between, harder to find and stronger than Rare.",
+      "patch": "2.1",
+      "title": "Epic and Legendary gear"
     }
   ]
 }

@@ -110,6 +110,7 @@ Decoded stereo RMS in dBFS (100 ms before, 100 ms centered on, 100 ms after the 
 - `generators/christmas.mjs`: static Christmas tree, ground snow, palisade lights and wreaths.
 - `generators/tiles.mjs`: corner-based 64×32 isometric autotiles. There are 16 masks per environment.
 - `generators/props.mjs`: camp and expedition props, and the 16 arena wall segments.
+- `generators/meadow-props.mjs`: the Meadow camp's bench, log seat, table, campfire, torch, weight and weapon racks, barrel and well (patch 2.0.8). `props.mjs` keeps the older drawings of these for the schedule cards and the trip maps' campfire.
 - `generators/homes.mjs`: 352×192 home cutaways, plinths, trophy sprites and the shared camp doorway. The room atlas is loaded by Home only. Generated spot and actor coordinates keep arrangements stable across upgrades.
 - `generators/maps.mjs`: camp and expedition map assembly, covering zones, stations, walkability, path
   graphs, lights and routes. The camp's manifest carries a separate optional placement table for Christmas and the rear crowd posts (2.0.7: the camp's own animals and their routes left; every animal in camp is a player's pet).

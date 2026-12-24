@@ -1033,10 +1033,10 @@
    "kind": "tiles"
   },
   "camp-props": {
-   "image": "camp/props.adead8803c.png",
+   "image": "camp/props.28b6baa101.png",
    "data": "camp/props.json",
-   "width": 2039,
-   "height": 1470,
+   "width": 2043,
+   "height": 1744,
    "kind": "props"
   },
   "camp-water": {
@@ -20990,6 +20990,7 @@
     "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
+    "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/tools/atlas.mjs",
@@ -21015,6 +21016,7 @@
     "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
+    "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/tools/atlas.mjs",
@@ -21085,6 +21087,7 @@
     "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
+    "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/tiles.mjs",
@@ -21102,9 +21105,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "camp/props.adead8803c.png",
-   "sha256": "adead8803c4366c2187bc7fbff216eeca4c6d2de35105145d51e516edf6b3789",
-   "bytes": 346815,
+   "file": "camp/props.28b6baa101.png",
+   "sha256": "28b6baa101a8aae596989ed971c47968164836ac92e8419019932c8b4746a139",
+   "bytes": 353829,
    "source": "generated",
    "generator": "assets/source/generators/props.mjs",
    "inputs": [
@@ -21126,6 +21129,7 @@
     "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
+    "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -21140,8 +21144,8 @@
   },
   {
    "file": "camp/props.json",
-   "sha256": "fbecf5c39d3438b01a0ecaaa54fe0eb91b4363571858b308cc57854bae16c51c",
-   "bytes": 55625,
+   "sha256": "220fbfd7353c20e6462fac95151dd853cc7ffa4333be6c993027dc6b3de82e55",
+   "bytes": 55622,
    "source": "generated",
    "generator": "assets/source/generators/props.mjs",
    "inputs": [
@@ -21163,6 +21167,7 @@
     "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
+    "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -22691,6 +22696,7 @@
     "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
+    "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
@@ -22752,6 +22758,7 @@
     "assets/source/generators/meadow-ground.mjs",
     "assets/source/generators/meadow-kit.mjs",
     "assets/source/generators/meadow-nature.mjs",
+    "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",

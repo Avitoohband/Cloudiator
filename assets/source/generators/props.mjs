@@ -443,13 +443,13 @@ export function arenaGatePost(side, faces, centre = [23, 23]) {
 // The Meadow camp (2.0.4, Task 6): today's frames the Meadow map no longer places (the stalls, tents, watchtower, banner
 // poles, gate pillar and arch, trees, bushes, rocks and flowers) are gone; `dummy` stays for the training schedule card.
 // The final review removed the last ones nothing drew: the crate, the sacks and today's Arena gate posts.
+// 2.0.8 (idea 245): the camp takes its bench, log seat, table, campfire, torch, racks, barrel and well from
+// meadow-props.mjs. The drawings above stay under their names: the schedule cards keep them (their palette is pre-Meadow),
+// and the trip maps keep this campfire.
+export { bench, logSeat, table, campfire, torch, weightRack, weaponRack, barrel, well };
+
 export function renderCampProps() {
-  const list = [
-    ['bench', bench()], ['log-seat', logSeat()], ['table', table()], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
-    ['torch/0', torch(0)], ['torch/1', torch(1)], ['torch/2', torch(2)], ['dummy', dummy()], ['weight-rack', weightRack()], ['weapon-rack', weaponRack()],
-    ['barrel', barrel()], ['well', well()],
-  ];
-  return list.map(([name, f]) => ({ name, ...f }));
+  return [{ name: 'dummy', ...dummy() }];
 }
 
 // Preserve the two original cave silhouettes used in the Schedule cards.

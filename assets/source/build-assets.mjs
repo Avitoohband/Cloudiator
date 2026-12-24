@@ -35,6 +35,7 @@ import { OUTSIDE } from './generators/outside.mjs';
 import { terrainTiles } from './generators/outside-kit.mjs';
 import { meadowHomeEntrance, renderMeadowStructures } from './generators/meadow-structures.mjs';
 import { renderMeadowFurnishings } from './generators/meadow-furnishings.mjs';
+import { renderMeadowCampProps } from './generators/meadow-props.mjs';
 import { meadowGreenery, meadowGroundDecals, renderMeadowNature } from './generators/meadow-nature.mjs';
 import { renderDockProps, renderMeadowGround } from './generators/meadow-ground.mjs';
 import { WATER_INKS, waterFrames, waterScene } from './generators/meadow-water.mjs';
@@ -175,13 +176,16 @@ addAtlas('camp', 'camp/tiles.png', renderTileset('camp'), 'tiles', src('generato
 // (today's segment geometry), `arena-meadow-gate-<side>` and the `arena-forecourt` ground decal (Task 5). Task 6 places
 // them all in the Meadow layout, with the island's cliffs, the gate's bridge and the trees' and cots' ground shadows.
 // Today's `arena-wall/<index>` stays in the atlas for the fitting room's camp backdrop, which keeps today's look.
+// 2.0.8: the seats, table, fire, torches, racks, barrel and well are the Meadow ones (meadow-props.mjs).
 const MEADOW_ART = [src('generators/meadow-structures.mjs'), src('generators/meadow-kit.mjs'),
-  src('generators/meadow-furnishings.mjs'), src('generators/meadow-nature.mjs'), src('generators/meadow-ground.mjs')];
+  src('generators/meadow-furnishings.mjs'), src('generators/meadow-nature.mjs'), src('generators/meadow-ground.mjs'),
+  src('generators/meadow-props.mjs')];
 const BOATS = src('generators/meadow-boats.mjs');
 const ARENA_ART = src('generators/meadow-arena.mjs');
 const arenaFaces = renderMeadowArena();
 const campProps = [
   ...renderCampProps(),
+  ...renderMeadowCampProps(),
   ...arenaSegmentAnchors().map(({ index, anchorTile }) => ({ name: `arena-wall/${index}`, ...arenaSegment(index, CAMP.arenaCentre, anchorTile) })),
   ...arenaSegmentAnchors().map(({ index, anchorTile }) => ({ name: `arena-meadow/${index}`, ...arenaSegment(index, CAMP.arenaCentre, anchorTile, arenaFaces) })),
   ...['left', 'right'].map(side => ({ name: `arena-meadow-gate-${side}`, ...arenaGatePost(side, arenaFaces, CAMP.arenaCentre) })),

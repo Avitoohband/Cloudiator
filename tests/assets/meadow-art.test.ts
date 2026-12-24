@@ -449,8 +449,8 @@ describe('Meadow nature', () => {
   });
 
   it('ships no camp-props frame that nothing draws (final review: the frames of before the Meadow camp)', () => {
-    // Off the camp map, the training and rest schedule cards draw their scenery from this atlas's source frames
-    // (assets/source/generators/schedule-cards.mjs), and the fitting room's camp backdrop draws today's Arena wall
+    // Off the camp map, the training schedule card draws `dummy` from this atlas (the training and rest cards' other pieces
+    // are props.mjs' older drawings, assets/source/generators/schedule-cards.mjs), and the fitting room's camp backdrop draws today's Arena wall
     // (maps.mjs `todayCampArena`). The secret fox's tail (2.0.7) is drawn where the fox hides, not placed on the map.
     const cards = readFileSync(join(__dirname, '..', '..', 'assets', 'source', 'generators', 'schedule-cards.mjs'), 'utf8');
     const cardFrames = [...cards.matchAll(/^\s*(?:training|rest): \[(.*)\],$/gm)].flatMap(([, list]) => [...list.matchAll(/\['([^']+)'/g)].map(([, f]) => f));

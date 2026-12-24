@@ -45,9 +45,11 @@ const UNCHANGED_OUTPUTS = {
   // appended its 11 further frames (`fountain/<frame>`), replaced the cut-off bridge with the timber dock (its two moorings and
   // tied longboat added) and closed the wall ends and the right face's stepped top edge. Was 84ec117f0b… (png) and 35c6c84f… (json).
   // Patch 2.0.7 appended the secret fox's ten tail frames; the 133 others kept their pixels, entries and places. Was
-  // dd5dc8476b… (png) and 798ed8b337… (json).
-  'camp/props.adead8803c.png': 'adead8803c4366c2187bc7fbff216eeca4c6d2de35105145d51e516edf6b3789',
-  'camp/props.json': 'fbecf5c39d3438b01a0ecaaa54fe0eb91b4363571858b308cc57854bae16c51c',
+  // dd5dc8476b… (png) and 798ed8b337… (json). Patch 2.0.8 redrew the bench, log seat, table, campfire, torch, both racks,
+  // barrel and well in the Meadow style (13 frames, larger); the others kept their pixels and entries (only their places on
+  // the page moved). Was adead8803c… (png) and fbecf5c39d… (json).
+  'camp/props.28b6baa101.png': '28b6baa101a8aae596989ed971c47968164836ac92e8419019932c8b4746a139',
+  'camp/props.json': '220fbfd7353c20e6462fac95151dd853cc7ffa4333be6c993027dc6b3de82e55',
   // Meadow Task 6 (2.0.4): the camp tiles are the Meadow ground (grass and worn paths in the preview's colours). Was
   // ceaf9f6a97… (png) and 24de619f… (json).
   'camp/tiles.d089aeea66.png': 'd089aeea6627a3343cc09a78c08f10166a4b86e002d6baae5218f49993fe61dd',

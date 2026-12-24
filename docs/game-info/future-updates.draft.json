@@ -61,10 +61,16 @@
       "title": "A town of homes, and marriages"
     },
     {
+      "id": "meadow-camp-pieces",
+      "body": "The well, the benches and log seats, the table, the campfire, the torches, the weight and weapon racks and the barrel get the Meadow camp's new look.",
+      "patch": "2.0.8",
+      "title": "A fresh look for the well and seats"
+    },
+    {
       "id": "menu-click-sounds",
-      "body": "Every button you press in the menus will make a sound.",
-      "patch": "2.0.9",
-      "title": "A sound on every click"
+      "body": "Every button, tab, switch and menu you press will make its own sound.",
+      "patch": "2.0.8",
+      "title": "A sound for every control"
     },
     {
       "id": "more-game-sounds",

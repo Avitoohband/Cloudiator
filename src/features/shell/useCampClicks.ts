@@ -6,6 +6,7 @@
 // shows its Arena card. A click on a merchant's stall (`open-merchant`) opens Inventory and shops at that merchant for a
 // player, counted so every click opens the shops there again, and My gladiator's sign-in prompt for anyone else. Since
 // Patch 1.9 (Task 11) a click on Brutus or Livia themselves talks, as every camp NPC does; only their stalls open the shops.
+// Since 2.0.9 a click on the camp prop behind a clock (`open-crater`) asks in its own dialog.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HistoryKind, PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { Merchant } from '@domain/inventory';
@@ -80,11 +81,15 @@ export function useCampClicks({ bridge, open, viewer, world, show, focusCamp }: 
     if (actor && isArenaEntrant(actor)) return;
     openCard({ gladiatorId, name: actor?.name ?? '', screen, record: null, focus: false });
   }), [bridge, openCard]);
+  // 2.0.9: the camp prop behind a clock asks in its own small dialog; the card closes under it.
+  const [crater, setCrater] = useState(false);
+  const closeCrater = useCallback(() => setCrater(false), []);
+  useEffect(() => bridge.on('open-crater', () => { closeCard(false); setCrater(true); }), [bridge, closeCard]);
   useEffect(() => bridge.on('open-merchant', ({ merchant }) => {
     if (viewerRef.current !== 'player') { show('gladiator'); return; }
     setShop(current => ({ merchant: merchant === 'weapons' ? 'weaponsmith' : merchant === 'healer' ? 'healer' : 'armorer', request: (current?.request ?? 0) + 1 }));
     show('inventory');
   }), [bridge, show]);
 
-  return { card, cardRef, openRow, openHistory, closeCard, shop };
+  return { card, cardRef, openRow, openHistory, closeCard, shop, crater, closeCrater };
 }

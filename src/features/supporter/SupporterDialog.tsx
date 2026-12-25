@@ -18,9 +18,11 @@ function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
 }
 
 /** Modal focus containment (native showModal plus trapTab), Escape and focus restoration; no provider popup or form submission. */
-export function SupporterDialog({ open, title, children, id, closeLabel = 'Not now', confirm, confirmLabel, onConfirm, onClose, focusFallbackId }: {
+export function SupporterDialog({ open, title, children, id, closeLabel = 'Not now', confirm, confirmLabel, onConfirm, onClose, focusFallbackId, link }: {
   open: boolean; title: string; children: ReactNode; id?: string; closeLabel?: string; confirm?: ReactNode; confirmLabel?: string; onConfirm?(): void; onClose(): void;
   focusFallbackId?: string;
+  /** 2.0.9: a primary action that leaves the game, as a real link in a new tab. Such a dialog carries its own look, outside the shop's. */
+  link?: { href: string; label: string };
 }) {
   const dialog = useRef<HTMLDialogElement>(null), heading = useId();
   useLayoutEffect(() => {
@@ -40,11 +42,12 @@ export function SupporterDialog({ open, title, children, id, closeLabel = 'Not n
   }, [focusFallbackId]);
   // A dialog mounted open (the fitting room, keyed per try) is closed by the cleanup above and shown again when React StrictMode
   // replays its effects; the close event that close() queued then arrives while the dialog is open again, so it is no close.
-  return <dialog id={id} ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={onClose} onKeyDown={trapTab} onClose={() => { if (open && !dialog.current?.open) onClose(); }}>
+  return <dialog id={id} ref={dialog} className={link ? `${styles.dialog} ${styles.linkDialog}` : styles.dialog} aria-labelledby={heading} onCancel={onClose} onKeyDown={trapTab} onClose={() => { if (open && !dialog.current?.open) onClose(); }}>
     <h2 id={heading}>{title}</h2>{children}<div className={styles.buttons}>
       <button type="button" autoFocus data-sound={closeLabel === 'Close' ? 'close' : 'cancel'} onClick={onClose}>{closeLabel}</button>
       {confirm != null && <button type="button" className={styles.primary} data-sound="confirm" aria-label={confirmLabel}
         onClick={() => { dialog.current?.close(); onConfirm?.(); }}>{confirm}</button>}
+      {link && <a className={styles.primary} href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>}
     </div>
   </dialog>;
 }

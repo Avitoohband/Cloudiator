@@ -84,6 +84,11 @@
 .dialog::backdrop { background: rgb(8 11 17 / 80%); }
 .dialog h2 { font-size: 1.2rem; color: #f5dfa5; margin: 0 0 15px; }
 .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+/* 2.0.9: a dialog with a link stands outside the shop, so it states the shop's button look itself, for its button and its link. */
+.linkDialog { font-size: .875rem; line-height: 1.55; }
+.linkDialog .buttons > * { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: 9px 12px; border: 1px solid #727888; border-radius: 6px; color: #edf0f5; background: #343944; font: inherit; cursor: pointer; }
+.linkDialog .buttons > .primary { background: #d5ac59; border-color: #f1cb79; color: #191b20; font-weight: 750; }
+.linkDialog .buttons > :focus-visible { outline: 3px solid #f3d18a; outline-offset: 3px; }
 /* A container of 520 px or less (a phone's sheet, a narrow panel): one column, and the tabs wrap as 44 px pills. */
 @container (max-width: 520px) {
   .tabs { gap: 8px; border-bottom: 0; }

@@ -174,6 +174,7 @@ import { CampBar } from './CampBar';
 import { campBar, nextActivityLabel } from './camp-bar';
 import { actorDestination, useAwayTrip } from './useAwayTrip';
 import { useCampClicks } from './useCampClicks';
+import { CraterDialog } from '../camp/CraterDialog';
 import { useFocusRescue } from './useFocusRescue';
 import { useJoining } from './useJoining';
 import { useSceneHistory } from './useSceneHistory';
@@ -503,7 +504,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     focusCamp();
   }, [send]);
 
-  const { card, cardRef, openRow, openHistory, closeCard, shop } = useCampClicks({ bridge, open, viewer, world, show, focusCamp });
+  const { card, cardRef, openRow, openHistory, closeCard, shop, crater, closeCrater } = useCampClicks({ bridge, open, viewer, world, show, focusCamp });
   const socialGateway = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' &&
     gateway.friends && gateway.friendProfile && gateway.sparReplay
     ? gateway as FriendGateway & Required<Pick<GameGateway, 'friendProfile'>> : null;
@@ -1447,6 +1448,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       )}
       {rolesOpen && owner && <RolePicker key={owner.gladiatorId} owner={owner} rules={game.rules} gateway={gateway} onClose={closeRoles}
         onSaved={() => { if (open === 'schedule') void refreshParties(); }} />}
+      {crater && <CraterDialog onClose={closeCrater} />}
       {returned.summary && owner && <AwaySummaryDialog key={owner.gladiatorId} summary={returned.summary}
         owner={owner} actor={ownActor} compact={compact} onClose={closeAwaySummary} />}
       {perf && <PerfOverlay phase={perfPhase.label} phaseKey={perfPhase.key} />}

@@ -4,6 +4,8 @@ import { createClient, type Session, type SupabaseClient } from '@supabase/supab
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
 import { createLiveGateway } from '../../src/lib/api/gateway';
+import { createFixtureGateway } from '../../src/lib/api/fixture-gateway';
+import { sellerReceives } from '../../src/features/market/market-text';
 afterEach(() => { holder.client = null; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 test('without a configured backend, every live read and command fails explicitly instead of returning fixture authority', async () => {
@@ -371,4 +373,51 @@ test('sends each presence with a fresh operation id, takes an answer without a r
   expect(await gateway.command({ kind: 'set-tournament-opt-in', operationId: 'd43f7844-52e0-4302-b8e4-740035047765', enabled: true }))
     .toEqual({ ok: false, code: 'unavailable' });
   expect(sent).toHaveLength(8);
+});
+
+// 2.0.9 (SQL76): the invitations mark writes no receipt (as the notifications mark); escalate-feedback is a receipted command.
+test('see-invitations is accepted without a receipt', async () => {
+  api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
+  const operationId = 'd43f7844-52e0-4302-b8e4-740035047765';
+  let answer: unknown;
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(answer), { status: 200 }));
+  const gateway = createLiveGateway();
+  const command = { kind: 'see-invitations' as const, operationId, upToMs: 900 };
+  for (const seenMs of [0, 900]) {
+    answer = { ok: true, value: { seenMs } };
+    expect(await gateway.command(command)).toEqual({ ok: true, receiptId: '', value: { seenMs } });
+  }
+  for (const value of [{ seenMs: -1 }, { seenMs: 1.5 }, { seenMs: '900' }, {}, null]) {
+    answer = { ok: true, value };
+    expect(await gateway.command(command), JSON.stringify(value)).toEqual({ ok: false, code: 'unavailable' });
+  }
+});
+
+test('escalate-feedback goes through the command allow-list', async () => {
+  api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
+  const sent: unknown[] = [];
+  const value = { feedbackId: 7, followUp: 1, left: 2 };
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify(sent.length === 1 ? { ok: true, receiptId: 'r1', value } : { ok: true, value }), { status: 200 });
+  });
+  const gateway = createLiveGateway();
+  const command = { kind: 'escalate-feedback' as const, operationId: 'd43f7844-52e0-4302-b8e4-740035047765', feedbackId: 7, text: 'It still shows it.' };
+  expect(await gateway.command(command)).toEqual({ ok: true, receiptId: 'r1', value });
+  // It keeps a receipt: a success without one is not taken.
+  expect(await gateway.command(command)).toEqual({ ok: false, code: 'unavailable' });
+  expect(sent).toEqual([command, command]);
+});
+
+// 2.0.9: the Marketplace history is the seller's own, so it needs a session.
+test('the marketplace history is a signed-in read, and the fixture preview serves samples', async () => {
+  const tables = api(null);
+  await expect(createLiveGateway().marketHistory!()).rejects.toMatchObject({ code: 'unauthenticated' });
+  expect(tables).toEqual([]);
+  const rows = await createFixtureGateway().marketHistory!();
+  expect(rows.map(row => row.status).sort()).toEqual(['cancelled', 'expired', 'sold']);
+  expect(rows).toEqual([...rows].sort((a, b) => b.closedAtMs - a.closedAtMs));
+  for (const row of rows) expect(row.received).toBe(row.status === 'sold' ? sellerReceives(row.price) : null);
+  const last = rows[0];
+  expect(await createFixtureGateway().marketHistory!({ closedAtMs: last.closedAtMs, listingId: last.listingId })).toEqual(rows.slice(1));
 });

@@ -71,6 +71,12 @@ describe('Game Info MCP', () => {
       }
       expect(described('feedback_suggest_answer')).toContain('It is never sent to the player until Avi approves it in the game');
       expect(described('feedback_suggest_answer')).toContain('as a Team reply');
+      // 2.0.9 (SQL76): the thread and the escalated status are named.
+      for (const name of ['feedback_list', 'feedback_mark_read', 'feedback_suggest_answer']) {
+        expect(described(name).toLowerCase()).toContain('escalated');
+      }
+      expect(described('feedback_list')).toContain('followUps');
+      expect(described('feedback_suggest_answer')).toContain('follow-up');
       expect(tools.find((tool: { name: string }) => tool.name === 'feedback_list').annotations).toEqual({ readOnlyHint: true });
       // M33: one optional guide per Wiki entry; the Wiki's two document-level video slots are gone.
       expect(tools[2].inputSchema.properties.document.description).toBe('Preserve ordered entries with id, title and body. ' +

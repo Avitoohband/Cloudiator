@@ -29,7 +29,7 @@ import { PLATINUM_STANDINGS, V3_EVENING_ID, V3_EVENING_PUBLIC_BOUTS, v3EveningRe
 import { TOURNAMENT_OWNER_TIMELINES, TOURNAMENT_SAMPLES, TOURNAMENT_VIEWS, TOURNAMENT_VIEWS_BY_ID } from '../../../tests/fixtures/tournaments';
 import { buildHistoryFixtures } from '../../../tests/fixtures/history';
 import { RESULTS_FIXTURE, resultPages } from '../../../tests/fixtures/results';
-import { FIXTURE_MARKET, marketPages } from '../../../tests/fixtures/market';
+import { FIXTURE_MARKET, FIXTURE_MARKET_HISTORY, marketPages } from '../../../tests/fixtures/market';
 import { FIXTURE_SEASONS } from '../../../tests/fixtures/seasons';
 import { RESTING_ACTOR, RESTING_OWNER, RESTING_PROFILE, restingActor } from '../../../tests/fixtures/resting';
 import { HER_ARMOR_ACTORS } from '../../../tests/fixtures/her-armor';
@@ -479,6 +479,9 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     // refused as `unavailable`, a seller keeps only its own offers, and a well-formed cursor that no page issued ends the list.
     // Patch 1.9 (Task 26): each offer carries its seller's class, league and level from the seller's public profile, as the live
     // read does from the `market_offer_reads` view since M37.
+    // 2.0.9: the preview's sample sales and listings, after the cursor's row (a copy each time); no network.
+    marketHistory: async before => structuredClone(FIXTURE_MARKET_HISTORY.filter(row => !before || row.closedAtMs < before.closedAtMs
+      || (row.closedAtMs === before.closedAtMs && row.listingId > before.listingId))),
     market: async (cursor, seller) => {
       const read = parseMarketRead(cursor, seller);
       const pages = read.seller === null ? FIXTURE_MARKET

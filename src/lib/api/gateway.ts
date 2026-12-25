@@ -10,7 +10,7 @@ import { CATALOG_V2 } from '@domain/catalog-v2';
 import type { RaidOwnerRead, RaidReadRequest, RaidRunRead } from '@contracts/raids';
 import { isRotationCommandKind, isRotationMutationValue, parseScheduleRotationsRead, type RotationReadRequest, type ScheduleRotationsRead } from '@contracts/rotations';
 import type { ReplayLook } from '../../game/replay-looks';
-import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OpenGift, WelcomeGiftStatus, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
+import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketHistoryRow, MarketPage, OwnFeedback, OpenGift, WelcomeGiftStatus, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
 import type { CheckoutRequest, CheckoutResult, SupporterShopReadRequest } from '@contracts/payments';
@@ -21,7 +21,7 @@ import { crossoverSearch, parseCrossovers, type CrossoverQuery, type CrossoverRe
 import { readPartyTrips, readPetWords, readTripPets, type PartyRun, type PetRef, type TripPet } from './pets';
 export type { SupporterShopRead } from './payments';
 import {
-  GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOpenGifts, readWelcomeGift, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
+  GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMarketHistory, readMessages, readNotifications, readOwnFeedback, readOpenGifts, readWelcomeGift, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
   readDemotionNotices, readRecent, readResultBouts, readRestAfter, readRested, readDrank, readSeasonDemotions, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
   type ResultsSinceRead, type ResultBouts, type DemotionNotice, type SeasonDemotion,
   type DrankActivity, type ProfileRead, type RestedActivity, type RevisionRead, type ShownMessage,
@@ -174,6 +174,11 @@ export interface GameGateway {
    * Owner-only: it needs a signed-in account. The fixture preview has none (it shows no feedback entry).
    */
   feedback?(): Promise<OwnFeedback[]>;
+  /**
+   * 2.0.9 (SQL76): the signed-in seller's own sales and listings of the last 90 days, newest first, 50 a page; `before` is the last row of
+   * the page before. Owner-only: it needs a signed-in account. The fixture preview serves samples.
+   */
+  marketHistory?(before?: { closedAtMs: number; listingId: string }): Promise<MarketHistoryRow[]>;
   /**
    * Patch 2.0.3 (SQL64, M56): the signed-in player's welcome gift (ready, claimed or none). A failed Data API read is `none`; without
    * a backend or a session it rejects as the other owner reads do. The fixture preview answers none.
@@ -460,7 +465,7 @@ export function createLiveGateway(): GameGateway {
     async command<T>(input: CommandInput): Promise<CommandResult<T>> {
       // A presence has no receipt: it goes through `sendPresence`.
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !isRotationCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
-        'buy-listing', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward', 'claim-welcome-gift', 'claim-gift',
+        'buy-listing', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'see-invitations', 'send-feedback', 'escalate-feedback', 'buy-back', 'claim-daily-reward', 'claim-welcome-gift', 'claim-gift',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'buy-dye', 'use-dye', 'claim-season-day', 'claim-season-reward',
         'plan-deep', 'cancel-deep', 'save-pve-role', 'plan-solo-raid', 'cancel-raid', 'accept-quest', 'finish-quest', 'set-pet', 'report-pet', 'find-fox'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
@@ -482,8 +487,9 @@ export function createLiveGateway(): GameGateway {
           return { ok: true, receiptId: '', value: result.value as T };
         }
         // Likewise a notifications mark: `{ ok: true, value: { seenMs } }`, where `seenMs` is where the mark stands (it may differ from
-        // the time asked: it never moves back and a future time is cut to now), so any whole non-negative time is taken.
-        if (input.kind === 'see-notifications' && result.ok === true && httpOk && !('receiptId' in result) && 'value' in result
+        // the time asked: it never moves back and a future time is cut to now), so any whole non-negative time is taken. 2.0.9: the
+        // invitations mark (`see-invitations`) answers the same way.
+        if ((input.kind === 'see-notifications' || input.kind === 'see-invitations') && result.ok === true && httpOk && !('receiptId' in result) && 'value' in result
           && typeof result.value === 'object' && result.value !== null && 'seenMs' in result.value
           && typeof result.value.seenMs === 'number' && Number.isSafeInteger(result.value.seenMs) && result.value.seenMs >= 0) {
           return { ok: true, receiptId: '', value: result.value as T };
@@ -578,6 +584,7 @@ export function createLiveGateway(): GameGateway {
     notifications: () => read(readNotifications),
     resultsSince: (gladiatorId, sinceMs) => read(client => readResultsSince(client, gladiatorId, sinceMs)),
     feedback: () => read(readOwnFeedback),
+    marketHistory: before => read(client => readMarketHistory(client, before)),
     welcomeGift: () => read(readWelcomeGift),
     openGifts: () => read(readOpenGifts),
     bouts: (filter, cursor) => read(client => readBouts(client, filter, cursor)),

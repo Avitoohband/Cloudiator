@@ -5,7 +5,7 @@
 // times count back from the fixture world's server time, so every offer is open there (seven days from listing).
 // The fixture owner's own offer sells an item in the owner fixture's inventory, reserved by that listing (`ASTER_LISTED_ITEM`,
 // Task 18.3). No JSON imports, so browser specs can import this module directly.
-import type { ItemInstance, MarketListing, MarketPage } from '../../supabase/functions/_shared/contracts/reads.ts';
+import type { ItemInstance, MarketHistoryRow, MarketListing, MarketPage } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
 import { worldFixture } from './domain.ts';
@@ -71,3 +71,18 @@ export function marketPages(rows: readonly MarketListing[], size = MARKET_PAGE):
 
 /** The fixture gateway's `market()` pages: one, since the fixtures hold fewer than 50 offers. */
 export const FIXTURE_MARKET: MarketPage[] = marketPages(MARKET_ROWS);
+
+/** 2.0.9: the fixture owner's closed listings, newest first: one sold (less the rules' fee), one cancelled and one expired. */
+const HISTORY: { key: string; catalogId: string; price: number; status: MarketHistoryRow['status']; closedAgoMs: number; openMs: number }[] = [
+  { key: 'sold-spear', catalogId: 'spear:10:rare', price: 400, status: 'sold', closedAgoMs: 3 * HOUR, openMs: DAY },
+  { key: 'cancelled-axe', catalogId: 'axe:5:common', price: 80, status: 'cancelled', closedAgoMs: 2 * DAY, openMs: HOUR },
+  { key: 'expired-shield', catalogId: 'round-shield:1:common', price: 20, status: 'expired', closedAgoMs: 12 * DAY, openMs: LISTING_MS },
+];
+export const FIXTURE_MARKET_HISTORY: readonly MarketHistoryRow[] = HISTORY.map(({ key, catalogId, price, status, closedAgoMs, openMs }) => {
+  const entry = CATALOG_V1.items[catalogId];
+  const fee = Math.max(RULES_V1.fees.marketMinimum, Math.floor(price * Math.round(RULES_V1.fees.marketRate * 100) / 100));
+  const closedAtMs = NOW - closedAgoMs;
+  return { listingId: fixtureUuid(`market-history-${key}`),
+    item: { catalogId: entry.id, catalogVersion: CATALOG_V1.version, tier: entry.tier, rarity: entry.rarity, quantity: 1, upgrade: null },
+    price, received: status === 'sold' ? price - fee : null, status, listedAtMs: closedAtMs - openMs, closedAtMs };
+});

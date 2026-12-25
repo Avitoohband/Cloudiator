@@ -17,13 +17,15 @@ const tools = [
     tab: tabSchema, expectedVersion: { type: 'integer', minimum: 0 }, document: { type: 'object',
       description: 'Preserve ordered entries with id, title and body. Future entries may include patch. Wiki entries may have video, a YouTube URL, and videoLength, m:ss, only with a video.' },
   }) },
-  { name: 'feedback_list', description: 'List Cloudiator player feedback, newest first (at most 100): new, answered or all, with how many are new, ' +
-    'each item\'s suggested answer and who wrote its answer (owner, or claude-approved for a suggestion Avi sent). ' + untrusted,
+  { name: 'feedback_list', description: 'List Cloudiator player feedback, latest activity first (at most 100): new, answered or all, with how many ' +
+    'are new, each item\'s suggested answer and who wrote its answer (owner, or claude-approved for a suggestion Avi sent). An item is ' +
+    'escalated when the player wrote back on an answered report and that is not answered yet; new and its count include escalated items. ' +
+    'followUps is the thread after the first answer, oldest first: what the player wrote and each answer (null while it waits). ' + untrusted,
     inputSchema: schema({ filter: { type: 'string', enum: filters } }), annotations: { readOnlyHint: true } },
-  { name: 'feedback_mark_read', description: 'Mark one feedback item read: New becomes Read; Read and Answered stay. ' + untrusted,
+  { name: 'feedback_mark_read', description: 'Mark one feedback item read: New becomes Read; Read, Escalated and Answered stay. ' + untrusted,
     inputSchema: schema({ id: feedbackId }) },
   { name: 'feedback_suggest_answer', description: 'Save your suggested answer (1 to 2,000 characters) on one feedback item that is not answered ' +
-    'yet, replacing any earlier suggestion. It is never sent to the player until Avi approves it in the game (he may edit it first); ' +
+    'yet, replacing any earlier suggestion. On an escalated item, answer the open follow-up, with the thread in mind. It is never sent to the player until Avi approves it in the game (he may edit it first); ' +
     'then it reaches that player\'s inbox as a Team reply. ' + untrusted,
     inputSchema: schema({ id: feedbackId, text: { type: 'string', minLength: 1, maxLength: 2000 } }) },
 ];

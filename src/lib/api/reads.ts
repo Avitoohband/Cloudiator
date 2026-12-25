@@ -5,7 +5,7 @@ import type { PveRoleXp } from '@contracts/roles';
 import type { OpenGift, WelcomeGiftStatus } from '@contracts/reads';
 import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
 import type {
-  BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
+  BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketHistoryRow, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnFollowUp, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
   TournamentBout, TournamentEntrant, TournamentPlacement, TournamentView, WorldSnapshot,
 } from '@contracts/reads';
 import { validAppearance } from '@domain/appearance';
@@ -39,9 +39,9 @@ export function checked<T>(result: { data: T | null; error: { code?: string } | 
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  const { settledTrainings: _unverified, ...state } = withAttributeReset(withHealthPotionsSetAside(withStaminaPotions(withDailyReward(withBuyBack(withTitles({ ...row.state, looks: ownerLooksOf(row.state.looks),
+  const { settledTrainings: _unverified, ...state } = withInvitationsMark(withAttributeReset(withHealthPotionsSetAside(withStaminaPotions(withDailyReward(withBuyBack(withTitles({ ...row.state, looks: ownerLooksOf(row.state.looks),
     // 2.0.3 Potions place: the switch is on only when the server says true; an older server (no key) or a malformed value is off.
-    autoStaminaPotions: row.state.autoStaminaPotions === true }))))));
+    autoStaminaPotions: row.state.autoStaminaPotions === true })))))));
   const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
   // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
   if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
@@ -59,6 +59,11 @@ export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   }
 }
 /** An older or malformed potion counter keeps the drink action hidden. */
+/** 2.0.9 (SQL76, R2): an older server (no key) or a malformed invitations mark reads as the notifications mark. */
+function withInvitationsMark(state: OwnerState): OwnerState {
+  if (!state.inbox || count(state.inbox.invitationsSeenMs)) return state;
+  return { ...state, inbox: { ...state.inbox, invitationsSeenMs: state.inbox.notificationsSeenMs } };
+}
 function withStaminaPotions(state: OwnerState): OwnerState {
   const { staminaPotions: raw, ...without } = state;
   if (!record(raw) || !count(raw.drunkToday) || raw.drunkToday > STAMINA_POTION.perGameDay
@@ -594,12 +599,12 @@ export async function readOpenGifts(client: SupabaseClient): Promise<OpenGift[]>
 }
 /** How many of the account's own feedback My feedback lists, newest first (5 a game day: today's are always among them). */
 const FEEDBACK_PAGE = 50;
-const FEEDBACK_STATUSES: readonly string[] = ['new', 'read', 'answered'];
+const FEEDBACK_STATUSES: readonly string[] = ['new', 'read', 'answered', 'escalated'];
 type FeedbackRow = { id: unknown; category: unknown; text: unknown; status: unknown; created_at_ms: unknown; answered_at_ms: unknown };
 /**
  * Patch 1.9 (M34): the signed-in account's own feedback, newest first, from `public.feedback` (row security shows the account its own; the
  * grant serves exactly these six columns, so `select('*')` would be refused). The team's answer is a `team-reply` message. A malformed row
- * is left out rather than failing the list.
+ * is left out rather than failing the list. 2.0.9 (SQL76): each report carries its follow-ups.
  */
 export async function readOwnFeedback(client: SupabaseClient): Promise<OwnFeedback[]> {
   const rows = checked(await client.from('feedback').select('id,category,text,status,created_at_ms,answered_at_ms')
@@ -609,7 +614,62 @@ export async function readOwnFeedback(client: SupabaseClient): Promise<OwnFeedba
     const id = Number(row.id), createdAtMs = Number(row.created_at_ms), answeredAtMs = row.answered_at_ms === null ? null : Number(row.answered_at_ms);
     if (!Number.isSafeInteger(id) || id < 1 || !isFeedbackCategory(row.category) || typeof row.text !== 'string' || typeof row.status !== 'string'
       || !FEEDBACK_STATUSES.includes(row.status) || !Number.isSafeInteger(createdAtMs) || (answeredAtMs !== null && !Number.isSafeInteger(answeredAtMs))) continue;
-    list.push({ id, category: row.category, text: row.text, status: row.status as OwnFeedback['status'], createdAtMs, answeredAtMs });
+    list.push({ id, category: row.category, text: row.text, status: row.status as OwnFeedback['status'], createdAtMs, answeredAtMs, followUps: [] });
+  }
+  if (list.length) await attachFollowUps(client, list);
+  return list;
+}
+type FollowUpRow = { id: unknown; feedback_id: unknown; n: unknown; text: unknown; created_at_ms: unknown; answered_at_ms: unknown };
+/**
+ * 2.0.9 (SQL76): the listed reports' follow-ups in one read, each report's by `n`. A failed read (an older server has no such table) leaves
+ * the reports without a thread, and a malformed follow-up is left out alone.
+ */
+async function attachFollowUps(client: SupabaseClient, list: OwnFeedback[]): Promise<void> {
+  const { data, error } = await client.from('feedback_follow_ups').select('id,feedback_id,n,text,created_at_ms,answered_at_ms')
+    .in('feedback_id', list.map(report => report.id));
+  if (error || !Array.isArray(data)) return;
+  const reports = new Map(list.map(report => [report.id, report]));
+  for (const row of data as unknown as (FollowUpRow | null)[]) {
+    const id = wholeOf(row?.id), n = wholeOf(row?.n), createdAtMs = wholeOf(row?.created_at_ms), report = reports.get(wholeOf(row?.feedback_id) ?? 0);
+    const answeredAtMs = row?.answered_at_ms === null ? null : wholeOf(row?.answered_at_ms);
+    if (!report || id === null || id < 1 || (n !== 1 && n !== 2 && n !== 3) || typeof row?.text !== 'string' || createdAtMs === null
+      || (row.answered_at_ms !== null && answeredAtMs === null)) continue;
+    report.followUps.push({ id, n: n as OwnFollowUp['n'], text: row.text, createdAtMs, answeredAtMs });
+  }
+  for (const report of list) report.followUps.sort((a, b) => a.n - b.n);
+}
+const MARKET_HISTORY_PAGE = 50;
+const MARKET_HISTORY_STATUSES: readonly unknown[] = ['sold', 'cancelled', 'expired'];
+type MarketHistoryData = { listing_id: unknown; item: unknown; price: unknown; received: unknown; status: unknown; listed_at_ms: unknown; closed_at_ms: unknown };
+/** A history row's item: null as stored for a listing whose item is gone; undefined when it is malformed. */
+function historyItemOf(value: unknown): MarketHistoryRow['item'] | undefined {
+  if (value === null) return null;
+  if (!record(value)) return undefined;
+  const { catalogId, catalogVersion, rarity } = value, tier = wholeOf(value.tier);
+  const quantity = value.quantity == null ? null : wholeOf(value.quantity);
+  if (typeof catalogId !== 'string' || typeof catalogVersion !== 'string' || typeof rarity !== 'string' || !RARITIES.includes(rarity)
+    || tier === null || tier < 1 || (value.quantity != null && quantity === null)) return undefined;
+  const upgrade = wholeOf(value.upgrade);
+  return { catalogId, catalogVersion, tier, rarity: rarity as ItemRarity, quantity, upgrade: upgrade !== null && upgrade >= 1 && upgrade <= 3 ? upgrade : null };
+}
+/**
+ * 2.0.9 (SQL76): the signed-in seller's closed listings from `public.market_history` (row security shows the account its own, 90 days),
+ * newest first, 50 a page; `before` is the last row of the page before. A malformed row is left out rather than failing the list.
+ */
+export async function readMarketHistory(client: SupabaseClient, before?: { closedAtMs: number; listingId: string }): Promise<MarketHistoryRow[]> {
+  // Both cursor values go into a filter string, so they are checked before any request.
+  if (before && (!count(before.closedAtMs) || !GLADIATOR_ID.test(before.listingId))) throw new GatewayReadError('unavailable');
+  let query = client.from('market_history').select('listing_id,item,price,received,status,listed_at_ms,closed_at_ms')
+    .order('closed_at_ms', { ascending: false }).order('listing_id', { ascending: true }).limit(MARKET_HISTORY_PAGE);
+  if (before) query = query.or(`closed_at_ms.lt.${before.closedAtMs},and(closed_at_ms.eq.${before.closedAtMs},listing_id.gt.${before.listingId})`);
+  const rows = checked(await query) as unknown as (MarketHistoryData | null)[];
+  const list: MarketHistoryRow[] = [];
+  for (const row of rows.slice(0, MARKET_HISTORY_PAGE)) {
+    const item = historyItemOf(row?.item), price = wholeOf(row?.price), listedAtMs = wholeOf(row?.listed_at_ms), closedAtMs = wholeOf(row?.closed_at_ms);
+    const received = row?.received === null ? null : wholeOf(row?.received);
+    if (typeof row?.listing_id !== 'string' || !GLADIATOR_ID.test(row.listing_id) || item === undefined || price === null || price < 1
+      || (row.received !== null && received === null) || !MARKET_HISTORY_STATUSES.includes(row.status) || listedAtMs === null || closedAtMs === null) continue;
+    list.push({ listingId: row.listing_id, item, price, received, status: row.status as MarketHistoryRow['status'], listedAtMs, closedAtMs });
   }
   return list;
 }

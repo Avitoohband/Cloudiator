@@ -290,3 +290,15 @@ test('the fixture owner holds Aster’s 8 history titles and the mockup’s prog
   expect(owner.titleProgress).toMatchObject({ 'expeditions-won': 34, 'outpost-won': 13, 'woodland-won': 21, trainings: 46, 'arena-wins': 18, 'arena-best-streak': 3,
     'tournament-finals': 1, 'items-owned': 14, 'tiers-of-one': 2, 'rarities-of-one': 2, 'gold-earned': 1240, 'days-in-camp': 21 });
 });
+
+// 2.0.9 (SQL76, R2): the invitations mark. An older server (no key) or a malformed value reads as the notifications mark.
+test('invitationsSeenMs is read, or falls back to notificationsSeenMs when missing or malformed', async () => {
+  const inbox = { ...ownerFixture.inbox, notificationsSeenMs: 500 };
+  for (const invitationsSeenMs of [0, 900]) {
+    expect((await readOwner(api(() => ownerRow({ inbox: { ...inbox, invitationsSeenMs } })).client)).inbox.invitationsSeenMs).toBe(invitationsSeenMs);
+  }
+  for (const invitationsSeenMs of [undefined, -1, 1.5, 'x']) {
+    expect((await readOwner(api(() => ownerRow({ inbox: { ...inbox, invitationsSeenMs } })).client)).inbox, String(invitationsSeenMs))
+      .toEqual({ ...inbox, invitationsSeenMs: 500 });
+  }
+});

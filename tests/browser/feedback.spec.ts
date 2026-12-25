@@ -57,7 +57,7 @@ async function player(page: Page, setup: Setup = {}) {
   (setup.feedback ?? []).forEach((f, index) => {
     const createdAtMs = now - f.minutesAgo * MIN;
     const answeredAtMs = f.status === 'answered' ? createdAtMs + 20 * MIN : null;
-    server.feedback.push({ id: index + 1, category: f.category, text: f.text, status: f.status, createdAtMs, answeredAtMs });
+    server.feedback.push({ id: index + 1, category: f.category, text: f.text, status: f.status, createdAtMs, answeredAtMs, followUps: [] });
     if (answeredAtMs !== null) server.messages.unshift({ ...REPLY, publishedAtMs: answeredAtMs });
   });
   ADMIN.publishedAtMs = now - 3 * 24 * 60 * MIN;
@@ -85,7 +85,7 @@ async function player(page: Page, setup: Setup = {}) {
       const today = server.feedback.filter(f => Math.floor(f.createdAtMs / DAY) === Math.floor(now / DAY)).length;
       if (reply === 'daily-limit' || today >= 5) return answer(409, { ok: false, code: 'daily-limit' });
       const id = server.feedback.length + 1;
-      server.feedback.push({ id, category: command.category, text: command.text.trim(), status: 'new', createdAtMs: now, answeredAtMs: null });
+      server.feedback.push({ id, category: command.category, text: command.text.trim(), status: 'new', createdAtMs: now, answeredAtMs: null, followUps: [] });
       sync();
       return answer(200, { ok: true, receiptId: randomUUID(), value: { feedbackId: id, leftToday: 4 - today } });
     }
@@ -238,7 +238,7 @@ test('the daily limit: 5 sent shows the limit line with Send off, and a daily-li
   await expect(dialog).toBeHidden();
 
   // Opened again with five sent today: the limit line at once.
-  flow.server.feedback.push({ id: 5, category: 'bug', text: 'The fifth one from elsewhere.', status: 'new', createdAtMs: worldFixture.serverNowMs - MIN, answeredAtMs: null });
+  flow.server.feedback.push({ id: 5, category: 'bug', text: 'The fifth one from elsewhere.', status: 'new', createdAtMs: worldFixture.serverNowMs - MIN, answeredAtMs: null, followUps: [] });
   flow.sync();
   await panel.locator('[data-feedback-foot]').getByRole('button', { name: 'Send feedback', exact: true }).click();
   await expect(dialog).toContainText(/You have sent 5 today\./);
@@ -476,7 +476,7 @@ async function owner(page: Page, editor: boolean, options: { suggestions?: boole
   const now = Date.now();
   const detail = (screen: string, device: string, window: string, minutesAgo: number): FeedbackDetails => ({ patch: '1.9', screen, device, window, sentAtMs: now - minutesAgo * MIN });
   const none = { answeredVia: null, suggestion: null, suggestedAtMs: null };
-  const items: Owned[] = [
+  const rows: Omit<Owned, 'followUps' | 'latestAtMs'>[] = [
     { id: 4, category: 'bug', text: 'The Arena result says I lost but my record still shows a win. Screenshot is not possible on my phone.', details: detail('Arena', 'Chrome 131 on Android (phone)', '360 x 780', 5),
       status: 'new', createdAtMs: now - 5 * MIN, gladiatorName: 'Cassia', answer: null, answeredAtMs: null, ...none, who: 'Cassia' },
     { id: 3, category: 'idea', text: 'A way to rename the gladiator would be great. I picked the name in a hurry.', details: detail('My gladiator', 'Firefox 132 on Windows (desktop)', '1920 x 1080', 50),
@@ -486,6 +486,7 @@ async function owner(page: Page, editor: boolean, options: { suggestions?: boole
     { id: 1, category: 'other', text: 'Thanks for the game, my kids and I play it together.', details: null, status: 'answered', createdAtMs: now - 26 * 60 * MIN, gladiatorName: 'Aster',
       answer: 'Thank you, this made our day. Enjoy!', answeredAtMs: now - 25 * 60 * MIN, ...none, answeredVia: 'owner', who: 'Aster' },
   ];
+  const items: Owned[] = rows.map(row => ({ ...row, followUps: [], latestAtMs: row.answeredAtMs ?? row.createdAtMs }));
   if (options.suggestions) {
     for (const item of items) {
       const suggestion = SUGGESTED[item.id as keyof typeof SUGGESTED];

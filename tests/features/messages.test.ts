@@ -180,7 +180,7 @@ it('binds a My feedback request to its account and owner like a Notifications on
 // as the server counts it; the details are exactly the five keys, each at most 80 characters.
 const DAY = 14_400_000;
 const own = (id: number, createdAtMs: number, over: Partial<OwnFeedback> = {}): OwnFeedback =>
-  ({ id, category: 'idea', text: `Feedback number ${id}`, status: 'new', createdAtMs, answeredAtMs: null, ...over });
+  ({ id, category: 'idea', text: `Feedback number ${id}`, status: 'new', createdAtMs, answeredAtMs: null, followUps: [], ...over });
 const plain = (text: string) => text.replace(/ /g, ' ');
 
 it('counts the feedback sent in the current game day and what is left of 5', () => {

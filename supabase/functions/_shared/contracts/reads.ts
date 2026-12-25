@@ -163,7 +163,14 @@ export type FeedbackStatus = 'new' | 'read' | 'answered' | 'escalated';
  * only (`id, category, text, status, created_at_ms, answered_at_ms`). The team's answer arrives as a `team-reply` message whose
  * `publishedAtMs` equals `answeredAtMs`.
  */
-export type OwnFeedback = { id: number; category: FeedbackCategory; text: string; status: FeedbackStatus; createdAtMs: number; answeredAtMs: number | null };
+export type OwnFeedback = { id: number; category: FeedbackCategory; text: string; status: FeedbackStatus; createdAtMs: number; answeredAtMs: number | null;
+  /** 2.0.9 (SQL76): what the account wrote back on this report, by `n`; empty when it never did (or an older server). */
+  followUps: OwnFollowUp[] };
+/**
+ * 2.0.9 (SQL76): one of the account's own follow-ups, from `public.feedback_follow_ups` (owner-only: `id, feedback_id, n, text,
+ * created_at_ms, answered_at_ms`). The team's answer arrives as a `team-reply` message, as the report's first answer does.
+ */
+export type OwnFollowUp = { id: number; n: 1 | 2 | 3; text: string; createdAtMs: number; answeredAtMs: number | null };
 /**
  * Patch 1.9: one item of the Game Info editors' feedback list (the game-info Edge function, `{ tab: 'feedback', action: 'list' }`):
  * `gladiatorName` is the name now of the gladiator the account had when it sent the feedback (null without one); `answer` and
@@ -174,10 +181,15 @@ export type OwnerFeedbackItem = { id: number; category: FeedbackCategory; text: 
   /** M36: who wrote the answer the player got (null until answered). */
   answeredVia: FeedbackAnsweredVia | null;
   /** M36: Claude's suggested answer (saved through the Game Info MCP) and its time, or null; never on an answered item. */
-  suggestion: string | null; suggestedAtMs: number | null };
+  suggestion: string | null; suggestedAtMs: number | null;
+  /** 2.0.9 (SQL76): the thread, by `n`, and the latest of the created, answered and follow-up times (the list's order). */
+  followUps: OwnerFollowUp[]; latestAtMs: number };
+/** 2.0.9 (SQL76): a follow-up in the editors' list; `answer`, its time and its writer are null until it is answered. */
+export type OwnerFollowUp = { n: 1 | 2 | 3; text: string; createdAtMs: number; answer: string | null; answeredAtMs: number | null;
+  answeredVia: FeedbackAnsweredVia | null };
 /** Patch 1.9 (M36): the editor's own words, or Claude's suggestion that the editor sent (as shown or edited). */
 export type FeedbackAnsweredVia = 'owner' | 'claude-approved';
-/** Patch 1.9: the editors' list, newest first, at most 100 items, and how many are new in all (the Feedback tab's badge). */
+/** Patch 1.9: the editors' list, newest first (2.0.9: by `latestAtMs`), at most 100 items, and how many are new in all (the Feedback tab's badge). */
 export type OwnerFeedbackList = { items: OwnerFeedbackItem[]; newCount: number };
 /**
  * Where an earned title came from: the release back-fill, a result, a season award, a shop, a market buy, an NPC sale, creation, the
@@ -372,3 +384,12 @@ export type HistoryEntry = {
 export type HistoryPage = CursorPage<HistoryEntry>;
 /** The chips' counts: every row of each kind the history holds, and how many of them were won. */
 export type HistoryCounts = Record<HistoryKind, { total: number; won: number }>;
+/**
+ * 2.0.9 (SQL76): one of the seller's own closed listings of the last 90 days, from `public.market_history` (owner-only). `item` is the
+ * item as listed (null when a listing closed before M66 no longer has it); `received` is what the seller got (sold only). No buyer.
+ */
+export type MarketHistoryRow = {
+  listingId: string;
+  item: { catalogId: string; catalogVersion: string; tier: number; rarity: ItemRarity; quantity: number | null; upgrade: number | null } | null;
+  price: number; received: number | null; status: 'sold' | 'cancelled' | 'expired'; listedAtMs: number; closedAtMs: number;
+};

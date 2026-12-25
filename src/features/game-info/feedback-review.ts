@@ -6,7 +6,7 @@
 // edited, with `fromSuggestion` (then `answeredVia` is 'claude-approved'; the owner's own words are 'owner'). M37: with the time of the
 // suggestion the owner saw (`suggestedAtMs`); the server answers `conflict` when Claude has replaced it since. An `answeredVia` this
 // client does not know (a newer server's) reads as none, so the item still shows.
-import type { FeedbackAnsweredVia, FeedbackDetails, FeedbackStatus, OwnerFeedbackItem } from '@contracts/reads';
+import type { FeedbackAnsweredVia, FeedbackDetails, FeedbackStatus, OwnerFeedbackItem, OwnerFollowUp } from '@contracts/reads';
 import { isFeedbackCategory, validFeedbackDetails } from '@domain/feedback';
 import { invokeGameInfo } from './invoke';
 
@@ -15,25 +15,40 @@ export type FeedbackFilter = 'new' | 'answered' | 'all';
 export type ReviewCode = 'forbidden' | 'invalid' | 'not-found' | 'conflict' | 'unavailable' | 'rate-limited';
 type Refusal = { ok: false; code: ReviewCode };
 
-const STATUSES: readonly string[] = ['new', 'read', 'answered'] satisfies FeedbackStatus[];
+const STATUSES: readonly string[] = ['new', 'read', 'answered', 'escalated'] satisfies FeedbackStatus[];
 const ANSWERED_VIA: readonly string[] = ['owner', 'claude-approved'] satisfies FeedbackAnsweredVia[];
 const whole = (value: unknown, min = 0): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Who answered, only when this client knows the value: any other reads as none (the plain "Answered"), never dropping the item. */
+const answeredViaOf = (value: unknown): FeedbackAnsweredVia | null =>
+  typeof value === 'string' && ANSWERED_VIA.includes(value) ? value as FeedbackAnsweredVia : null;
+
+/** 2.0.9 (SQL76): one follow-up of an item's thread, or null when malformed. */
+function followUpOf(value: unknown): OwnerFollowUp | null {
+  if (!record(value) || (value.n !== 1 && value.n !== 2 && value.n !== 3) || typeof value.text !== 'string' || !whole(value.createdAtMs)
+    || (value.answer !== null && typeof value.answer !== 'string') || (value.answeredAtMs !== null && !whole(value.answeredAtMs))) return null;
+  return { n: value.n, text: value.text, createdAtMs: value.createdAtMs, answer: value.answer as string | null,
+    answeredAtMs: value.answeredAtMs as number | null, answeredVia: answeredViaOf(value.answeredVia) };
+}
 
 /** One item of the list, or null when any part of it is malformed. */
 export function feedbackItemOf(value: unknown): OwnerFeedbackItem | null {
   if (!record(value) || !whole(value.id, 1) || !isFeedbackCategory(value.category) || typeof value.text !== 'string' || typeof value.status !== 'string'
     || !STATUSES.includes(value.status) || !whole(value.createdAtMs) || (value.gladiatorName !== null && typeof value.gladiatorName !== 'string')
     || (value.answer !== null && typeof value.answer !== 'string') || (value.answeredAtMs !== null && !whole(value.answeredAtMs))) return null;
-  // M36's fields: absent (a server before M36) reads as none; a suggestion must be well formed and have its time. Who answered is shown
-  // only when this client knows the value: any other reads as none (the plain "Answered"), never dropping the item.
-  const answeredVia = typeof value.answeredVia === 'string' && ANSWERED_VIA.includes(value.answeredVia) ? value.answeredVia : null;
+  // M36's fields: absent (a server before M36) reads as none; a suggestion must be well formed and have its time.
   const suggestion = value.suggestion ?? null, suggestedAtMs = value.suggestedAtMs ?? null;
   if ((suggestion !== null && (typeof suggestion !== 'string' || !whole(suggestedAtMs))) || (suggestion === null && suggestedAtMs !== null)) return null;
+  // 2.0.9's fields: absent (a server before SQL76) reads as no thread and the later of the created and answered times.
+  const thread = value.followUps === undefined ? [] : Array.isArray(value.followUps) ? value.followUps.map(followUpOf) : null;
+  const latestAtMs = value.latestAtMs === undefined ? Math.max(value.createdAtMs, (value.answeredAtMs as number | null) ?? 0) : value.latestAtMs;
+  if (!thread || thread.some(followUp => followUp === null) || !whole(latestAtMs)) return null;
   const details = value.details === null || !validFeedbackDetails(value.details) ? null : value.details as FeedbackDetails;
   return { id: value.id, category: value.category, text: value.text, details, status: value.status as FeedbackStatus, createdAtMs: value.createdAtMs,
     gladiatorName: value.gladiatorName as string | null, answer: value.answer as string | null, answeredAtMs: value.answeredAtMs as number | null,
-    answeredVia: answeredVia as FeedbackAnsweredVia | null, suggestion: suggestion as string | null, suggestedAtMs: suggestedAtMs as number | null };
+    answeredVia: answeredViaOf(value.answeredVia), suggestion: suggestion as string | null, suggestedAtMs: suggestedAtMs as number | null,
+    followUps: thread as OwnerFollowUp[], latestAtMs };
 }
 
 /** The feedback with that status (or all), newest first, and how many are new in all. */

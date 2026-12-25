@@ -146,7 +146,7 @@ export type LiveData = {
   /** The signed-in reader's owner state; null or absent is an account with no gladiator. */
   owner?: OwnerState | null;
   /**
-   * Patch 1.9 (M34): the signed-in account's own feedback (the owner-only `feedback` rows, the six columns the client may read), in any
+   * Patch 1.9 (M34): the signed-in account's own feedback (the owner-only `feedback` rows, the six columns the client may read, with their follow-ups), in any
    * order; none by default. A visitor is refused, as `anon` has no grant.
    */
   feedback?: readonly OwnFeedback[];
@@ -671,6 +671,9 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     // Patch 1.9 (M34): the account's own feedback, the six columns its grant serves (RLS: `owner_id = auth.uid()`).
     feedback: { private: true, rows: ownsRows ? (data.feedback ?? []).map(f => ({ id: f.id, category: f.category, text: f.text, status: f.status,
       created_at_ms: f.createdAtMs, answered_at_ms: f.answeredAtMs })) : [] },
+    // 2.0.9 (SQL76): their follow-ups, the six columns that grant serves.
+    feedback_follow_ups: { private: true, rows: ownsRows ? (data.feedback ?? []).flatMap(f => f.followUps.map(u => ({ id: u.id, feedback_id: f.id, n: u.n, text: u.text,
+      created_at_ms: u.createdAtMs, answered_at_ms: u.answeredAtMs }))) : [] },
     // Patch 2.0.3 (M56): the signed-in owner's welcome gift (security-invoker view filtered by auth.uid()); no row unless a spec sets it.
     welcome_gift_state: { private: true, rows: ownsRows && data.welcomeGift && owner
       ? [{ gladiator_id: owner.gladiatorId, status: data.welcomeGift }] : [] },

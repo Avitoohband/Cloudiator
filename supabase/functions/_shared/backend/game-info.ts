@@ -14,7 +14,8 @@ type RequestBody = { action: 'read'; tab: Tab } | { action: 'publish'; tab: Tab;
  * `answer` (1 to 2,000 characters once trimmed; `fromSuggestion: true` when it sends Claude's suggestion, as shown or edited, and then
  * also `suggestedAtMs`, the time of the suggestion the editor saw: M37 answers `conflict` when Claude has replaced it since) answers
  * {ok, id, status: 'answered', messageId}. Only the MCP credential suggests: `suggest` (1 to 2,000 characters once trimmed) saves a
- * suggested answer the editor may send later, and answers {ok, id, status, suggestedAtMs}; it reaches no player.
+ * suggested answer the editor may send later, and answers {ok, id, status, suggestedAtMs}; it reaches no player. 2.0.9 (SQL76): an item
+ * carries its `followUps` and `latestAtMs`, and `mark-read` and `suggest` may answer the status `escalated`.
  */
 export type FeedbackRequest = { tab: 'feedback'; action: 'list'; filter: 'new' | 'answered' | 'all' } | { tab: 'feedback'; action: 'mark-read'; id: number }
   | { tab: 'feedback'; action: 'answer'; id: number; text: string }
@@ -126,9 +127,12 @@ function feedbackAnswer(input: FeedbackRequest, result: unknown) {
   if (!object(result) || result.ok !== true) return null;
   if (input.action === 'list') return Array.isArray(result.items) && whole(result.newCount) ? { ok: true, items: result.items, newCount: result.newCount } : null;
   if (!whole(result.id, 1)) return null;
-  if (input.action === 'mark-read') return result.status === 'read' || result.status === 'answered' ? { ok: true, id: result.id, status: result.status } : null;
+  // 2.0.9 (SQL76): an escalated report stays escalated when it is marked read or given a suggestion.
+  if (input.action === 'mark-read') {
+    return result.status === 'read' || result.status === 'answered' || result.status === 'escalated' ? { ok: true, id: result.id, status: result.status } : null;
+  }
   if (input.action === 'suggest') {
-    return (result.status === 'new' || result.status === 'read') && whole(result.suggestedAtMs)
+    return (result.status === 'new' || result.status === 'read' || result.status === 'escalated') && whole(result.suggestedAtMs)
       ? { ok: true, id: result.id, status: result.status, suggestedAtMs: result.suggestedAtMs } : null;
   }
   return result.status === 'answered' && whole(result.messageId, 1) ? { ok: true, id: result.id, status: 'answered', messageId: result.messageId } : null;

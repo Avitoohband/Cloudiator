@@ -206,6 +206,41 @@ describe('Game Info feedback actions', () => {
     expect((await send(suggest, mcpToken)).status).toBe(409);
   });
 
+  // 2.0.9 (SQL76): the store leaves an escalated report escalated when it is marked read or given a suggestion.
+  it('mark-read and suggest accept an escalated report', async () => {
+    const { feedback, send } = await setup();
+    for (const token of ['owner-session', mcpToken]) {
+      feedback.mockResolvedValueOnce({ ok: true, id: 7, status: 'escalated' });
+      expect(await answerOf(await send(markRead, token, token === mcpToken ? undefined : origin))).toEqual([200, { ok: true, id: 7, status: 'escalated' }]);
+    }
+    feedback.mockResolvedValueOnce({ ok: true, id: 7, status: 'escalated', suggestedAtMs: 1_791_590_460_000 });
+    expect(await answerOf(await send(suggest, mcpToken))).toEqual([200, { ok: true, id: 7, status: 'escalated', suggestedAtMs: 1_791_590_460_000 }]);
+    // Any other status is still not a success of either action.
+    for (const status of ['closed', 'Escalated', '', null]) {
+      feedback.mockResolvedValueOnce({ ok: true, id: 7, status });
+      expect((await send(markRead, mcpToken)).status, String(status)).toBe(503);
+      feedback.mockResolvedValueOnce({ ok: true, id: 7, status, suggestedAtMs: 1 });
+      expect((await send(suggest, mcpToken)).status, String(status)).toBe(503);
+    }
+  });
+
+  it('the list passes followUps and latestAtMs through', async () => {
+    const { feedback, send } = await setup();
+    const threaded = { ...item, status: 'escalated', latestAtMs: 1_791_590_600_000, followUps: [{ n: 1, text: 'It still shows the wrong number.',
+      createdAtMs: 1_791_590_600_000, answer: null, answeredAtMs: null, answeredVia: null }] };
+    feedback.mockResolvedValueOnce({ ok: true, items: [threaded], newCount: 1 });
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([200, { ok: true, items: [threaded], newCount: 1 }]);
+  });
+
+  it('an answer on an escalated report returns answered with its message id', async () => {
+    const { feedback, send } = await setup();
+    feedback.mockResolvedValueOnce({ ok: true, id: 7, status: 'answered', messageId: 44 });
+    expect(await answerOf(await send(answer, 'owner-session', origin))).toEqual([200, { ok: true, id: 7, status: 'answered', messageId: 44 }]);
+    // A store answer that left the report escalated is not an answer's success.
+    feedback.mockResolvedValueOnce({ ok: true, id: 7, status: 'escalated', messageId: 44 });
+    expect((await send(answer, 'owner-session', origin)).status).toBe(503);
+  });
+
   it('answers the store refusals and refuses unsigned, foreign and malformed requests before the store', async () => {
     const { feedback, send } = await setup();
     // Another signed-in account: the SQL allowlist answers forbidden.

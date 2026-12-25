@@ -703,7 +703,8 @@ test.describe('Reported pets', () => {
     { gladiatorId: uuid(3), pet: 'owl', ownerName: 'Cassia', name: null, lines: [], version: version('3'), reports: 2, firstReport: 3 },
   ];
   const FEEDBACK: OwnerFeedbackItem = { id: 1, category: 'idea', text: 'More pets in the camp, please.', details: null, status: 'new',
-    createdAtMs: Date.now() - 5 * 60_000, gladiatorName: 'Varro', answer: null, answeredAtMs: null, answeredVia: null, suggestion: null, suggestedAtMs: null };
+    createdAtMs: Date.now() - 5 * 60_000, gladiatorName: 'Varro', answer: null, answeredAtMs: null, answeredVia: null, suggestion: null, suggestedAtMs: null,
+    followUps: [], latestAtMs: Date.now() - 5 * 60_000 };
 
   /** A signed-in account (an editor or not) with Game Info open; the server keeps the reported pets and every game-info post. */
   async function owner(page: Page, { editor = true } = {}) {

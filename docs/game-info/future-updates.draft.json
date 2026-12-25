@@ -80,9 +80,9 @@
     },
     {
       "id": "message-filters",
-      "body": "A Player messages filter will show messages between players, and invitations will count once, in Messages.",
+      "body": "Invitations will count once, in Messages, instead of twice. Messages between friends are an idea for later.",
       "patch": "2.0.9",
-      "title": "A Player messages filter"
+      "title": "Invitations counted once"
     },
     {
       "id": "events-tab",
@@ -128,7 +128,7 @@
     },
     {
       "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
-      "body": "A History tab in the Marketplace will list your past listings: what sold and for how much, and what was cancelled or expired.",
+      "body": "A History tab in the Marketplace will list your past listings of the last 90 days: what sold and for how much, and what was cancelled or expired.",
       "patch": "2.0.9",
       "title": "Marketplace history"
     },
@@ -170,7 +170,7 @@
     },
     {
       "id": "class-change-and-reset",
-      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
+      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too. A code can give one too.",
       "patch": "2.0.9",
       "title": "Change your class, or reset your points"
     },

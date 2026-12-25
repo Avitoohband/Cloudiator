@@ -80,3 +80,5 @@ The menu sounds. This topic already says where to adjust or mute Sound effects.
   with:
 
   > Wearing, taking off, selling, salvaging and discarding gear each have a sound. Buttons, tabs, switches and menus have sounds too.
+
+**Applied 2026-12-25** with the 2.0.8 release (95c02f9b): published as Wiki v42 (26 topics, 37,156 bytes) and Future Updates v36 (36 plans, 10,566 bytes: the three 2.0.8 plans left, and the two plans recorded since v34 were published too, Avi's form: "Publish both (Recommended)"), with Avi's go ("Go A-F at 09:00 (Recommended)"). `wiki.draft.json` equals the published Wiki; `future-updates.draft.json` equals the published Future Updates plus the 2.0.9 pet plan (idea 246). Kit: parent `logs/p208-release-20261225/`.

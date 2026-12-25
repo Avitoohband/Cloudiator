@@ -61,18 +61,6 @@
       "title": "A town of homes, and marriages"
     },
     {
-      "id": "meadow-camp-pieces",
-      "body": "The well, the benches and log seats, the table, the campfire, the torches, the weight and weapon racks and the barrel get the Meadow camp's new look.",
-      "patch": "2.0.8",
-      "title": "A fresh look for the well and seats"
-    },
-    {
-      "id": "menu-click-sounds",
-      "body": "Every button, tab, switch and menu you press will make its own sound.",
-      "patch": "2.0.8",
-      "title": "A sound for every control"
-    },
-    {
       "id": "more-game-sounds",
       "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music.",
       "patch": "2.1",
@@ -107,12 +95,6 @@
       "body": "Preview Firebird Villa, Frostglass Keep and Wildthorn Cottage inside and out in the Supporter shop. Each style costs $4.99 and comes with every piece, so you can mix roofs, doors, furniture, banners and rugs. Your look carries over from the Lodge to the Trophy room and Great hall. Decorations give no extra trophy spots or combat bonuses.",
       "patch": "2.0.9",
       "title": "House skins for every upgrade"
-    },
-    {
-      "id": "armor-for-her",
-      "title": "Armor made for her",
-      "patch": "2.0.8",
-      "body": "Every armor gets a second look for female gladiators: an open face, a half helmet with your own hair falling out behind, a fitted chest plate and a skirt of plates or cloth. Same item, same stats, same price."
     },
     {
       "id": "plain-weapons-bigger",
@@ -191,6 +173,12 @@
       "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
       "patch": "2.0.9",
       "title": "Change your class, or reset your points"
+    },
+    {
+      "id": "pet-stays-in-sight",
+      "body": "When you leave camp, a pet set to Stays in camp will no longer vanish at the gate and pop back by the campfire. It will walk back to the fire on its own.",
+      "patch": "2.0.9",
+      "title": "A pet left in camp stays in sight"
     },
     {
       "id": "balance-pass",

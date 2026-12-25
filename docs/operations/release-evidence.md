@@ -2311,3 +2311,40 @@ config. Evidence: parent `logs/her-armor-20261224/gear/memory/` (JSON lists, scr
 
 Raw totals: 169,779,224, 203,595,800, 171,446,096 and 205,262,672 bytes. Every other picture has the same name and size. Her
 frame table `actors/her.json`, which the client bundles, grew from 548,629 to 1,219,787 bytes (18,255 to 31,525 gzip).
+
+## Armor made for her (patch 2.0.8, M65) released — 2026-12-25
+
+Avi's go by form, 25 Dec about 08:50 Israel: "Go A-F at 09:00 (Recommended)" (M65 in the 07:00-07:40 UTC slot, then game-command,
+client, Wiki, Future Updates, patch note and the video session), Future Updates "Publish both (Recommended)" (the two plans recorded
+since v34 published as well) and the Camp Advisor "Yes, right after (Recommended)"; the gladiator's spelling in the game differed from
+the note, and Avi confirmed it by form before the give. Steps A-G of the kit. Candidate `95c02f9b` (claude/2.0). Evidence: parent
+`logs/p208-release-20261225/` (RUNBOOK.md, REPORT.md, go-times.txt and the files below) and the gate in parent
+`logs/gate-2.0.8-20261225-0150/`.
+
+- **Gate:** on `f276f45d` (25 Dec 01:50-04:34 Israel) 11 of 12 steps passed: unit, typecheck, assets, build, static, Edge, database
+  1,307 passed, the production browser run 3,840 of 3,840 case identities, diff; the Edge container start time stayed
+  `2026-12-21T20:12:12.861126358Z`. The development browser run failed one case on desktop and mobile: a Wiki test expected every
+  topic on one 25-row page, stale since the 2.0.7 records added the 26th topic. Fixed test-only in `95c02f9b` (the product code is
+  the same as the gated `f276f45d`): `game-info.spec.ts` 66 of 66 in development mode, unit 5,769 of 5,769, diff check clean.
+- **Checks before (08:51 Israel, read-only):** functions game-command v22, game-info v9, game-worker v13, payments v6, season-pass
+  v4, crossovers v4, all ACTIVE; `m65-state` M64 with 64 migrations and every M65 object absent; the pet-line check 0; `catchup`
+  published = current slot 374621, no error, no open boundary; `activity` empty; the live site served the 30 expected asset paths.
+  origin/release `8706ebc3` was an ancestor of the candidate.
+- **M65 07:00 UTC:** see the M65 record in `migrations.md`: pet-line check 0, dry run, push (about 3 s), history 65,
+  `AUDIT M65 MATCH` (1,256 hosted rows, no finding rows), pet-line check 0 again, `m65-state` after as expected.
+- **Edge 07:01 UTC:** game-command v23 ACTIVE; game-info v9, game-worker v13, the payments v6, season-pass v4 and crossovers v4
+  unchanged (the other bundles carry the changed domain files but use none of the changed parts).
+- **Client 07:01 UTC:** release `8706ebc3..95c02f9b` (fast-forward). The Cloudflare Pages check succeeded at 07:04 UTC, deployment
+  `ec33d0ae-f052-4271-82d6-201d94698391`; the live asset paths equal the deployment's (31) and differ from the ones before. A
+  visitor look at the live camp: it opens, no console errors.
+- **Game Info 07:04 UTC:** the live Wiki v40 and Future Updates v34 read back equal to the kit's copies first (latest patch 2.0.7,
+  one editor). Wiki v42 published (26 topics, 37,156 bytes: seven text edits). Future Updates v36 published (36 plans, 10,566 bytes:
+  the three 2.0.8 plans left, two plans recorded since v34 added). Both read back equal to the published files. Patch note
+  "Patch 2.0.8: armor made for her" is message 32, with 6 features; latest patch 2.0.8.
+- **Camp Advisor 07:07 UTC:** given with the owner-run `private.give_title` after a read-only lookup: one holder, worn; the
+  gladiator is not named in this public repo.
+- **Rollback:** M65 has no down migration; the 2.0.7 client works on M65 (it shows nothing for a title id it does not know), so a
+  client rollback is the 2.0.7 deployment (`8448223d`) in Pages, with game-command v22's bundle (`8706ebc3`) only together with it and
+  on Avi's go.
+- **Next:** the video session was told 2.0.8 is live, with the changelog. Avi's phone check: "Done, looks good". 2.0.9 (small
+  requests) is planned next.

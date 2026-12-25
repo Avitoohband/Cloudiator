@@ -1,6 +1,17 @@
 # Local identity backend and migrations
 
-## The pet-line rule, the shared pet helpers and the Camp Advisor title (M65, patch 2.0.8), not yet applied to production
+## The pet-line rule, the shared pet helpers and the Camp Advisor title (M65, patch 2.0.8), applied to production 2026-12-25
+
+**Applied to production 2026-12-25 (09:00 Israel, 07:00 UTC; Avi's go: "Go A-F at 09:00 (Recommended)").** The pet-line check gave 0
+right before the dry run (07:00:26 UTC) and 0 after the push (07:00:51). The dry run named only this file (no seeds, no roles), linked
+history read back with it (65 entries), and the hosted access audit matched the local reference (1,256 hosted rows = M64's 1,253 + 3;
+36 platform-default differences, no finding rows). `m65-state` read back the three helpers, no SECURITY DEFINER function, the line rule
+with marks, `give_title` with one holder, 42 title rules with the Camp Advisor, the three CHECKs and the refund trigger on the helpers,
+and 71 price-list rows (unchanged). **Measured on the populated database:** the push itself took about 3 s (07:00:37 to 07:00:40 UTC),
+with only the monitoring exporter active right before (`activity`, 0.5 s). game-command v23 followed at 07:01 UTC, the client at 07:01
+UTC (release 95c02f9b, Pages deployment ec33d0ae), and the Camp Advisor was given with the owner-run `private.give_title` at 07:07 UTC
+(one holder; the gladiator is not named here). Evidence: parent `logs/p208-release-20261225/` (go-times.txt, `m65-*.json`,
+`audit-hosted/M65.csv`, `audit-M65-compare.txt`, `functions-before.txt`, `functions-after.txt`).
 
 `20261224215951_pet_words.sql` follows M64. It is generated from the whole of `supabase/sql/75-pet-words.sql` (SHA-256
 `55a8f3a108636c1c121a2259f39e94530b55d87dca96733d0098157b5cf875a4`) (plan `docs/superpowers/plans/2026-12-24-2-0-8-her-armor.md`,

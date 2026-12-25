@@ -37,9 +37,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
-## 2.0.8 — Armor made for her (in progress, not yet released)
-
-### Built
+## 2.0.8 — Armor made for her (2026-12-25)
 
 - A female gladiator now wears her own cut of every armor: an open face, her hair out behind a half helmet or hood, a waist, a skirt and slimmer boots. It is the same item, with the same stats and price.
 - Her armor shows wherever your gladiator appears: camp, Arena, trips, replays, portraits, cards and previews. Dyes work on it, and weapons, shields and bows fit her.
@@ -171,7 +169,7 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 
 ## 2.0.1 — The QEL title (2026-12-02)
 
-Released 2026-12-02: M46, M47 (the level-30 switch fix), game-command and the client; the Game Master gave QEL to 100PoniPower. No patch note.
+Released 2026-12-02: M46, M47 (the level-30 switch fix), game-command and the client; the Game Master gave QEL to one player. No patch note.
 
 - A new special title, QEL (Quality Evaluation Lead), honors a player who helps find bugs. It arrives in Notifications with Wear.
 

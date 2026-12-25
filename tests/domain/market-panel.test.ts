@@ -294,12 +294,18 @@ describe('the Marketplace panel', () => {
     expect(html).not.toMatch(/Sign in with Google to trade|My listings|Sell/);
   });
 
-  it('gives a player the Browse and Sell tabs, the My listings chip with their count, Sort and their available gold (Task 26)', () => {
+  it('History is a third tab for a player and absent for a visitor', () => {
+    const player = renderToStaticMarkup(createElement(MarketPanel, { reads, gateway: null, owner: structuredClone(ownerFixture), viewer: 'player', clock, refreshOwner: async () => {}, fixture: false }));
+    expect([...player.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(m => m[1])).toEqual(['Browse', 'Sell', 'History']);
+    for (const viewer of ['visitor', 'no-gladiator'] as const) expect(panel({ viewer }), viewer).not.toContain('History');
+  });
+
+  it('gives a player the Browse, Sell and History tabs, the My listings chip with their count, Sort and their available gold (Task 26)', () => {
     const owner = structuredClone(ownerFixture);
     owner.inventory = [item('iron-helmet:5:uncommon', 'listed-helmet', { reservation: { kind: 'listing', referenceId: 'listing-1' } }), item('axe:5:common', 'free-axe')];
     const html = renderToStaticMarkup(createElement(MarketPanel, { reads, gateway: null, owner, viewer: 'player', clock, refreshOwner: async () => {}, fixture: false }));
     expect(html).toContain('role="tablist"');
-    expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(m => m[1])).toEqual(['Browse', 'Sell']);
+    expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(m => m[1])).toEqual(['Browse', 'Sell', 'History']);
     expect(html).toContain('aria-label="Marketplace filters"');
     // The chip's count is drawn as a badge and read as "My listings (1)".
     expect(text(html)).toContain('All Weapons Armor My listings 1 (1)');

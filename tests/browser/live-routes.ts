@@ -7,7 +7,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { BrowserContext, Page, Request, Route } from '@playwright/test';
 import type { ActivitySummary, RevealedTimeline } from '../../supabase/functions/_shared/contracts/events';
-import type { GameMessage, MarketListing, OwnFeedback, OwnerState, OpenGift, WelcomeGiftStatus, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
+import type { GameMessage, MarketHistoryRow, MarketListing, OwnFeedback, OwnerState, OpenGift, WelcomeGiftStatus, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
 import { isLegacySku, isSeasonPassSku, parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
@@ -143,6 +143,11 @@ export type LiveData = {
    * one row per activity id. Only a signed-in reader with an owner state sees them; none by default.
    */
   bouts?: readonly RevealedTimeline[];
+  /**
+   * 2.0.9 (SQL76): the signed-in seller's closed listings (the owner-only `market_history` rows), in any order; none by default. A visitor
+   * is refused, as `anon` has no grant.
+   */
+  marketHistory?: readonly MarketHistoryRow[];
   /** The signed-in reader's owner state; null or absent is an account with no gladiator. */
   owner?: OwnerState | null;
   /**
@@ -224,6 +229,8 @@ export type LiveTransport = {
   setTripPets(tripPets: NonNullable<LiveData['tripPets']>): void;
   /** Replaces the open marketplace offers (a listing was created, bought, cancelled or swept). */
   setMarket(offers: readonly MarketListing[]): void;
+  /** Replaces the seller's closed listings (one sold, was cancelled or expired). */
+  setMarketHistory(rows: readonly MarketHistoryRow[]): void;
   /** Replaces the visible game messages (the operator posted or hid one). */
   setMessages(messages: readonly GameMessage[]): void;
   /** Replaces the published Game Info pages (2.0.6: a test that needs a Wiki long enough to page). */
@@ -422,6 +429,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     setTimelines: timelines => { data.timelines = timelines; },
     setTripPets: tripPets => { data.tripPets = tripPets; },
     setMarket: offers => { data.market = offers; },
+    setMarketHistory: rows => { data.marketHistory = rows; },
     setMessages: messages => { data.messages = messages; },
     setGameInfo: pages => { data.gameInfo = pages; },
     setPatches: patches => { data.patches = patches; },
@@ -654,6 +662,9 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     market_offer_reads: { rows: (data.market ?? []).filter(o => o.expiresAtMs > now).map(o => ({ id: o.listingId, seller_gladiator_id: o.seller.gladiatorId,
       seller_name: o.seller.name, item: o.item, price: o.price, listed_at_ms: o.listedAtMs, expires_at_ms: o.expiresAtMs,
       seller_class_id: o.sellerClassId ?? null, seller_league: o.sellerLeague ?? null, seller_level: o.sellerLevel ?? null })) },
+    // 2.0.9 (SQL76): the seller's closed listings, the seven columns the client may read.
+    market_history: { private: true, rows: ownsRows ? (data.marketHistory ?? []).map(h => ({ listing_id: h.listingId, item: h.item, price: h.price,
+      received: h.received, status: h.status, listed_at_ms: h.listedAtMs, closed_at_ms: h.closedAtMs })) : [] },
     // Game messages (M25), readable by visitors too; the table's row security hides a hidden one, so the rows here are the visible ones.
     game_messages: { rows: (data.messages ?? []).map(m => ({ id: m.id, kind: m.kind, title: m.title, preview: m.preview, body: m.body, action: m.action,
       published_at_ms: m.publishedAtMs })) },

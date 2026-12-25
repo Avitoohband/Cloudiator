@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext, type Locator, type Page } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import type { ApiErrorCode, GameCommand } from '../../supabase/functions/_shared/contracts/commands';
-import type { ItemInstance, MarketListing, OwnerState, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
+import type { ItemInstance, MarketHistoryRow, MarketListing, OwnerState, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { CATALOG_V2 } from '../../supabase/functions/_shared/domain/catalog-v2';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
@@ -315,7 +315,7 @@ test('lists an eligible item with the fee and NPC value shown, then cancels it',
   const flow = await marketFlow(context);
   const market = await openMarket(page);
   // The tabs answer the arrow keys: Browse and Sell (Task 26: My listings is a chip in Browse).
-  await expect(market.getByRole('tab')).toHaveText(['Browse', 'Sell']);
+  await expect(market.getByRole('tab')).toHaveText(['Browse', 'Sell', 'History']);
   await market.getByRole('tab', { name: 'Browse', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(market.getByRole('tab', { name: 'Sell', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -1227,6 +1227,134 @@ test('refreshes My listings and the owner with its Refresh', async ({ page, cont
   await expect(market.getByText('Available gold: 2,285')).toBeVisible();
   expect(sellerReads()).toBe(reads + 1);
   expect(flow.live.count('owner_state')).toBe(owners + 1);
+});
+
+// 2.0.9: the History tab, the seller's own closed listings of the last 90 days (owner-only `market_history`).
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortDay = (ms: number) => `${new Date(ms).getDate()} ${MONTHS[new Date(ms).getMonth()]}`;
+/** Noon of the local day `days` before `nowMs`'s. */
+const noonBefore = (nowMs: number, days: number) => { const d = new Date(nowMs); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days, 12).getTime(); };
+const historyItemOf = (catalogId: string, upgrade: number | null = null): NonNullable<MarketHistoryRow['item']> => {
+  const { tier, rarity } = CATALOG_V1.items[catalogId];
+  return { catalogId, catalogVersion: CATALOG_V1.version, tier, rarity, quantity: 1, upgrade };
+};
+const closed = (status: MarketHistoryRow['status'], price: number, closedAtMs: number, item: MarketHistoryRow['item']): MarketHistoryRow =>
+  ({ listingId: randomUUID(), item, price, received: status === 'sold' ? price - feeOf(price) : null, status, listedAtMs: closedAtMs - 86_400_000, closedAtMs });
+const historyList = (market: Locator) => market.getByRole('list', { name: 'Your past listings' });
+const historyChips = (market: Locator) => market.getByRole('group', { name: 'History filters' });
+async function openHistory(market: Locator) {
+  await market.getByRole('tab', { name: 'History', exact: true }).click();
+  await expect(market.getByRole('tab', { name: 'History', exact: true })).toHaveAttribute('aria-selected', 'true');
+}
+/** A sale, a cancellation, an expiry and a sale whose item is gone, newest first. */
+function someHistory(nowMs: number) {
+  return [closed('sold', 450, nowMs - 1000, historyItemOf('spear:10:rare', 3)), closed('cancelled', 95, noonBefore(nowMs, 1), historyItemOf('iron-helmet:5:uncommon')),
+    closed('expired', 260, noonBefore(nowMs, 4), historyItemOf('round-shield:1:common')), closed('sold', 62, noonBefore(nowMs, 11), null)];
+}
+
+test('History lists sold, cancelled and expired rows with their lines, filters by chip and strikes out the price of the unsold', { tag: '@render' }, async ({ page, context }, info) => {
+  const flow = await marketFlow(context);
+  const rows = someHistory(flow.live.serverNowMs());
+  flow.live.setMarketHistory(rows);
+  const market = await openMarket(page);
+  expect(flow.live.count('market_history')).toBe(0);
+  await openHistory(market);
+  await expect(market.getByText('Your listings of the last 90 days, newest first.')).toBeVisible();
+  const entries = historyList(market).getByRole('listitem');
+  await expect(entries).toHaveCount(4);
+  await expect(market.getByText('Sold 2 for 512 gold · you got 487 after the fee', { exact: true })).toBeVisible();
+  await expect(market.getByText('History keeps 90 days, then a listing drops off. Buyers are not shown.')).toBeVisible();
+  const [sold, cancelled, expired, gone] = [0, 1, 2, 3].map(i => entries.nth(i));
+  await expect(sold).toContainText('Spear +3');
+  await expect(sold).toContainText('Level 10 · rare');
+  await expect(sold).toContainText(`Listed ${shortDay(rows[0].listedAtMs)}`);
+  await expect(sold).toContainText(/You got 428 gold after the fee · Today \d{1,2}:\d{2}(\s[AP]M)?/);
+  await expect(cancelled).toContainText('Cancelled');
+  await expect(cancelled).toContainText('You took it back · Yesterday');
+  await expect(expired).toContainText(`7 days, no buyer · back in your bag · ${shortDay(rows[2].closedAtMs)}`);
+  await expect(gone).toContainText('An item');
+  await expect(gone).not.toContainText('Level');
+  await expect(gone.locator('[data-item-icon="unknown"]')).toBeVisible();
+  const struck = (entry: Locator) => entry.locator('[data-part="amount"]').evaluate(el => {
+    for (let node: Element | null = el; node; node = node.parentElement) if (getComputedStyle(node).textDecorationLine.includes('line-through')) return true;
+    return false;
+  });
+  expect(await Promise.all([sold, cancelled, expired, gone].map(struck))).toEqual([false, true, true, false]);
+  await page.screenshot({ path: info.outputPath(`market-history-${info.project.name}.png`) });
+  const chips = historyChips(market);
+  await expect(chips.getByRole('button')).toHaveText([/^All/, 'Sold', 'Cancelled', 'Expired']);
+  for (const [chip, shown] of [['Sold', ['Spear +3', 'An item']], ['Cancelled', ['Iron helmet']], ['Expired', ['Round shield']]] as const) {
+    await chips.getByRole('button', { name: chip, exact: true }).click();
+    await expect(entries.getByRole('heading')).toContainText([...shown]);
+    await expect(entries).toHaveCount(shown.length);
+    // The total covers the rows loaded, whatever the chip shows.
+    await expect(market.getByText('Sold 2 for 512 gold · you got 487 after the fee', { exact: true })).toBeVisible();
+  }
+  await chips.getByRole('button', { name: /^All/ }).click();
+  await expect(entries).toHaveCount(4);
+  // A listing that closes while the tab is open shows on the next read: the next time the tab opens.
+  flow.live.setMarketHistory([closed('cancelled', 40, flow.live.serverNowMs(), historyItemOf('axe:5:common')), ...rows]);
+  const reads = flow.live.count('market_history');
+  await market.getByRole('tab', { name: 'Browse', exact: true }).click();
+  await openHistory(market);
+  await expect(entries).toHaveCount(5);
+  expect(flow.live.count('market_history')).toBe(reads + 1);
+  expect(flow.live.requests.filter(r => r.table === 'market_history').every(r => r.reader !== null)).toBe(true);
+  expect(flow.commands).toEqual([]);
+});
+
+test('the empty History opens Sell from its button', async ({ page, context }) => {
+  await marketFlow(context);
+  const market = await openMarket(page);
+  await openHistory(market);
+  await expect(market.getByText('No listings in the last 90 days')).toBeVisible();
+  await expect(market.getByText('When something you list sells, is cancelled or expires, it shows here: what sold, for how much, and when.')).toBeVisible();
+  await expect(market.getByText('History keeps 90 days. Buyers are not shown.')).toBeVisible();
+  await expect(historyList(market)).toHaveCount(0);
+  await market.getByRole('button', { name: 'Sell an item ›', exact: true }).click();
+  await expect(market.getByRole('tab', { name: 'Sell', exact: true })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a failed History read says so, and Try again reads again', async ({ page, context }) => {
+  const flow = await marketFlow(context);
+  flow.live.setMarketHistory(someHistory(flow.live.serverNowMs()));
+  flow.live.fail('market_history');
+  const market = await openMarket(page);
+  await openHistory(market);
+  await expect(market.getByRole('alert')).toContainText('Your history could not be loaded right now.');
+  flow.live.fail('market_history', false);
+  await market.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(historyList(market).getByRole('listitem')).toHaveCount(4);
+});
+
+test('History pages load to 200', async ({ page, context }) => {
+  const flow = await marketFlow(context);
+  const now = flow.live.serverNowMs();
+  // Two rows share each closing time, so the cursor's tie on the listing id is read too.
+  flow.live.setMarketHistory(Array.from({ length: 230 }, (_, i) => closed('sold', 40, now - 60_000 * (1 + Math.floor(i / 2)), historyItemOf('axe:5:common'))));
+  const market = await openMarket(page);
+  await openHistory(market);
+  await expect(historyList(market).getByRole('listitem')).toHaveCount(200);
+  await expect(market.getByText('In your newest 200 listings: Sold 200 for 8,000 gold · you got 7,600 after the fee', { exact: true })).toBeVisible();
+  expect(flow.live.count('market_history')).toBe(4);
+});
+
+test('History rows stack at 360 px and nothing overflows', async ({ page, context }, info) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const flow = await marketFlow(context);
+  flow.live.setMarketHistory(someHistory(flow.live.serverNowMs()));
+  const market = await openMarket(page);
+  await openHistory(market);
+  const entries = historyList(market).getByRole('listitem');
+  await expect(entries).toHaveCount(4);
+  for (let i = 0; i < 4; i += 1) {
+    const details = (await part(entries.nth(i), 'details').boundingBox())!, deal = (await part(entries.nth(i), 'deal').boundingBox())!;
+    expect(deal.y, `row ${i}: the price and its line are under the details`).toBeGreaterThanOrEqual(details.y + details.height - 1);
+    expect(await entries.nth(i).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(deal.x + deal.width).toBeLessThanOrEqual(360);
+  }
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath(`market-history-360-${info.project.name}.png`) });
 });
 
 test('browses the fixture preview Marketplace, whose actions say they are unavailable', async ({ page, baseURL }) => {

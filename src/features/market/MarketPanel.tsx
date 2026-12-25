@@ -2,7 +2,7 @@
 
 // The 💰 Marketplace menu (Task 18 plan Decision 11; full-screen camp spec "Menus": a player buys, sells, lists and cancels;
 // a visitor browses listings only). Patch 1.9, Task 26 (Avi approved the revised mockup on 2026-11-13: "big icon like the other tabs,
-// but the seller should have more emphasis; still a list with all the details"): two tabs for a player.
+// but the seller should have more emphasis; still a list with all the details"): tabs for a player (Browse, Sell and, since 2.0.9, History).
 // - Browse: the open offers, newest first, read 50 at a time and shown three cards a page with Back and Next (Patch 1.9 Task 32: Next past the
 //   loaded offers reads the next 50), as a list. Each row has a big icon tile in the Inventory's style
 //   (its level, rarity, "Yours" or "Expired"), the name, the level line, the stat chips, when it was listed, the time left and the NPC
@@ -15,6 +15,7 @@
 //   2, and what the buyer pays, the market fee (5%, at least 1), what the seller receives and the NPC sale value shown before listing.
 //   After them come the account-bound pieces (idea 182, approved mockup 2026-12-10), greyed with a lock and a hint; choosing one shows
 //   its card with a "Can't be listed" box instead of the price, and nothing can be sent for it.
+// - History (2.0.9): the player's own closed listings of the last 90 days (`MarketHistory`), read each time the tab is shown.
 // A visitor sees Browse only, with "Sign in with Google to trade"; a signed-in account without a gladiator sees Browse only,
 // with "Create your gladiator to trade". Neither ever sees a wallet or a trading control, and neither can send a command:
 // the shell gives this panel the command gateway for a player only.
@@ -54,6 +55,7 @@ import {
   marketCountLine, marketErrorText, marketFee, matchesItemFilter, money, npcValueText, offerName, offerView, priceProblem, sellerInitial, sellerLine,
   sellTilesLine, sellerReceives, sellView, timeLeft, validPrice, type ItemFilter, type MarketKind,
 } from './market-text';
+import { MarketHistory } from './MarketHistory';
 import styles from './MarketPanel.module.css';
 
 const PAGE_ROWS = 50;
@@ -72,7 +74,7 @@ function LockMark() {
     <path d="M4 5V3.6a2 2 0 0 1 4 0V5" fill="none" stroke="#c9c3d2" strokeWidth="1.4" /></svg>;
 }
 
-export type MarketReader = Pick<GameGateway, 'market'>;
+export type MarketReader = Pick<GameGateway, 'market' | 'marketHistory'>;
 export type OffersList = { rows: MarketListing[]; nextCursor: string | null };
 export type OffersModel = OffersList & { status: 'loading' | 'ready' | 'failed' };
 /** Who looks at the offers: a trader buys and cancels, a visitor is asked to sign in to buy, anyone else browses. */
@@ -82,8 +84,8 @@ type MarketCommand = Extract<GameCommand, { kind: MarketKind }>;
 type Intent = { kind: 'create-listing'; itemId: string; price: number } | { kind: 'cancel-listing'; listingId: string } | { kind: 'buy-listing'; listingId: string };
 /** The command being sent or kept for a retry, with the words its outcome is told in. */
 type Attempt = { command: MarketCommand; name: string; price: number };
-type Tab = 'browse' | 'sell';
-const TABS: readonly { id: Tab; label: string }[] = [{ id: 'browse', label: 'Browse' }, { id: 'sell', label: 'Sell' }];
+type Tab = 'browse' | 'sell' | 'history';
+const TABS: readonly { id: Tab; label: string }[] = [{ id: 'browse', label: 'Browse' }, { id: 'sell', label: 'Sell' }, { id: 'history', label: 'History' }];
 /** Browse's chips: the item filters, and the trader's own listings. */
 type Chip = ItemFilter | 'Mine';
 
@@ -651,6 +653,7 @@ export function MarketPanel({ reads, gateway, owner, viewer, clock, refreshOwner
           available={trader ? available : null} full={trader && full} level={trader && owner ? owner.progression.level : null} onRefresh={refreshTrader} rules={rules} />
       </>}
       {shown === 'sell' && owner && <SellForm owner={owner} busy={busy} rules={rules} onList={(item, price) => void send({ kind: 'create-listing', itemId: item.id, price }, itemName(item), price)} />}
+      {shown === 'history' && <MarketHistory read={reads.marketHistory} nowMs={now} onSell={() => setTab('sell')} />}
     </div>
     {viewer === 'visitor' && <TradeSignIn fixture={fixture} />}
     {trader && <dialog ref={dialog} className={styles.confirm} aria-labelledby={confirmId} onClose={() => setConfirming(null)}>

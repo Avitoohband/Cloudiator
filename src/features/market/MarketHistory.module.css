@@ -1,0 +1,92 @@
+/*
+ * The Marketplace's History tab (2.0.9, approved mockup 2026-12-25): Browse's rows with no seller band, a status pill, and the price
+ * struck through when the item did not sell. The rows, chips and foot are Browse's own classes; `.entry` only changes their areas.
+ */
+.intro {
+  margin: 2px 0 10px;
+  color: #b9b2a5;
+  font-size: 0.85rem;
+}
+
+.total {
+  margin: 10px 0 8px;
+  color: #f3e2b3;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+li.entry {
+  grid-template-areas: 'icon details' 'deal deal';
+}
+
+.deal {
+  grid-area: deal;
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.status {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 99px;
+  font: 700 0.74rem/1.5 system-ui, sans-serif;
+}
+
+.status[data-status='sold'] { color: rgb(163, 223, 181); background: rgb(35, 58, 44); }
+.status[data-status='cancelled'] { color: rgb(203, 191, 174); background: rgb(45, 44, 42); }
+.status[data-status='expired'] { color: rgb(240, 200, 140); background: rgb(66, 50, 30); }
+
+.was {
+  color: rgb(157, 148, 136);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.line {
+  margin: 0;
+  color: #b9b2a5;
+  font-size: 0.78rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* The wide panel: the price and its line in their own column, as Browse's price and action. */
+@container (min-width: 560px) {
+  li.entry {
+    grid-template-columns: 92px minmax(0, 1fr) 168px;
+    grid-template-areas: 'icon details deal';
+  }
+}
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.empty b {
+  color: #f3e2b3;
+  font-size: 1rem;
+}
+
+.sell {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #c79a52;
+  border-radius: 9px;
+  background: #2a2418;
+  color: #ffcf79;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.sell:hover { background: #3a3020; }
+.sell:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+@media (hover: none), (max-width: 480px) {
+  .sell { min-height: 44px; }
+}

@@ -431,6 +431,56 @@ test.describe('the stat tooltips (2.0.9)', () => {
     await expect(tip.locator('[data-tip-group="How it adds up"]')).toContainText('Spear (common)');
   });
 
+  // A tall tooltip below its row would itself make the card read as scrolling, and then reach over the actions (fix round 1).
+  test('a tall tooltip on a visitor’s card never covers the card’s actions', async ({ page }, info) => {
+    // 1440 × 900, where the card fits the window, and 1280 × 720, where the card itself scrolls.
+    for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+      await page.setViewportSize(size);
+      await openRules(page);
+      const lucilla = await openFromList(page, 'Lucilla');
+      const tip = lucilla.getByRole('tooltip');
+      const actions = lucilla.locator('[data-card-actions]');
+      for (const label of ['Health', 'Damage', 'Armor', 'Aim']) {
+        // At the card's end, where a short window's card shows its stats and its actions together.
+        await lucilla.evaluate(card => { card.scrollTop = card.scrollHeight; });
+        await press(page, info, button(lucilla, label));
+        await expect(tip.locator('[data-tip-heading]')).toHaveText(label);
+        await expect(tip.locator('[data-tip-group="Arena and tournaments"]')).toHaveCount(1);
+        const [box, under] = [(await tip.boundingBox())!, (await actions.boundingBox())!];
+        const covers = box.y < under.y + under.height - 0.5 && box.y + box.height > under.y + 0.5;
+        expect(covers, `${label} over the actions at ${size.width} × ${size.height}`).toBe(false);
+        await page.keyboard.press('Escape');
+        await expect(tip).toHaveCount(0);
+      }
+    }
+  });
+
+  test('a tap inside a tooltip keeps it open, and a finger drags a clipped one', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'Touch only.');
+    // Short enough that Damage's breakdown does not fit beside its row.
+    await page.setViewportSize({ width: 360, height: 520 });
+    await openRules(page);
+    const menu = await myStats(page);
+    await button(menu, 'Damage').tap();
+    const tip = menu.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    expect(await tip.evaluate(element => element.scrollHeight > element.clientHeight), 'clipped at this height').toBe(true);
+    await tip.locator('[data-tip-heading]').tap();
+    await expect(tip).toBeVisible();
+    const box = (await tip.boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    const x = box.x + box.width / 2;
+    let y = box.y + box.height - 20;
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let step = 0; step < 10; step++) {
+      y -= 8;
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => tip.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    await expect(tip).toBeVisible();
+  });
+
   test('the tooltip number equals the number beside it', async ({ page }, info) => {
     await page.setViewportSize(info.project.name === 'mobile' ? { width: 360, height: 740 } : { width: 1440, height: 900 });
     await openRules(page);

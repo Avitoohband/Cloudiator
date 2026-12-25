@@ -75,4 +75,18 @@ describe('the stat tooltip', () => {
       expect(arena.total!.value).toMatch(/% before the target$/);
     }
   });
+
+  it('Aim keeps its Arena group at the hit cap, with the card’s figure in the weapon’s row', () => {
+    const entry = CATALOG_V1.items['spear:10:rare'];
+    const weapon: PublicGear = { catalogId: entry.id, catalogVersion: 'v1', tier: entry.tier, rarity: entry.rarity, stats: structuredClone(entry.stats) as PublicGear['stats'] };
+    const build: PublicBuild = { ...MOCKUP, allocations: { ...MOCKUP.allocations, precision: 120 }, equipment: { ...MOCKUP.equipment, weapon, offHand: null } };
+    const line = statRows(cardStats('berserker', build, RULES_V4)!).find(([label]) => label === 'Aim')![2]!;
+    const share = /^Arena (\+[\d.]+%) to hit$/.exec(line)![1];
+    const aim = tips(build).aim;
+    // Both totals read the cap, and the card still names the weapon's bonus.
+    expect(aim.groups[0].total!.value).toBe('95% before the target');
+    const arena = aim.groups.find(group => group.title === 'Arena and tournaments');
+    expect(arena?.rows.filter(row => row.value === share)).toHaveLength(1);
+    expect(arena!.total).toEqual({ label: 'Your whole hit chance', value: '95% before the target' });
+  });
 });

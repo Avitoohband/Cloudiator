@@ -34,6 +34,22 @@ function scrollingAncestor(row: Element): HTMLElement | null {
   return null;
 }
 
+/**
+ * What is seen of a box's inside, in viewport pixels: its client area, cut to that of the scrolling box around it (the profile card's body
+ * inside a card that scrolls).
+ */
+function seen(port: HTMLElement) {
+  const inside = (box: HTMLElement) => {
+    const zoom = menuZoom(box), rect = box.getBoundingClientRect();
+    const top = rect.top + box.clientTop * zoom, left = rect.left + box.clientLeft * zoom;
+    return { top, left, bottom: top + box.clientHeight * zoom, right: left + box.clientWidth * zoom };
+  };
+  const own = inside(port), around = scrollingAncestor(port);
+  if (!around) return own;
+  const outer = inside(around);
+  return { top: Math.max(own.top, outer.top), left: Math.max(own.left, outer.left), bottom: Math.min(own.bottom, outer.bottom), right: Math.min(own.right, outer.right) };
+}
+
 export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = scrollingAncestor }: StatHintOptions) {
   const hintId = useId();
   const tooltipRef = useRef<HTMLSpanElement>(null);
@@ -47,19 +63,19 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
 
     const update = () => {
       const port = scrollport(row);
-      const zoom = menuZoom(port);
-      const top = port ? port.getBoundingClientRect().top + port.clientTop * zoom : 0;
-      const bottom = port ? top + port.clientHeight * zoom : window.innerHeight;
+      const box = port ? seen(port) : null;
+      const top = box ? box.top : 0;
+      const bottom = box ? box.bottom : window.innerHeight;
       const bounds = row.getBoundingClientRect();
       const tipZoom = menuZoom(tooltip);
       // Across: from the row's left edge, moved in as far as the scrollport and the screen ask (measured before the height, which the
       // width decides).
-      const left = Math.max(0, port ? port.getBoundingClientRect().left + port.clientLeft * zoom : 0) + EDGE;
-      const right = Math.min(window.innerWidth, port ? left - EDGE + port.clientWidth * zoom : window.innerWidth) - EDGE;
+      const left = Math.max(0, box ? box.left : 0) + EDGE;
+      const right = Math.min(window.innerWidth, box ? box.right : window.innerWidth) - EDGE;
       if (Number.isFinite(right - left)) {
         tooltip.style.maxWidth = `${Math.floor((right - left) / tipZoom)}px`;
         const x = Math.max(left, Math.min(bounds.left, right - tooltip.offsetWidth * tipZoom));
-        tooltip.style.left = `${(x - bounds.left - row.clientLeft * zoom) / tipZoom}px`;
+        tooltip.style.left = `${(x - bounds.left - row.clientLeft * menuZoom(row)) / tipZoom}px`;
       }
       const below = Math.min(window.innerHeight, bottom) - bounds.bottom;
       const above = bounds.top - Math.max(0, top);
@@ -127,7 +143,9 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
         }}
         onClick={() => setHint(current => current?.label === label && current.source === 'press' ? null : { label, source: 'press' })}
       >{label}</button>
-      {open && <span ref={tooltipRef} id={id} role="tooltip" tabIndex={-1} className={tipClass}>{typeof content === 'string' ? content : <StatTip tip={content} />}</span>}
+      {/* A press or a tap inside keeps the focus on the button (its blur would close the tooltip); a press on the scrollbar is left to it. */}
+      {open && <span ref={tooltipRef} id={id} role="tooltip" tabIndex={-1} className={tipClass}
+        onMouseDown={event => { if (event.clientX < event.currentTarget.getBoundingClientRect().left + event.currentTarget.clientWidth * menuZoom(event.currentTarget)) event.preventDefault(); }}>{typeof content === 'string' ? content : <StatTip tip={content} />}</span>}
     </>;
   };
   return { hintRow, hintLabel };

@@ -159,14 +159,10 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   const opener = useRef<'button' | 'link' | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const compareRef = useRef<HTMLButtonElement>(null);
-  // The help tooltips are shared with My gladiator (`useStatHints`); here the body scrolls on touch, the card itself on desktop (only where
-  // it is taller than the window). Else the body is the tooltip's box, so a tall one never covers the card's actions.
+  // The help tooltips are shared with My gladiator (`useStatHints`). The body is their box: what of it is seen (it scrolls on touch, the card
+  // itself on a short desktop window), so a tall one never covers the card's actions.
   const { hintRow, hintLabel } = useStatHints({ buttonClass: styles.hintButton, tipClass: styles.hint, aboveClass: styles.hintAbove,
-    scrollport: () => {
-      const body = bodyRef.current;
-      const card = body?.closest<HTMLElement>('[data-profile-card]');
-      return body && (getComputedStyle(body).overflowY !== 'auto' && card && card.scrollHeight > card.clientHeight ? card : body);
-    } });
+    scrollport: () => bodyRef.current });
 
   const clock = useClockMode();
   const bot = actor.botTeam === 'ludus-nimbus';

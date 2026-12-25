@@ -394,7 +394,9 @@ export function statTips(input: { classId: ClassId; build: PublicBuild; rules: R
 
   const c = rules.combat;
   const aimTrip = aimOf(trip, ctx, false), aimArena = arena && aimOf(arena, ctx, true);
-  stat('aim', [how(aimTrip.rows, aimTrip.text(aimTrip.total)), ...(aimArena && aimArena.text(aimArena.total) !== aimTrip.text(aimTrip.total) ? [inArena(aimArena.rows, aimArena.text(aimArena.total), 'Your whole hit chance')] : [])],
+  // The Arena group wherever the card writes its Arena aim (a weapon's bonus, also when both totals read the cap), or the totals differ.
+  const aimShown = aimArena && ((stats.aim ?? 0) > 0 || aimArena.text(aimArena.total) !== aimTrip.text(aimTrip.total));
+  stat('aim', [how(aimTrip.rows, aimTrip.text(aimTrip.total)), ...(aimShown ? [inArena(aimArena.rows, aimArena.text(aimArena.total), 'Your whole hit chance')] : [])],
     [`Always between ${pct(c.minimumHit)} and ${pct(c.maximumHit)}. Each point of the target’s Agility takes ${pct(c.hitDefenderAgility)} off.`],
     aimTrip.total, aimTrip.exact, aimArena ? aimArena.total : null);
   for (const [key, of, notes] of [['critical', criticalOf, [`At most ${pct(c.maximumCritical)}.`]],

@@ -18,7 +18,7 @@ vi.mock('react', async original => {
 });
 afterEach(() => { hooks.reset(); mode.runtime = false; });
 
-type Props = { children?: ReactNode; 'data-sound'?: string; onClick?(): void; onCancel?(): void; onClose?(): void };
+type Props = { children?: ReactNode; 'data-sound'?: string; href?: string; ref?: { current: unknown }; onClick?(event?: unknown): void; onCancel?(): void; onClose?(): void };
 function elements(node: ReactNode): ReactElement<Props>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!isValidElement<Props>(node)) return [];
@@ -54,6 +54,24 @@ describe('the crater dialog', () => {
     // And the crater dialog hands its own close to the shared one.
     const own = vi.fn();
     expect((CraterDialog({ onClose: own }) as ReactElement<Props>).props.onClose).toBe(own);
+  });
+
+  it('the link opens the reel and closes the dialog', () => {
+    const onClose = vi.fn(), preventDefault = vi.fn();
+    mode.runtime = true;
+    hooks.start();
+    const all = elements(SupporterDialog({ open: true, title: 'Title', children: null, onClose, link: { href: 'https://example.invalid/', label: 'Watch' } }));
+    const native = all.find(e => e.type === 'dialog')!;
+    const element = { open: true, close() { this.open = false; } };
+    native.props.ref!.current = element;
+    all.find(e => e.type === 'a')!.props.onClick!({ preventDefault });
+    expect(element.open).toBe(false);
+    // The browser still follows the link: its default action is left alone, and the link is still on the page when the click ends
+    // (the owner hears of the close from the dialog's own later event, and only then takes the dialog away).
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    native.props.onClose!();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('a link in a shared dialog sounds as a press', () => {

@@ -47,7 +47,8 @@ export function SupporterDialog({ open, title, children, id, closeLabel = 'Not n
       <button type="button" autoFocus data-sound={closeLabel === 'Close' ? 'close' : 'cancel'} onClick={onClose}>{closeLabel}</button>
       {confirm != null && <button type="button" className={styles.primary} data-sound="confirm" aria-label={confirmLabel}
         onClick={() => { dialog.current?.close(); onConfirm?.(); }}>{confirm}</button>}
-      {link && <a className={styles.primary} href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>}
+      {/* Closed natively, so the link is still on the page when the browser follows it; the dialog's close event then tells the owner. */}
+      {link && <a className={styles.primary} href={link.href} target="_blank" rel="noopener noreferrer" onClick={() => dialog.current?.close()}>{link.label}</a>}
     </div>
   </dialog>;
 }

@@ -79,7 +79,7 @@ test('after the moment the prop shows and asks before opening the reel', async (
   await expect(link).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(notNow).toBeFocused();
-  // The link opens outside the game.
+  // The link opens outside the game, and the dialog closes behind it.
   const opened = context.waitForEvent('page');
   await link.click();
   const reel = await opened;
@@ -87,6 +87,9 @@ test('after the moment the prop shows and asks before opening the reel', async (
   expect(reel.url()).toBe(LINK);
   await reel.close();
   expect(new URL(page.url()).pathname).toBe('/game/');
+  await expect(dialog(page)).toHaveCount(0);
+  await press(page, PIT);
+  await expect(dialog(page)).toBeVisible();
   await notNow.click();
   await expect(dialog(page)).toHaveCount(0);
   // The keyboard is back in the camp. The document itself may not hold the focus after the other tab, so the active element is read.
@@ -104,8 +107,9 @@ test('before the moment there is no prop and a click on its tile opens nothing',
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('a gladiator standing over the prop\'s edge gets the tap', async ({ page }) => {
-  // The South Wall Patrol walks round the footprint: 35.5 s into his round he is in front of it, head and shoulders over its edge.
+test('a figure drawn over the prop\'s edge wins the tap', async ({ page }) => {
+  // A figure drawn over the prop wins the tap, as over the stalls. No gladiator's place reaches the footprint, so the figure is the
+  // South Wall Patrol, who walks round it: 35.5 s into his round he is in front of it, head and shoulders over its edge.
   const patrol = NPC_ROUTINES.find(routine => routine.npcId === 'patrol-south')!;
   const round = Math.ceil(CRATER_FROM_MS / patrol.periodMs) * patrol.periodMs;
   const beside = round + 35_500;

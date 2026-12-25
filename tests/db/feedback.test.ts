@@ -289,7 +289,8 @@ describe('feedback', () => {
     const all = await review(owner.id, { tab: 'feedback', action: 'list', filter: 'all' });
     expect(all).toEqual({ ok: true, newCount: 3, items: [ids[2], ids[1], ids[0]].map((id, n) => ({ id, category: ['balance', 'idea', 'bug'][n],
       text: [`Feedback about balance from Varro.`, `Feedback about idea from Aster.`, `Feedback about bug from Varro.`][n], details: DETAILS, status: 'new',
-      createdAtMs: expect.any(Number), gladiatorName: ['Varro', 'Aster', 'Varro'][n], answer: null, answeredAtMs: null, ...UNTOUCHED })) });
+      createdAtMs: expect.any(Number), gladiatorName: ['Varro', 'Aster', 'Varro'][n], answer: null, answeredAtMs: null, ...UNTOUCHED,
+      followUps: [], latestAtMs: expect.any(Number) })) });
     // Mark read: New -> Read, idempotent, and Read leaves the New filter.
     expect(await review(owner.id, { tab: 'feedback', action: 'mark-read', id: ids[1] })).toEqual({ ok: true, id: ids[1], status: 'read' });
     expect(await review(owner.id, { tab: 'feedback', action: 'mark-read', id: ids[1] })).toEqual({ ok: true, id: ids[1], status: 'read' });
@@ -326,13 +327,16 @@ describe('feedback', () => {
       expect(await review(owner.id, bad), JSON.stringify(bad).slice(0, 100)).toEqual({ ok: false, code: 'invalid' });
     }
     expect((await rows(b.id))[0].status).toBe('read');
-    // A 2,000-character answer is accepted; the list holds at most 100, newest first.
+    // A 2,000-character answer is accepted; the list holds at most 100, latest first (2.0.9, SQL76: its newest time, created or answered,
+    // then the newest id).
     expect(await review(owner.id, { tab: 'feedback', action: 'answer', id: ids[1], text: 'y'.repeat(2000) })).toMatchObject({ ok: true });
     await sql`insert into public.feedback(owner_id,category,text,created_at_ms) select ${stranger.id},'other','Bulk feedback number '||n,0 from generate_series(1,105) n`;
     const page = await review(owner.id, { tab: 'feedback', action: 'list', filter: 'all' });
-    const listed = (page.items as { id: number }[]).map(i => i.id);
+    const listed = (page.items as { id: number; latestAtMs: number }[]).map(i => i.id);
     expect(listed).toHaveLength(100);
-    expect(listed).toEqual([...listed].sort((x, y) => y - x));
+    const latest = (page.items as { id: number; latestAtMs: number }[]).map(i => [i.latestAtMs, i.id]);
+    expect(latest).toEqual([...latest].sort(([a, x], [b, y]) => b - a || y - x));
+    expect(listed.slice(0, 3)).toEqual([ids[1], ids[0], ids[2]]);
     expect(page.newCount).toBe(106);
   });
 

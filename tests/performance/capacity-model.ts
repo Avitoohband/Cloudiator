@@ -183,6 +183,10 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // reporter and the reported gladiator; and one fox find per gladiator and UTC day it found the fox, kept with the gladiator (as
   // private.season_pass_days).
   'private.pet_reports': { retention: 'player' }, 'private.fox_finds': { retention: 'player' },
+  // 2.0.9 (SQL76): an answered report's follow-ups (at most three per report, each written by hand after the team's answer), kept with
+  // the report; and one history row per closed listing (at most five open listings a seller, each a week), removed with its listing
+  // by the 90-day market purge, so bounded per seller as the listings are.
+  'public.feedback_follow_ups': { retention: 'player' }, 'public.market_history': { retention: 'player' },
   // SQL36 section 7: verified PayPal events are kept 180 days. Refund/reversal markers stay permanently to block late grants.
   'private.payment_events': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
   'private.payment_reversals': { retention: 'permanent' },

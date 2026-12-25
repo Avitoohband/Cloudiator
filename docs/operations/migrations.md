@@ -1,5 +1,90 @@
 # Local identity backend and migrations
 
+## Follow-ups on answered feedback, the invitations mark and the Marketplace history (M66, patch 2.0.9 part 1), not yet applied
+
+**Not applied to production.** Built and tested on the local stack only; the release steps below need Avi's go.
+
+`20261225154428_small_requests.sql` follows M65. It is generated from the whole of `supabase/sql/76-small-requests.sql` (SHA-256
+`c040100a42654c23b3958206a9e49460c4cfe5f35dded98d4d90518f3fdec6da`) (plan `docs/superpowers/plans/2026-12-25-2-0-9-part-1.md`,
+Task 1; design approved by Avi on 2026-12-25: Escalate on any answered report, not counted toward the 5 feedback a game day; 90 days of
+the seller's own sales and listings; a sold row shows the price and what the seller received). The sealed migration SHA-256 is
+`ea6ae4d70eb662588b97a9c77b5aba8ff9fa91b93a51d87d155eb5c02b62f498`. Evidence: parent `logs/m66-20261225/`.
+
+- **What changes.** `public.feedback` gains the status `escalated` (the player wrote back on an answered report and the team has not
+  answered that yet); `feedback_answered_check` and `feedback_answered_by_check` hold for answered and escalated alike (an escalated
+  report keeps its first answer). New table `public.feedback_follow_ups` (at most three a report, `n` 1-3, 10-1,000 characters, the
+  team's answer with its time, its team-reply message and who wrote it: all four or none): RLS, the owner reads six columns (never the
+  answer, which reaches them as the message, or the account), the backend inserts and answers. `public.escalate_feedback` (the command
+  `escalate-feedback`, receipted, in `send_feedback`'s shape: the account lock, the receipt replay by digest, then the report row)
+  refuses another account's report or none as `not-found` and a report not answered, or with three follow-ups, as `conflict`; it
+  never counts `public.feedback` rows, so the daily limit is untouched, and its receipt keeps the text's length, never the text
+  (S-07); the daily action cap charges it. `public.notification_marks.invitations_seen_ms` and `public.see_invitations` (the command
+  `see-invitations`, no receipt) move an invitations mark as `see_notifications` moves the notifications mark: never back, a future
+  time cut to the database's now; until first moved it reads as the notifications mark, so nothing old turns new at release, and
+  `public.owner_state`'s inbox adds `invitationsSeenMs` (the later of that mark and the gladiator's creation). New table
+  `public.market_history`: one row per closed listing (sold, cancelled or expired) with the item as listed, the price, what the seller
+  received (sold only: price minus `private.market_fee`, 5 % floored and at least 1), the listing and closing times, and no buyer
+  column; the seller reads seven columns of their own rows closed in the last 90 days on the database clock. Only the invoker trigger
+  `record_market_close` (after a listing's update from open; run by the market command as the backend and by the sweep as the cron's
+  role) writes it; the 90-day listing purge's cascade removes it. A backfill writes the listings closed before M66 once (the closing
+  time from the terminal receipt, or the expiry; received from the seller's `market-sale` receipt, else price minus the fee; the item
+  from its row if it still exists, without its quantity or upgrade). The replay block restates `feedback_answered_by_check`,
+  `public.review_feedback` (New and its count include escalated reports; each item carries its follow-ups and `latestAtMs`, and every
+  filter lists by it; answering an escalated report answers its open follow-up with one team reply titled "New answer to ...", the
+  report answered again with its suggestion cleared, and the same audit row), `public.owner_state` and `private.receipted_command_kinds`
+  (with `escalate-feedback`). No function is SECURITY DEFINER; `private.record_market_close` is the owner's alone.
+- **Generation.** The labelled stack was reset to M65; fingerprint (3,316 lines), audit (1,292 rows), history (65), registry (13),
+  the gift row and the price list (148 rows) matched M65's replay byte for byte (`source-reset`). SQL76 was then applied once through
+  the psql fallback (exit 0), with no test run in between; the source-applied state (`source-clean`: fingerprint 3,376, audit 1,317)
+  added exactly 25 audit rows (the client's 13 column reads and the backend's 5 column updates on the two tables, the two owner-read
+  policies, the backend's INSERT and SELECT on the follow-ups and INSERT on the history, and EXECUTE for `service_role` on
+  `escalate_feedback`, `see_invitations` and `private.market_fee`); the functions changed are exactly four new and two restated with a
+  change (`review_feedback`, `private.receipted_command_kinds`); registry, history, the gift row and the price list did not change;
+  source lint passed; advisors INFO only (138, M65's 136 plus two unused-index notes for the new tables). CLI 2.120.0 ran `db pull
+  small_requests --local --schema public,private --diff-engine pg-delta --yes` (15:44:26 to 15:44:36 UTC, image list unchanged from
+  M65's). The draft (654 lines, 102 statements) dropped `public.owner_state` and the three feedback CHECKs first, created both tables
+  with their CHECKs inline, emitted the six function bodies (character for character the source's), added the CHECKs and foreign
+  keys after the functions, created the view again, the indexes, the trigger and the policies, then per-column revoke and grant pairs
+  and owner grants; it had no backfill (the generator does not see a data step) and no reload.
+- **Completion** (`complete-m66.mjs`, hashed before its run): a provenance header, `SET local check_function_bodies = off;`, SQL76's
+  sections 1a-3e and its replay block verbatim, its trigger, backfill and replay block included, in place of the generated statements
+  (checked to cover them one for one; against the clean M65 fingerprint no function is re-emitted unchanged; the generated trigger
+  equals the source's; the trigger follows both functions it calls and the backfill follows the trigger; no CHECK calls a function;
+  `public.owner_state` restated with `create or replace`, which keeps its grants, never dropped; the 12 dollar-quote delimiters
+  intact), then the schema reload last. 437 lines, LF.
+- **Round 1, superseded** (`round1/`, with its `README.txt`). The first generation (draft `20261225152044_small_requests.sql`, removed
+  before the second) came from the same source with a wrong lock note in its header comment (SHARE ROW EXCLUSIVE for the trigger); its
+  completion's first run had stopped on its own order check before writing anything (the check matched the trigger function's
+  indented `insert` before the backfill's) and passed once the check was anchored to the line start; its replay matched the source
+  byte for byte; its full `test:db` failed three existing exact-shape inbox assertions that lacked `invitationsSeenMs`
+  (`tests/db/messages.test.ts`, `tests/db/notifications.test.ts`; fixed). A lock probe (`lock-probe.log`, a rolled-back transaction)
+  then showed that `drop trigger if exists` takes ACCESS EXCLUSIVE on `private.market_listings` even with no trigger to drop. The
+  source's header comment was corrected (its sections unchanged), and the second round reset to M65 again (byte-equal to M65's replay),
+  applied the corrected source once (its capture byte-equal to round 1's), generated a byte-identical draft and completed it with only
+  the draft's name and the source hash changed in the script.
+- **Replay.** A clean M01-M66 reset matched the source-applied fingerprint, audit, registry, gift row and price list byte for byte
+  and added exactly M66 to history (66 entries). Lint passed; advisors equal the source-applied state's (INFO only, no WARN or ERROR).
+- **Tests.** RED before SQL76 (`red-commands.log`; `red-db.log`, where the fixture's truncate named the missing table; `red-db-2.log`,
+  with that truncate held back, 22 cases failing for the missing functions, table and inbox key). "Ships M66"
+  (`tests/db/small-requests-migration.test.ts`) passes on the completion. On the clean M66 replay, the full `npm run test:db`
+  passed 1,332 with 23 skipped in 88 files (1,016 s; one skipped file with 23 cases, as M65's), with the Edge runtime settled and its
+  start time unchanged (`full-db.log`). Vitest 5,788/5,788 (433 files); typecheck passed with no download (`typecheck.log`).
+- **Release order** (not executed here; each step needs Avi's go). 1. DB: M66 to production with `--db-url`, `--skip-vault` and
+  `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate` false, exactly the M66 filename and empty `seeds`
+  and `roles`; then `db push`, and read M66 back from linked history. An older client and the live Edge functions are unaffected: the
+  owner read gains one inbox key (the client keeps keys it does not know), no report is escalated until the new `game-command`, and
+  the history is written but not read. 2. Edge, after M66 is verified: `game-info` first (it reads escalated reports and their
+  follow-ups), then `game-command` (`escalate-feedback` and `see-invitations`). 3. Client: Pages, with the deployment proof. Locks
+  (from PostgreSQL's lock rules, and the trigger's lock probed locally; not measured on a populated database): ACCESS EXCLUSIVE until
+  the commit on `public.feedback` (its three CHECKs read every row once), `public.notification_marks` (the new column and its CHECK,
+  which reads every row once), `public.owner_state` (the view restated) and `private.market_listings` (from `drop trigger if exists`,
+  even with no trigger to drop), so no listing is listed, bought, cancelled or swept between the trigger and the backfill. While
+  held, every owner read, `send-feedback`, the Game Info feedback review, `see-notifications`, every market command and the expiry
+  sweep wait. Push at a quiet minute, 20-60 minutes after a slot cutoff with no open boundary; right before it,
+  M28's `pg_stat_activity` query. After the push, the hosted access audit (`scripts/access-audit.sql`) must equal M65's plus exactly
+  the 25 rows above, and `select count(*) from public.market_history` must equal the closed listings
+  (`select count(*) from private.market_listings where status<>'open'`).
+
 ## The pet-line rule, the shared pet helpers and the Camp Advisor title (M65, patch 2.0.8), applied to production 2026-12-25
 
 **Applied to production 2026-12-25 (09:00 Israel, 07:00 UTC; Avi's go: "Go A-F at 09:00 (Recommended)").** The pet-line check gave 0

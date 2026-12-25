@@ -14,7 +14,8 @@ import { partyInviteText } from '../../src/features/dungeon/party-text';
 
 const message = (id: number, publishedAtMs: number, over: Partial<GameMessage> = {}) =>
   ({ id, kind: 'patch-notes', title: `Message ${id}`, preview: 'Preview', body: [{ p: 'Text' }], action: null, publishedAtMs, patch: null, ...over }) as GameMessage & { patch: string | null };
-const inbox = (over: Partial<Inbox> = {}): Inbox => ({ unread: 0, readIds: [], sinceMs: 1_000, newNotifications: 0, notificationsSeenMs: 0, ...over });
+const inbox = (over: Partial<Inbox> = {}): Inbox => ({ unread: 0, readIds: [], sinceMs: 1_000, newNotifications: 0, notificationsSeenMs: 0,
+  invitationsSeenMs: 0, ...over });
 const result = (n: number, settledAtMs: number, kind: GameNotification['kind'] = 'training'): GameNotification => ({
   activityId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, kind, settledAtMs, destination: null, levelAfter: null,
   summary: { activityId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, resolvedKind: 'training', result: 'completed', success: true,

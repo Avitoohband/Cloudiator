@@ -18,7 +18,7 @@ import messages from './messages.module.css';
 import styles from './feedback.module.css';
 
 const NO_FEEDBACK: readonly OwnFeedback[] = [];
-const STATUS_CLASS = { new: styles.statusSent, read: styles.statusRead, answered: styles.statusAnswered } as const;
+const STATUS_CLASS = { new: styles.statusSent, read: styles.statusRead, answered: styles.statusAnswered, escalated: styles.statusSent } as const;
 
 export function MyFeedback({ list, held, inbox, nowMs, onSeen }: {
   /** The account's own feedback as last read. */

@@ -340,7 +340,8 @@ describe('game messages', () => {
     const [{ created }] = await sql`select created_at_ms::bigint as created from public.gladiators where id=${owner.gid}`;
     const since = Number(created);
     // The inbox also carries the notification keys (Task 3b); this player has no settled results, so none are new and the mark is the creation.
-    const noResults = { newNotifications: 0, notificationsSeenMs: since };
+    // 2.0.9 (SQL76, ruling R2): and the invitations mark, which reads as the notifications mark until first moved (here the creation).
+    const noResults = { newNotifications: 0, notificationsSeenMs: since, invitationsSeenMs: since };
     // A message posted before the gladiator existed is listed (public) but not counted: a new player starts at no badge.
     expect((await readOwner(owner.client)).inbox).toEqual({ unread: 0, readIds: [], sinceMs: since, ...noResults });
     const fresh = await post({ title: 'After' });

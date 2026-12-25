@@ -110,12 +110,16 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'read-message': valid = shape('messageId') && integer(value.messageId, 1); break;
     // A time (server milliseconds, from 0) and nothing else; the account is the verified session's, so a mark is always the caller's own.
     case 'see-notifications': valid = shape('upToMs') && integer(value.upToMs, 0); break;
+    // 2.0.9: the invitations mark, by the same rule.
+    case 'see-invitations': valid = shape('upToMs') && integer(value.upToMs, 0); break;
     // Task 23.8: the owner's activity signal; no payload.
     case 'presence': valid = shape(); break;
     // Patch 1.9: feedback names no account or gladiator (the verified session's); the text, the category and the game details (or
     // null) are checked here as SQL checks them again: 10 to 1,000 characters once trimmed, exactly the five details.
     case 'send-feedback': valid = shape('category', 'text', 'details') && isFeedbackCategory(value.category) && validFeedbackText(value.text)
       && (value.details === null || validFeedbackDetails(value.details)); break;
+    // 2.0.9: a follow-up names one report by its id (SQL checks it is the caller's own and answered) and its text, by the rule above.
+    case 'escalate-feedback': valid = shape('feedbackId', 'text') && integer(value.feedbackId, 1) && validFeedbackText(value.text); break;
     // Patch 1.9: one of the caller's own sales by its id; SQL decides whether it is still there to buy back.
     case 'buy-back': valid = shape('saleId') && integer(value.saleId, 1); break;
     case 'claim-daily-reward': valid = shape(); break;
@@ -258,6 +262,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'create-character': true, 'edit-schedule': true, 'edit-day-schedule': true, 'queue-build': true, 'cancel-build': true, 'buy-shop': true,
   'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true, 'set-auto-stamina-potions': true,
   'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
+  'see-invitations': true, 'escalate-feedback': true,
   'buy-back': true, 'claim-daily-reward': true, 'claim-welcome-gift': true, 'claim-gift': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
   'claim-season-day': true, 'claim-season-reward': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
@@ -275,11 +280,11 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
- * The daily action cap (2.0, SQL34 A1): the kinds whose command writes a receipt, every served kind but presence and the two read
- * marks. The receipt trigger charges exactly these (`private.receipted_command_kinds()`, which tests/db/action-cap.test.ts keeps
+ * The daily action cap (2.0, SQL34 A1): the kinds whose command writes a receipt, every served kind but presence and the three read
+ * marks (2.0.9: the invitations mark). The receipt trigger charges exactly these (`private.receipted_command_kinds()`, which tests/db/action-cap.test.ts keeps
  * equal to this list), at most 1,000 an account and game day; over it the command answers `action-limit`.
  */
-export const RECEIPTED_KINDS: readonly GameCommand['kind'][] = COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind));
+export const RECEIPTED_KINDS: readonly GameCommand['kind'][] = COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications', 'see-invitations'].includes(kind));
 const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-item'];
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
@@ -289,7 +294,7 @@ export type CommandDependencies = {
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
     & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead' | 'consumeReadRate'
       | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand' | 'setAutoStaminaPotions' | 'buyDye' | 'useDye'
-      | 'setPet' | 'reportPet' | 'findFox'>>;
+      | 'setPet' | 'reportPet' | 'findFox' | 'escalateFeedback' | 'seeInvitations'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -429,6 +434,9 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
           : command.kind === 'read-message' ? await deps.database.readMessage(actor, command as ReadMessageCommand)
             : command.kind === 'see-notifications' ? await deps.database.seeNotifications(actor, command as SeeNotificationsCommand)
             : command.kind === 'send-feedback' ? await deps.database.sendFeedback(actor, command as SendFeedbackCommand)
+            // 2.0.9 (SQL76): a follow-up on an answered report; the invitations mark (no receipt, like the notifications mark).
+            : command.kind === 'escalate-feedback' ? await (deps.database.escalateFeedback?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
+            : command.kind === 'see-invitations' ? await (deps.database.seeInvitations?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
             : command.kind === 'buy-back' ? await deps.database.buyBack(actor, command as BuyBackCommand)
             : command.kind === 'claim-daily-reward' ? await deps.database.claimDailyReward(actor, command)
             : command.kind === 'claim-welcome-gift' ? await deps.database.claimWelcomeGift(actor, command)

@@ -115,7 +115,7 @@ const inboxOf = (s: Server): Inbox => ({
   readIds: s.messages.map(m => m.id).filter(id => s.readIds.includes(id)).sort((a, b) => a - b), sinceMs: s.sinceMs,
   newNotifications: s.notifications.filter(n => n.summary.settledAtMs > s.seenMs).length
     + new Set(s.titles.filter(t => t.activityId === null && t.source !== 'joined' && t.earnedAtMs > s.seenMs).map(t => `${t.source}:${t.earnedAtMs}`)).size,
-  notificationsSeenMs: s.seenMs,
+  notificationsSeenMs: s.seenMs, invitationsSeenMs: s.seenMs,
 });
 const ownerOf = (s: Server): OwnerState => ({ ...structuredClone(ownerFixture), progression: { ...ownerFixture.progression, ...s.level }, appearance: s.appearance, inbox: inboxOf(s),
   wornTitle: s.worn, titles: structuredClone(s.titles) });
@@ -395,7 +395,8 @@ test.describe('Watch from Notifications', () => {
     release();
     const other = testUser('watch-brutus@example.invalid');
     await seedSession(context, other);
-    live.setOwner({ ...structuredClone(ownerFixture), gladiatorId: randomUUID(), name: 'Brutus', inbox: { unread: 1, readIds: [], sinceMs: SINCE, newNotifications: 0, notificationsSeenMs: NOW } });
+    live.setOwner({ ...structuredClone(ownerFixture), gladiatorId: randomUUID(), name: 'Brutus', inbox: { unread: 1, readIds: [], sinceMs: SINCE, newNotifications: 0, notificationsSeenMs: NOW,
+      invitationsSeenMs: NOW } });
     live.setNotifications([]); live.setBouts([]);
     await page.evaluate(user => {
       const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -426,7 +427,8 @@ test.describe('Watch from Notifications', () => {
     const other = testUser('watch-direct-brutus@example.invalid');
     expect(other.id).not.toBe(first);
     await seedSession(context, other);
-    live.setOwner({ ...structuredClone(ownerFixture), gladiatorId: randomUUID(), name: 'Brutus', inbox: { unread: 1, readIds: [], sinceMs: SINCE, newNotifications: 0, notificationsSeenMs: NOW } });
+    live.setOwner({ ...structuredClone(ownerFixture), gladiatorId: randomUUID(), name: 'Brutus', inbox: { unread: 1, readIds: [], sinceMs: SINCE, newNotifications: 0, notificationsSeenMs: NOW,
+      invitationsSeenMs: NOW } });
     live.setNotifications([]); live.setBouts([]);
     await page.evaluate(user => {
       const exp = Math.floor(Date.now() / 1000) + 3600;

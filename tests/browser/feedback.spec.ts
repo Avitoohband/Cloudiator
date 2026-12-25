@@ -62,7 +62,7 @@ async function player(page: Page, setup: Setup = {}) {
   });
   ADMIN.publishedAtMs = now - 3 * 24 * 60 * MIN;
   const inbox = (): Inbox => ({ unread: server.messages.filter(m => !server.readIds.includes(m.id)).length, readIds: [...server.readIds].sort((a, b) => a - b),
-    sinceMs: 0, newNotifications: 0, notificationsSeenMs: 0 });
+    sinceMs: 0, newNotifications: 0, notificationsSeenMs: 0, invitationsSeenMs: 0 });
   const ownerOf = (): OwnerState | null => (setup.noGladiator ? null : { ...structuredClone(ownerFixture), inbox: inbox() });
   const live = await routeLiveReads(context, { world: { ...worldFixture, revision: 'feedback-1' }, owner: ownerOf(), messages: server.messages,
     feedback: server.feedback, serverNowMs: () => now });

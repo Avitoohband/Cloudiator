@@ -34,7 +34,8 @@ const WOODLAND = EXPEDITION_FIXTURES.woodland.activityId;
 /** The Woodland sample's timeline (the runner reads the fixture's JSON itself; it cannot import it). */
 const WOODLAND_TIMELINE = JSON.parse(readFileSync('tests/fixtures/expeditions/woodland.json', 'utf8')) as RevealedTimeline;
 /** Every message read: an inbox with nothing unread (the gladiator is older than none of them, and has read them all). */
-const inbox = (messages: readonly GameMessage[]): Inbox => ({ unread: 0, readIds: messages.map(m => m.id).sort((a, b) => a - b), sinceMs: 0, newNotifications: 0, notificationsSeenMs: 0 });
+const inbox = (messages: readonly GameMessage[]): Inbox => ({ unread: 0, readIds: messages.map(m => m.id).sort((a, b) => a - b), sinceMs: 0, newNotifications: 0, notificationsSeenMs: 0,
+  invitationsSeenMs: 0 });
 
 /** A signed-in player (Aster) in live mode on a server with the patches, the notes and the given newest patch. */
 async function player(page: Page, latestPatch: string | null = PATCH): Promise<LiveTransport> {

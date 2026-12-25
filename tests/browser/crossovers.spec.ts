@@ -30,7 +30,8 @@ async function setup(context: BrowserContext, initialPhase: Phase, options: { ow
   const serverNowMs = now();
   const owner = structuredClone(ownerFixture);
   if (options.v4) owner.rulesVersion = 'v4';
-  owner.inbox = { unread: 0, readIds: [messageId], sinceMs: startMs - 1_000_000_000, newNotifications: 0, notificationsSeenMs: 0 };
+  owner.inbox = { unread: 0, readIds: [messageId], sinceMs: startMs - 1_000_000_000, newNotifications: 0, notificationsSeenMs: 0,
+    invitationsSeenMs: 0 };
   if (options.owned) owner.looks = { banner: null, pet: null, skin, owned: [sku], bagSlotsBought: 0 };
   const activityId = 'af801cf2-db90-4e63-911b-c1a063a518d5', settledAtMs = serverNowMs - 1;
   if (options.earned) {

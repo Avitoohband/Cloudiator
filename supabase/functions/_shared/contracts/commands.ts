@@ -121,6 +121,16 @@ export type SeeNotificationsResult = { ok: true; value: SeeNotificationsValue } 
  */
 export type SendFeedbackValue = { feedbackId: number; leftToday: number };
 /**
+ * The answer to an `escalate-feedback` command (2.0.9, SQL76): the report written back on, the follow-up's number (1 to 3) and how
+ * many more the report may have. Refusals: `invalid`, `not-found` (another account's report or none), `conflict` (a report the team
+ * has not answered, or one with its three follow-ups; another body under a used operation id). It never uses the 5 a game day.
+ */
+export type EscalateFeedbackValue = { feedbackId: number; followUp: 1 | 2 | 3; left: number };
+/** Where a `see-invitations` command left the account's invitations mark (it never moves back, and a future time is cut to now). */
+export type SeeInvitationsValue = { seenMs: number };
+/** The answer to a `see-invitations` command (2.0.9, SQL76): the mark as it now stands, with no receipt (as `see-notifications`). */
+export type SeeInvitationsResult = { ok: true; value: SeeInvitationsValue } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
+/**
  * The answer to a `buy-back` command (patch 1.9): the item instance that is back in the bag (the same id, level, rarity and stats it
  * was sold with) and the gold taken, exactly what the sale paid. Refusals: `expired` (an earlier game day, outside the last 10
  * sales of the day, or already bought back), `insufficient-funds`, `inventory-full`, `not-found` (not one of the caller's own
@@ -179,10 +189,14 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | Ho
   | { kind: 'read-message'; messageId: number }
   // Mark the account's own settled results seen up to a time (`upToMs`, server time in ms); no receipt, it never moves the mark back.
   | { kind: 'see-notifications'; upToMs: number }
+  // 2.0.9 (SQL76): the invitations mark, moved as the notifications mark is (no receipt).
+  | { kind: 'see-invitations'; upToMs: number }
   | { kind: 'presence' }
   // Patch 1.9: feedback from any signed-in account (the account and its gladiator are the verified session's): the category, the
   // text (10 to 1,000 characters once trimmed; stored trimmed, shown as plain text) and the game details or null.
   | { kind: 'send-feedback'; category: FeedbackCategory; text: string; details: FeedbackDetails | null }
+  // 2.0.9 (SQL76): a follow-up on one of the caller's own answered reports, the text under send-feedback's rule.
+  | { kind: 'escalate-feedback'; feedbackId: number; text: string }
   // Patch 1.9: buy back one of the caller's own gladiator's gear sales (an `OwnerState.buyBack` entry's `saleId`).
   | { kind: 'buy-back'; saleId: number }
   // No other field: the server decides the day and the reward.

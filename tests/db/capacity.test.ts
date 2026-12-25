@@ -111,6 +111,11 @@ if (CAPACITY.rules === 'v1') describe('Task 23.3: capacity against the free-tier
     writeSection('capacity', section);
     // Every table of the two game schemas has a retention class, so no new table escapes the projection.
     expect(world.tables.filter(name => !Object.hasOwn(TABLE_CLASSES, name))).toEqual([]);
+    // 2.0.9 (SQL76): the market history and the feedback follow-ups are measured, each kept with the player.
+    for (const name of ['public.market_history', 'public.feedback_follow_ups']) {
+      expect(Object.hasOwn(world.database.tables, name), name).toBe(true);
+      expect(TABLE_CLASSES[name], name).toEqual({ retention: 'player' });
+    }
     expect(world.windows.map(w => w.slot)).toEqual(Array.from({ length: CAPACITY.slots }, (_, i) => world.firstSlot + i));
     expect(world.windows.filter(w => w.tournament).map(w => w.tournamentEntrants)).toEqual([CAPACITY.players]);
     // Every dispatched invocation was the real worker and answered without a failure, conflict or unrecorded failure.

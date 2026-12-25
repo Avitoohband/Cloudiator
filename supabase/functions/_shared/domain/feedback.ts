@@ -16,6 +16,9 @@ export const FEEDBACK = Object.freeze({
   detailMaximum: 80,
   /** The owner's answer, characters once trimmed, and the most items one list answers. */
   answerMinimum: 1, answerMaximum: 2000, listMaximum: 100,
+  /** 2.0.9 (SQL76): follow-ups a player may write on one answered report, each after the team's answer (escalate-feedback); they
+   *  follow the text rule above and never count toward the daily limit. */
+  followUps: 3,
   gameDayMs: 14_400_000,
 });
 /** Buy back: the last this-many gear sales of the current game day can be bought back, until the next game day. */

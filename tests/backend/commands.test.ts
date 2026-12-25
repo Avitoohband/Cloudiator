@@ -1473,6 +1473,115 @@ it('sends feedback to the send_feedback RPC with the actor, the canonical operat
   expect([response.status, await response.json()]).toEqual([503, { ok: false, code: 'unavailable' }]);
 });
 
+// 2.0.9 (SQL76, M66): a follow-up on an answered report (escalate-feedback, receipted) and the invitations mark (see-invitations, no
+// receipt, like see-notifications).
+const escalateCommand = { kind: 'escalate-feedback' as const, operationId, feedbackId: 7, text: 'It still happens after the patch.' };
+const invitationsCommand = { kind: 'see-invitations' as const, operationId, upToMs: 1_791_590_400_000 };
+
+it('escalate-feedback takes exactly its keys', () => {
+  expect(parseCommand(escalateCommand)).toEqual(escalateCommand);
+  // The report rule: 10 to 1,000 characters once trimmed, counted in code points; the text travels as written.
+  for (const text of ['  ten chars!  ', 'x'.repeat(1000), '😀'.repeat(1000), ` ${'y'.repeat(1000)}\n`, 'Line one.\nLine two.'])
+    expect(parseCommand({ ...escalateCommand, text }), text.slice(0, 20)).toEqual({ ...escalateCommand, text });
+  for (const text of ['', '         ', 'nine char', ' nine char ', 'x'.repeat(1001), '😀'.repeat(1001), 'ten chars\u0000!', 42, null, undefined, ['ten characters'], {}])
+    expect(parseCommand({ ...escalateCommand, text }), JSON.stringify(text)?.slice(0, 20)).toBeNull();
+  // A report id is a whole number from 1.
+  for (const feedbackId of [1, 4242, Number.MAX_SAFE_INTEGER]) expect(parseCommand({ ...escalateCommand, feedbackId }), String(feedbackId)).not.toBeNull();
+  for (const feedbackId of [0, -1, 1.5, '7', null, undefined, true, [], {}, NaN, Infinity, 2 ** 53])
+    expect(parseCommand({ ...escalateCommand, feedbackId }), String(feedbackId)).toBeNull();
+  const { text: _text, ...withoutText } = escalateCommand;
+  const { feedbackId: _id, ...withoutId } = escalateCommand;
+  for (const missing of [withoutText, withoutId]) expect(parseCommand(missing)).toBeNull();
+  // No account, gladiator, category, details or follow-up number rides along: the sender is the verified session's.
+  for (const extra of [{ ownerId: operationId }, { gladiatorId: operationId }, { category: 'bug' }, { details: null }, { n: 1 }, { followUp: 1 },
+    { status: 'escalated' }, { extra: 1 }]) expect(parseCommand({ ...escalateCommand, ...extra }), JSON.stringify(extra)).toBeNull();
+  expect(parseCommand({ ...escalateCommand, operationId: 'bad' })).toBeNull();
+});
+
+it('see-invitations takes a whole non-negative upToMs', () => {
+  expect(parseCommand(invitationsCommand)).toEqual(invitationsCommand);
+  for (const upToMs of [0, 1, 4242, Number.MAX_SAFE_INTEGER]) expect(parseCommand({ ...invitationsCommand, upToMs }), String(upToMs)).not.toBeNull();
+  for (const upToMs of [-1, 1.5, 0.5, '1', '', null, undefined, true, [], [1], {}, NaN, Infinity, -Infinity, 2 ** 53, 1e100])
+    expect(parseCommand({ ...invitationsCommand, upToMs }), String(upToMs)).toBeNull();
+  const { upToMs: _time, ...withoutTime } = invitationsCommand;
+  expect(parseCommand(withoutTime)).toBeNull();
+  for (const extra of [{ ownerId: operationId }, { gladiatorId: operationId }, { seenMs: 1 }, { extra: 1 }])
+    expect(parseCommand({ ...invitationsCommand, ...extra }), JSON.stringify(extra)).toBeNull();
+});
+
+it('see-invitations writes no receipt and is not charged', async () => {
+  expect(RECEIPTED_KINDS).not.toContain('see-invitations');
+  expect(RECEIPTED_KINDS).toContain('escalate-feedback');
+  expect(COMMAND_KINDS).toContain('see-invitations');
+  // The adapter sends the account and the time only: no operation id, as see_notifications.
+  const sent: Sent[] = [];
+  const stored = { ok: true, value: { seenMs: 1_791_590_400_000 } };
+  const database = createDatabase(backend(() => json(stored), sent));
+  expect(await database.seeInvitations({ userId: ACTOR }, { ...invitationsCommand, operationId: OPERATION })).toEqual(stored);
+  expect(sent).toEqual([{ method: 'POST', path: '/rest/v1/rpc/see_invitations', search: '', body: { actor_id: ACTOR, up_to_ms: 1_791_590_400_000 } }]);
+  const failing = createDatabase(backend(() => json({ code: 'XX000', message: 'secret database detail', details: null, hint: null }, 500), []));
+  await expect(failing.seeInvitations({ userId: ACTOR }, invitationsCommand)).rejects.toThrow('invitations-unavailable');
+  const response = await handleCommand(req(invitationsCommand), { ...deps, database: { ...deps.database, seeInvitations: failing.seeInvitations } });
+  expect([response.status, await response.json()]).toEqual([503, { ok: false, code: 'unavailable' }]);
+});
+
+it('routes escalate-feedback and see-invitations to their own database calls with the verified actor and the parsed command only', async () => {
+  const calls: unknown[] = [];
+  const never = (what: string) => async () => { throw new Error(`a follow-up and the invitations mark must not reach ${what}`); };
+  const answers = [{ ok: true as const, receiptId: operationId, value: { feedbackId: 7, followUp: 1, left: 2 } }, { ok: false as const, code: 'conflict' as const },
+    { ok: true as const, value: { seenMs: 1_791_590_400_000 } }, { ok: false as const, code: 'invalid' as const }];
+  const routed: CommandDependencies = { ...deps, database: { ...deps.database, plan: never('planning'), inventory: never('the inventory'), market: never('the market'),
+    createGladiator: never('creation'), readMessage: never('a read mark'), seeNotifications: never('notifications'), sendFeedback: never('feedback'),
+    escalateFeedback: async (actor, command) => { calls.push({ actor, command }); return answers.shift() as never; },
+    seeInvitations: async (actor, command) => { calls.push({ actor, command }); return answers.shift() as never; } } };
+  const escalated = await handleCommand(req(escalateCommand), routed);
+  expect([escalated.status, await escalated.json()]).toEqual([200, { ok: true, receiptId: operationId, value: { feedbackId: 7, followUp: 1, left: 2 } }]);
+  const conflict = await handleCommand(req(escalateCommand), routed);
+  expect([conflict.status, await conflict.json()]).toEqual([409, { ok: false, code: 'conflict' }]);
+  const seen = await handleCommand(req(invitationsCommand), routed);
+  expect([seen.status, await seen.json()]).toEqual([200, { ok: true, value: { seenMs: 1_791_590_400_000 } }]);
+  const invalid = await handleCommand(req(invitationsCommand), routed);
+  expect([invalid.status, await invalid.json()]).toEqual([400, { ok: false, code: 'invalid' }]);
+  const actor = { userId: operationId };
+  expect(calls).toEqual([{ actor, command: escalateCommand }, { actor, command: escalateCommand }, { actor, command: invitationsCommand },
+    { actor, command: invitationsCommand }]);
+  for (const bad of [{ ...escalateCommand, ownerId: operationId }, { ...escalateCommand, text: 'short' }, { ...invitationsCommand, upToMs: -1 }]) {
+    const refused = await handleCommand(req(bad), routed);
+    expect([refused.status, await refused.json()]).toEqual([400, { ok: false, code: 'invalid' }]);
+  }
+  expect(calls).toHaveLength(4);
+  // Without the store's methods (an older adapter) both answer unavailable.
+  const { escalateFeedback: _e, seeInvitations: _s, ...older } = routed.database;
+  for (const command of [escalateCommand, invitationsCommand]) {
+    const answer = await handleCommand(req(command), { ...routed, database: older });
+    expect([answer.status, await answer.json()]).toEqual([503, { ok: false, code: 'unavailable' }]);
+  }
+  // Both are charged against the command rate limit before any parsing.
+  const rate = { ...routed, database: { ...routed.database, consumeRateLimit: async () => 500 } };
+  for (const command of [escalateCommand, invitationsCommand]) {
+    const answer = await handleCommand(req(command), rate);
+    expect([answer.status, await answer.json()]).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 500 }]);
+  }
+  expect(calls).toHaveLength(4);
+});
+
+it('sends an escalation to the escalate_feedback RPC with the actor, the canonical operation id and the command only, and maps action-limit as send-feedback does', async () => {
+  const sent: Sent[] = [];
+  const stored = { ok: true, receiptId: 'r1', value: { feedbackId: 7, followUp: 2, left: 1 } };
+  const database = createDatabase(backend(() => json(stored), sent));
+  const id = OPERATION.toLowerCase();
+  expect(await database.escalateFeedback({ userId: ACTOR }, { ...escalateCommand, operationId: OPERATION })).toEqual(stored);
+  expect(sent).toEqual([{ method: 'POST', path: '/rest/v1/rpc/escalate_feedback', search: '',
+    body: { actor_id: ACTOR, operation_id: id, input: { command: { ...escalateCommand, operationId: id } } } }]);
+  const failing = createDatabase(backend(() => json({ code: 'XX000', message: 'secret database detail', details: null, hint: null }, 500), []));
+  await expect(failing.escalateFeedback({ userId: ACTOR }, escalateCommand)).rejects.toThrow('feedback-unavailable');
+  const response = await handleCommand(req(escalateCommand), { ...deps, database: { ...deps.database, escalateFeedback: failing.escalateFeedback } });
+  expect([response.status, await response.json()]).toEqual([503, { ok: false, code: 'unavailable' }]);
+  const capped = createDatabase(backend(() => json({ code: ACTION_CAP_SQLSTATE, message: 'action-limit', details: null, hint: null }, 400), []));
+  expect(await capped.escalateFeedback({ userId: ACTOR }, escalateCommand)).toEqual({ ok: false, code: 'action-limit' });
+  expect(await capped.sendFeedback({ userId: ACTOR }, feedbackCommand)).toEqual({ ok: false, code: 'action-limit' });
+});
+
 /** A sold Sword L5 rare (sell value 39) in the owner read's buy-back list, beside the starter loadout (historical strength 28). */
 const soldSword: ItemInstance = { ...itemOf('sword:5:rare', 'e5d0c1a2-3b4c-4d5e-8f60-718293a4b5c6'), origin: 'expedition' };
 const sellerState: OwnerState = { ...buyerState, buyBack: [{ saleId: 12, item: soldSword, price: 39, soldAtMs: 1_791_590_400_000, expiresAtMs: 1_791_590_400_000 + 3_600_000 }] };
@@ -1535,6 +1644,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     changeAppearance: () => database.changeAppearance(actor, { kind: 'change-appearance', operationId: OPERATION, appearance: look }),
     wearTitle: () => database.wearTitle(actor, { kind: 'wear-title', operationId: OPERATION, titleId: null }),
     sendFeedback: () => database.sendFeedback(actor, { kind: 'send-feedback', operationId: OPERATION, category: 'idea', text: 'A good idea here.', details: null }),
+    escalateFeedback: () => database.escalateFeedback(actor, { kind: 'escalate-feedback', operationId: OPERATION, feedbackId: 1, text: 'It still happens.' }),
     buyBack: () => database.buyBack(actor, { kind: 'buy-back', operationId: OPERATION, saleId: 1 }),
     claimDailyReward: () => database.claimDailyReward(actor, { kind: 'claim-daily-reward', operationId: OPERATION }),
     claimWelcomeGift: () => database.claimWelcomeGift(actor, { kind: 'claim-welcome-gift', operationId: OPERATION }),
@@ -1561,9 +1671,9 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     rotationCommand: () => database.rotationCommand(actor, { kind: 'set-day-override', operationId: OPERATION,
       expectedVersion: 0, slotIndex: 1, choice: { kind: 'rest' } }),
   };
-  // Every database method sends a receipted command except the rate charges, the two read marks and the private reads: a new
+  // Every database method sends a receipted command except the rate charges, the three read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'consumeReadRate', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead',
+  const receiptless = ['consumeRateLimit', 'consumeReadRate', 'readMessage', 'seeNotifications', 'seeInvitations', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead',
     'deepRead', 'homeRead', 'supporterShopRead', 'pveRolesRead', 'hardModeRead', 'scheduleRotationsRead', 'raidsRead', 'raidRunRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
@@ -1574,18 +1684,20 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 68 served, 65 receipted (every mutation except presence and the two read marks)', () => {
+it('lists the receipted kinds: 70 served, 66 receipted (every mutation except presence and the three read marks)', () => {
   const receipted = ['accept-quest', 'answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-dye', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-deep',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
     'cancel-listing', 'cancel-raid', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-gift', 'claim-season-day', 'claim-season-reward', 'claim-welcome-gift',
-    'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'find-fox', 'finish-quest', 'forge-upgrade',
+    'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule',
+    'escalate-feedback', 'find-fox', 'finish-quest', 'forge-upgrade',
     'invite-to-dungeon-party', 'leave-dungeon-party', 'plan-deep', 'plan-solo-raid', 'queue-build',
     'redeem-coupon', 'remove-friend', 'report-pet', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'save-pve-role', 'save-rotation', 'sell-item', 'send-feedback',
     'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-auto-stamina-potions', 'set-day-override', 'set-home-invitations', 'set-looks', 'set-pet', 'set-rotation-enabled', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'use-dye', 'wear-title'];
-  expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
+  expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications', 'see-invitations'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
-  expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(68);
+  expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications', 'see-invitations'].sort());
+  expect(receipted).toHaveLength(66);
+  expect(new Set(COMMAND_KINDS).size).toBe(70);
 });
 
 // 2.0.4: weapon skins and dyes on the Edge.

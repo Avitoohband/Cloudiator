@@ -153,8 +153,11 @@ export type FeedbackCategory = 'bug' | 'idea' | 'balance' | 'other';
  * send time in ms.
  */
 export type FeedbackDetails = { patch: string; screen: string; device: string; window: string; sentAtMs: number };
-/** Patch 1.9: new (sent), read (the team opened it), answered (its one answer was sent as a team-reply message). */
-export type FeedbackStatus = 'new' | 'read' | 'answered';
+/**
+ * Patch 1.9: new (sent), read (the team opened it), answered (its answer was sent as a team-reply message). 2.0.9 (SQL76): escalated
+ * (the player wrote back on an answered report; it is answered again when the team answers that follow-up).
+ */
+export type FeedbackStatus = 'new' | 'read' | 'answered' | 'escalated';
 /**
  * Patch 1.9: one of the player's own feedback rows, read through row security from `public.feedback`, which serves these six columns
  * only (`id, category, text, status, created_at_ms, answered_at_ms`). The team's answer arrives as a `team-reply` message whose
@@ -190,9 +193,11 @@ export type EarnedTitle = { id: string; earnedAtMs: number; activityId: string |
  * whichever device read them. `sinceMs`: the gladiator's creation time; the client lists a message published at or before it as
  * already read. `newNotifications`: how many of the gladiator's own results (a completed, revealed activity other than a rest) settled
  * after `notificationsSeenMs`, the later of the account's "seen up to" mark and the gladiator's creation (a `see-notifications`
- * command moves it, on every device).
+ * command moves it, on every device). 2.0.9 (SQL76): `invitationsSeenMs`, how far the account has seen its invitations (a
+ * `see-invitations` command moves it); until first moved it reads as the notifications mark, never before the gladiator's creation.
  */
-export type Inbox = { unread: number; readIds: number[]; sinceMs: number; newNotifications: number; notificationsSeenMs: number };
+export type Inbox = { unread: number; readIds: number[]; sinceMs: number; newNotifications: number; notificationsSeenMs: number;
+  invitationsSeenMs: number };
 /**
  * One of the owner's own settled results, as a notification (owner-only: read from the owner's `activities`, never public). `summary`
  * is the credited summary the result screens show; `destination` names an expedition's destination (null for any other kind);

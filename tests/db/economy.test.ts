@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import type { TransactionSql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { sql, admin, account, anonymous, resetIdentity, creation, request, makeLegacyPending } from '../fixtures/db.ts';
 import { SLOT, TRAINING, TTR, resetWorld, fighter as boundaryFighter, coordinatorLease, advance, runBoundary,
   settleDue, claim, completePreparations, rpc } from '../fixtures/boundary.ts';
@@ -123,10 +123,19 @@ async function reapply(source: string) {
  * the end of its block closes the chain last. SQL75 (M65, 2.0.8) restates supporter_shop_v2 (the shop pets through
  * private.is_pet_shop_sku), which SQL74's block rolls back, title_rules (the Camp Advisor), which the SQL22-24 replays and the SQL45-58
  * blocks roll back, and give_title (the Camp Advisor has one holder), which re-committing SQL23 rolls back; it restates no
- * receipted_command_kinds, so SQL74's close still ends the chain. New tables, rollout metadata,
+ * receipted_command_kinds. SQL76 (M66, 2.0.9 part 1) restates feedback_answered_by_check (answered or escalated), which re-committing
+ * SQL30 drops and adds back as answered only, review_feedback (the follow-ups), which re-committing SQL28 and SQL30-32 rolls back,
+ * owner_state (invitationsSeenMs), which the SQL34-74 blocks roll back, and receipted_command_kinds with escalate-feedback, which the
+ * SQL64, SQL70, SQL72 and SQL74 closes drop: the end of its block closes the chain last. Re-committing SQL30 would stop on an
+ * escalated feedback row (its old answered-by CHECK refuses one), so reapplyEconomy refuses first while any exists (ruling R1 of
+ * the 2.0.9 part 1 plan; every DB test that escalates removes its accounts' feedback). New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
-async function reapplyEconomy() {
+async function reapplyEconomy(q: Sql | TransactionSql = sql) {
+  // R1: SQL30's replay adds back feedback_answered_by_check as (status='answered')=(answered_via is not null), which an escalated row
+  // breaks; SQL76's block restores the escalated form after it. Refuse before replaying anything.
+  const [{ escalated }] = await q`select count(*)::int as escalated from public.feedback where status='escalated'`;
+  if (escalated > 0) throw Error('escalated feedback rows exist: the SQL30 replay would refuse them');
   const folder = new URL('../../supabase/sql/', import.meta.url);
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
@@ -147,7 +156,7 @@ async function reapplyEconomy() {
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
     [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards'],
     [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place'], [69, 'level-17-armor'], [70, 'weapon-skins-dyes'],
-    [71, 'season-close'], [72, 'gifts'], [74, 'pets-fox'], [75, 'pet-words']] as const;
+    [71, 'season-close'], [72, 'gifts'], [74, 'pets-fox'], [75, 'pet-words'], [76, 'small-requests']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');
@@ -203,6 +212,15 @@ async function reapplyEconomy() {
     throw Error('SQL74 does not end its replay block with private.receipted_command_kinds and its ACL');
   }
   await reapply(petKinds);
+  // SQL76 (M66, 2.0.9 part 1) restates it with escalate-feedback, which the closes above drop: the end of its replay block (the
+  // function and its ACL, nothing else) closes the chain last.
+  const smallRequests = readFileSync(new URL('76-small-requests.sql', folder), 'utf8');
+  const followUpKinds = smallRequests.match(/\n(create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+?\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;)\r?\n-- END SQL76 RESTATEMENTS/)?.[1];
+  if (!followUpKinds || !followUpKinds.includes("'escalate-feedback'")
+    || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(followUpKinds)) {
+    throw Error('SQL76 does not end its replay block with private.receipted_command_kinds and its ACL');
+  }
+  await reapply(followUpKinds);
 }
 
 const ROLLBACK = new Error('rollback-only');
@@ -1357,6 +1375,24 @@ describe('the Arena banner', () => {
     } finally {
       await sql`update private.game_info_drafts set version=${draftBefore.version},document=${sql.json(draftBefore.document)} where tab='wiki'`;
     }
+  });
+});
+
+describe('the economy replay and escalated feedback (2.0.9, ruling R1)', () => {
+  it('reapplyEconomy refuses to run over escalated rows', async () => {
+    const owner = await fighter();
+    await rollback(async tx => {
+      // An answered report the player wrote back on (as public.escalate_feedback leaves it), seen only inside this transaction.
+      const [{ message }] = await tx`insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
+        values('team-reply','Answer to your bug report','Fixed.','[{"p":"Fixed."}]'::jsonb,private.planning_now_ms(),${owner.id}) returning id as message`;
+      await tx`insert into public.feedback(owner_id,gladiator_id,category,text,status,created_at_ms,answer,answered_at_ms,answer_message_id,answered_via)
+        values(${owner.id},${owner.gid},'bug','The Arena timer shows a wrong number.','escalated',0,'Fixed.',1,${message},'owner')`;
+      await expect(reapplyEconomy(tx)).rejects.toThrow('escalated feedback rows exist: the SQL30 replay would refuse them');
+      // Nothing was replayed: SQL76's answered-by CHECK is still the escalated form.
+      expect((await tx`select pg_get_constraintdef(oid) as def from pg_constraint where conname='feedback_answered_by_check'`)[0].def)
+        .toContain("'escalated'");
+    });
+    expect(await sql`select count(*)::int as n from public.feedback where status='escalated'`).toEqual([{ n: 0 }]);
   });
 });
 

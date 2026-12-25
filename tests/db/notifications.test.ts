@@ -58,9 +58,12 @@ const receipts = async (ownerId: string) => (await sql`select count(*)::int as n
 describe('notifications', () => {
   it('counts a settled training after the gladiator was created as one new notification; the mark starts at the creation time', async () => {
     const owner = await player('Note Owner');
-    expect((await readOwner(owner.client)).inbox).toEqual({ unread: 0, readIds: [], sinceMs: owner.createdAt, newNotifications: 0, notificationsSeenMs: owner.createdAt });
+    expect((await readOwner(owner.client)).inbox).toEqual({ unread: 0, readIds: [], sinceMs: owner.createdAt, newNotifications: 0, notificationsSeenMs: owner.createdAt,
+      invitationsSeenMs: owner.createdAt });
     await activity(owner.gid, 'training', { earned: { attributePoints: 1 } });
-    const expected = { unread: 0, readIds: [], sinceMs: owner.createdAt, newNotifications: 1, notificationsSeenMs: owner.createdAt };
+    // 2.0.9 (SQL76, ruling R2): the invitations mark reads as the notifications mark until first moved; a settled training does not move it.
+    const expected = { unread: 0, readIds: [], sinceMs: owner.createdAt, newNotifications: 1, notificationsSeenMs: owner.createdAt,
+      invitationsSeenMs: owner.createdAt };
     expect((await readOwner(owner.client)).inbox).toEqual(expected);
     // A second session of the same account reads the same; so do the backend (past row security) and the database owner.
     expect((await readOwner(recordingClient(tokenFor(owner.id)).client)).inbox).toEqual(expected);
@@ -299,7 +302,8 @@ describe('notifications', () => {
     expect(Object.keys(state).sort()).toEqual(['appearance', 'attributeReset', 'attributeResetUsedAtMs', 'autoStaminaPotions', 'buildVersion', 'buyBack', 'currentActivity', 'currentBuild', 'dailyReward', 'gladiatorId', 'healthPotionsSetAside', 'inbox', 'inventory', 'inventoryCapacity', 'looks', 'name',
       'ownedCosmetics', 'pendingBuild', 'processedSlotIndex', 'progression', 'reservedFees', 'restingUntilSlot', 'rotationVersion', 'schedule', 'scheduleVersion', 'stamina', 'staminaPotions', 'titleProgress',
       'titles', 'tournamentOptIn', 'wallets', 'wornTitle']);
-    expect(Object.keys(state.inbox as object).sort()).toEqual(['newNotifications', 'notificationsSeenMs', 'readIds', 'sinceMs', 'unread']);
+    // 2.0.9 (SQL76, ruling R2) adds invitationsSeenMs, the invitations mark, beside the two notification keys.
+    expect(Object.keys(state.inbox as object).sort()).toEqual(['invitationsSeenMs', 'newNotifications', 'notificationsSeenMs', 'readIds', 'sinceMs', 'unread']);
     // And the view is still an invoker view: the owner sees only its own row.
     expect((await owner.client.from('owner_state').select('owner_id')).data).toEqual([{ owner_id: owner.id }]);
     expect((await sql`select (c.reloptions)::text as options from pg_class c where c.oid='public.owner_state'::regclass`)[0].options).toBe('{security_invoker=true}');

@@ -45,4 +45,4 @@ export const FIXTURE_NOTIFICATIONS: readonly GameNotification[] = [
  */
 const SINCE_MS = 1_791_500_000_000, READ = [1], SEEN_MS = 1_791_587_500_000;
 export const FIXTURE_INBOX: Inbox = { unread: FIXTURE_MESSAGES.filter(m => m.publishedAtMs > SINCE_MS && !READ.includes(m.id)).length, readIds: READ, sinceMs: SINCE_MS,
-  newNotifications: FIXTURE_NOTIFICATIONS.filter(n => n.settledAtMs > SEEN_MS).length, notificationsSeenMs: SEEN_MS };
+  newNotifications: FIXTURE_NOTIFICATIONS.filter(n => n.settledAtMs > SEEN_MS).length, notificationsSeenMs: SEEN_MS, invitationsSeenMs: SEEN_MS };

@@ -233,6 +233,11 @@ const SERVICE_ROLE = [
   'column public.feedback.status: UPDATE',
   'column public.feedback.suggested_answer: UPDATE',
   'column public.feedback.suggested_at_ms: UPDATE',
+  // 2.0.9 (SQL76, M66): public.review_feedback answers a follow-up (its four answer columns, all or none).
+  'column public.feedback_follow_ups.answer: UPDATE',
+  'column public.feedback_follow_ups.answer_message_id: UPDATE',
+  'column public.feedback_follow_ups.answered_at_ms: UPDATE',
+  'column public.feedback_follow_ups.answered_via: UPDATE',
   'column public.game_messages.body: INSERT',
   'column public.game_messages.kind: INSERT',
   'column public.game_messages.preview: INSERT',
@@ -372,6 +377,8 @@ const SERVICE_ROLE = [
   'function private.lock_dungeon_party_slot(bigint, boolean): EXECUTE',
   'function private.market_close_listing(uuid, text, uuid): EXECUTE',
   'function private.market_command(uuid, uuid, jsonb, text): EXECUTE',
+  // 2.0.9 (SQL76, M66): the sale fee, stated once; private.record_market_close (run as the backend) reads it.
+  'function private.market_fee(bigint): EXECUTE',
   'function private.on_dungeon_party_friendship_change(uuid, uuid, boolean, bigint): EXECUTE',
   // Patch 2.0.3 (SQL62, M54): a code as owner_codes answers it (never the code or its digest).
   'function private.owner_code_json(private.coupons): EXECUTE',
@@ -543,6 +550,8 @@ const SERVICE_ROLE = [
   'function public.edit_day_schedule(uuid, uuid, jsonb): EXECUTE',
   'function public.edit_game_info(uuid, boolean, jsonb): EXECUTE',
   'function public.edit_schedule(uuid, uuid, jsonb): EXECUTE',
+  // 2.0.9 (SQL76, M66): the command escalate-feedback, backend only like send_feedback.
+  'function public.escalate_feedback(uuid, uuid, jsonb): EXECUTE',
   'function public.expedition_settlement_input(uuid, uuid): EXECUTE',
   'function public.fail_job(uuid, uuid, text): EXECUTE',
   // 2.0.7 (SQL74 C): the command find-fox, backend only like claim_daily_reward.
@@ -593,6 +602,8 @@ const SERVICE_ROLE = [
   'function public.schedule_rotations_read(uuid): EXECUTE',
   'function public.season_pass_command(uuid, uuid, jsonb): EXECUTE',
   'function public.season_pass_state(uuid): EXECUTE',
+  // 2.0.9 (SQL76, M66): the invitations mark, backend only and without a receipt, like see_notifications.
+  'function public.see_invitations(uuid, bigint): EXECUTE',
   // Notifications (M25): marking the player's own results seen, backend only and without a receipt, like read_message.
   'function public.see_notifications(uuid, bigint): EXECUTE',
   'function public.sell_item(uuid, uuid, jsonb): EXECUTE',
@@ -738,6 +749,8 @@ const SERVICE_ROLE = [
   'relation public.entitlements: INSERT,SELECT,UPDATE',
   // Patch 1.9 (M34): feedback is inserted by send_feedback and read by review_feedback (its updates are the column grants above).
   'relation public.feedback: INSERT,SELECT',
+  // 2.0.9 (SQL76, M66): follow-ups, inserted by escalate_feedback and read by review_feedback (its updates are the column grants above).
+  'relation public.feedback_follow_ups: INSERT,SELECT',
   'relation public.game_info_reads: SELECT,UPDATE',
   // Game messages (M25): the backend only reads them (the owner read's inbox, read_message); the operator writes as postgres.
   'relation public.game_messages: SELECT',
@@ -756,6 +769,9 @@ const SERVICE_ROLE = [
   'relation public.item_instances: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   // Task 16 fix round 1 (SQL35 section 7, M41): each owner's demotion notice, inserted once by a v3 close.
   'relation public.league_demotion_notices: INSERT,SELECT',
+  // 2.0.9 (SQL76, M66): the seller's closed listings, inserted by private.record_market_close when the market command closes one;
+  // never read, updated or deleted by the backend (the seller reads them; the listing purge's cascade removes them).
+  'relation public.market_history: INSERT',
   // Patch 1.9 (M37): the offers with their sellers' class, league and level, an invoker view over market_offers and world_actors.
   'relation public.market_offer_reads: SELECT',
   'relation public.market_offers: DELETE,INSERT,SELECT',
@@ -1121,6 +1137,46 @@ describe('release access matrix', () => {
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.game_messages'::regclass and not t.tgisinternal and t.tgname='guard_team_reply'`).toEqual([{ tgname: 'guard_team_reply',
       enabled: 'O', definition: 'CREATE TRIGGER guard_team_reply BEFORE INSERT ON public.game_messages FOR EACH ROW EXECUTE FUNCTION private.guard_team_reply()' }]);
+  });
+
+  it('keeps follow-ups and the market history owner-read, a seller never reading a buyer, and their writes backend-only (2.0.9, SQL76)', async () => {
+    const rows = await audit();
+    const clients = (relation: string) => lines(rows.filter(r => relationOf(r.object) === relation && r.grantee !== 'service_role'))
+      .map(l => l.replace(/ md5:[0-9a-f]{32}$/, ''));
+    // A player reads six columns of their own follow-ups (never the account, the answer or who wrote it) and seven of their own closed
+    // listings (never the account or the gladiator; no buyer is stored); visitors nothing.
+    expect(clients('public.feedback_follow_ups')).toEqual([...['answered_at_ms', 'created_at_ms', 'feedback_id', 'id', 'n', 'text']
+      .map(c => `column public.feedback_follow_ups.${c} authenticated SELECT`), 'policy public.feedback_follow_ups.owner_read authenticated SELECT permissive']);
+    expect(clients('public.market_history')).toEqual([...['closed_at_ms', 'item', 'listed_at_ms', 'listing_id', 'price', 'received', 'status']
+      .map(c => `column public.market_history.${c} authenticated SELECT`), 'policy public.market_history.owner_read authenticated SELECT permissive']);
+    const policies = await sql`select c.relname as relation, p.polname as policy, p.polcmd as command, p.polroles::regrole[]::text[] as roles,
+      pg_get_expr(p.polqual, p.polrelid) as qual, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
+      where c.oid in ('public.feedback_follow_ups'::regclass, 'public.market_history'::regclass) order by 1`;
+    expect(policies.map(p => [p.relation, p.policy, p.command, p.roles, p.rls])).toEqual([
+      ['feedback_follow_ups', 'owner_read', 'r', ['authenticated'], true], ['market_history', 'owner_read', 'r', ['authenticated'], true]]);
+    expect(policies[0].qual).toBe('(owner_id = ( SELECT auth.uid() AS uid))');
+    // R5: the 90-day window on the database clock, as public.market_offers reads its expiry.
+    expect(policies[1].qual).toBe('((owner_id = ( SELECT auth.uid() AS uid)) AND (closed_at_ms > ((floor((EXTRACT(epoch FROM clock_timestamp()) * '
+      + '(1000)::numeric)))::bigint - \'7776000000\'::bigint)))');
+    // No buyer column, and the identity sequence is the owner's alone.
+    expect((await sql`select array_agg(column_name::text order by ordinal_position) as columns from information_schema.columns
+      where table_schema='public' and table_name='market_history'`)[0].columns).toEqual(['listing_id', 'owner_id', 'seller_gladiator_id', 'item',
+      'price', 'received', 'status', 'listed_at_ms', 'closed_at_ms']);
+    expect(lines(rows.filter(r => r.section === 'sequence' && r.object === 'public.feedback_follow_ups_id_seq'))).toEqual([]);
+    // The commands and the fee: invoker, an empty search path, the backend alone. The close trigger's function: the owner's alone.
+    for (const [fn, volatility] of [['public.escalate_feedback(uuid,uuid,jsonb)', 'v'], ['public.see_invitations(uuid,bigint)', 'v'],
+      ['private.market_fee(bigint)', 'i']] as const) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility, config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}' }]);
+    }
+    expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
+      where p.oid=to_regprocedure('private.record_market_close()')`).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
+    expect(rows.filter(r => r.section === 'function' && r.object === 'private.record_market_close()')).toEqual([]);
+    expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+      where t.tgrelid='private.market_listings'::regclass and not t.tgisinternal and t.tgname='record_market_close'`).toEqual([{
+      tgname: 'record_market_close', enabled: 'O', definition: 'CREATE TRIGGER record_market_close AFTER UPDATE ON private.market_listings FOR EACH ROW '
+        + 'WHEN (((old.status = \'open\'::text) AND (new.status <> \'open\'::text))) EXECUTE FUNCTION private.record_market_close()' }]);
   });
 
   it('keeps a suggested answer and who answered the backend\'s, with one feedback entry point (M36)', async () => {
@@ -2125,7 +2181,10 @@ describe('release access matrix', () => {
       await sql`insert into public.item_firsts(gladiator_id,catalog_id,first_at_ms) values(${gid},'sword:1:common',0) on conflict do nothing`;
       // Patch 1.9 (M34): a feedback row (owner-only by account; its readable columns hold no id, so its text names the account) and a
       // gear sale's snapshot (owner-only by gladiator) with the sale's receipt.
-      await sql`insert into public.feedback(owner_id,gladiator_id,category,text,created_at_ms) values(${ownerId},${gid},'idea',${'Matrix feedback from ' + ownerId},0)`;
+      const [{ report }] = await sql`insert into public.feedback(owner_id,gladiator_id,category,text,created_at_ms)
+        values(${ownerId},${gid},'idea',${'Matrix feedback from ' + ownerId},0) returning id as report`;
+      // 2.0.9 (SQL76): a follow-up on it (owner-only by account; its readable columns hold no account id either, so its text names it).
+      await sql`insert into public.feedback_follow_ups(feedback_id,owner_id,n,text,created_at_ms) values(${report},${ownerId},1,${'Matrix follow-up from ' + ownerId},0)`;
       const receipt = randomUUID();
       await sql`insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
         values(${ownerId},${randomUUID()},${receipt},${gid},'{"kind":"sell-item"}',${Buffer.from('matrix')},'{"ok":true}')`;
@@ -2167,7 +2226,14 @@ describe('release access matrix', () => {
       // 2.0 PvE to level 30 (SQL42): an activation's private adjustment record for this gladiator (owner-only by gladiator).
       await sql`insert into public.pve30_adjustments(gladiator_id,adjustment) values(${gid},${sql.json({
         oldLevel: 31, oldEarned: 150, adjustedAllocation: false, removedGear: false, canceledBuild: false })})`;
-      return [activityId, orderId];
+      // 2.0.9 (SQL76): an expired listing's history row, closed now (owner-only by account, in the 90-day window). Its readable columns
+      // hold no account or gladiator id, so the listing's id joins the ids its owner must see (as an order's does).
+      const listingId = randomUUID();
+      await sql`insert into private.market_listings(id,seller_gladiator_id,item_id,price,listed_at_ms,expires_at_ms,status)
+        values(${listingId},${gid},${randomUUID()},20,private.planning_now_ms()-1000,private.planning_now_ms(),'expired')`;
+      await sql`insert into public.market_history(listing_id,owner_id,seller_gladiator_id,item,price,received,status,listed_at_ms,closed_at_ms)
+        values(${listingId},${ownerId},${gid},null,20,null,'expired',private.planning_now_ms()-1000,private.planning_now_ms())`;
+      return [activityId, orderId, listingId];
     };
     const [ownerActivities, otherActivities] = [await seed(owner.gid, owner.owner.id), await seed(other.gid, other.owner.id)];
     // Patch 2.0.5 (SQL72, M63): gifts are rows of no account, so each account gets one only it may claim, whose id joins its own

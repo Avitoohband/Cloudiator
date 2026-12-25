@@ -16,7 +16,8 @@ import { PATCH } from '../../src/lib/patch';
 // longer agrees with the owner's inbox (the world revision does not carry the list, so the panel reloads it when the inbox says so).
 const message = (id: number, publishedAtMs: number, over: Partial<GameMessage> = {}): GameMessage =>
   ({ id, kind: 'patch-notes', title: `Message ${id}`, preview: 'Preview', body: [{ p: 'Text' }], action: null, publishedAtMs, ...over });
-const inbox = (over: Partial<Inbox> = {}): Inbox => ({ unread: 0, readIds: [], sinceMs: 1_000, newNotifications: 0, notificationsSeenMs: 0, ...over });
+const inbox = (over: Partial<Inbox> = {}): Inbox => ({ unread: 0, readIds: [], sinceMs: 1_000, newNotifications: 0, notificationsSeenMs: 0,
+  invitationsSeenMs: 0, ...over });
 const result = (n: number, settledAtMs: number): GameNotification => ({
   activityId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, kind: 'training', settledAtMs, destination: null, levelAfter: null,
   summary: { activityId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, resolvedKind: 'training', result: 'completed', success: true,

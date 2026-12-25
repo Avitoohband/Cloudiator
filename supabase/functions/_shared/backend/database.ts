@@ -10,7 +10,7 @@ import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, BuyDyeCommand, BuyDyeValue, UseDyeCommand, UseDyeValue, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { FindFoxCommand, FindFoxValue, ReportPetCommand, ReportPetValue, SetPetCommand, SetPetValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
-import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, ClaimWelcomeGiftCommand, ClaimGiftCommand, DailyRewardValue, WelcomeGiftValue, GiftValue, DayScheduleValue, DeepCommand, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
+import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, ClaimWelcomeGiftCommand, ClaimGiftCommand, DailyRewardValue, WelcomeGiftValue, GiftValue, DayScheduleValue, DeepCommand, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue, EscalateFeedbackValue, SeeInvitationsResult } from '../contracts/commands.ts';
 import type { DeepBookingReceipt, DeepReadResult, ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { SupporterShopReadResult } from '../contracts/payments.ts';
 import type { Actor } from './auth.ts';
@@ -150,6 +150,8 @@ export type WearTitleCommand = Extract<GameCommand, { kind: 'wear-title' }>;
 export type ReadMessageCommand = Extract<GameCommand, { kind: 'read-message' }>;
 export type SeeNotificationsCommand = Extract<GameCommand, { kind: 'see-notifications' }>;
 export type SendFeedbackCommand = Extract<GameCommand, { kind: 'send-feedback' }>;
+export type SeeInvitationsCommand = Extract<GameCommand, { kind: 'see-invitations' }>;
+export type EscalateFeedbackCommand = Extract<GameCommand, { kind: 'escalate-feedback' }>;
 export type BuyBackCommand = Extract<GameCommand, { kind: 'buy-back' }>;
 /** Patch 1.9: the item a buy back returns and the buyer's historical strength before and after it (checked by SQL under its locks). */
 export type BuyBackPreparation = { itemId: string; baselinePeakStrength: number; nextPeakStrength: number };
@@ -503,6 +505,15 @@ export function createDatabase(client: SupabaseClient) {
       return data as SeeNotificationsResult;
     },
     /**
+     * 2.0.9 (SQL76): moves the caller's own account's invitations mark on to a time, by see_notifications' rules (never back, a
+     * future time cut to the database's now), with no receipt.
+     */
+    async seeInvitations(actor: Actor, command: SeeInvitationsCommand): Promise<SeeInvitationsResult> {
+      const { data, error } = await client.rpc('see_invitations', { actor_id: actor.userId, up_to_ms: command.upToMs });
+      if (error) throw new Error('invitations-unavailable');
+      return data as SeeInvitationsResult;
+    },
+    /**
      * Patch 1.9: feedback from the caller's own account (the verified actor; the command names no other). SQL replays a committed
      * receipt first, checks the shape and text again and answers `daily-limit` after 5 in a game day (no receipt for a refusal).
      */
@@ -514,6 +525,19 @@ export function createDatabase(client: SupabaseClient) {
         throw new Error('feedback-unavailable');
       }
       return data as CommandResult<SendFeedbackValue>;
+    },
+    /**
+     * 2.0.9 (SQL76): a follow-up on one of the caller's own answered reports. SQL replays a committed receipt first, checks the shape
+     * and text again and answers `conflict` before the team's answer or after three; it never uses the 5 a game day.
+     */
+    async escalateFeedback(actor: Actor, original: EscalateFeedbackCommand): Promise<CommandResult<EscalateFeedbackValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('escalate_feedback', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('feedback-unavailable');
+      }
+      return data as CommandResult<EscalateFeedbackValue>;
     },
     /**
      * Patch 1.9: buy back one of the caller's own gladiator's gear sales. The owner read supplies the item and the historical

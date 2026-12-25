@@ -36,7 +36,8 @@ import styles from './game-info.module.css';
 
 const FILTERS: readonly { id: FeedbackFilter; label: string }[] = [{ id: 'new', label: 'New' }, { id: 'answered', label: 'Answered' }, { id: 'all', label: 'All' }];
 const NO_ITEMS: readonly OwnerFeedbackItem[] = [];
-const STATUS_CLASS = { new: feedbackStyles.statusNew, read: feedbackStyles.statusRead, answered: feedbackStyles.statusAnswered } as const;
+const STATUS_CLASS = { new: feedbackStyles.statusNew, read: feedbackStyles.statusRead, answered: feedbackStyles.statusAnswered,
+  escalated: feedbackStyles.statusNew } as const;
 /** The answer box's limit (the mockup's; the server takes up to 2,000, the limit of an edited suggestion). */
 const ANSWER_MAXIMUM = 1000;
 const SUGGESTION_MAXIMUM = 2000;

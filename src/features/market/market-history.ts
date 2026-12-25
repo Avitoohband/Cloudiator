@@ -41,9 +41,10 @@ export function historyLine(row: MarketHistoryRow, nowMs: number, clock: ClockMo
   return row.status === 'cancelled' ? `You took it back · ${when}` : `${LISTING_DAYS} days, no buyer · back in your bag · ${when}`;
 }
 
-/** The line over the list: what the sales among the loaded rows came to, before and after the fee. */
-export function historyTotal(rows: readonly MarketHistoryRow[], capped: boolean): string {
+/** The line over the list: what the sales among the loaded rows came to, before and after the fee; null when none of them sold. */
+export function historyTotal(rows: readonly MarketHistoryRow[], capped: boolean): string | null {
   const sold = rows.filter(row => row.status === 'sold');
+  if (!sold.length) return null;
   const price = sold.reduce((sum, row) => sum + row.price, 0);
   const received = sold.reduce((sum, row) => sum + (row.received ?? sellerReceives(row.price)), 0);
   const total = `Sold ${amount(sold.length)} for ${money(price)} · you got ${amount(received)} after the fee`;

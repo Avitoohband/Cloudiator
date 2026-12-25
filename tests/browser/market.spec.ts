@@ -1303,6 +1303,15 @@ test('History lists sold, cancelled and expired rows with their lines, filters b
   expect(flow.commands).toEqual([]);
 });
 
+test('History shows no total when nothing loaded sold', async ({ page, context }) => {
+  const flow = await marketFlow(context);
+  flow.live.setMarketHistory(someHistory(flow.live.serverNowMs()).filter(row => row.status !== 'sold'));
+  const market = await openMarket(page);
+  await openHistory(market);
+  await expect(historyList(market).getByRole('listitem')).toHaveCount(2);
+  await expect(market.getByText(/you got .* after the fee/)).toHaveCount(0);
+});
+
 test('the empty History opens Sell from its button', async ({ page, context }) => {
   await marketFlow(context);
   const market = await openMarket(page);

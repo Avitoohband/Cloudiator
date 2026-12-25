@@ -48,7 +48,12 @@ describe('the history total (2.0.9)', () => {
 
   it('the total covers the rows loaded', () => {
     expect(historyTotal([...sales, ...others], false)).toBe('Sold 4 for 982 gold · you got 933 after the fee');
-    expect(historyTotal(others, false)).toBe('Sold 0 for 0 gold · you got 0 after the fee');
+  });
+
+  it('there is no total when no loaded row sold', () => {
+    expect(historyTotal(others, false)).toBeNull();
+    expect(historyTotal(others, true)).toBeNull();
+    expect(historyTotal([], false)).toBeNull();
   });
 
   it('at 200 rows the total names the newest 200', () => {

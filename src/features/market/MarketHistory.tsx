@@ -48,6 +48,7 @@ export function MarketHistory({ read, nowMs, onSell }: {
 
   const wanted = CHIPS.find(([label]) => label === chip)![1];
   const shown = rows.filter(row => wanted === null || row.status === wanted);
+  const total = historyTotal(rows, rows.length >= HISTORY_LOAD_MAX);
   return <div className={market.offers}>
     <p className={styles.intro}>{`Your listings of the last ${HISTORY_DAYS} days, newest first.`}</p>
     <div className={market.chips} role="group" aria-label="History filters">
@@ -62,7 +63,7 @@ export function MarketHistory({ read, nowMs, onSell }: {
       </div>
       <p className={market.foot}>{`History keeps ${HISTORY_DAYS} days. Buyers are not shown.`}</p>
     </> : <>
-      <p className={styles.total}>{historyTotal(rows, rows.length >= HISTORY_LOAD_MAX)}</p>
+      {total && <p className={styles.total}>{total}</p>}
       {shown.length === 0 ? <p className="muted" role="status">{`No ${chip.toLowerCase()} listings in the last ${HISTORY_DAYS} days.`}</p>
         : <ul className={market.list} aria-label="Your past listings">{shown.map(row => {
           const item = historyItem(row), unsold = row.status !== 'sold';

@@ -313,9 +313,11 @@ test.describe('Wiki guide cards', () => {
     const marker = combat.locator('[aria-hidden="true"]', { hasText: '▶' });
     await expect(marker).toHaveCount(1);
     await expect(marker).toBeVisible();
-    // Task 31: the topics are paged, so Show 25 puts all 16 on one page (this fixture gives only Combat a video), where exactly one carries the marker and Start in camp has none.
+    // Task 31: the topics are paged. Show 25 puts the first 25 on one page (Start in camp and Combat among them; this fixture
+    // gives only Combat a video), where exactly one carries the marker and Start in camp has none. Since the pets topic the
+    // Wiki has more than 25 topics, so the page holds 25, not all of them.
     await panel.getByRole('combobox', { name: 'Rows per page' }).selectOption('25');
-    await expect(list.getByRole('option')).toHaveCount(entries.length);
+    await expect(list.getByRole('option')).toHaveCount(Math.min(entries.length, 25));
     await expect(list.getByText('▶')).toHaveCount(1);
     const start = list.getByRole('option', { name: 'Start in camp' });
     await expect(start).toHaveAccessibleName('Start in camp');

@@ -14,9 +14,9 @@
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .row { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border: 1px solid #3a4b64;
   border-radius: 10px; background: linear-gradient(145deg, #202e44, #152035); }
-/* The card's picture at its own pixels, the middle of it in a smaller frame. */
-.picture { display: flex; align-items: center; height: 66px; overflow: hidden; border: 1px solid #2c3a52; border-radius: 6px; }
-.picture > * { flex: 1; min-width: 0; }
+/* The whole 216 x 106 card picture, scaled down to the mockup's size (132 x 65, narrow 96 x 47). */
+.picture { display: flex; justify-content: center; align-items: center; width: 132px; height: 65px; overflow: hidden; border-radius: 6px; }
+.picture > * { flex: none; width: 216px; height: 106px; transform: scale(calc(132 / 216)); }
 .facts h4 { margin: 0 0 4px; color: #fff0cf; font: 700 1.05rem Georgia, serif; overflow-wrap: anywhere; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; }
 .tags span { padding: 1px 8px; border: 1px solid #3a4b64; border-radius: 99px; background: #0f1726; color: #f5f2e9; font-size: 12.5px; }
@@ -31,7 +31,8 @@
 
 @container activities (max-width: 480px) {
   .row { grid-template-columns: 96px minmax(0, 1fr); gap: 8px 10px; }
-  .picture { height: 48px; }
+  .picture { width: 96px; height: 47px; }
+  .picture > * { transform: scale(calc(96 / 216)); }
   .go, .lock { grid-column: 1 / -1; width: 100%; }
   .lock { padding: 6px 0 2px; text-align: center; }
 }

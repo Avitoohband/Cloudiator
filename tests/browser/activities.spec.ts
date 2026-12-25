@@ -67,6 +67,15 @@ test.describe('the Activities menu', () => {
     await expect(row(menu, 'Wolf Den')).toContainText('Level 3Party · auto-fillAfternoons⚡ 40');
     await expect(row(menu, 'Tournaments')).toContainText('No stamina');
     await expect(row(menu, 'Wolf Den').locator('[data-card-picture]')).toHaveAttribute('data-card-picture', 'wolf-den');
+    // The whole 216 x 106 card picture, scaled to the mockup's size (never a window into it): 132 x 65, on a phone 96 x 47.
+    const [width, height] = info.project.name === 'mobile' ? [96, 47] : [132, 65];
+    const picture = row(menu, 'Wolf Den').locator('[data-card-picture]');
+    const [frame, sprite] = await Promise.all([picture.locator('..').boundingBox(), picture.locator('span').boundingBox()]);
+    expect([Math.round(frame!.width), Math.round(frame!.height)]).toEqual([width, height]);
+    expect([Math.round(sprite!.width), Math.round(sprite!.height)]).toEqual([width, height]);
+    expect(Math.abs(sprite!.x - frame!.x)).toBeLessThan(1);
+    expect(Math.abs(sprite!.y - frame!.y)).toBeLessThan(1);
+    await expect(picture.locator('span')).toHaveCSS('image-rendering', 'pixelated');
     // The keyboard reaches the chips and Go; a chip shows its group alone.
     await chips.nth(3).focus();
     await page.keyboard.press('Enter');

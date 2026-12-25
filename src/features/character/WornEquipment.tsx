@@ -454,7 +454,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
         return <button key={slot} ref={element => { triggers.current[slot] = element; }} type="button" className={`${inspection.tile} ${styles.slot}`}
           data-next={changing ? '' : undefined} aria-haspopup="dialog" aria-expanded={open === slot} aria-controls={open === slot ? pickerId : undefined}
           aria-label={`${SLOT_NAMES[slot]}: ${name}${changing ? `, next: ${then ? itemLabel(then) : 'empty'}` : ''}`}
-          onPointerEnter={event => { if (event.pointerType !== 'touch') setInspected(slot); }} onFocus={() => setInspected(slot)}
+          // A keyboard action in the details (a stat's help) keeps the piece it is about while the pointer crosses the slots.
+          onPointerEnter={event => { if (event.pointerType !== 'touch' && !detail.current?.contains(document.activeElement)) setInspected(slot); }} onFocus={() => setInspected(slot)}
           onClick={() => (open === slot ? closePicker(slot) : openPicker(slot))}>
           <span className={`${inspection.icon} ${styles.slotIcon}`} data-rarity={shown?.rarity}>
             {shown || worn[slot] ? <ItemIcon catalogId={shown?.catalogId ?? ''} /> : <span aria-hidden="true">—</span>}

@@ -28,7 +28,8 @@ import { AtlasIcon } from '../shops/ShopArt';
 import { buildRefusal } from './build-refusal';
 import { BuildEquipment, equipmentSlots } from './EquipmentInspection';
 import { AttributePicker, LiveStats } from './LiveStats';
-import { draftBuild, liveStatRows, type LiveStatRow } from './live-stats';
+import { draftBuild, liveStatRows, planAttributeTips, type LiveStatRow } from './live-stats';
+import { useHelpHints } from '../character/stat-hints';
 import { fixedClassAndPoints, fixedKey, refloored, takenBackNote } from './fixed-build';
 import { targetPriorityOf } from './target-priority';
 import { TRY_NOTE, allPlacedNote, tryPoints } from './try-points';
@@ -198,6 +199,9 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
   const lastRows = useRef<readonly LiveStatRow[] | null>(null);
   if (rows) lastRows.current = rows;
   const shownRows = rows ?? lastRows.current;
+  // 2.0.9: each attribute's name explains itself for the points shown, and what one more would change.
+  const help = useHelpHints();
+  const attributeTips = useMemo(() => planAttributeTips(owner, shownDraft, rules), [owner, shownDraft, rules]);
   const compact = useCompactLayout();
   const [picked, setPicked] = useState<typeof attributes[number]>('strength');
   const liveTable = shownRows && <div className={styles.liveBlock}><LiveStats rows={shownRows} stale={!rows} />
@@ -362,7 +366,8 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
         </p>}
         {compact && <AttributePicker value={picked} allocation={shownPoints} onChange={setPicked} />}
         <div className="build-points">{(compact ? [picked] : attributes).map(key => { const floor = floorOf(key), value = shownPoints[key];
-          return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor} cap={Math.max(floor, value + left)} minus={resetOn || trying} hold={pressHold}
+          return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor}
+            help={attributeTips ? { row: help.hintRow(key), button: help.hintLabel(key, attributeTips[key], title(key)) } : undefined} cap={Math.max(floor, value + left)} minus={resetOn || trying} hold={pressHold}
             fieldProps={trying ? undefined : reviewed(pointsInvalid(key))} fallback={trying ? tryId : undefined} onFocus={() => { heldAtFocus.current[key] = value; }}
             onChange={(wanted, source) => (trying ? tryChange(key, wanted, source) : changePoints(key, wanted, source))} />; })}</div>
         <div className="build-points-status">

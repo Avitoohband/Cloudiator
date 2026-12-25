@@ -115,12 +115,13 @@ export function BuildEquipment({ draft, owner, busy, reviewId, onChange, rules }
   const chosenInstance = instanceLabel(chosen, inventory);
 
   function previewOnPointer(event: PointerEvent<HTMLButtonElement>, next: Inspection) {
-    if (event.pointerType === 'touch' || event.currentTarget.disabled || useButton.current === document.activeElement) return;
+    // A keyboard action in the details (Use, a stat's help) keeps the piece it is about: the pointer only moves the preview otherwise.
+    if (event.pointerType === 'touch' || event.currentTarget.disabled || detail.current?.contains(document.activeElement)) return;
     setInspection(next);
   }
 
   function restoreOnPointerLeave(event: PointerEvent<HTMLButtonElement>) {
-    if (event.pointerType !== 'touch' && event.currentTarget !== document.activeElement && openSlot && chosenId !== undefined) {
+    if (event.pointerType !== 'touch' && event.currentTarget !== document.activeElement && !detail.current?.contains(document.activeElement) && openSlot && chosenId !== undefined) {
       setInspection({ slot: openSlot, optionId: chosenId });
     }
   }
@@ -133,7 +134,7 @@ export function BuildEquipment({ draft, owner, busy, reviewId, onChange, rules }
   }
 
   return <fieldset disabled={busy} onKeyDown={event => {
-    if (event.key === 'Escape' && openSlot) {
+    if (event.key === 'Escape' && !event.defaultPrevented && openSlot) {
       event.preventDefault();
       closeChoices(openSlot, false);
     }

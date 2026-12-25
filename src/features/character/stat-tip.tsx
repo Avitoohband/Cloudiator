@@ -1,17 +1,11 @@
 // What the stat tooltip says (2.0.9 part 1; the approved mockup's stat tooltips): the name and the figure, what it does, how it adds up,
 // what it changes now, the Arena's version where it differs, and the notes. Spans only: the tooltip sits inside a label's row, which may be
 // a `dt` or a paragraph, and the whole of it is read as the button's description.
-import type { ClassId } from '@contracts/commands';
-import type { Rules } from '@domain/types';
-import type { PublicBuild } from '../../lib/api/reads';
-import { statTips, type StatTip as Tip, type TipGroup, type TipKey, type TipRow } from './stat-breakdown';
+import type { StatTip as Tip, TipGroup, TipRow } from './stat-breakdown';
 import { ATTRIBUTE_KEYS } from './creation-points';
 import styles from './stat-tip.module.css';
 
-/** Every tooltip for a build, or null when the rules refuse it (the label then keeps its sentence). */
-export function tipsFor(classId: ClassId, build: PublicBuild, rules: Rules, own: boolean): Record<TipKey, Tip> | null {
-  try { return statTips({ classId, build, rules, own }).tips; } catch { return null; }
-}
+export { tipsFor } from './stat-breakdown';
 
 /** A total without its exact value in brackets ("46 (45.71)" is "46"): the figure as the card writes it. */
 const rounded = (value: string) => value.replace(/ \([^)]*\)/g, '');
@@ -23,7 +17,9 @@ const totalOf = (tip: Tip, title: TipGroup['title']) => tip.groups.find(group =>
  */
 export function tipFigure(tip: Tip): string {
   const own = rounded(totalOf(tip, 'How it adds up') ?? '');
-  if ((ATTRIBUTE_KEYS as readonly string[]).includes(tip.key)) return `${own} effective`;
+  // An item card's attribute tip holds the item's own bonus ("Total"), not the gladiator's effective value.
+  const effective = tip.groups.find(group => group.title === 'How it adds up')?.total?.label.startsWith('Effective');
+  if ((ATTRIBUTE_KEYS as readonly string[]).includes(tip.key)) return effective ? `${own} effective` : own;
   const arena = tip.key === 'aim' ? undefined : totalOf(tip, 'Arena and tournaments');
   return arena === undefined ? own : `${own} · Arena ${rounded(arena)}`;
 }

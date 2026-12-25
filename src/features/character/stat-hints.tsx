@@ -8,14 +8,18 @@
 // stop, which would close it as the focus left the button). One tooltip is open at a time.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { menuZoom } from '../shell/menu-zoom';
+import card from './CharacterPanel.module.css';
 import type { StatTip as Tip } from './stat-breakdown';
 import { StatTip } from './stat-tip';
+import tipStyles from './stat-tip.module.css';
 
 type Hint = { label: string; source: 'hover' | 'focus' | 'press' };
 /** The space the tooltip keeps from the scrollport's and the screen's sides. */
 const EDGE = 4;
 /** How far ↑ or ↓ scrolls a tooltip taller than its room. */
 const SCROLL_STEP = 60;
+/** Said on the document when a tooltip opens, so another hook's closes: one tooltip on screen (the planner and the item cards have their own). */
+const OPENED = 'cloudiator-stat-hint';
 
 export type StatHintOptions = {
   /** The button's, the tooltip's and the flipped tooltip's classes (the caller's stylesheet). */
@@ -114,6 +118,13 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
       document.removeEventListener('pointerdown', dismissOutside, true);
     };
   }, [hintOpen]);
+  useEffect(() => {
+    if (openLabel === undefined) return;
+    document.dispatchEvent(new CustomEvent(OPENED, { detail: hintId }));
+    const closeForAnother = (event: Event) => { if ((event as CustomEvent<string>).detail !== hintId) setHint(null); };
+    document.addEventListener(OPENED, closeForAnother);
+    return () => document.removeEventListener(OPENED, closeForAnother);
+  }, [openLabel, hintId]);
 
   /** The props of the (positioned) row that holds a label's button and tooltip: hovering it opens the hint. */
   const hintRow = (label: string) => ({
@@ -125,8 +136,11 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
     },
     onPointerLeave: () => setHint(current => current?.label === label && current.source === 'hover' ? null : current),
   });
-  /** The label's button, and its tooltip while open: the stat's breakdown, or a sentence where there is none. */
-  const hintLabel = (label: string, content: string | Tip): ReactNode => {
+  /**
+   * The label's button, and its tooltip while open: the stat's breakdown, or a sentence where there is none. `label` names the hint and
+   * matches its row's; `text` is the button's words where another button of this hook has the same ones (a card's two "Damage" labels).
+   */
+  const hintLabel = (label: string, content: string | Tip, text: string = label): ReactNode => {
     const open = hint?.label === label;
     const id = `${hintId}-${label.toLowerCase().replaceAll(' ', '-')}`;
     return <>
@@ -142,7 +156,7 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
           tip.scrollTop += event.key === 'ArrowDown' ? SCROLL_STEP : -SCROLL_STEP;
         }}
         onClick={() => setHint(current => current?.label === label && current.source === 'press' ? null : { label, source: 'press' })}
-      >{label}</button>
+      >{text}</button>
       {/* A press or a tap inside keeps the focus on the button (its blur would close the tooltip); a press on the scrollbar is left to it. */}
       {open && <span ref={tooltipRef} id={id} role="tooltip" tabIndex={-1} className={tipClass}
         onMouseDown={event => { if (event.clientX < event.currentTarget.getBoundingClientRect().left + event.currentTarget.clientWidth * menuZoom(event.currentTarget)) event.preventDefault(); }}>{typeof content === 'string' ? content : <StatTip tip={content} />}</span>}
@@ -153,3 +167,8 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
 
 /** The props `hintRow` gives a row. */
 export type HintRowProps = ReturnType<ReturnType<typeof useStatHints>['hintRow']>;
+
+/** The hints of the planner and the item cards: My gladiator's look, with a button that stays a label inside forms and large-button panels. */
+export function useHelpHints() {
+  return useStatHints({ buttonClass: `${card.hintButton} ${tipStyles.button}`, tipClass: card.hint, aboveClass: card.hintAbove });
+}

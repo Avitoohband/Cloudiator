@@ -21,7 +21,7 @@ const listing = () => ({ kind: 'listing' as const, referenceId: randomUUID() });
  * A signed-in player whose owner read is `state` (built by `setup`), with the server's own answer to the gear commands: a stale
  * version is a conflict, a queue-build replaces the pending build, a cancel-build clears it. Worn pieces are reserved by their build.
  */
-async function gearFlow(context: BrowserContext, setup: (state: OwnerState) => void) {
+async function gearFlow(context: BrowserContext, setup: (state: OwnerState) => void, options: { rulesVersion?: string } = {}) {
   const state = structuredClone(ownerFixture);
   state.processedSlotIndex = Math.floor(Date.now() / SLOT_MS);
   setup(state);
@@ -39,7 +39,7 @@ async function gearFlow(context: BrowserContext, setup: (state: OwnerState) => v
     const token = `${btoa(JSON.stringify({ alg: 'HS256' }))}.${btoa(JSON.stringify({ sub: user.id, exp }))}.test-only`;
     localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: token, refresh_token: 'test-only', token_type: 'bearer', expires_at: exp, expires_in: 3600, user }));
   }, { user });
-  await routeLiveReads(context, { world: emptyWorld() });
+  await routeLiveReads(context, { world: emptyWorld(), rulesVersion: options.rulesVersion });
   await context.route('http://127.0.0.1:54321/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -100,6 +100,50 @@ const shotDir = process.env.TASK_SHOTS;
 
 test.describe('equip from My gladiator (live)', () => {
   test.beforeEach(() => { test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Live UI uses development-only intercepted identity transport.'); });
+
+  test('the equipment inspection’s tips match its numbers', async ({ page, context }, info) => {
+    const mobile = info.project.name === 'mobile';
+    if (mobile) await page.setViewportSize({ width: 360, height: 740 });
+    const sword = piece('sword:10:rare', { upgrade: 2 }), armor = piece('heavy-armor:10:uncommon');
+    await gearFlow(context, state => {
+      state.rulesVersion = 'v4'; state.progression.level = 10; state.inventory = [sword, armor];
+      state.currentBuild.equipment = { weapon: sword.id, offHand: null, head: null, body: armor.id, feet: null };
+    }, { rulesVersion: 'v4' });
+    await page.goto('/game/');
+    const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    const details = menu.getByRole('group', { name: 'Worn equipment details', exact: true });
+    const tooltip = page.getByRole('tooltip').filter({ has: page.locator('[data-tip-heading]') });
+    for (const slot of ['Weapon', 'Body']) {
+      const button = slotButton(menu, slot);
+      if (mobile) { await button.tap(); await page.keyboard.press('Escape'); } else await button.hover();
+      const buttons = details.locator('dl dt button');
+      await expect(buttons.first()).toBeVisible();
+      const count = await buttons.count();
+      expect(count).toBe(slot === 'Weapon' ? 7 : 2);
+      for (let index = 0; index < count; index++) {
+        const label = buttons.nth(index), line = details.locator('dl > div').filter({ has: page.locator('dt button') }).nth(index);
+        if (mobile) await label.tap(); else { await page.mouse.move(0, 0); await label.hover(); }
+        await expect(tooltip).toHaveCount(1);
+        const shown = (await line.locator('dd').innerText()).replace(/ \([^)]*\)/g, '');
+        // The last total is the Arena's where the Arena differs; the figure beside the label is one of the two.
+        const totals = (await tooltip.locator('[data-tip-total] [data-tip-value]').allInnerTexts()).map(text => text.replace(/ \([^)]*\)/g, ''));
+        expect(totals, `${slot} ${index}: ${shown}`).toContain(shown);
+        if (mobile) await page.keyboard.press('Escape');
+      }
+    }
+    if (mobile) return;
+    // A keyboard action in the details keeps its piece while the pointer crosses another slot.
+    await slotButton(menu, 'Weapon').hover();
+    const damage = details.locator('dl dt button').first();
+    await page.mouse.move(0, 0);
+    await damage.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(damage).toBeFocused();
+    await slotButton(menu, 'Body').hover();
+    await expect(damage).toBeFocused();
+    await expect(details.locator('strong').first()).toHaveText('Sword +2');
+  });
 
   test('names the chosen or inspected item above Worn/New, with inventory rarity colours and frames, including on a phone', async ({ page, context, hasTouch }, info) => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });

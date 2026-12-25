@@ -29,7 +29,7 @@ import { cardRules, cardSnapshot, cardStats, type CardStats } from './profile-ca
 export type TipKey = keyof Attributes | 'health' | 'damage' | 'interval' | 'armor' | 'aim' | 'critical' | 'criticalDamage' | 'stamina' | 'load';
 export type TipRow = { label: string; value: string };
 /** "How it adds up" (the parts, then `total`), "What it changes now" (no total), and "Arena and tournaments" where the Arena differs. */
-export type TipGroup = { title: 'How it adds up' | 'What it changes now' | 'Arena and tournaments'; rows: TipRow[]; total: TipRow | null };
+export type TipGroup = { title: 'How it adds up' | 'What it changes now' | 'Arena and tournaments' | 'One more point'; rows: TipRow[]; total: TipRow | null };
 /**
  * One tooltip: `heading` is the name ("Damage"), `line` what it does, then its groups and the notes that are true for this gladiator.
  * `total` is the figure the card holds beside the name (`cardStats`: Damage 46, Attack speed 855 ms, Critical 0.0395); `exact` the same
@@ -426,6 +426,11 @@ export function statTips(input: { classId: ClassId; build: PublicBuild; rules: R
       notes: GEAR_GIVES[key] || wornGives ? [] : [`No gear or title gives ${title(key)} today.`], total: value, exact: value, arenaTotal: arenaValue };
   }
   return { tips, arena: arena !== null };
+}
+
+/** Every tooltip for a build, or null when the rules refuse it (the label then keeps its sentence). */
+export function tipsFor(classId: ClassId, build: PublicBuild, rules: Rules, own: boolean): Record<TipKey, StatTip> | null {
+  try { return statTips({ classId, build, rules, own }).tips; } catch { return null; }
 }
 
 /**

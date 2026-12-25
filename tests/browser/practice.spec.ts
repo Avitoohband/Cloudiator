@@ -990,7 +990,8 @@ test.describe('fight the dummy with the points tried in Plan a build (live)', ()
     const you = (label: string) => table.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).locator('td').first();
     await expect(you('Health')).toHaveText(await after('Arena health'));
     await expect(you('Damage')).toHaveText(await after('Arena damage'));
-    await expect(you('Armor blocks')).toHaveText((await after('Arena armor')).split(' · ')[1]);
+    // No armor at all reads "None" in the planner, as on the card (2.0.9).
+    await expect(you('Armor blocks')).toHaveText((await after('Arena armor')).split(' · ')[1] ?? '0%');
     expect(rows[0][1]).not.toBe(comparisonRows(ownSide(owner, RULES_V4).snapshot, dummyFighter(presetSetup('balanced', 1), RULES_V4))[0][1]);
     // Cancel gives the focus back to the button that opened it.
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();

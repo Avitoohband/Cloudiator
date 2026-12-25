@@ -7,6 +7,8 @@
 // wanted; the panel's own `changePoints` clamps it and says why (`setPoints`, `cappedNote`, `raisedNote`).
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { committedPoints, typedPoints } from './points-field';
+import type { HintRowProps } from './stat-hints';
+import tipStyles from './stat-tip.module.css';
 import styles from './PointsStepper.module.css';
 
 /** Where a wanted number came from: the field (typed, or stepped with the arrow keys) or one of the −, +1 and +5 buttons. */
@@ -49,7 +51,7 @@ export function usePressHold(): PressHold {
   }), []);
 }
 
-export function PointsStepper({ id, label, hint, name, value, floor, cap, minus = true, hold, onChange, onFocus, before, after, className, fieldProps, fallback }: {
+export function PointsStepper({ id, label, hint, name, value, floor, cap, minus = true, hold, onChange, onFocus, before, after, className, fieldProps, fallback, help }: {
   /** The number field's id (its label points at it); a generated one when left out. */
   id?: string;
   /** The label's content, which names the number field. */
@@ -81,6 +83,11 @@ export function PointsStepper({ id, label, hint, name, value, floor, cap, minus 
    * a build's Try other points (2.0.4 part 3 Task 12), whose − goes when a new build version ends it.
    */
   fallback?: string;
+  /**
+   * The name as a help button (the build step): `row` goes on the name's box, `button` is the dotted label and its tooltip. The button stays
+   * outside the field's label, so neither names the field with the tooltip's words; the label is then for a screen reader only.
+   */
+  help?: { row: HintRowProps; button: ReactNode };
 }) {
   const generated = useId(), fieldId = id ?? generated;
   /**
@@ -111,7 +118,10 @@ export function PointsStepper({ id, label, hint, name, value, floor, cap, minus 
   // keeps the focus instead of losing it to <body>.
   const step = (by: number, off: boolean) => () => { if (off || hold?.take()) return; setWaiting(null); onChange(value + by, 'button'); };
   return <div className={className ? `${styles.row} ${className}` : styles.row}>
-    <div className={styles.name}><label htmlFor={fieldId} className={styles.label}>{label}</label>{hint}</div>
+    {help
+      ? <div className={`${styles.name} ${tipStyles.anchor}`} {...help.row}><span className={styles.label}>{help.button}</span>
+        <label htmlFor={fieldId} className={styles.spoken}>{label}</label>{hint}</div>
+      : <div className={styles.name}><label htmlFor={fieldId} className={styles.label}>{label}</label>{hint}</div>}
     <div className={styles.controls}>
       {before}
       {minus && <button type="button" className={styles.step} aria-label={`Remove a point from ${name}`} aria-disabled={atFloor || undefined} data-sound={atFloor ? undefined : 'step-down'} data-focus-fallback={fallback}

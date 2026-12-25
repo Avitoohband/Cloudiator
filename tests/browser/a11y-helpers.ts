@@ -223,8 +223,10 @@ export async function expectPointsFit(page: Page, group: Locator, fields: string
     const buttons = verbs.map(verb => group.getByRole('button', { name: `${verb} ${name}`, exact: true }));
     let top = Infinity, bottom = -Infinity;
     const label = await field.evaluate(el => {
-      const label = (el as HTMLInputElement).labels?.[0];
-      if (!label) return null;
+      const own = (el as HTMLInputElement).labels?.[0];
+      if (!own) return null;
+      // 2.0.9: where the name is a help button, the field's label is for a screen reader only; the name seen is the button's box before it.
+      const label = own.getBoundingClientRect().width <= 1 ? own.previousElementSibling as HTMLElement : own;
       const rect = label.getBoundingClientRect();
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, clipped: label.scrollWidth > label.clientWidth + 0.5 };
     });

@@ -70,3 +70,36 @@
   color: #b5c5da;
   font-size: 12px;
 }
+
+/* The dotted label in the planner and on item cards: two classes, so a panel's own button size (.planning-form, .inventory-panel) never wins. */
+.button.button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-transform: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  touch-action: manipulation;
+}
+
+/* A taller target for a finger, without making the line it sits in any taller. */
+.button.button::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+/* The row or word that holds a button and its tooltip. */
+.anchor {
+  position: relative;
+}
+
+.word {
+  position: relative;
+  display: inline-block;
+}

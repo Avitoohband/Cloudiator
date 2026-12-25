@@ -115,10 +115,10 @@ export function buildOf(owner: OwnerState, build: { stance: PublicBuild['stance'
 export const ownBuild = (owner: OwnerState): PublicBuild => buildOf(owner, owner.currentBuild);
 
 /** A number as the card writes it: at most `places` decimals, trailing zeros dropped (12.30 is "12.3", 20.50 is "20.5"). */
-const decimals = (value: number, places: number) => String(Math.round(value * 10 ** places) / 10 ** places);
+export const decimals = (value: number, places: number) => String(Math.round(value * 10 ** places) / 10 ** places);
 
 /** A factor as a percentage more ("1.5" is "50%", "1.1" is "10%"): the Arena's and a critical hit's bonuses are the rules' own. */
-const morePercent = (factor: number) => `${Math.round((factor - 1) * 1000) / 10}%`;
+export const morePercent = (factor: number) => `${Math.round((factor - 1) * 1000) / 10}%`;
 /** A stat's label: the six before 2.0 and, under rules v3, Aim (the weapon's aim in the Arena). */
 export type StatLabel = 'Health' | 'Damage' | 'Attack speed' | 'Armor' | 'Aim' | 'Critical' | 'Critical damage';
 
@@ -127,7 +127,7 @@ export const STAT_TIP_KEYS = { Health: 'health', Damage: 'damage', 'Attack speed
   'Critical damage': 'criticalDamage' } as const satisfies Record<StatLabel, string>;
 
 /** A share as a percentage with at most two decimals ("0.0125" is "1.25%", "0.0005" is "0.05%"). */
-const share = (value: number) => `${Math.round(value * 10_000) / 100}%`;
+export const share = (value: number) => `${Math.round(value * 10_000) / 100}%`;
 
 export const attributeHelp: Record<keyof Attributes, string> = {
   strength: 'Increases damage per hit.',
@@ -146,7 +146,7 @@ export const attributeHelpFor = (rules: Rules = RULES_V1): Record<keyof Attribut
 const armorText = (armor: number, blocks: number) => `${decimals(armor, 1)} · blocks ${blocks}%`;
 
 /** Seconds as the card writes them, half up to hundredths: 1005 ms is 1.01 s (1.005 × 100 in binary is 100.49…, which Math.round would take down). */
-const seconds = (ms: number) => String(Math.round(ms / 10) / 100);
+export const seconds = (ms: number) => String(Math.round(ms / 10) / 100);
 
 /** A stat row: label and value, and the Arena's line where the Arena differs. */
 export type StatRow = [label: StatLabel, value: string] | [label: StatLabel, value: string, arena: string];

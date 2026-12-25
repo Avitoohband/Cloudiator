@@ -513,7 +513,8 @@ test('fits the build points on a 360 x 740 phone: no sideways scroll, 44 px cont
   }
   // The picker's five buttons, one field with +1 and +5, Try other points (2.0.4 part 3 Task 12), then Respec; they too fit the phone and are
   // 44 px targets. With 3 points left the counter row also offers "Suggested for Berserker" (Patch A Task 5).
-  expect(await group.locator('button, input').count()).toBe(5 + 3 + 1 + 1 + 1);
+  // 2.0.9: and the shown attribute's name, which is its help button (the live stats' own, in the table below, are not counted).
+  expect(await group.locator('button:not([data-live-stats] button), input').count()).toBe(5 + 3 + 1 + 1 + 1 + 1);
   const area = (await group.boundingBox())!;
   for (const name of ['Respec', 'Try other points']) {
     const box = (await group.getByRole('button', { name, exact: true }).boundingBox())!;
@@ -861,8 +862,11 @@ test('keeps the keyboard focus on the split controls: Suggested hands it to Undo
   const build = mine.locator('.planning-form');
   // Desktop: the Strength field's Shift+Tab walk goes back to Suggested; a phone has the picker between them, so the walk starts on its first button.
   const picker = build.getByRole('group', { name: 'Choose an attribute', exact: true });
-  if (await picker.count()) await picker.getByRole('button').first().focus(); else await points(page, 'strength').focus();
+  const desktop = !(await picker.count());
+  if (desktop) await points(page, 'strength').focus(); else await picker.getByRole('button').first().focus();
+  // 2.0.9: on a desktop the attribute's name, its help button, is between Suggested and the field.
   await page.keyboard.press('Shift+Tab');
+  if (desktop) { await expect(build.getByRole('button', { name: 'Strength', exact: true })).toBeFocused(); await page.keyboard.press('Shift+Tab'); }
   await expect(suggestButton(build)).toBeFocused();
   await page.keyboard.press('Enter');
   // (Reading the fields on a phone picks each attribute, which moves the focus: so the values are read after the focus checks.)

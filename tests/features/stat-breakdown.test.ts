@@ -14,7 +14,7 @@ import { deriveStats } from '@domain/stats';
 import type { BuildInput, Rules } from '@domain/types';
 import type { PublicBuild, PublicGear } from '../../src/lib/api/reads';
 import { cardRules, cardSnapshot, cardStats, statRows } from '../../src/features/character/profile-card';
-import { liveStatRows, pairText } from '../../src/features/build/live-stats';
+import { liveStatRows } from '../../src/features/build/live-stats';
 import { itemTips, onePointMore, statTips, type StatTip, type TipGroup, type TipKey } from '../../src/features/character/stat-breakdown';
 import { itemStatLines, arenaWeaponLines } from '../../src/features/inventory/item-presentation';
 import { itemFixture, ownerFixture } from '../fixtures/domain';
@@ -208,19 +208,19 @@ describe('the stat breakdown', () => {
         const after = (key: string) => rows.find(row => row.key === key)?.after;
         expect(Number(after('health')), where).toBe(tips.health.total);
         expect(Number(after('damage')), where).toBe(tips.damage.total);
-        // The same build before and after: the planner's own `pairText` of each tip total.
-        const same = (value: number, places: number) => pairText(value, value, places)[1];
-        expect(after('speed'), where).toBe(`${same(tips.interval.total / 1000, 2)} s`);
-        expect(after('armor'), where).toBe(tips.armor.total === 0 ? 'None' : same(tips.armor.total, 2));
-        expect(after('critical'), where).toBe(`${same(tips.critical.total * 100, 1)}%`);
+        // The same build before and after: the planner writes each tip total as the card does.
+        const [, , speedText, armorFigure] = statRows(stats);
+        expect(`every ${after('speed')}`, where).toBe(speedText[1]);
+        expect(after('armor'), where).toBe(armorFigure[1].split(' · ')[0]);
+        expect(after('critical'), where).toBe(`${Math.round(tips.critical.total * 100)}%`);
         expect(Number(after('maxStamina')), where).toBe(tips.stamina.total);
         expect(after('load'), where).toBe(group(tips.load, 'How it adds up')!.total!.value);
         if (card.version !== 'v1') {
           expect(Number(after('arenaHealth')), where).toBe(tips.health.arenaTotal);
           expect(Number(after('arenaDamage')), where).toBe(tips.damage.arenaTotal);
-          expect(after('arenaSpeed'), where).toBe(`${same(tips.interval.arenaTotal! / 1000, 2)} s`);
-          expect(parseFloat(after('arenaArmor')!), where).toBe(Math.round(tips.armor.arenaTotal! * 100) / 100);
-          expect(after('criticalDamage'), where).toBe(`+${same((tips.criticalDamage.total - 1) * 100, 1)}%`);
+          expect(after('arenaSpeed'), where).toBe(`${Math.round(tips.interval.arenaTotal! / 10) / 100} s`);
+          expect(parseFloat(after('arenaArmor') === 'None' ? '0' : after('arenaArmor')!), where).toBe(Math.round(tips.armor.arenaTotal! * 10) / 10);
+          expect(after('criticalDamage'), where).toBe(`+${Math.round((tips.criticalDamage.total - 1) * 1000) / 10}%`);
         }
         checked++;
       });

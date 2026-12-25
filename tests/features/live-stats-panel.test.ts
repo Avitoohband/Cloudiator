@@ -21,7 +21,7 @@ it('renders_the_live_stats_table_with_before_and_after', () => {
   expect(html).toContain('aria-label="Live stats"');
   expect(html).toContain('>Before</th>');
   expect(html).toContain('>After</th>');
-  for (const label of LABELS) expect(html).toContain(`<th scope="row">${label}</th>`);
+  for (const label of LABELS) expect(html).toMatch(new RegExp(`<th scope="row"[^>]*><button type="button"[^>]*>${label}</button></th>`));
   expect(html).toContain('Raising Endurance increases capacity without restoring current stamina.');
 });
 
@@ -42,4 +42,12 @@ it('live_stats_marks_a_change_better_with_an_arrow', () => {
     rows: [{ key: 'speed', label: 'Attack speed', before: '1.2 s', after: '1.1 s', change: 'better', arrow: 'down' }] }));
   expect(html).toContain('data-change="better"');
   expect(html).toContain('<b aria-label="better">▼</b>');
+});
+
+it('each attribute label in Spend points is a help button outside its field’s label', () => {
+  const html = render({ ...ownerFixture, rulesVersion: 'v4' });
+  for (const name of ['Strength', 'Agility', 'Vitality', 'Endurance', 'Precision']) {
+    expect(html).toMatch(new RegExp(`<button type="button"[^>]*aria-expanded="false"[^>]*>${name}</button>`));
+  }
+  expect(html).not.toMatch(/<label[^>]*>(?:(?!<\/label>).)*<button/);
 });

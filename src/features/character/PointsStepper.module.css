@@ -99,3 +99,14 @@
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+
+/* The field's name for a screen reader, where the visible name is a help button. */
+.row .spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

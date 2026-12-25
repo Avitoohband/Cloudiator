@@ -814,7 +814,8 @@ test('shop_card_one_action_and_focus_back: one gold Buy on the Shops card; on a 
   await (phone ? cell.tap() : cell.click());
   await expect(offers).toBeVisible();
   // One action besides the phone card's close: Buy, the gold `.primary-button` (the mockup's gradient, dark words).
-  const actions = offers.getByRole('button', { name: /^(?!Close item card$)/ });
+  // (A stat's name is a help button, 2.0.9: it has `aria-expanded` and is no action.)
+  const actions = offers.getByRole('button', { name: /^(?!Close item card$)/ }).and(offers.locator('button:not([aria-expanded])'));
   await expect(actions).toHaveCount(1);
   await expect(actions).toHaveAccessibleName('Buy Sword');
   await expect(actions).toHaveClass(/\bprimary-button\b/);
@@ -3569,4 +3570,113 @@ test('same-name pieces by keyboard: Enter chooses the tile the focus moved to, a
   }
   await page.keyboard.press('Enter');
   await expect.poll(() => flow.commands.at(-1)).toMatchObject({ kind: 'sell-item', itemId: better.id });
+});
+
+/** A help button of an item card or the planner, and the tooltip that is open (one at a time on the page). */
+const helpButton = (scope: Locator, name: string) => scope.getByRole('button', { name, exact: true });
+const tooltip = (page: Page) => page.getByRole('tooltip').filter({ has: page.locator('[data-tip-heading]') });
+const tipTotal = (page: Page, group = 'How it adds up') => tooltip(page).locator(`[data-tip-group="${group}"] [data-tip-total] [data-tip-value]`);
+/** The number an item card writes beside `label` (the first such row is the card's own, the second the Arena box's). */
+const figure = (scope: Locator, label: string) => scope.locator('dl[data-item-stats] > div').filter({ has: scope.page().locator('dt', { hasText: new RegExp(`^${label}`) }) }).locator('dd');
+/** Gives `target` the keyboard's focus (a tooltip opens on :focus-visible only). */
+async function keyboardFocus(page: Page, target: Locator) {
+  await target.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(target).toBeFocused();
+}
+
+test('the tip follows the hovered or focused item', async ({ page, context }, info) => {
+  const mobile = info.project.name === 'mobile';
+  if (mobile) await page.setViewportSize({ width: 360, height: 740 });
+  const flow = await inventoryFlow(context, { rulesVersion: 'v4' });
+  flow.state.rulesVersion = 'v4';
+  // Two rarities, so the two Spears are two tiles (pieces of one kind stack).
+  const spear = (rarity: 'common' | 'uncommon', damage: number, weight: number): ItemInstance => {
+    const entry = CATALOG_V1.items[`spear:1:${rarity}`];
+    return { ...itemFixture(entry), id: randomUUID(), stats: { ...structuredClone(entry.stats), damage, weight } };
+  };
+  const first = spear('common', 9, 7), second = spear('uncommon', 13, 6);
+  flow.state.inventory = [first, second];
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  const open = async (item: ItemInstance) => { const shown = await selectItem(menu, item); await expect(shown).toBeVisible(); return shown; };
+
+  // The Inventory's card: each Spear's tip says that Spear's own number.
+  let shown = await open(first);
+  await expect(figure(shown, 'Damage').first()).toHaveText('9');
+  if (mobile) {
+    await helpButton(shown, 'Damage').first().tap();
+    await expect(tipTotal(page)).toHaveText('9');
+    const box = (await tooltip(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+    await page.keyboard.press('Escape');
+    await expect(tooltip(page)).toHaveCount(0);
+    await expect(shown).toBeVisible(); // Escape closed the tip, not the card.
+  } else {
+    await helpButton(shown, 'Damage').first().hover();
+    await expect(tipTotal(page)).toHaveText('9');
+    await expect(tooltip(page)).toHaveCount(1);
+  }
+  shown = await open(second);
+  await expect(figure(shown, 'Damage').first()).toHaveText('13');
+  const weight = helpButton(shown, 'Weight');
+  if (mobile) await weight.tap(); else await weight.hover();
+  await expect(tipTotal(page)).toHaveText('6');
+  if (mobile) return;
+
+  // The planner's equipment inspection: hover previews a piece, keyboard focus takes over, and the tip follows the focused one.
+  await page.keyboard.press('Escape');
+  const panel = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+  await panel.getByRole('button', { name: /^Weapon:/ }).click();
+  const option = (item: ItemInstance) => panel.locator(`[data-equipment-option="${item.id}"]`);
+  const details = panel.getByRole('group', { name: 'Build equipment details', exact: true });
+  await option(first).hover();
+  await expect(figure(details, 'Damage').first()).toHaveText('9');
+  await keyboardFocus(page, option(second));
+  await expect(figure(details, 'Damage').first()).toHaveText('13');
+  const damage = helpButton(details, 'Damage').first();
+  await damage.hover();
+  await expect(tipTotal(page)).toHaveText('13');
+  // A keyboard action in the details: the pointer moving over the other piece neither takes the focus nor swaps the card under it.
+  await page.mouse.move(0, 0);
+  await keyboardFocus(page, damage);
+  await expect(tipTotal(page)).toHaveText('13');
+  await option(first).hover();
+  await expect(damage).toBeFocused();
+  await expect(figure(details, 'Damage').first()).toHaveText('13');
+  await expect(tipTotal(page)).toHaveText('13');
+  await expect(tooltip(page)).toHaveCount(1);
+  // Escape closes the tooltip first and leaves the slot's choices open.
+  await page.keyboard.press('Escape');
+  await expect(tooltip(page)).toHaveCount(0);
+  await expect(option(first)).toBeVisible();
+});
+
+test('the planner explains each attribute, what one more point gives, and each After figure', async ({ page, context }, info) => {
+  const mobile = info.project.name === 'mobile';
+  if (mobile) await page.setViewportSize({ width: 360, height: 740 });
+  const flow = await inventoryFlow(context, { rulesVersion: 'v4' });
+  flow.state.rulesVersion = 'v4';
+  await page.goto('/game/');
+  const panel = await openSection(await openMenu(page, 'My gladiator'), 'Plan a build');
+  const strength = helpButton(panel, 'Strength');
+  if (mobile) await strength.tap(); else await strength.hover();
+  await expect(tooltip(page).locator('[data-tip-group="One more point"]')).toContainText(/Damage [\d.]+ → [\d.]+/);
+  await expect(tooltip(page).locator('[data-tip-group]').last()).toHaveAttribute('data-tip-group', 'One more point');
+  const points = await panel.getByRole('spinbutton', { name: 'strength', exact: true }).inputValue();
+  await expect(tooltip(page).locator('[data-tip-group="How it adds up"]')).toContainText(`Your points +${points}`);
+  await expect(panel.getByRole('spinbutton', { name: 'strength', exact: true })).toHaveAccessibleName('strength');
+
+  const row = panel.locator('[data-live-stats] tbody tr').filter({ has: page.locator('th', { hasText: /^Attack speed/ }) });
+  const speed = helpButton(row, 'Attack speed');
+  if (mobile) await speed.tap(); else await keyboardFocus(page, speed);
+  await expect(tooltip(page)).toHaveCount(1);
+  const after = (await row.locator('td').nth(1).innerText()).replace(/\s*[▲▼]$/, '');
+  await expect(tipTotal(page)).toContainText(`every ${after}`);
+  const box = (await tooltip(page).boundingBox())!, width = page.viewportSize()!.width;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

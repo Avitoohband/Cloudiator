@@ -36,7 +36,7 @@ the seller's own sales and listings; a sold row shows the price and what the sel
 - **Generation.** The labelled stack was reset to M65; fingerprint (3,316 lines), audit (1,292 rows), history (65), registry (13),
   the gift row and the price list (148 rows) matched M65's replay byte for byte (`source-reset`). SQL76 was then applied once through
   the psql fallback (exit 0), with no test run in between; the source-applied state (`source-clean`: fingerprint 3,376, audit 1,317)
-  added exactly 25 audit rows (the client's 13 column reads and the backend's 5 column updates on the two tables, the two owner-read
+  added exactly 25 audit rows (the client's 13 column reads and the backend's 4 column updates on the two tables, the two owner-read
   policies, the backend's INSERT and SELECT on the follow-ups and INSERT on the history, and EXECUTE for `service_role` on
   `escalate_feedback`, `see_invitations` and `private.market_fee`); the functions changed are exactly four new and two restated with a
   change (`review_feedback`, `private.receipted_command_kinds`); registry, history, the gift row and the price list did not change;

@@ -37,6 +37,20 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
+## 2.0.9 — Follow-ups, stat help, market history and Activities (in progress, not yet released)
+
+### Built in part 1
+
+- Not solved? Press Escalate on an answered report in Messages › My feedback and write back, up to 3 times. Follow-ups don't use your 5 feedback a day, and the team can answer each one.
+- Friend, spar, party and raid invites now count once, in Messages, not on Notifications too. Notifications still lists them under Social. The Player messages filter is gone.
+- Hover, focus or tap an attribute or stat to see what it does and how its number adds up: in My gladiator, on profile cards, in Plan a build and on item cards. Plan a build also shows what one more point changes.
+- The Marketplace has a History tab: your listings of the last 90 days, what sold, for how much and what you got after the fee, and what was cancelled or expired. Buyers are not shown.
+- Plain weapons you can see: the plain sword, axe, spear and bow are drawn bigger, so your gladiator clearly holds them.
+- A new Activities menu shows every place your gladiator can go, with its level, who goes, when it runs and its stamina. Go opens your schedule with it chosen, or the Tournaments menu. Nothing changes until you save or join.
+- A pet set to Stays in camp no longer vanishes at the gate: it walks back to the campfire on its own, and walks to you when you come back.
+- In the Supporter shop, every look you buy once, such as pets, coats and weapon skins, says one time after its price. Dyes can be bought again, so they don't.
+- Your pet is drawn bigger on the Showoff card.
+
 ## 2.0.8 — Armor made for her (2026-12-25)
 
 - A female gladiator now wears her own cut of every armor: an open face, her hair out behind a half helmet or hood, a waist, a skirt and slimmer boots. It is the same item, with the same stats and price.

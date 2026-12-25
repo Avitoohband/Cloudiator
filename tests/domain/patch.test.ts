@@ -8,6 +8,10 @@ import { PATCH_1_4, SEED_PATCHES } from '../fixtures/patches';
 // numbers (the generated sort_key of public.patches), when an open game is behind the server, the reload notice's words and when
 // it shows, and docs/CHANGELOG.md read as the list of patches the server records word for word.
 describe('patch numbers', () => {
+  it('the client is on 2.0.9', () => {
+    expect(PATCH).toBe('2.0.9');
+  });
+
   it('orders patch numbers as the server does', () => {
     expect(patchSortKey('1.0')).toBe(1_000_000);
     expect(patchSortKey('1.2.1')).toBe(1_002_001);

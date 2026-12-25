@@ -25,12 +25,10 @@ import styles from './shell.module.css';
 const SWIPE_PX = 50;
 const NO_FACTS: readonly { label: string; value: string }[] = [];
 
-export function MenuSurface({ menu, open, covered = false, paged = false, tall = false, facts = NO_FACTS, onMenu, onClose, children }: {
+export function MenuSurface({ menu, open, covered = false, paged = false, facts = NO_FACTS, onMenu, onClose, children }: {
   menu: MenuDef; open: boolean;
   /** A menu of pages (Task 30): the phone sheet opens tall. */
   paged?: boolean;
-  /** 2.0.9 (Activities, a long list): the phone sheet opens tall whatever "Menus open" says. */
-  tall?: boolean;
   /** A profile card replaces the panel while it is open (no room beside it, Task 21): hidden and inert until the card closes. */
   covered?: boolean;
   /** The header's figures (`headerFacts`): gold and renown, or the Schedule's level and stamina. */
@@ -67,7 +65,7 @@ export function MenuSurface({ menu, open, covered = false, paged = false, tall =
   } : undefined;
   return (
     <section ref={holdPanel} id={`menu-${menu.id}`} className={styles.surface} role="dialog" aria-label={menu.label} tabIndex={-1} hidden={!open}
-      data-menu-surface={menu.id} data-menu-size={size} data-sheet-expanded={sheetExpanded || tall || chrome ? '' : undefined}
+      data-menu-surface={menu.id} data-menu-size={size} data-sheet-expanded={sheetExpanded || chrome ? '' : undefined}
       data-sheet-full={phoneSheet === 'full' ? '' : undefined}
       data-menu-width={width} data-rail-hidden={chrome ? '' : undefined}
       data-sheet-tall={paged || chrome ? '' : undefined} data-paged={paged && lists === 'pages' ? '' : undefined}

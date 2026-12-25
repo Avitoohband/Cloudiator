@@ -1388,7 +1388,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         {open !== null && !chooserLayout && <WindowRail menus={menus} open={open} place={prefs.place} onOpen={show} onShop={viewer === 'player' ? openShop : undefined} />}
         {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
           <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
-            paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} tall={menu.id === 'activities'} facts={headerFacts(menu.id, viewer === 'player' ? owner : null)}
+            paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} facts={headerFacts(menu.id, viewer === 'player' ? owner : null)}
             onMenu={chooserLayout ? openChooser : undefined}
             onClose={() => {
               if (menu.id === 'schedule') { setDeepRequest(0); setRaidRequest(0); }

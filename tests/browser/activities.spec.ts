@@ -176,22 +176,30 @@ test.describe('the Activities menu', () => {
     }, { timeout: 20_000, intervals: [500, 1_000, 2_200] }).toBe(1);
   });
 
-  test('the menu opens tall on a phone, one list, rows stacked with a full-width Go', async ({ page, context }, info) => {
-    test.skip(info.project.name !== 'mobile', 'The phone layout.');
-    await signedIn(context, page);
-    const menu = await activities(page);
-    await expect(menu).toHaveAttribute('data-sheet-expanded', '');
-    expect((await menu.boundingBox())!.height).toBeGreaterThan(740 * 0.62 + 40);
-    await expect(menu.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
-    await expect(menu.getByRole('listitem')).toHaveCount(18);
-    const item = row(menu, 'Wolf Den');
-    const [whole, picture, button] = await Promise.all([item.boundingBox(), item.locator('[data-card-picture]').locator('..').boundingBox(), go(menu, 'Wolf Den').boundingBox()]);
-    expect(button!.y).toBeGreaterThan(picture!.y + picture!.height - 1);
-    expect(button!.width).toBeGreaterThan(whole!.width - 24);
-    expect(button!.height).toBeGreaterThanOrEqual(44);
-    expect(await noHorizontalScroll(page)).toBe(true);
-    await menu.screenshot({ path: info.outputPath('activities-phone.png') });
-  });
+  // 2.0.6: "Menus open" decides the height of a phone's sheet, for this menu as for every other. Both fit one scrolling list.
+  for (const phoneSheet of ['half', 'full'] as const) {
+    test.describe(`Menus open: ${phoneSheet} screen`, () => {
+      test.use({ menuPrefs: { lists: 'pages', size: 'large', phoneSheet } });
+
+      test('the menu follows the setting on a phone, one list, rows stacked with a full-width Go', async ({ page, context }, info) => {
+        test.skip(info.project.name !== 'mobile', 'The phone layout.');
+        await signedIn(context, page);
+        const menu = await activities(page);
+        if (phoneSheet === 'half') await expect.poll(async () => Math.abs((await menu.boundingBox())!.height - 740 * 0.62)).toBeLessThan(2);
+        else await expect.poll(async () => (await menu.boundingBox())!.height).toBeGreaterThan(740 * 0.62 + 40);
+        await expect(menu.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
+        await expect(menu.getByRole('listitem')).toHaveCount(18);
+        const item = row(menu, 'Wolf Den');
+        const [whole, picture, button] = await Promise.all([item.boundingBox(), item.locator('[data-card-picture]').locator('..').boundingBox(),
+          go(menu, 'Wolf Den').boundingBox()]);
+        expect(button!.y).toBeGreaterThan(picture!.y + picture!.height - 1);
+        expect(button!.width).toBeGreaterThan(whole!.width - 24);
+        expect(button!.height).toBeGreaterThanOrEqual(44);
+        expect(await noHorizontalScroll(page)).toBe(true);
+        await menu.screenshot({ path: info.outputPath(`activities-phone-${phoneSheet}.png`) });
+      });
+    });
+  }
 
   test('a visitor has no Activities', async ({ page, context }) => {
     await quietArrivals(context);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { slotAt } from '@domain/clock';
 import { RAIDS } from '@domain/raids';
 import { RULES_V4 } from '@domain/rules-v4';
@@ -61,6 +61,28 @@ describe('the Activities rows (2.0.9)', () => {
     expect(tournamentWhen(RULES_V4, '24', { offsetMinutes: 600 })).toBe('Thursdays and Sundays, 04:40');
     expect(tournamentWhen(RULES_V4, '12', UTC)).toBe('Wednesdays and Saturdays, 6:40\u00a0PM');
     expect(activityRows(RULES_V4, 1, '12', { offsetMinutes: 120 })[1].when).toBe('Wednesdays and Saturdays, 8:40\u00a0PM');
+  });
+
+  // Israel's clocks go forward on Friday 26 March 2027, between that week's two tournaments.
+  const MONDAY = Date.UTC(2027, 2, 22, 12);
+
+  it('each day has its own time when a clock change falls between them', () => {
+    expect(tournamentWhen(RULES_V4, '24', { timeZone: 'Asia/Jerusalem' }, MONDAY)).toBe('Wednesday 20:40, Saturday 21:40');
+    expect(tournamentWhen(RULES_V4, '12', { timeZone: 'Asia/Jerusalem' }, MONDAY)).toBe('Wednesday 8:40\u00a0PM, Saturday 9:40\u00a0PM');
+    // A week on, both are in summer time; and the Wednesday that has started gives way to the next one.
+    expect(tournamentWhen(RULES_V4, '24', { timeZone: 'Asia/Jerusalem' }, Date.UTC(2027, 2, 29, 12))).toBe('Wednesdays and Saturdays, 21:40');
+    expect(tournamentWhen(RULES_V4, '24', { timeZone: 'Asia/Jerusalem' }, Date.UTC(2027, 2, 24, 19))).toBe('Wednesdays and Saturdays, 21:40');
+  });
+
+  describe('without a zone, the device’s own', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    it('follows the device’s time zone and its clock changes', () => {
+      vi.stubEnv('TZ', 'Asia/Jerusalem');
+      expect(tournamentWhen(RULES_V4, '24', undefined, MONDAY)).toBe('Wednesday 20:40, Saturday 21:40');
+      expect(tournamentWhen(RULES_V4, '24', undefined, Date.UTC(2027, 0, 4))).toBe('Wednesdays and Saturdays, 20:40');
+      vi.stubEnv('TZ', 'Australia/Brisbane');
+      expect(tournamentWhen(RULES_V4, '24', undefined, MONDAY)).toBe('Thursdays and Sundays, 04:40');
+    });
   });
 
   it('locked rows above the level', () => {

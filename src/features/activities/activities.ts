@@ -5,7 +5,7 @@ import type { Phase } from '@contracts/commands';
 import { slotAt } from '@domain/clock';
 import type { Rules, RulesV4 } from '@domain/types';
 import type { ClockMode } from '../../lib/clock-setting';
-import { timeOfDay } from '../../lib/time-format';
+import { timeOfDay, dayText } from '../../lib/time-format';
 import { activityCards, type ActivityCard, type CardKey } from '../schedule/cards/activity-cards';
 import { FILTER_LABELS } from '../schedule/cards/card-offers';
 import { PHASES, runningPart } from '../schedule/schedule-text';
@@ -31,28 +31,33 @@ const isSpecial = (key: ActivityRow['key']): key is keyof typeof SPECIAL => Obje
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_MS = 86_400_000, MINUTE_MS = 60_000;
 
-/** Minutes east of UTC where the device is on the next such weekday (so a clock change is followed). */
-function deviceOffset(weekday: number, hourUtc: number, minuteUtc: number): number {
-  const next = new Date();
-  next.setUTCDate(next.getUTCDate() + (weekday - next.getUTCDay() + 7) % 7);
-  next.setUTCHours(hourUtc, minuteUtc, 0, 0);
-  return -next.getTimezoneOffset();
-}
+/** The player's clock: the device's own, or (for tests) a named time zone or a fixed offset east of UTC. */
+export type TournamentZone = { timeZone?: string; offsetMinutes?: number };
 
-/** The tournament's days and time in the player's own time: "Wednesdays and Saturdays, 20:40". */
-export function tournamentWhen(rules: Rules, clock: ClockMode, zone?: { offsetMinutes: number }): string {
+/**
+ * The tournament's days and time in the player's own time: "Wednesdays and Saturdays, 20:40". Each day is read from its next real
+ * instant, so where a clock change falls between them each keeps its own time: "Wednesday 20:40, Saturday 21:40".
+ */
+export function tournamentWhen(rules: Rules, clock: ClockMode, zone?: TournamentZone, nowMs = Date.now()): string {
   const { utcWeekdays, hourUtc, minuteUtc } = rules.tournament;
+  const offset = zone?.offsetMinutes;
+  const timeZone = offset === undefined ? zone?.timeZone : 'UTC';
   const local = utcWeekdays.map(weekday => {
-    const offset = zone?.offsetMinutes ?? deviceOffset(weekday, hourUtc, minuteUtc);
-    // The local wall clock written as if it were UTC, in the week of Sunday 4 January 1970 (day 3).
-    const at = (weekday + 3) * DAY_MS + (hourUtc * 60 + minuteUtc + offset) * MINUTE_MS;
-    return { day: `${WEEKDAYS[new Date(at).getUTCDay()]}s`, time: timeOfDay(at, clock, 'UTC') };
+    // 1 January 1970 was a Thursday, day 4.
+    const today = Math.floor(nowMs / DAY_MS);
+    let next = (today + (weekday - (today + 4) % 7 + 7) % 7) * DAY_MS + (hourUtc * 60 + minuteUtc) * MINUTE_MS;
+    if (next < nowMs) next += 7 * DAY_MS;
+    const at = next + (offset ?? 0) * MINUTE_MS;
+    const short = dayText(at, timeZone).slice(0, 3);
+    return { day: WEEKDAYS.find(name => name.startsWith(short))!, time: timeOfDay(at, clock, timeZone) };
   });
-  return `${local.map(entry => entry.day).join(' and ')}, ${local[0].time}`;
+  return local.every(entry => entry.time === local[0].time)
+    ? `${local.map(entry => `${entry.day}s`).join(' and ')}, ${local[0].time}`
+    : local.map(entry => `${entry.day} ${entry.time}`).join(', ');
 }
 
 /** The eighteen places in display order: Arena and Tournaments, the expeditions, the dungeons, the bookings. */
-export function activityRows(rules: Rules, level: number, clock: ClockMode, zone?: { offsetMinutes: number }): ActivityRow[] {
+export function activityRows(rules: Rules, level: number, clock: ClockMode, zone?: TournamentZone): ActivityRow[] {
   const cards = activityCards(rules);
   const row = (key: ActivityRow['key'], name: string, group: ActivityGroup, needed: number, who: string, when: string, stamina: string): ActivityRow =>
     ({ key, name, group, level: needed, who, when, stamina, locked: level < needed });

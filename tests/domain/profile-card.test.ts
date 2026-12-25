@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { EquipmentSlot } from '@contracts/commands';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { RULES_V4 } from '@domain/rules-v4';
 import type { ProfileRead, PublicBuild, PublicGear } from '@/lib/api/reads';
 import { ProfileCard, ProfileLayer, placeCard } from '@/features/character/ProfileCard';
 import { cardStats, compareMark, compareStats, statRows, type CompareSide } from '@/features/character/profile-card';
@@ -507,5 +508,30 @@ describe('compare stats (Task 23c)', () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*><span[^>]*>⇄<\/span> Compare with mine/);
     expect(text(html)).toContain('Loading…');
     expect(text(html)).not.toContain('COMPARE ·');
+  });
+});
+
+// 2.0.9 part 1 Task 6 (R7): the Arena part of `cardStats` has its own try. When the Arena projection refuses a build, the trip's stats
+// stay and only the Arena lines hide (`arenaShown` false); before, the whole Stats block went away.
+describe('the Arena part of the card stats (R7)', () => {
+  const WORN: PublicBuild = { stance: 'balanced', allocations: { strength: 6, agility: 3, vitality: 10, endurance: 6, precision: 3 },
+    equipment: { ...NONE, weapon: gear('sword:10:renown'), body: gear('heavy-armor:10:common') } };
+  it('is shown for a build the Arena can fight', () => {
+    const stats = cardStats('guardian', WORN, RULES_V4)!;
+    expect(stats.arenaShown).toBe(true);
+    expect(statRows(stats).filter(row => row.length === 3).map(row => row[0])).toEqual(['Health', 'Damage', 'Armor', 'Aim']);
+  });
+  it('a failing Arena projection keeps the trip stats and hides only the Arena lines', () => {
+    // A level 10 piece published as v2 has no v2 catalog row: the Arena projection refuses it; the trip reads its stats as before.
+    const broken: PublicBuild = { ...WORN, equipment: { ...WORN.equipment, body: { ...gear('heavy-armor:10:common'), catalogVersion: 'v2' } } };
+    const [stats, good] = [cardStats('guardian', broken, RULES_V4), cardStats('guardian', WORN, RULES_V4)!];
+    expect(stats).not.toBeNull();
+    expect(stats).toMatchObject({ arenaShown: false, health: good.health, hit: good.hit, intervalMs: good.intervalMs, armor: good.armor,
+      arenaHealth: good.health, arenaHit: good.hit, arenaIntervalMs: good.intervalMs, arenaArmor: good.armor, arenaBlocks: good.blocks, aim: 0 });
+    expect(statRows(stats!).every(row => row.length === 2)).toBe(true);
+    expect(statRows(stats!).map(row => row[0])).toEqual(['Health', 'Damage', 'Attack speed', 'Armor', 'Aim', 'Critical', 'Critical damage']);
+  });
+  it('a build the trip refuses is still null', () => {
+    expect(cardStats('guardian', { ...WORN, stance: 'reckless' as never }, RULES_V4)).toBeNull();
   });
 });

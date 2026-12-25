@@ -10,7 +10,7 @@ import { isRulesV3, isRulesV4 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V3 } from '@domain/rules-v3';
 import { RULES_V4 } from '@domain/rules-v4';
-import type { BuildSnapshot, Rules } from '@domain/types';
+import type { BuildSnapshot, FighterSnapshot, Rules } from '@domain/types';
 import { deriveStats } from '@domain/stats';
 import type { ArenaRecord, PublicBuild } from '../../lib/api/reads';
 import { calendarDays, dateText } from '../../lib/time-format';
@@ -24,11 +24,12 @@ import { ATTRIBUTE_KEYS } from './creation-points';
  * `blocks`, and the Arena's and tournaments' (renown gear counts 10% more) in the `arena…` ones; `criticalDamage` is the factor a critical
  * hit multiplies a hit by. Under rules v3 (2.0) the Arena has its own health, and each weapon its own damage, speed and guard there, and
  * `aim` is the weapon's Arena hit bonus (a share of hit chance; a renown weapon adds 1.25 points); before v3 `aim` is null and the Arena's
- * health and speed are the expedition's.
+ * health and speed are the expedition's. `arenaShown` (2.0.9, R7) is false when the Arena projection refused the build: the `arena…`
+ * figures are then the expedition's and `aim` is 0 (null before v3), so only the Arena lines hide.
  */
 export type CardStats = { health: number; hit: number; intervalMs: number; armor: number; blocks: number; critical: number;
   efficiency: number; load: number; capacity: number; arenaHit: number; arenaArmor: number; arenaBlocks: number; criticalDamage: number;
-  arenaHealth: number; arenaIntervalMs: number; aim: number | null };
+  arenaHealth: number; arenaIntervalMs: number; aim: number | null; arenaShown: boolean };
 
 /**
  * The rules the card words a build with: rules v3 (2.0) when the active rules are v3, else rules v1, as before 2.0 (v2's combat is v1's,
@@ -49,38 +50,41 @@ export function cardSnapshot(classId: ClassId, build: PublicBuild, rules: Rules 
 
 /**
  * The build's stats as the card says them, under the active rules (`cardRules`: v3's when they are v3, else v1's); null when the rules
- * refuse the build (an unknown stance or class, a bad point).
+ * refuse the build (an unknown stance or class, a bad point). The Arena part has its own try (2.0.9, R7): when the Arena projection
+ * refuses the build, the expedition's stats stay and `arenaShown` is false.
  */
 export function cardStats(classId: ClassId, build: PublicBuild, active: Rules = RULES_V1): CardStats | null {
   const rules = cardRules(active);
+  let snapshot: BuildSnapshot, trip: Omit<CardStats, 'arenaHit' | 'arenaArmor' | 'arenaBlocks' | 'arenaHealth' | 'arenaIntervalMs' | 'aim' | 'arenaShown'>;
+  const combat = rules.combat;
+  const hitOf = (of: FighterSnapshot) => Math.round(of.baseDamage * of.efficiency * rules.stances[build.stance].outgoing);
+  const blocksOf = (of: FighterSnapshot) => Math.round(Math.min(combat.maximumArmorReduction, combat.armorReductionPerPoint * of.armor) * 100);
   try {
-    const snapshot = cardSnapshot(classId, build, rules);
+    snapshot = cardSnapshot(classId, build, rules);
     const derived = deriveStats(snapshot, rules);
     const fighter = makeFighter(snapshot, 'expedition', rules);
-    const arena = makeFighter(snapshot, 'arena', rules);
-    const combat = rules.combat;
-    const hitOf = (of: typeof fighter) => Math.round(of.baseDamage * of.efficiency * rules.stances[build.stance].outgoing);
-    const blocksOf = (of: typeof fighter) => Math.round(Math.min(combat.maximumArmorReduction, combat.armorReductionPerPoint * of.armor) * 100);
-    return {
+    trip = {
       health: fighter.maxHealth,
       hit: hitOf(fighter),
       intervalMs: fighter.attackIntervalMs,
       armor: fighter.armor,
       blocks: blocksOf(fighter),
-      arenaHit: hitOf(arena),
-      arenaArmor: arena.armor,
-      arenaBlocks: blocksOf(arena),
       criticalDamage: criticalMultiplier(fighter.attributes.precision, rules),
       critical: criticalProbability(fighter.attributes.precision, rules),
       efficiency: fighter.efficiency,
       load: derived.load,
       capacity: derived.loadCapacity,
-      arenaHealth: arena.maxHealth,
-      arenaIntervalMs: arena.attackIntervalMs,
-      aim: isRulesV3(rules) ? arena.arenaHitBonus ?? 0 : null,
     };
   } catch {
     return null;
+  }
+  try {
+    const arena = makeFighter(snapshot, 'arena', rules);
+    return { ...trip, arenaHit: hitOf(arena), arenaArmor: arena.armor, arenaBlocks: blocksOf(arena), arenaHealth: arena.maxHealth,
+      arenaIntervalMs: arena.attackIntervalMs, aim: isRulesV3(rules) ? arena.arenaHitBonus ?? 0 : null, arenaShown: true };
+  } catch {
+    return { ...trip, arenaHit: trip.hit, arenaArmor: trip.armor, arenaBlocks: trip.blocks, arenaHealth: trip.health,
+      arenaIntervalMs: trip.intervalMs, aim: isRulesV3(rules) ? 0 : null, arenaShown: false };
   }
 }
 

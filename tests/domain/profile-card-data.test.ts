@@ -83,7 +83,7 @@ describe('profile card data', () => {
     expect(cardStats('guardian', { ...LUCILLA, stance: 'reckless' as Stance })).toBeNull();
     // Speed rounds half up to hundredths (fix round: 1005 ms is 1.01 s, where 1.005 × 100 in binary would round down).
     const base = { health: 100, hit: 5, armor: 0, blocks: 0, critical: 0.07, efficiency: 1, load: 0, capacity: 10, arenaHit: 5, arenaArmor: 0, arenaBlocks: 0, criticalDamage: 1.5,
-      arenaHealth: 100, aim: null };
+      arenaHealth: 100, aim: null, arenaShown: true };
     expect(statRows({ ...base, intervalMs: 1005, arenaIntervalMs: 1005 })[2]).toEqual(['Attack speed', 'every 1.01 s']);
     expect(statRows({ ...base, intervalMs: 1296, arenaIntervalMs: 1296 })[2]).toEqual(['Attack speed', 'every 1.3 s']);
     expect(statRows({ ...base, intervalMs: 935, arenaIntervalMs: 935 })[2]).toEqual(['Attack speed', 'every 0.94 s']);

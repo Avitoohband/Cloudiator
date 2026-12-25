@@ -2,8 +2,10 @@
 // same 64 px rig as costumes and equipment. They never replace an attack pose.
 import { BELTED_WATCH, COSTUME_LAYERS, COSTUME_PAINTERS } from './skins.mjs';
 import { GLADIATOR_ACTIONS } from './poses.mjs';
-import { withDefaults } from './rig.mjs';
-import { weapon, shield, RAMP } from './outfits.mjs';
+import { shield, RAMP } from './outfits.mjs';
+import { PLAIN_WEAPON_PAINTERS } from './plain-weapons.mjs';
+import { PixelCanvas, Mask } from '../tools/canvas.mjs';
+import { FRAME, withDefaults } from './rig.mjs';
 import { COSTUME_SHIELDS, costumeShields } from './gear.mjs';
 
 const watch = 'yule-night-watch';
@@ -15,8 +17,8 @@ const replacements = Object.fromEntries([
   ...COSTUME_SHIELDS.map(({ layer }) => [layer.slice('costume-'.length), layer]),
 ]);
 
-// The grip in tier gear and weapon skins is part of the artwork. The older
-// generic weapons leave the whole shaft visible, so curl the fingers over it.
+// The grip in tier gear and weapon skins is part of the artwork. The plain
+// weapons leave the grip open over the body's hand, which a skin may cover, so curl the fingers over it.
 // Tint only these two small layers with the same skin colour as the body.
 function grip(bow) {
   return ({ p, pose, view, part }) => {
@@ -47,6 +49,25 @@ function sleeve(paint) {
   };
 }
 
+// Under a skin the plain weapons are the same drawings. On a rear turn the bow arm reaches out past the cloak, so the bow
+// shows beside the figure: the arm, the bow in that hand with its string straight, and the glove over the grip.
+function costumeBow(ctx) {
+  const { p, pose, view } = ctx;
+  const paint = PLAIN_WEAPON_PAINTERS['weapon-bow'];
+  if (view !== 'back' || pose.weapon !== 'hand') return paint(ctx);
+  const hand = [Math.min(p.farHand[0] - 5, p.neck[0] - 9), p.farHand[1]];
+  const sleeve = PixelCanvas.shade(RAMP.leather.mid, RAMP.leather.lo, RAMP.leather.deep);
+  const mask = () => new Mask(FRAME, FRAME);
+  paint({
+    ...ctx, p: { ...p, farHand: hand }, pose: { ...pose, bow: undefined },
+    part: (slot, draw) => ctx.part(slot, c => {
+      c.stamp(mask().limb(...p.farElbow, ...hand, 3, 3), sleeve);
+      draw(c);
+      c.stamp(mask().ellipse(...hand, 1.7, 1.6), sleeve);
+    }),
+  });
+}
+
 const poses = {};
 for (const [action, def] of Object.entries(GLADIATOR_ACTIONS)) {
   for (const view of def.views) def.frames.forEach((raw, i) => {
@@ -73,7 +94,7 @@ export const SKIN_EQUIPMENT = {
 export const SKIN_EQUIPMENT_PAINTERS = {
   ...costumeShields(),
   ...Object.fromEntries(GENERIC_HANDS.map(id => [replacements[id],
-    id === 'offhand-shield' ? shield(RAMP.teal, RAMP.gold, 1, true) : weapon(id.slice('weapon-'.length), true)])),
+    id === 'offhand-shield' ? shield(RAMP.teal, RAMP.gold, 1, true) : id === 'weapon-bow' ? costumeBow : PLAIN_WEAPON_PAINTERS[id]])),
   [belt.male]: BELTED_WATCH.male, [belt.female]: BELTED_WATCH.female,
   'grip-hand': grip(false), 'grip-bow': grip(true),
   ...Object.fromEntries(Object.entries(sleeves).map(([id, layer]) =>

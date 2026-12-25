@@ -105,6 +105,7 @@ const slits = (mine: Composite, his: Composite) => {
   return out;
 };
 
+const PLAIN = new Set(['sword', 'axe', 'spear', 'bow'].map(kind => `her-fill-weapon-${kind}`));
 let SUFFIXES: string[];
 beforeAll(() => {
   SUFFIXES = Object.keys(manifest.atlases[G.her.atlas].frames).filter(n => n.startsWith('her-body/')).map(n => n.slice('her-body/'.length));
@@ -113,7 +114,7 @@ beforeAll(() => {
 describe('his weapons, shields and bows over her body', () => {
   it('his sheets keep their names', () => {
     expect([G.atlas, G.gear!.atlas, G.weaponSkins.atlas, 'owl'].map(key => manifest.atlases[key].image)).toEqual([
-      'actors/gladiators.3e64847326.png', 'ui/looks.f30a6258f2.png', 'actors/pets.4a41653e0f.png', 'actors/owl.a6514e8120.png',
+      'actors/gladiators.4bab502d6b.png', 'ui/looks.f30a6258f2.png', 'actors/pets.853198c58b.png', 'actors/owl.a6514e8120.png',
     ]);
   });
 
@@ -180,7 +181,9 @@ describe('his weapons, shields and bows over her body', () => {
     expect(total, found.join('\n')).toBe(0);
   }, 300_000);
 
-  it('her fills are his outline ink only, never where her body is, and empty in bed', () => {
+  // 2.0.9: a plain weapon's fills that are one picture on screen share a cell, so some of them carry pixels under her body,
+  // which is drawn over them (her-gear.mjs shareFills; plain-weapons.test.ts holds them to the same picture).
+  it('her fills are his outline ink only, never showing where her body is, and empty in bed', () => {
     const fills = Object.values(G.her.fills);
     expect(fills).toHaveLength(38);
     let inked = 0;
@@ -190,12 +193,12 @@ describe('his weapons, shields and bows over her body', () => {
         if (!px[p * 4 + 3]) continue;
         inked += 1;
         expect([...px.subarray(p * 4, p * 4 + 4)], `${fill}/${suffix}`).toEqual([0x1a, 0x14, 0x23, 255]);
-        expect(body[p * 4 + 3], `${fill}/${suffix} under her body`).toBe(0);
+        if (!PLAIN.has(fill)) expect(body[p * 4 + 3], `${fill}/${suffix} under her body`).toBe(0);
       }
       // A sleeper's weapon frames are empty, so are its fills.
       if (suffix.startsWith('sleep/')) expect(px.some((v, i) => i % 4 === 3 && v > 0), `${fill}/${suffix}`).toBe(false);
     }
-    expect(inked).toBe(8514);
+    expect(inked).toBe(9627);
   });
 
   it('packs a repeated frame into the cell it repeats only when asked', () => {

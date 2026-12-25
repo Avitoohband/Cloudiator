@@ -150,7 +150,7 @@ describe('shipped files', () => {
   // content-addressed names stay as they were (a later patch that redraws his art updates these names on purpose).
   it('his sheets keep their pictures', () => {
     expect(['gladiators', 'looks', 'pets', 'owl'].map(key => manifest.atlases[key].image)).toEqual([
-      'actors/gladiators.3e64847326.png', 'ui/looks.f30a6258f2.png', 'actors/pets.4a41653e0f.png', 'actors/owl.a6514e8120.png',
+      'actors/gladiators.4bab502d6b.png', 'ui/looks.f30a6258f2.png', 'actors/pets.853198c58b.png', 'actors/owl.a6514e8120.png',
     ]);
   });
 
@@ -426,14 +426,19 @@ describe('camp and expedition maps', () => {
     // Every opaque pixel of a well-equipped gladiator (both facings) that overlaps an opaque wall pixel
     // must sort by the wall's ground in that pixel's own column, not just the column under the feet.
     const size = 64;
-    const layers = ['body', 'armor-heavy', 'head-helmet', 'offhand-shield', 'weapon-spear'];
-    const pixels = layers.map(id => framePixels(manifest.actors.gladiator.atlas, `${id}/idle/se/0`));
-    const body: [number, number][] = [];
-    for (let py = 0; py < size; py += 1) for (let px = 0; px < size; px += 1) {
-      if (pixels.some(layer => layer[(py * size + px) * 4 + 3])) body.push([px, py], [size - 1 - px, py]);
-    }
+    const G = manifest.actors.gladiator;
+    const figure = ['body', 'armor-heavy', 'head-helmet', 'offhand-shield'].map(id => framePixels(G.atlas, `${id}/idle/se/0`));
+    const opaque = (spear: number[] | null) => {
+      const pixels = spear ? [...figure, spear] : figure;
+      const body: [number, number][] = [];
+      for (let py = 0; py < size; py += 1) for (let px = 0; px < size; px += 1) {
+        if (pixels.some(layer => layer[(py * size + px) * 4 + 3])) body.push([px, py], [size - 1 - px, py]);
+      }
+      return body;
+    };
     const propFrames = manifest.atlases[camp.propsAtlas].frames;
     const walls = segments.map(p => ({ p, f: propFrames[p.frame], px: framePixels(camp.propsAtlas, p.frame), anchor: worldToScreen(p.x, p.y) }));
+    const sortCheck = (body: [number, number][]) => {
     const wrong = new Set<string>();
     let checked = 0;
     const pastEnd: Record<number, number> = {};
@@ -468,10 +473,20 @@ describe('camp and expedition maps', () => {
         }
       });
     }
+    return { wrong: [...wrong], checked, pastEnd };
+    };
+    const { wrong, checked, pastEnd } = sortCheck(opaque(null));
     expect(checked).toBeGreaterThan(1000);
     // Walkers overlap the art past both ends of the ring, on both faces.
     expect(Object.keys(pastEnd).map(Number).sort((a, b) => a - b), JSON.stringify(pastEnd)).toEqual([5, 6, 13, 14]);
-    expect([...wrong]).toEqual([]);
+    expect(wrong).toEqual([]);
+    // A long spear's far tip reaches past what the slices cover at a few tiles: the tier spears did so before 2.0.9 made the
+    // plain spear as long as them. The plain spear sorts wrong nowhere the Canal Pike (level 17) does not.
+    const pike = Object.values(G.gear!.templates).find(t => t.kind === 'spear' && t.level === 17)!.layer;
+    const long = sortCheck(opaque(framePixels(G.gear!.atlas, `${pike}/idle/se/0`))).wrong;
+    const plain = sortCheck(opaque(framePixels(G.atlas, 'weapon-spear/idle/se/0'))).wrong;
+    expect(plain.filter(at => !long.includes(at))).toEqual([]);
+    expect(plain).toHaveLength(16);
   });
 
   it('sorts a walker just in front of the ring\'s end over each widened end column, and one just behind under it', () => {

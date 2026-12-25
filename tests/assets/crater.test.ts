@@ -98,7 +98,7 @@ describe('the crater in the camp', () => {
   });
 
   it('his and her sheets keep their names', () => {
-    expect(manifest.atlases.gladiators.image).toBe('actors/gladiators.3e64847326.png');
-    expect(manifest.atlases.her.image).toBe('actors/her.3d4a29bba2.png');
+    expect(manifest.atlases.gladiators.image).toBe('actors/gladiators.4bab502d6b.png');
+    expect(manifest.atlases.her.image).toBe('actors/her.2fed360571.png');
   });
 });

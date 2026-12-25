@@ -82,8 +82,8 @@ describe('the last camp pieces in the Meadow style', () => {
 
   it('the schedule cards keep their pictures', () => {
     const { image } = manifest.atlases['schedule-cards'];
-    expect(image).toBe('ui/schedule-cards.0a4124a0c4.png');
-    expect(sha(read(image))).toBe('0a4124a0c49630e0c7a82eedfbc6fd25412f17ccf6fe0bb58d1e8cf705e8347c');
+    expect(image).toBe('ui/schedule-cards.0d4aaf045c.png');
+    expect(sha(read(image))).toBe('0d4aaf045c9c404e8d1b1bbdcc045245b9c9962b4f30bf17a8aa225384105850');
   });
 
   it('the trip maps keep their campfire', () => {

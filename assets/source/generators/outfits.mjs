@@ -573,27 +573,22 @@ function drawBow(c, grip, axis, drawFrom, arrow) {
   }
 }
 
-function stowedGrip(ctx, kind, costume) {
+function stowedGrip(ctx, kind) {
   const { p, side } = ctx;
-  if (costume) {
-    if (kind === 'sword') return [add(p.neck, [-10, -3]), 34];
-    if (kind === 'bow') return [add(p.neck, [-8, 5]), 208];
-    return [add(p.neck, [-6, 5]), kind === 'axe' ? 216 : 210];
-  }
   if (kind === 'sword') return [add(p.nearShoulder, [side * 0.6, -3]), side < 0 ? 32 : -32];
   if (kind === 'axe') return [add(p.neck, [-side * 2.5, 5]), 196];
   if (kind === 'spear') return [add(p.neck, [-side * 1.5, 6]), 202];
   return [add(p.neck, [-side * 1.5, 5]), 205];
 }
 
-export function weapon(kind, costume = false) {
+export function weapon(kind) {
   return ctx => {
     const { p, pose, part, view } = ctx;
     const mode = pose.weapon;
     if (mode === 'none') return;
     if (kind === 'bow') {
       if (mode === 'stowed') {
-        const [g, axis] = stowedGrip(ctx, 'bow', costume);
+        const [g, axis] = stowedGrip(ctx, 'bow');
         part('back', c => drawBow(c, g, axis, null, null));
       } else if (mode === 'dropped') {
         part('back', c => drawBow(c, [48, GROUND - 2], 90, null, null));
@@ -601,28 +596,18 @@ export function weapon(kind, costume = false) {
         const phase = pose.bow;
         const drawFrom = phase === 'nock' || phase === 'draw' ? p.nearHand : null;
         const arrow = drawFrom ? [p.nearHand, norm(sub(p.farHand, p.nearHand))] : null;
-        if (costume && view === 'back') {
-          // Extend the far arm to the outside of the cloak on a rear turn.
-          const hand = [Math.min(p.farHand[0] - 5, p.neck[0] - 9), p.farHand[1]];
-          part('farArm', c => {
-            c.stamp(m().limb(...p.farElbow, ...hand, 3, 3), dim(RAMP.leather));
-            drawBow(c, hand, 0, null, null);
-            c.stamp(m().ellipse(...hand, 1.7, 1.6), dim(RAMP.leather));
-          });
-        } else part(view === 'front' ? 'shield' : 'farArm', c => drawBow(c, p.farHand, 180, drawFrom, arrow));
+        part(view === 'front' ? 'shield' : 'farArm', c => drawBow(c, p.farHand, 180, drawFrom, arrow));
       }
       return;
     }
     if (mode === 'stowed') {
-      const [g, ang] = stowedGrip(ctx, kind, costume);
+      const [g, ang] = stowedGrip(ctx, kind);
       part('back', c => drawBlade(c, g, ang, kind));
     } else if (mode === 'dropped') {
       // The axe head spreads across the shaft; lift it so the head's outline stays inside the frame.
       part('back', c => drawBlade(c, kind === 'spear' ? [36, GROUND - 1] : [42, GROUND - (kind === 'axe' ? 4 : 1)], 90, kind));
     } else {
-      const carry = costume && pose.nearArm[0] <= 20 && pose.weaponAngle >= 160;
-      const angle = carry ? (view === 'back' ? 150 : 210) + (pose.weaponAngle - 176) * 0.5 : pose.weaponAngle;
-      part('weapon', c => drawBlade(c, p.nearHand, angle, kind));
+      part('weapon', c => drawBlade(c, p.nearHand, pose.weaponAngle, kind));
     }
   };
 }

@@ -270,7 +270,7 @@ describe('Supporter icons and existing art', () => {
         hash.update(image.rgba.subarray(start, start + w * 4));
       }
     }
-    expect(hash.digest('hex')).toBe('6a1378bc90a1fef88505c8975e469ce2720d7c777f697625e367160ddfc2ee72');
+    expect(hash.digest('hex')).toBe('e011a965b4d04cf50f79e80638490c994b35060fa7d101f6cf175771a3f17d23');
   });
 });
 

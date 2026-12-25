@@ -84,7 +84,7 @@ it('packs a complete opaque view for every activity and depth in one small atlas
   // Pin the reviewed poses, scenery and lighting independently of PNG compression and packing.
   const hash = createHash('sha256');
   for (const [id, name] of Object.entries(cards)) hash.update(id).update(frame(atlas, name).data);
-  expect(hash.digest('hex')).toBe('6225d5c9711ed56678c9829c55e20b6cf12607ff267cc78145102cb32d697bd7');
+  expect(hash.digest('hex')).toBe('6465015a424373656614c3eb8870f78fae76875a5e81f832d102282e5882df7e');
 });
 
 it('shows the final encounter in each scene, with the approved pose, scale and facing', () => {

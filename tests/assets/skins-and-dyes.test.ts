@@ -74,7 +74,7 @@ it('shares all 71 frame pivots with both bodies and keeps each optional layer in
     if (layer === 'grip-hand') expected = depth.weapon === 'front';
     expect(visible, name).toBe(expected);
   }
-  expect(hash.digest('hex')).toBe('65616165a28e414e2b14dff5b70dd9437918f2a8cb27701d6a501f7c1c927d1f');
+  expect(hash.digest('hex')).toBe('07ff51c1c7ee6f6792b8d3e2e6ad072be78ce7d083f31d33dfd1f80f099d0220');
 });
 
 it('keeps independent dye targets and 11 distinct results for each regular, tier and costume fit', () => {
@@ -131,7 +131,7 @@ it('pins every dyed frame including studs, trim and other same-colour exceptions
   const layers = Object.keys(dyes.layers).sort();
   const herLayers = layers.filter(layer => layer.startsWith('her-'));
   expect(herLayers).toHaveLength(26);
-  expect(pin(layers.filter(layer => !layer.startsWith('her-')))).toBe('6265ee7b1a3d5beed58891c0b245eafd5ab91ae8ca3bee3b35b89f292688175e');
+  expect(pin(layers.filter(layer => !layer.startsWith('her-')))).toBe('c434f315250c6d6a731d233c240219f15484ae99ec2c5793c44ea402485bf72e');
   expect(pin(herLayers)).toBe('70c178eb8bcd63d394810dbb2eff15432c0865b4e6e5ef66d0df6cb29955fa3d');
 });
 

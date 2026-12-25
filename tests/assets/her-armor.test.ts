@@ -187,14 +187,15 @@ describe('her sheet', () => {
   it('her sheet holds 32 layers and 38 gear fills of 71 frames and stays under 4096 px', () => {
     const atlas = manifest.atlases[her.atlas];
     expect(atlas.kind).toBe('actor');
-    // Task 15: a frame that repeats another's pixels shares its cell, so 4,970 frames fit 2,050 cells (43 rows of 48).
+    // Task 15: a frame that repeats another's pixels shares its cell, so 4,970 frames fit 2,062 cells (43 rows of 48;
+    // 2.0.9: the bigger plain weapons make more distinct fills, and the 43 rows hold 2,064).
     expect([atlas.width, atlas.height]).toEqual([3072, 2752]);
     expect(Math.max(atlas.width, atlas.height)).toBeLessThan(4096);
     // Every frame of her 32 layers, then of her 38 fills, in the order they were drawn, each a whole 64x64 cell with his pivot.
     const drawn = new Map([...hers, ...(renderHerFills() as Frame[]).map(f => [f.name, f] as const)]);
     expect(Object.keys(atlas.frames)).toHaveLength(2272 + 38 * 71);
     expect(Object.keys(atlas.frames)).toEqual([...drawn.keys()]);
-    expect(new Set(Object.values(atlas.frames).map(f => `${f.x},${f.y}`)).size).toBe(2050);
+    expect(new Set(Object.values(atlas.frames).map(f => `${f.x},${f.y}`)).size).toBe(2062);
     const table = JSON.parse(readFileSync(join(PUBLIC, atlas.data), 'utf8')) as { frames: Record<string, { trimmed: boolean }> };
     const his = manifest.atlases[manifest.actors.gladiator.atlas].frames;
     const { width, height, rgba } = decodePng(readFileSync(join(PUBLIC, atlas.image)));

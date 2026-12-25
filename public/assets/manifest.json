@@ -991,7 +991,7 @@
  },
  "atlases": {
   "gladiators": {
-   "image": "actors/gladiators.3e64847326.png",
+   "image": "actors/gladiators.4bab502d6b.png",
    "data": "actors/gladiators.json",
    "width": 3072,
    "height": 3328,
@@ -1012,7 +1012,7 @@
    "kind": "actor"
   },
   "pets": {
-   "image": "actors/pets.4a41653e0f.png",
+   "image": "actors/pets.853198c58b.png",
    "data": "actors/pets.json",
    "width": 3584,
    "height": 3968,
@@ -1180,7 +1180,7 @@
    "kind": "backdrop"
   },
   "schedule-cards": {
-   "image": "ui/schedule-cards.0a4124a0c4.png",
+   "image": "ui/schedule-cards.0d4aaf045c.png",
    "data": "ui/schedule-cards.json",
    "width": 922,
    "height": 910,
@@ -1201,7 +1201,7 @@
    "kind": "backdrop"
   },
   "her": {
-   "image": "actors/her.3d4a29bba2.png",
+   "image": "actors/her.2fed360571.png",
    "data": "actors/her.json",
    "width": 3072,
    "height": 2752,
@@ -20567,14 +20567,17 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/gladiators.3e64847326.png",
-   "sha256": "3e648473263c3bfe4d08f27ebad9ba08d25c9fa183dc1fd26008b0196cbe8a93",
-   "bytes": 353938,
+   "file": "actors/gladiators.4bab502d6b.png",
+   "sha256": "4bab502d6b182396f05e171adbdd3c040956da016a35325493a0d53faa704059",
+   "bytes": 377636,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/rig.mjs",
     "assets/source/generators/skins.mjs",
@@ -20591,13 +20594,16 @@
   },
   {
    "file": "actors/gladiators.json",
-   "sha256": "ef48647b17cb1e77664bacf07fa249869a67a09688f4542fe06d7bdaf4b4db78",
+   "sha256": "1a1ca7881a47791e824d6e5d22763157caf2e7d593cd5da127e0cf1b0a4c6e28",
    "bytes": 594308,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/rig.mjs",
     "assets/source/generators/skins.mjs",
@@ -20613,9 +20619,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/her.3d4a29bba2.png",
-   "sha256": "3d4a29bba23e6ea95ac44e50c2846a2aeeac5a83db36033c0abdd5521b186c43",
-   "bytes": 376179,
+   "file": "actors/her.2fed360571.png",
+   "sha256": "2fed3605715cb8f5c2823a17c546a144c83db4cee750b26999e55d97715fd5a1",
+   "bytes": 377024,
    "source": "generated",
    "generator": "assets/source/generators/her-armor.mjs",
    "inputs": [
@@ -20628,6 +20634,7 @@
     "assets/source/generators/her-gear.mjs",
     "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
@@ -20646,8 +20653,8 @@
   },
   {
    "file": "actors/her.json",
-   "sha256": "23bdfa22cc64fccd8ff7646059ac293f96345297230b8183c9e37846f9372f44",
-   "bytes": 1219787,
+   "sha256": "e93021b2572764f013ad2ad53854d5c025769ea4147c14f928f5fa1dcdd2fa19",
+   "bytes": 1219777,
    "source": "generated",
    "generator": "assets/source/generators/her-armor.mjs",
    "inputs": [
@@ -20660,6 +20667,7 @@
     "assets/source/generators/her-gear.mjs",
     "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
@@ -20769,9 +20777,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/pets.4a41653e0f.png",
-   "sha256": "4a41653e0f970b805a79a58681e554aaeb8017b57c5a6a580229e2ac93d48316",
-   "bytes": 705150,
+   "file": "actors/pets.853198c58b.png",
+   "sha256": "853198c58b55e3e478688a50719546bec39f0d89759149be45b4b46be858b960",
+   "bytes": 729249,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
@@ -20784,6 +20792,7 @@
     "assets/source/generators/gladiator.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
@@ -20804,7 +20813,7 @@
   },
   {
    "file": "actors/pets.json",
-   "sha256": "af769c7355d834d80a375a704ec9c1ac352dca15821166d97d69d057df97cbd4",
+   "sha256": "1457a7a37ad74027d377ef7ec6e07f49d2f0b675d58ac3ec067a49821f08b584",
    "bytes": 831266,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
@@ -20818,6 +20827,7 @@
     "assets/source/generators/gladiator.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
@@ -22883,6 +22893,7 @@
     "assets/source/generators/her-armor.mjs",
     "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
@@ -22917,6 +22928,7 @@
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/owl.mjs",
     "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve-icons.mjs",
     "assets/source/generators/pve30.mjs",
@@ -22954,6 +22966,7 @@
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/owl.mjs",
     "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve-icons.mjs",
     "assets/source/generators/pve30.mjs",
@@ -22986,6 +22999,7 @@
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gladiator.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
@@ -23015,6 +23029,7 @@
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gladiator.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
@@ -23032,9 +23047,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/schedule-cards.0a4124a0c4.png",
-   "sha256": "0a4124a0c49630e0c7a82eedfbc6fd25412f17ccf6fe0bb58d1e8cf705e8347c",
-   "bytes": 133673,
+   "file": "ui/schedule-cards.0d4aaf045c.png",
+   "sha256": "0d4aaf045c9c404e8d1b1bbdcc045245b9c9962b4f30bf17a8aa225384105850",
+   "bytes": 134806,
    "source": "generated",
    "generator": "assets/source/generators/schedule-cards.mjs",
    "inputs": [
@@ -23055,6 +23070,8 @@
     "assets/source/generators/creatures.mjs",
     "assets/source/generators/fitting-room.mjs",
     "assets/source/generators/fox-tail.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gladiator.mjs",
     "assets/source/generators/ironwake-guards.mjs",
     "assets/source/generators/ironwake-keeper.mjs",
@@ -23069,6 +23086,7 @@
     "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/pve30-props.mjs",
@@ -23096,7 +23114,7 @@
   },
   {
    "file": "ui/schedule-cards.json",
-   "sha256": "14222e0a2f40c2e8f07d70c294e8faf7d538f46a4d16327704b503cc2df80860",
+   "sha256": "35898ec2c728ad53504edf4526a2324d574b79f580601f8ab5b7c4fb0b065cdc",
    "bytes": 18339,
    "source": "generated",
    "generator": "assets/source/generators/schedule-cards.mjs",
@@ -23118,6 +23136,8 @@
     "assets/source/generators/creatures.mjs",
     "assets/source/generators/fitting-room.mjs",
     "assets/source/generators/fox-tail.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gladiator.mjs",
     "assets/source/generators/ironwake-guards.mjs",
     "assets/source/generators/ironwake-keeper.mjs",
@@ -23132,6 +23152,7 @@
     "assets/source/generators/meadow-props.mjs",
     "assets/source/generators/meadow-structures.mjs",
     "assets/source/generators/outfits.mjs",
+    "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/pve30-props.mjs",

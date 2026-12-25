@@ -2,7 +2,8 @@
 import { renderLayers } from './rig.mjs';
 import { GLADIATOR_ACTIONS } from './poses.mjs';
 import { COSTUME_PAINTERS, HEAD_PAINTERS } from './skins.mjs';
-import { RAMP, SKIN, accent, body, chestWrap, heavyArmor, held, helmet, helmetCrest, hood, kilt, lightArmor, hair, shield, weapon, wristWraps } from './outfits.mjs';
+import { RAMP, SKIN, accent, body, chestWrap, heavyArmor, held, helmet, helmetCrest, hood, kilt, lightArmor, hair, shield, wristWraps } from './outfits.mjs';
+import { PLAIN_WEAPON_PAINTERS } from './plain-weapons.mjs';
 
 /**
  * Runtime draw order (back to front). Depth inside a frame is resolved by slot clipping. A gladiator draws one body
@@ -49,10 +50,7 @@ export const PAINTERS = {
   'head-hood': hood(RAMP.leather),
   'head-helmet': helmet(null),
   'head-helmet-crest': helmetCrest(RAMP.gray),
-  'weapon-sword': weapon('sword'),
-  'weapon-axe': weapon('axe'),
-  'weapon-spear': weapon('spear'),
-  'weapon-bow': weapon('bow'),
+  ...PLAIN_WEAPON_PAINTERS,
   'offhand-shield': shield(RAMP.teal, RAMP.gold),
   held: held(),
   ...COSTUME_PAINTERS,

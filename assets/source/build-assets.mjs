@@ -143,11 +143,12 @@ const her = {
 };
 const dyes = buildDyes([...gearFrames, ...cosmeticFrames, ...herFrames], [...selectFrames(MATERIAL_PAINTERS), ...herMaterialFrames], her.pieces);
 const RIG = [src('generators/rig.mjs'), src('generators/poses.mjs'), src('generators/outfits.mjs')];
-const gearSources = ['pve30', 'gladiator', 'skins', 'gear-armor', 'gear-hands', 'gear-inks'].map(name => src(`generators/${name}.mjs`));
+const gearSources = ['pve30', 'gladiator', 'skins', 'gear-armor', 'gear-hands', 'gear-inks', 'plain-weapons'].map(name => src(`generators/${name}.mjs`));
 const dyeSources = [...RIG, ...gearSources, src('generators/gear.mjs')];
 const HER_ARMOR = src('generators/her-armor.mjs'), HER_RIG = src('generators/her-rig.mjs'), HER_GEAR = src('generators/her-gear.mjs');
 emitJson(dyes.art.details, dyes.details, src('generators/dyes.mjs'), [...dyeSources, src('generators/skin-equipment.mjs'), HER_ARMOR, HER_RIG]);
-addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 48 }, [...RIG, src('generators/skins.mjs')]);
+addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 48 },
+  [...RIG, ...['skins', 'plain-weapons', 'gear-hands', 'gear-inks'].map(name => src(`generators/${name}.mjs`))]);
 Object.assign(animations, gladiator.animations);
 const npcs = renderNpcs();
 addAtlas('npcs', 'actors/npcs.png', actorFrames(npcs.frames), 'actor', src('generators/npcs.mjs'), { columns: 24 }, RIG);

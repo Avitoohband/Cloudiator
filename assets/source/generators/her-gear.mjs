@@ -9,6 +9,7 @@ import { PixelCanvas } from '../tools/canvas.mjs';
 import { PALETTE, hexToRgba } from '../tools/palette.mjs';
 import { GEAR, GEAR_PAINTERS } from './gear.mjs';
 import { PAINTERS } from './gladiator.mjs';
+import { PLAIN_WEAPON_PAINTERS } from './plain-weapons.mjs';
 import { herMasks, renderHer } from './her-rig.mjs';
 import { GLADIATOR_ACTIONS } from './poses.mjs';
 import { FRAME, clearBorder, renderLayers } from './rig.mjs';
@@ -65,11 +66,39 @@ export function herFill(his, cut, herBody, backing) {
 }
 
 /**
+ * Fills that are one picture on screen share one (2.0.9). Her body and the piece are drawn over a fill, so a fill pixel under
+ * either shows nothing: each frame takes the first earlier picture that differs from its own only there, and the sheet keeps
+ * one cell for both (her sheet shares cells between identical frames). `fills`: { frame, hidden }, `hidden` the alpha mask of
+ * her body and the piece in that frame. Without this the bigger plain weapons would add a row to her sheet. An empty fill (a
+ * sleeper, or nothing to close) stays empty.
+ */
+function shareFills(fills) {
+  const groups = [];
+  for (const { frame, hidden } of fills) {
+    const own = alpha(frame.canvas);
+    if (!own.includes(1)) continue;
+    const open = own.map((v, q) => v | hidden[q]);
+    let group = groups.find(g => own.every((v, q) => !(v | g.ink[q]) || (open[q] && g.open[q])));
+    if (!group) groups.push(group = { ink: own, open, frames: [] });
+    else {
+      group.ink = group.ink.map((v, q) => v | own[q]);
+      group.open = group.open.map((v, q) => v & open[q]);
+    }
+    group.frames.push(frame);
+  }
+  for (const { ink, frames } of groups) for (const frame of frames) {
+    const canvas = new PixelCanvas(FRAME, FRAME);
+    ink.forEach((v, q) => { if (v) canvas.data.set(INK, q * 4); });
+    frame.canvas = canvas;
+  }
+}
+
+/**
  * Her fill frames for every gear layer in `gear` (id -> his painter), named `her-fill-<id>/<action>/<dir>/<i>` in her
  * frames' order (pose, then layer), with his frame pivots. `backing` paints his figure (id -> painter), `herBody` her body.
  */
 export function renderHerFills(gear = HER_FILL_GEAR, backing = HER_FILL_BACKING, herBody = PAINTERS['body-female']) {
-  const frames = [];
+  const frames = [], plain = [];
   for (const [action, def] of Object.entries(GLADIATOR_ACTIONS)) {
     for (const view of def.views) {
       const anchor = def.anchor ? { anchorX: def.anchor.x, anchorY: def.anchor.y } : {};
@@ -81,10 +110,17 @@ export function renderHerFills(gear = HER_FILL_GEAR, backing = HER_FILL_BACKING,
         const his = renderLayers(pose, view, gear), cut = renderLayers(pose, view, gear, { occluderShapes: herMasks(pose, view) });
         for (const id of Object.keys(gear)) {
           const canvas = herFill(his[id], cut[id], body, behind);
-          frames.push({ name: `${herFillId(id)}/${action}/${VIEW_DIR[view]}/${i}`, canvas, ...anchor });
+          const frame = { name: `${herFillId(id)}/${action}/${VIEW_DIR[view]}/${i}`, canvas, ...anchor };
+          frames.push(frame);
+          if (Object.hasOwn(PLAIN_WEAPON_PAINTERS, id)) {
+            const hidden = alpha(his[id]);
+            alpha(body).forEach((v, q) => { hidden[q] |= v; });
+            plain.push({ frame, hidden });
+          }
         }
       });
     }
   }
+  shareFills(plain);
   return frames;
 }

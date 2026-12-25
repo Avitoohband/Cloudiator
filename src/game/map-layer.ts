@@ -9,6 +9,8 @@ import type * as PhaserNS from 'phaser';
 import type { AnimationDef, AssetManifest, MapData } from './assets';
 import type { SceneBridge } from './bridge';
 import { frameIndex } from './battle-stage';
+import { craterShown } from './crater-gate';
+import { serverClockSynced, serverNowMs } from './server-clock';
 import { clampView, panBy, stepZoom, zoomAround, type ViewState } from './camera';
 import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
@@ -116,7 +118,11 @@ export function createMapLayer(P: Phaser, scene: PhaserNS.Scene, manifest: Asset
 
   function buildProps() {
     const { frames } = propsAtlas;
+    // The camp's prop behind a clock (src/game/crater-gate.ts), judged once as the layer is built: a replay already open at its
+    // moment draws it when it is next opened.
+    const open = craterShown(serverNowMs(), serverClockSynced());
     for (const p of map.props) {
+      if (p.interact === 'crater' && !open) continue;
       const s = worldToScreen(p.x, p.y);
       const f = frames[p.frame];
       const slices = drawSlices(p, { w: f.w, anchorX: f.anchorX });

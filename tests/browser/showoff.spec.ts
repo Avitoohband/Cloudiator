@@ -123,6 +123,45 @@ test.describe('Showoff fixture preview', () => {
     });
   }
 
+  async function dogCard(page: Page) {
+    const profile = await openProfile(page, 'Aster');
+    await profile.getByRole('button', { name: '✦ Showoff card', exact: true }).click();
+    const card = page.getByRole('dialog', { name: 'Aster, showoff card', exact: true });
+    await expect(card.locator('[data-showoff-pet="camp-dog"]')).toBeVisible();
+    return card;
+  }
+
+  test('the pet is 3x its frame on desktop and 2x at 360 px', async ({ page, context }) => {
+    await quietArrivals(context); await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/game/?mode=fixture&looks=camp-dog');
+    const pet = (await dogCard(page)).locator('[data-showoff-pet]');
+    for (const [viewport, scale] of [[{ width: 1280, height: 900 }, 3], [{ width: 360, height: 780 }, 2]] as const) {
+      await page.setViewportSize(viewport);
+      // offsetWidth and offsetHeight are the layout size, before the CSS transform.
+      const frame = await pet.evaluate(element => ({ width: (element as HTMLElement).offsetWidth, height: (element as HTMLElement).offsetHeight }));
+      const box = (await pet.boundingBox())!;
+      expect(Math.abs(box.width - scale * frame.width), `width at ${viewport.width} px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.height - scale * frame.height), `height at ${viewport.width} px`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('the pet covers neither the name nor the buttons', async ({ page, context }) => {
+    await quietArrivals(context); await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/game/?mode=fixture&looks=camp-dog');
+    const card = await dogCard(page);
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 360, height: 780 }]) {
+      await page.setViewportSize(viewport);
+      const pet = (await card.locator('[data-showoff-pet]').boundingBox())!;
+      const covered = [card.getByRole('heading', { name: 'Aster', exact: true }), ...await card.getByRole('button').all()];
+      expect(covered.length).toBeGreaterThanOrEqual(2);
+      for (const target of covered) {
+        const box = (await target.boundingBox())!;
+        const apart = pet.x + pet.width <= box.x || box.x + box.width <= pet.x || pet.y + pet.height <= box.y || box.y + box.height <= pet.y;
+        expect(apart, `${await target.textContent()} at ${viewport.width} px`).toBe(true);
+      }
+    }
+  });
+
   test('Looks opens the owner Showoff card and returns focus after Close and Escape (fixture Showoff)', async ({ page, context }) => {
     await quietArrivals(context); await page.setViewportSize({ width: 360, height: 780 });
     await page.goto('/game/?mode=fixture&looks=supporter');

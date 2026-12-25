@@ -85,7 +85,7 @@ export function PaidItemCard({ item, icon, detail, tryLabel, onTry, section, com
     <h3 id={heading}>{name}</h3>
     {detail}
     {needs && !owned && <p className={styles.needs} data-needs-pet="">{needs}</p>}
-    <p className={styles.price}>{price}{renownPrice !== null && <> or <CurrencyIcon currency="renown" size={14} /> {renownPrice} renown</>}</p>
+    <p className={styles.price}>{price}{dye ? renownPrice !== null && <> or <CurrencyIcon currency="renown" size={14} /> {renownPrice} renown</> : ' · one time'}</p>
     {flow.state === 'opening' && <div role="status" className={styles.notice}><b><span aria-hidden="true" className={styles.spinner} />{TEXT.opening}</b><p>{TEXT.openingHelp}</p></div>}
     {flow.state === 'confirming' && <div role="status" className={styles.notice}><b>{TEXT.confirming}</b><progress aria-label={TEXT.confirming} /><p>{TEXT.confirmingHelp}</p></div>}
     {receipt && <p className={styles.good} role="status">{dye ? `${TEXT.confirmed} ${added}` : TEXT.confirmed}</p>}

@@ -26,3 +26,32 @@ describe('PaidItemCard', () => {
     expect(gold).not.toContain('Jade');
   });
 });
+
+// 2.0.9 (R10): a look bought once says so after its price; a dye or dye pack can be bought again and keeps the bare price.
+describe('PaidItemCard price line', () => {
+  // The price paragraph alone: the confirm dialog below it has its own words.
+  const priceLine = (html: string) => /<p class="[^"]*price[^"]*">(.*?)<\/p>/.exec(html)?.[1];
+  const once = (sku: Sku, amountMinor: number) => priceLine(card({ sku, amountMinor, currency: 'USD', renownPrice: null, maxPerAccount: 1 }));
+
+  it('a pet card reads $3.99 · one time', () => {
+    expect(once('owl', 399)).toBe('$3.99 · one time');
+  });
+
+  it('a weapon skin card reads $1.99 · one time', () => {
+    expect(once('weapon-skin:firebird-sword', 199)).toBe('$1.99 · one time');
+  });
+
+  it('a pet coat card reads one time', () => {
+    expect(once('coat:camp-dog:pearl', 199)).toBe('$1.99 · one time');
+  });
+
+  it('a dye card keeps the bare price and its renown alternative', () => {
+    const line = priceLine(card(dye('gold')));
+    expect(line).toMatch(/^\$0\.99 or .*200 renown$/);
+    expect(line).not.toContain('one time');
+  });
+
+  it('a dye pack card has no one time', () => {
+    expect(once('dye-pack:royal', 249)).toBe('$2.49');
+  });
+});

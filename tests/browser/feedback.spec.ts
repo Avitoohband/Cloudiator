@@ -610,6 +610,47 @@ test('a conflict reloads the list and shows the report as it is', async ({ page 
   await expect(item.getByRole('alert')).toHaveCount(0);
 });
 
+// The React rule (AGENTS.md): a background update lands before the `conflict` answer of the send it overtakes.
+test('a list reload that lands before the conflict answer leaves no box and no alert', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 });
+  const flow = await player(page, { feedback: MINE });
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let asked = 0;
+  await page.context().route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
+    if (route.request().method() !== 'POST' || isPresence(route.request())
+      || (route.request().postDataJSON() as GameCommand).kind !== 'escalate-feedback') return route.fallback();
+    asked++;
+    await held;
+    return route.fulfill({ status: 409, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, code: 'conflict' }) });
+  });
+  const { panel, row, item } = await openAnswered(page);
+  await item.getByRole('button', { name: 'Escalate', exact: true }).click();
+  await item.getByRole('textbox', { name: 'Write back to the team' }).fill(WRITE_BACK);
+  await item.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => asked).toBe(1);
+
+  // While the answer is out: another tab wrote back, and sending a new feedback makes this list read again.
+  const reported = flow.server.feedback[2];
+  reported.followUps.push({ id: 101, n: 1, text: 'Written from the other tab.', createdAtMs: worldFixture.serverNowMs, answeredAtMs: null });
+  reported.status = 'escalated';
+  flow.sync();
+  await panel.locator('[data-feedback-foot]').getByRole('button', { name: 'Send feedback', exact: true }).click();
+  await feedbackDialog(page).getByRole('textbox', { name: 'Your message' }).fill(IDEA_TEXT);
+  await feedbackDialog(page).getByRole('button', { name: 'Send', exact: true }).click();
+  await sentDialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(panel).toContainText('My feedback · 4 sent · 1 escalated');
+  await expect(row).toContainText('Escalated');
+
+  // The late answer: the client reads the list once more, and nothing of the old box comes back.
+  const reread = page.waitForResponse(response => response.url().startsWith(`${SUPABASE_URL}/rest/v1/feedback_follow_ups`));
+  release();
+  await reread;
+  await expect(item.locator('[data-feedback-follow-up]')).toContainText('Written from the other tab.');
+  await expect(item.getByRole('textbox')).toHaveCount(0);
+  await expect(item.getByRole('alert')).toHaveCount(0);
+});
+
 test('after the third answer the earlier rounds fold, and there is no more Escalate', async ({ page }, info) => {
   const flow = await player(page, { feedback: MINE });
   const reported = flow.server.feedback[2];

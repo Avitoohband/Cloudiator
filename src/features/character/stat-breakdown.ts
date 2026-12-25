@@ -2,8 +2,9 @@
 // approved mockup's stat tooltips and its stats-numbers.mjs). Pure, and built only from the game's own functions and rules: `deriveStats`,
 // `makeFighter`, `arenaWeaponProfile`, `arenaTier10Item`, `forgeDamage` / `forgedDamage`, `criticalProbability`, `criticalMultiplier`,
 // `hitProbability`, `potionFor`, the stances, the class multipliers, `rules.combat` and `rules.resources`; no number is typed here. Each
-// total is the one `cardStats` gives (the number the card shows beside the name), and the rows above it add up or multiply to it, in the
-// mockup's order. The Arena part has its own try: when the Arena projection refuses a build, only the Arena groups go (`arena` false).
+// total is the one `cardStats` gives (the number the card shows beside the name), and the rows above it add up or multiply to it, the
+// multipliers in the order the game applies them (Damage: the Arena class ×, the load efficiency, then the stance, as makeFighter and
+// cardStats multiply). The Arena part has its own try: when the Arena projection refuses a build, only the Arena groups go (`arena` false).
 // Titles give no stats (a title is a name and a rule, with no numbers), so a worn title changes nothing here; hard mode changes foes,
 // not these numbers, and nothing here reads it.
 import type { Attributes, ClassId } from '@contracts/commands';
@@ -165,8 +166,9 @@ function damageOf(side: Side, ctx: Ctx, arena: boolean): Breakdown {
     : { label: `Strength ${num(strength)} × ${num(c.strengthDamage)}`, value: `+${num(strength * c.strengthDamage)}` });
   const classDamage = perSecond && isRulesV4(rules) ? rules.arenaClassDamage[classId] ?? 1 : 1;
   if (classDamage !== 1) rows.push({ label: `${title(classId)} in the Arena`, value: `× ${factor(classDamage)}` });
+  // The game multiplies the load efficiency first, then the stance (makeFighter's baseDamage × efficiency, then cardStats' × outgoing).
   const outgoing = rules.stances[build.stance].outgoing;
-  rows.push({ label: `${title(build.stance)} stance`, value: `× ${factor(outgoing)}` }, efficiencyRow(side.derived, 'damage'));
+  rows.push(efficiencyRow(side.derived, 'damage'), { label: `${title(build.stance)} stance`, value: `× ${factor(outgoing)}` });
   const exact = side.fighter.baseDamage * side.fighter.efficiency * outgoing;
   return { rows, exact, text: total => exactly(String(total), num(exact)) };
 }

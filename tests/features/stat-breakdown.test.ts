@@ -75,13 +75,13 @@ describe('the stat breakdown', () => {
     expect(howOf('health').rows).toEqual([{ label: 'Base', value: '50' }, { label: 'Vitality 25 × 10', value: '+250' }]);
     expect(howOf('health').total).toEqual({ label: 'Total', value: '300' });
     expect(arenaOf('health').total).toEqual({ label: 'Total', value: '306 (306.25)' });
-    // Damage 46 (45.71), Arena 47 (47.21); the multipliers in the mockup's order.
+    // Damage 46 (45.71), Arena 47 (47.21); the multipliers in the order the game applies them (load efficiency, then the stance).
     expect(tips.damage.total).toBe(46);
     expect(tips.damage.exact).toBeCloseTo(45.71, 2);
     expect(tips.damage.arenaTotal).toBe(47);
     expect(howOf('damage').rows).toEqual([{ label: 'Sword (rare)', value: '15.6' }, { label: 'Forge upgrades +2', value: '+6' },
-      { label: 'Strength 36.3 × 0.5', value: '+18.15' }, { label: 'Offensive stance', value: '× 1.15' },
-      { label: 'Load 24 of 40, not overloaded', value: '× 1' }]);
+      { label: 'Strength 36.3 × 0.5', value: '+18.15' }, { label: 'Load 24 of 40, not overloaded', value: '× 1' },
+      { label: 'Offensive stance', value: '× 1.15' }]);
     expect(howOf('damage').total).toEqual({ label: 'Total', value: '46 (45.71)' });
     expect(arenaOf('damage').rows.slice(0, 3)).toEqual([{ label: 'Sword at Arena strength (rare)', value: '16.9' },
       { label: 'Forge upgrades +2', value: '+6' }, { label: 'Strength 36.3 × 0.5 × 1 s swing', value: '+18.15' }]);
@@ -244,7 +244,8 @@ describe('the stat breakdown', () => {
           const stanceAt = damage.findIndex(row => row.label.endsWith(' stance'));
           const loadAt = damage.findIndex(row => row.label.startsWith('Load '));
           expect(stanceAt, `${classId} ${stance} ${title}`).toBeGreaterThanOrEqual(0);
-          expect(loadAt, `${classId} ${stance} ${title}`).toBe(stanceAt + 1);
+          // The game multiplies the load efficiency before the stance (makeFighter, then cardStats' hit).
+          expect(loadAt, `${classId} ${stance} ${title}`).toBe(stanceAt - 1);
           expect(damage[loadAt].label).toMatch(/overloaded$/);
           expect(damage[loadAt].label).not.toMatch(/not overloaded/);
         }

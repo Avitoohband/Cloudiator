@@ -145,6 +145,27 @@ test.describe('equip from My gladiator (live)', () => {
     await expect(details.locator('strong').first()).toHaveText('Sword +2');
   });
 
+  test('a mouse click on a stat label leaves the other slots previewing, and no tip is inside a live region', async ({ page, context }, info) => {
+    test.skip(info.project.name === 'mobile', 'A finger has no hover preview.');
+    const sword = piece('sword:10:rare'), armor = piece('heavy-armor:10:uncommon');
+    await gearFlow(context, state => {
+      state.rulesVersion = 'v4'; state.progression.level = 10; state.inventory = [sword, armor];
+      state.currentBuild.equipment = { weapon: sword.id, offHand: null, head: null, body: armor.id, feet: null };
+    }, { rulesVersion: 'v4' });
+    await page.goto('/game/');
+    const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    const details = menu.getByRole('group', { name: 'Worn equipment details', exact: true });
+    await slotButton(menu, 'Weapon').hover();
+    await details.locator('dl dt button').first().click();
+    await expect(page.getByRole('tooltip').filter({ has: page.locator('[data-tip-heading]') })).toHaveCount(1);
+    // The piece's name is what a screen reader hears on a change; a tip is not part of that announcement.
+    await expect(details.locator('[aria-live] [role="tooltip"], [aria-live] button[aria-expanded]')).toHaveCount(0);
+    await expect(details.locator('[aria-live]').first()).toContainText('Sword');
+    await slotButton(menu, 'Body').hover();
+    await expect(details.locator('strong').first()).not.toHaveText('Sword');
+    await expect(details.locator('[aria-live]').first()).not.toContainText('Sword');
+  });
+
   test('names the chosen or inspected item above Worn/New, with inventory rarity colours and frames, including on a phone', async ({ page, context, hasTouch }, info) => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
     const common = piece('sword:10:common'), uncommon = piece('sword:10:uncommon', { stats: { ...CATALOG_V1.items['sword:10:uncommon'].stats, damage: 17 } });

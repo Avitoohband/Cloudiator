@@ -30,7 +30,7 @@ import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
-import { EquipmentDetails, equipmentSlots } from '../build/EquipmentInspection';
+import { EquipmentDetails, equipmentSlots, keyboardIn } from '../build/EquipmentInspection';
 import inspection from '../build/EquipmentInspection.module.css';
 import {
   cancelGearCommand, changedSlots, gearRefusal, keepsOtherChanges, nextEquipment, pendingNote, removeCommand, undoCommand, wearCommand, wearState,
@@ -455,7 +455,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
           data-next={changing ? '' : undefined} aria-haspopup="dialog" aria-expanded={open === slot} aria-controls={open === slot ? pickerId : undefined}
           aria-label={`${SLOT_NAMES[slot]}: ${name}${changing ? `, next: ${then ? itemLabel(then) : 'empty'}` : ''}`}
           // A keyboard action in the details (a stat's help) keeps the piece it is about while the pointer crosses the slots.
-          onPointerEnter={event => { if (event.pointerType !== 'touch' && !detail.current?.contains(document.activeElement)) setInspected(slot); }} onFocus={() => setInspected(slot)}
+          onPointerEnter={event => { if (event.pointerType !== 'touch' && !keyboardIn(detail.current)) setInspected(slot); }} onFocus={() => setInspected(slot)}
           onClick={() => (open === slot ? closePicker(slot) : openPicker(slot))}>
           <span className={`${inspection.icon} ${styles.slotIcon}`} data-rarity={shown?.rarity}>
             {shown || worn[slot] ? <ItemIcon catalogId={shown?.catalogId ?? ''} /> : <span aria-hidden="true">—</span>}

@@ -3652,6 +3652,17 @@ test('the tip follows the hovered or focused item', async ({ page, context }, in
   await page.keyboard.press('Escape');
   await expect(tooltip(page)).toHaveCount(0);
   await expect(option(first)).toBeVisible();
+  // A mouse click on a stat label is no keyboard action: hovering another piece previews it as before.
+  await option(second).click();
+  await expect(figure(details, 'Damage').first()).toHaveText('13');
+  await damage.click();
+  await expect(damage).toBeFocused();
+  await expect(details.locator('[aria-live] [role="tooltip"], [aria-live] button[aria-expanded]')).toHaveCount(0);
+  await option(first).hover();
+  await expect(figure(details, 'Damage').first()).toHaveText('9');
+  // Leaving it goes back to the chosen piece.
+  await page.mouse.move(0, 0);
+  await expect(figure(details, 'Damage').first()).toHaveText('13');
 });
 
 test('the planner explains each attribute, what one more point gives, and each After figure', async ({ page, context }, info) => {

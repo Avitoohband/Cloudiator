@@ -42,6 +42,12 @@ function EquipmentTile({ item, missing, title, subtitle, ...props }: ComponentPr
   </button>;
 }
 
+/** Whether the keyboard is on a control in the box: the focus a mouse click leaves there is not. */
+export function keyboardIn(box: HTMLElement | null) {
+  const active = document.activeElement;
+  return !!box && active instanceof HTMLElement && box.contains(active) && active.matches(':focus-visible');
+}
+
 /** A piece's details box (My gladiator's Worn equipment uses it too, `character/WornEquipment.tsx`). */
 export function EquipmentDetails({ label, item, instance, empty, note, detailsRef, children, rules }: {
   label: string; item?: ItemInstance; instance?: string; empty: string; note?: string;
@@ -49,16 +55,15 @@ export function EquipmentDetails({ label, item, instance, empty, note, detailsRe
   rules?: Rules;
 }) {
   return <div ref={detailsRef} role="group" aria-label={label} className={styles.details}>
+    {/* A change of piece announces its name and its note; the stats and their tips are no live region. */}
     <div aria-live="polite" aria-atomic="true">
-      {item ? <>
-        <div className={styles.detailTitle}>
-          <ItemIcon catalogId={item.catalogId} />
-          <div><strong>{itemName(item)}</strong><p>{itemMeta(item)}{instance && ` · ${instance}`}</p></div>
-        </div>
-        <ItemStats item={item} rules={rules} />
-      </> : <p className={styles.empty}>{empty}</p>}
-      {note && <p className={styles.note}>{note}</p>}
+      {item ? <div className={styles.detailTitle}>
+        <ItemIcon catalogId={item.catalogId} />
+        <div><strong>{itemName(item)}</strong><p>{itemMeta(item)}{instance && ` · ${instance}`}</p></div>
+      </div> : <p className={styles.empty}>{empty}</p>}
     </div>
+    {item && <ItemStats item={item} rules={rules} />}
+    <div aria-live="polite" aria-atomic="true">{note && <p className={styles.note}>{note}</p>}</div>
     {children}
   </div>;
 }
@@ -116,12 +121,12 @@ export function BuildEquipment({ draft, owner, busy, reviewId, onChange, rules }
 
   function previewOnPointer(event: PointerEvent<HTMLButtonElement>, next: Inspection) {
     // A keyboard action in the details (Use, a stat's help) keeps the piece it is about: the pointer only moves the preview otherwise.
-    if (event.pointerType === 'touch' || event.currentTarget.disabled || detail.current?.contains(document.activeElement)) return;
+    if (event.pointerType === 'touch' || event.currentTarget.disabled || keyboardIn(detail.current)) return;
     setInspection(next);
   }
 
   function restoreOnPointerLeave(event: PointerEvent<HTMLButtonElement>) {
-    if (event.pointerType !== 'touch' && event.currentTarget !== document.activeElement && !detail.current?.contains(document.activeElement) && openSlot && chosenId !== undefined) {
+    if (event.pointerType !== 'touch' && event.currentTarget !== document.activeElement && !keyboardIn(detail.current) && openSlot && chosenId !== undefined) {
       setInspection({ slot: openSlot, optionId: chosenId });
     }
   }

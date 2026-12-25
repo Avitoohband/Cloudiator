@@ -42,11 +42,19 @@ describe('feedbackItemOf', () => {
     expect(feedbackItemOf(item({ followUps: [followUp({ answeredVia: 'claude-direct' })] }))!.followUps).toEqual([followUp()]);
   });
 
-  it('leaves out an item whose thread is malformed', () => {
-    for (const bad of [item({ followUps: {} }), item({ followUps: 'none' }), item({ followUps: null }), item({ followUps: [null] }),
-      item({ followUps: [followUp({ n: 0 })] }), item({ followUps: [followUp({ n: 4 })] }), item({ followUps: [followUp({ text: 5 })] }),
-      item({ followUps: [followUp({ createdAtMs: '3000' })] }), item({ followUps: [followUp({ answer: 5 })] }),
-      item({ followUps: [followUp({ answeredAtMs: -1 })] }), item({ latestAtMs: '2000' }), item({ latestAtMs: null })]) {
+  it('drops a malformed follow-up alone and keeps the report', () => {
+    const good = followUp({ n: 2 });
+    const { text: _text, ...textless } = followUp();
+    for (const bad of [null, textless, followUp({ n: 0 }), followUp({ n: 4 }), followUp({ text: 5 }), followUp({ createdAtMs: '3000' }),
+      followUp({ answer: 5 }), followUp({ answeredAtMs: -1 })]) {
+      expect(feedbackItemOf(item({ status: 'escalated', followUps: [bad, good] })), JSON.stringify(bad))
+        .toEqual(item({ status: 'escalated', followUps: [good] }));
+    }
+  });
+
+  it('leaves out an item whose thread is not a list, or whose latest time is malformed', () => {
+    for (const bad of [item({ followUps: {} }), item({ followUps: 'none' }), item({ followUps: null }),
+      item({ latestAtMs: '2000' }), item({ latestAtMs: null })]) {
       expect(feedbackItemOf(bad), JSON.stringify(bad).slice(-80)).toBeNull();
     }
   });

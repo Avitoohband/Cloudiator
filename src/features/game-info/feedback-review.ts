@@ -40,15 +40,17 @@ export function feedbackItemOf(value: unknown): OwnerFeedbackItem | null {
   // M36's fields: absent (a server before M36) reads as none; a suggestion must be well formed and have its time.
   const suggestion = value.suggestion ?? null, suggestedAtMs = value.suggestedAtMs ?? null;
   if ((suggestion !== null && (typeof suggestion !== 'string' || !whole(suggestedAtMs))) || (suggestion === null && suggestedAtMs !== null)) return null;
-  // 2.0.9's fields: absent (a server before SQL76) reads as no thread and the later of the created and answered times.
-  const thread = value.followUps === undefined ? [] : Array.isArray(value.followUps) ? value.followUps.map(followUpOf) : null;
+  // 2.0.9's fields: absent (a server before SQL76) reads as no thread and the later of the created and answered times. As on the
+  // player's read, a malformed follow-up drops alone and never hides its report (newCount still counts it).
+  const thread = value.followUps === undefined ? [] : Array.isArray(value.followUps)
+    ? value.followUps.map(followUpOf).filter((followUp): followUp is OwnerFollowUp => followUp !== null) : null;
   const latestAtMs = value.latestAtMs === undefined ? Math.max(value.createdAtMs, (value.answeredAtMs as number | null) ?? 0) : value.latestAtMs;
-  if (!thread || thread.some(followUp => followUp === null) || !whole(latestAtMs)) return null;
+  if (!thread || !whole(latestAtMs)) return null;
   const details = value.details === null || !validFeedbackDetails(value.details) ? null : value.details as FeedbackDetails;
   return { id: value.id, category: value.category, text: value.text, details, status: value.status as FeedbackStatus, createdAtMs: value.createdAtMs,
     gladiatorName: value.gladiatorName as string | null, answer: value.answer as string | null, answeredAtMs: value.answeredAtMs as number | null,
     answeredVia: answeredViaOf(value.answeredVia), suggestion: suggestion as string | null, suggestedAtMs: suggestedAtMs as number | null,
-    followUps: thread as OwnerFollowUp[], latestAtMs };
+    followUps: thread, latestAtMs };
 }
 
 /** The feedback with that status (or all), newest first, and how many are new in all. */

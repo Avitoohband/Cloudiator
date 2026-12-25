@@ -1,8 +1,9 @@
 // Patch 1.9 (Task 23): the pure rules behind Feedback (the approved mockup, notes.md "Feedback"): the categories and their hints, what is
 // left of the 5 a game day, the limit line, the 10-character minimum, the five game details (each at most 80 characters, nothing else), the
 // statuses as the player and the owner read them, the dates of the rows, and the team's answer, which arrives as a `team-reply` message
-// whose posting time is the item's `answeredAtMs`. Every text here is data, shown as plain text.
-import type { CommandResult, GameCommand, SendFeedbackValue } from '@contracts/commands';
+// whose posting time is the item's `answeredAtMs`. 2.0.9 (Escalate): a player writes back on an answered report, 3 times at most; its
+// thread pairs each answer with its message by time, and the write-back draft outlives a reload. Every text here is data, shown as plain text.
+import type { CommandResult, EscalateFeedbackValue, GameCommand, SendFeedbackValue } from '@contracts/commands';
 import type { FeedbackCategory, FeedbackDetails, FeedbackStatus, GameMessage, Inbox, OwnFeedback } from '@contracts/reads';
 import { FEEDBACK, trimmedLength, validFeedbackText } from '@domain/feedback';
 import type { DisplayClock } from '../../game/display-clock';
@@ -14,14 +15,16 @@ import { isUnread, messageDate } from './messages';
 import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 export type SendFeedbackCommand = Extract<GameCommand, { kind: 'send-feedback' }>;
+export type EscalateFeedbackCommand = Extract<GameCommand, { kind: 'escalate-feedback' }>;
 /**
  * What the dialog and My feedback need from the shell, for a signed-in account of the live game only (a visitor and the fixture preview
- * have none, so they show no feedback entry): the account's own feedback, newest first; one `send-feedback`; the shared display clock
- * (server time), which the game day is counted on.
+ * have none, so they show no feedback entry): the account's own feedback, newest first; one `send-feedback`; one `escalate-feedback` (a
+ * follow-up on an answered report); the shared display clock (server time), which the game day is counted on.
  */
 export type FeedbackActions = {
   load(): Promise<OwnFeedback[]>;
   send(command: SendFeedbackCommand): Promise<CommandResult<SendFeedbackValue>>;
+  escalate(command: EscalateFeedbackCommand): Promise<CommandResult<EscalateFeedbackValue>>;
   clock: DisplayClock;
 };
 
@@ -110,13 +113,81 @@ export function feedbackDetails(input: { screen: string; userAgent: string; phon
 }
 
 /** The status as the player reads it in My feedback. */
-export const playerStatus = (status: FeedbackStatus): string => (status === 'new' ? 'Sent' : status === 'read' ? 'Read' : 'Answered');
+export const playerStatus = (status: FeedbackStatus): string => (status === 'new' ? 'Sent' : ownerStatus(status));
 /** The status as the owner reads it in the Feedback tab. */
-export const ownerStatus = (status: FeedbackStatus): string => (status === 'new' ? 'New' : status === 'read' ? 'Read' : 'Answered');
+export const ownerStatus = (status: FeedbackStatus): string =>
+  (status === 'new' ? 'New' : status === 'read' ? 'Read' : status === 'escalated' ? 'Escalated' : 'Answered');
 
-/** My feedback's summary line. */
-export const mineSummary = (list: readonly OwnFeedback[]): string =>
-  `My feedback · ${list.length} sent · ${list.filter(item => item.status === 'answered').length} answered`;
+/** My feedback's summary line. With something escalated it is counted too, and an answered count of 0 is left out. */
+export function mineSummary(list: readonly OwnFeedback[]): string {
+  const answered = list.filter(item => item.status === 'answered').length;
+  const escalated = list.filter(item => item.status === 'escalated').length;
+  const counts = escalated === 0 ? `${answered} answered` : `${answered > 0 ? `${answered} answered · ` : ''}${escalated} escalated`;
+  return `My feedback · ${list.length} sent · ${counts}`;
+}
+
+/** 2.0.9: how many follow-ups this report has left of its 3. */
+export const followUpsLeft = (item: Pick<OwnFeedback, 'followUps'>): number => FEEDBACK.followUps - item.followUps.length;
+/** Only an answered report with a follow-up left offers Escalate. */
+export const canEscalate = (item: Pick<OwnFeedback, 'status' | 'followUps'>): boolean => item.status === 'answered' && followUpsLeft(item) > 0;
+
+/** One entry of a report's thread. A team answer's `text` is null while its message is not loaded. */
+export type ThreadEntry = { by: 'you' | 'team'; atMs: number; text: string | null };
+/** The report, then the team's answer, then each follow-up with its own answer. */
+export function threadOf(item: OwnFeedback, messages: readonly GameMessage[]): ThreadEntry[] {
+  const entries: ThreadEntry[] = [{ by: 'you', atMs: item.createdAtMs, text: item.text }];
+  const answer = (answeredAtMs: number | null) => {
+    if (answeredAtMs === null) return;
+    const reply = replyFor({ answeredAtMs }, messages);
+    entries.push({ by: 'team', atMs: answeredAtMs, text: reply ? reply.body.map(block => ('p' in block ? block.p : `• ${block.li}`)).join('\n') : null });
+  };
+  answer(item.answeredAtMs);
+  for (const followUp of [...item.followUps].sort((a, b) => a.n - b.n)) {
+    entries.push({ by: 'you', atMs: followUp.createdAtMs, text: followUp.text });
+    answer(followUp.answeredAtMs);
+  }
+  return entries;
+}
+/**
+ * Once the last follow-up is answered, the rounds before it fold into one line: the report, the team's first answer and the last pair
+ * stay shown. Until then everything is shown.
+ */
+export function foldThread(entries: readonly ThreadEntry[]): { earlier: string | null; shown: ThreadEntry[] } {
+  // The report and its answer, then a pair for each follow-up.
+  if (entries.length < 2 + 2 * FEEDBACK.followUps || entries[entries.length - 1].by !== 'team') return { earlier: null, shown: [...entries] };
+  const folded = entries.slice(2, -2);
+  const answers = folded.filter(entry => entry.by === 'team').length;
+  return {
+    earlier: `Earlier: ${answers} answers from the team and ${folded.length - answers} times you wrote back.`,
+    shown: [...entries.slice(0, 2), ...entries.slice(-2)],
+  };
+}
+
+/** One write-back box: a report at its current follow-up count. Once that follow-up is sent the count moves, and with it the key. */
+export const writeBackKey = (item: Pick<OwnFeedback, 'id' | 'followUps'>): string => `${item.id}:${item.followUps.length}`;
+/**
+ * The write-back drafts of My feedback, by `writeBackKey`: the text outlives a background reload of the same report, and every send of
+ * one key (a second press, a retry after a lost answer) carries one operation id, so the server takes the follow-up once.
+ */
+export function writeBackDrafts(newOperationId: () => string = () => crypto.randomUUID()) {
+  const drafts = new Map<string, { text: string; operationId: string | null }>();
+  const draft = (item: Pick<OwnFeedback, 'id' | 'followUps'>) => {
+    const key = writeBackKey(item);
+    let found = drafts.get(key);
+    if (!found) drafts.set(key, found = { text: '', operationId: null });
+    return found;
+  };
+  return {
+    text: (item: Pick<OwnFeedback, 'id' | 'followUps'>): string => drafts.get(writeBackKey(item))?.text ?? '',
+    write(item: Pick<OwnFeedback, 'id' | 'followUps'>, text: string): void { draft(item).text = text; },
+    command(item: Pick<OwnFeedback, 'id' | 'followUps'>): EscalateFeedbackCommand {
+      const entry = draft(item);
+      entry.operationId ??= newOperationId();
+      return { kind: 'escalate-feedback', operationId: entry.operationId, feedbackId: item.id, text: entry.text };
+    },
+    drop(item: Pick<OwnFeedback, 'id' | 'followUps'>): void { drafts.delete(writeBackKey(item)); },
+  };
+}
 
 const DAY_MS = 86_400_000;
 /** The viewer's local calendar day of `ms` (exact through daylight-saving changes). */

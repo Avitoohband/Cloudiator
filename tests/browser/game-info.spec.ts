@@ -931,3 +931,78 @@ test.describe('Reported pets', () => {
     await expect(reported(panel).getByRole('listitem')).toHaveCount(3);
   });
 });
+
+// Patch 2.0.9 (Escalate, SQL76): a report the player wrote back on is under New again, Escalated, with its follow-up number and the thread;
+// "Answer again" answers the follow-up and the item is Answered. Live mode: the development-only intercepted `game-info`.
+test.describe('Escalated feedback', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The game-info function is the development-only intercepted transport.');
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 360, height: 740 });
+  });
+
+  test('the team answers a follow-up and the item goes back to Answered', async ({ page }, info) => {
+    const context = page.context();
+    await seedSession(context);
+    await quietArrivals(context);
+    await routeLiveReads(context, { world: worldFixture, owner: ownerFixture });
+    const now = Date.now();
+    const item: OwnerFeedbackItem = { id: 7, category: 'bug', text: 'The gold in the top bar stays old after a sale.', details: null, status: 'escalated',
+      createdAtMs: now - 26 * 60 * 60_000, gladiatorName: 'Aster', answer: 'Thank you, found it.', answeredAtMs: now - 20 * 60 * 60_000, answeredVia: 'owner',
+      suggestion: null, suggestedAtMs: null, latestAtMs: now - 5 * 60_000,
+      followUps: [{ n: 1, text: 'It still happens after the patch.', createdAtMs: now - 5 * 60_000, answer: null, answeredAtMs: null, answeredVia: null }] };
+    const actions: Record<string, unknown>[] = [];
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
+    await context.route(`${SUPABASE_URL}/rest/v1/game_info_reads?**`, route => route.fulfill({ json: [], headers: cors }));
+    await context.route(`${SUPABASE_URL}/functions/v1/game-info`, async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST' } });
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const answer = (status: number, json: unknown) => route.fulfill({ status, json, headers: cors });
+      if (body.tab === 'pets') return answer(200, { ok: true, pets: [] });
+      if (body.tab !== 'feedback') return answer(200, { ok: true, version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } });
+      actions.push(body);
+      const waiting = item.status === 'escalated';
+      if (body.action === 'list') {
+        const listed = body.filter === 'all' || (body.filter === 'new' && waiting) || body.filter === item.status;
+        return answer(200, { ok: true, items: listed ? [item] : [], newCount: waiting ? 1 : 0 });
+      }
+      if (body.action !== 'answer' || !waiting) return answer(409, { ok: false, code: 'conflict' });
+      item.status = 'answered';
+      Object.assign(item.followUps[0], { answer: String(body.text), answeredAtMs: Date.now(), answeredVia: 'owner' });
+      return answer(200, { ok: true, id: item.id, status: 'answered', messageId: 77 });
+    });
+    await page.goto('/game/');
+    await expectOwnerShown(page, ownerFixture.name);
+    await cornerChip(page).getByRole('button', { name: /^Game Info/ }).click();
+    const panel = page.getByRole('dialog', { name: 'Game Info' });
+    const tab = panel.getByRole('tab', { name: /^Feedback/ });
+    await expect(tab).toHaveAccessibleName('Feedback, 1 new');
+    await tab.click();
+    const card = panel.locator('[data-feedback-item]');
+    await expect(card).toHaveCount(1);
+    await expect(card).toHaveAttribute('data-new', '');
+    await expect(card).toContainText(/Bug\s*Escalated\s*gladiator Aster · follow-up 1 of 3/);
+    await expect(card.locator('[data-feedback-answer]')).toContainText(/Your answer · .+Thank you, found it\./);
+    await expect(card.locator('[data-feedback-follow-up]')).toContainText(/Aster wrote back · Today .+It still happens after the patch\./);
+    await expect(card.getByRole('button', { name: 'Mark read', exact: true })).toHaveCount(0);
+
+    await card.getByRole('button', { name: 'Answer', exact: true }).click();
+    const box = card.getByRole('textbox', { name: 'Answer again to gladiator Aster (they get a message)' });
+    await expect(box).toBeFocused();
+    await expect(card).toContainText('Sends a message and marks it Answered. Aster can write back 2 more times.');
+    const reply = 'Thanks, that helped. Both are fixed in the next patch.';
+    await box.fill(reply);
+    expect(await noHorizontalScroll(page)).toBe(true);
+    expect(await contrastIssues(panel)).toEqual([]);
+    await card.screenshot({ path: info.outputPath(`task-3-owner-escalated-${info.project.name}.png`) });
+    await card.getByRole('button', { name: 'Send answer', exact: true }).click();
+    await expect(card).toHaveCount(0);
+    await expect(tab).toHaveAccessibleName('Feedback');
+
+    await panel.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Answered', exact: true }).click();
+    await expect(card).toContainText(/Bug\s*Answered\s*gladiator Aster/);
+    await expect(card).not.toContainText('follow-up 1 of 3');
+    await expect(card.locator('[data-feedback-answer]')).toHaveCount(2);
+    expect(actions).toContainEqual({ tab: 'feedback', action: 'answer', id: 7, text: reply });
+    expect(actions.filter(action => action.action === 'mark-read')).toEqual([]);
+  });
+});

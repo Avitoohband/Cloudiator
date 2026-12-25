@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { listFeedback } from '../../src/features/game-info/feedback-review';
 import { NEW_FEEDBACK_POLL_MS, pollNewFeedback, rememberEditor, rememberedEditor } from '../../src/features/game-info/new-feedback';
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock('../../src/features/game-info/invoke', () => ({ invokeGameInfo: invoke }));
 
 // Patch 1.9 final fix wave (notes.md Q5): the owner's count of New feedback on the corner chip's Game Info button. It is read at once, again
 // on request (Game Info closed), and every few minutes while the page is visible, never more often than every 2 minutes; one read at a time.
@@ -136,4 +140,17 @@ test('by default it listens for the document becoming visible, and stops listeni
   await answer(2);
   poll.stop();
   expect(listeners.size).toBe(0);
+});
+
+// Patch 2.0.9: the server's newCount takes in the escalated reports (SQL76), and the badge shows that count as it is.
+test('the Game Info badge counts escalated reports', async () => {
+  const escalated = { id: 4, category: 'bug', text: 'It still happens after the patch.', details: null, status: 'escalated', createdAtMs: 1,
+    gladiatorName: 'Aster', answer: 'Fixed.', answeredAtMs: 2, followUps: [], latestAtMs: 3 };
+  invoke.mockResolvedValue({ ok: true, data: { items: [escalated], newCount: 1 } });
+  const report = vi.fn();
+  const poll = pollNewFeedback(async () => { const list = await listFeedback('new'); return list.ok ? list.newCount : null; }, report,
+    { visible: () => true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(report).toHaveBeenLastCalledWith(1);
+  poll.stop();
 });

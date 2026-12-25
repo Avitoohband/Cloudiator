@@ -624,7 +624,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
             </div>}
           </article>
         ) : mine && feedback ? (
-          <MyFeedback list={own} held={messages.items ?? []} inbox={inbox} nowMs={feedbackNow} onSeen={seeReply} />
+          <MyFeedback list={own} held={messages.items ?? []} inbox={inbox} nowMs={feedbackNow} onSeen={seeReply} escalate={feedback.escalate} />
         ) : patches ? (
           <PatchHistory load={loadPatches} build={PATCH} latest={latestPatch} open={patches.patch} notes={noteIds} onReadNote={readNote} />
         ) : tab === 'messages' ? (

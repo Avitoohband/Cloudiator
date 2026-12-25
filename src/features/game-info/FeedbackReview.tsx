@@ -12,6 +12,8 @@
 // M37 (Task 25, from the Task 23b review): an approval names the time of the suggestion the owner saw (the item's, or the one Edit filled
 // the box from), and the server refuses it as a conflict when Claude has replaced the suggestion since; the list then reloads with the
 // new one. Sending one item never closes or clears the box open on another.
+// 2.0.9 (Escalate, SQL76): a report the player wrote back on is New again, with the gold border, the Escalated pill, "follow-up 1 of 3"
+// and the whole thread; answering it answers that follow-up and the item is Answered again. Opening it does not mark it read.
 // Task 27 (from the M37 review): when Claude replaced the suggestion an edit was made from, the owner's open box and edited draft stay under
 // the alert; the box then goes with the suggestion now shown, so sending the edit again (having read the new one) is not refused again.
 // Only an item known to be answered closes its box. When the reloaded list cannot say why (the item left the list shown, or the reload
@@ -22,12 +24,12 @@
 // 2.0.7 (SQL74 C): Reported pets (PetReports) sit at the top of the tab, shown only when some pet's words are reported. When the last of
 // them leaves the list from its own row, the focus goes on to the Show choice. Final review: the Show choice and the feedback are drawn
 // only once the Reported pets list has answered, together with it, so a list landing late never moves them under a click.
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { OwnerFeedbackItem } from '@contracts/reads';
 import { useClockMode } from '../../lib/clock-setting';
 import { categoryLabel, feedbackDate, ownerDetails, ownerStatus } from '../messages/feedback';
 import feedbackStyles from '../messages/feedback.module.css';
-import { answerFeedback, listFeedback, markFeedbackRead, type FeedbackFilter } from './feedback-review';
+import { answerAgainHelp, answerFeedback, canMarkRead, listFeedback, markFeedbackRead, ownerWho, waitsForTeam, type FeedbackFilter } from './feedback-review';
 import { PetReports } from './PetReports';
 import { Pager } from '../paging/Pager';
 import { PanelFooter } from '../paging/PanelFooter';
@@ -37,7 +39,7 @@ import styles from './game-info.module.css';
 const FILTERS: readonly { id: FeedbackFilter; label: string }[] = [{ id: 'new', label: 'New' }, { id: 'answered', label: 'Answered' }, { id: 'all', label: 'All' }];
 const NO_ITEMS: readonly OwnerFeedbackItem[] = [];
 const STATUS_CLASS = { new: feedbackStyles.statusNew, read: feedbackStyles.statusRead, answered: feedbackStyles.statusAnswered,
-  escalated: feedbackStyles.statusNew } as const;
+  escalated: feedbackStyles.statusEscalated } as const;
 /** The answer box's limit (the mockup's; the server takes up to 2,000, the limit of an edited suggestion). */
 const ANSWER_MAXIMUM = 1000;
 const SUGGESTION_MAXIMUM = 2000;
@@ -45,7 +47,11 @@ const SUGGESTION_MAXIMUM = 2000;
 const CHANGED = 'This feedback changed. It may have been answered, or Claude replaced the suggestion. Reload and check before sending.';
 /** S-03 (2.0): a refusal over the account's command budget. */
 const RATE_LIMITED = 'Too many requests. Wait a minute, then try again.';
-const statusText = (item: OwnerFeedbackItem) => item.status === 'answered' && item.answeredVia === 'claude-approved' ? 'Answered (approved suggestion)' : ownerStatus(item.status);
+/** An answered item names how its latest answer was written (2.0.9: a follow-up's, once there is one). */
+function statusText(item: OwnerFeedbackItem) {
+  const latest = [...item.followUps].reverse().find(followUp => followUp.answer !== null);
+  return item.status === 'answered' && (latest ?? item).answeredVia === 'claude-approved' ? 'Answered (approved suggestion)' : ownerStatus(item.status);
+}
 
 export function FeedbackReview({ onCount }: {
   /** How many items are New in all (the tab's red count), after every read of the list. */
@@ -159,28 +165,36 @@ export function FeedbackReview({ onCount }: {
               const details = ownerDetails(item.details, clock);
               const who = item.gladiatorName;
               const textId = `${ids}-answer-${item.id}`;
+              const again = item.status === 'escalated';
+              /** A thread dates each of its lines; an item without one reads as before. */
+              const dated = (atMs: number | null) => item.followUps.length && atMs !== null ? ` · ${feedbackDate(atMs, now, clock, true)}` : '';
               const editing = answering === item.id && suggestionAt !== null;
               const limit = editing ? SUGGESTION_MAXIMUM : ANSWER_MAXIMUM;
               return <li key={item.id} data-page-row="" tabIndex={-1}>
-                <article className={styles.feedbackItem} data-feedback-item={item.id} data-new={item.status === 'new' ? '' : undefined}>
+                <article className={styles.feedbackItem} data-feedback-item={item.id} data-new={waitsForTeam(item) ? '' : undefined}>
                   <div className={styles.feedbackTop}>
                     <span className={`${feedbackStyles.pill} ${feedbackStyles[item.category]}`}>{categoryLabel(item.category)}</span>
                     <span className={`${feedbackStyles.pill} ${STATUS_CLASS[item.status]}`}>{statusText(item)}</span>
                     {/* The mockup's "gladiator <name>": the team sees the gladiator's name only, never an account. */}
-                    <span className={styles.feedbackHint}>{who !== null ? `gladiator ${who}` : 'No gladiator'}</span>
-                    <span className={styles.feedbackWhen}>{feedbackDate(item.createdAtMs, now, clock, true)}</span>
+                    <span className={styles.feedbackHint}>{ownerWho(item)}</span>
+                    <span className={styles.feedbackWhen}>{feedbackDate(again ? item.latestAtMs : item.createdAtMs, now, clock, true)}</span>
                   </div>
                   <p className={styles.feedbackText}>{item.text}</p>
                   <p className={styles.feedbackDetails}>{details ? <><b>Sent with it:</b> {details}</> : 'Sent without game details.'}</p>
-                  {item.answer !== null && <div className={feedbackStyles.answer} data-feedback-answer=""><b>Your answer</b><p>{item.answer}</p></div>}
+                  {item.answer !== null && <div className={feedbackStyles.answer} data-feedback-answer=""><b>Your answer{dated(item.answeredAtMs)}</b><p>{item.answer}</p></div>}
+                  {item.followUps.map(followUp => <Fragment key={followUp.n}>
+                    <div className={feedbackStyles.followUp} data-feedback-follow-up=""><b>{who ?? 'The player'} wrote back{dated(followUp.createdAtMs)}</b><p>{followUp.text}</p></div>
+                    {followUp.answer !== null && <div className={feedbackStyles.answer} data-feedback-answer=""><b>Your answer{dated(followUp.answeredAtMs)}</b><p>{followUp.answer}</p></div>}
+                  </Fragment>)}
                   {item.status !== 'answered' && item.suggestion !== null && <div className={styles.suggestion} data-feedback-suggestion="">
                     <b>Suggested by Claude</b><p>{item.suggestion}</p>
                   </div>}
                   {item.status !== 'answered' && (answering === item.id ? <div className={styles.feedbackAnswer}>
-                    <label htmlFor={textId}>Answer to {who !== null ? `gladiator ${who}` : 'this player'} (they get a message)</label>
+                    <label htmlFor={textId}>Answer {again ? 'again ' : ''}to {who !== null ? `gladiator ${who}` : 'this player'} (they get a message)</label>
                     <textarea ref={box} id={textId} maxLength={limit} rows={4} value={draft} aria-describedby={`${textId}-help`} onChange={event => setDraft(event.target.value)} />
                     <div className={styles.feedbackRow}>
-                      <span id={`${textId}-help`}>{editing ? 'Sends your edit of Claude’s suggestion and marks it Answered.' : 'Sends a message and marks it Answered.'}</span>
+                      <span id={`${textId}-help`}>{editing ? 'Sends your edit of Claude’s suggestion and marks it Answered.' : 'Sends a message and marks it Answered.'}
+                        {again && ` ${answerAgainHelp(item)}`}</span>
                       <span>{[...draft].length.toLocaleString('en-US')} / {limit.toLocaleString('en-US')}</span>
                     </div>
                     <div className={styles.feedbackActions}>
@@ -193,7 +207,7 @@ export function FeedbackReview({ onCount }: {
                       <button type="button" className={styles.ghost} aria-disabled={busy || undefined} onClick={() => open(item, true)}>Edit</button>
                     </>}
                     <button type="button" className={item.suggestion !== null ? styles.ghost : styles.gold} aria-disabled={busy || undefined} onClick={() => open(item, false)}>Answer</button>
-                    {item.status === 'new' && <button type="button" className={styles.ghost} aria-disabled={busy || undefined} onClick={() => void markRead(item)}>Mark read</button>}
+                    {canMarkRead(item) && <button type="button" className={styles.ghost} aria-disabled={busy || undefined} onClick={() => void markRead(item)}>Mark read</button>}
                   </div>)}
                   {problem?.id === item.id && <p role="alert" className={styles.feedbackProblem}>{problem.text}</p>}
                 </article>

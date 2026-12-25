@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { feedbackItemOf } from '../../src/features/game-info/feedback-review';
+import { describe, expect, it, vi } from 'vitest';
+import { answerAgainHelp, canMarkRead, feedbackItemOf, listFeedback, ownerWho, waitsForTeam } from '../../src/features/game-info/feedback-review';
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock('../../src/features/game-info/invoke', () => ({ invokeGameInfo: invoke }));
 
 // Patch 1.9 (Task 25, carried from the Task 23b review): the owner's feedback list reads each item defensively. A malformed item is left
 // out, but a newer server's `answeredVia` value this client does not know is read as none (null): the item, its text and its answer
@@ -57,5 +60,39 @@ describe('feedbackItemOf', () => {
       item({ latestAtMs: '2000' }), item({ latestAtMs: null })]) {
       expect(feedbackItemOf(bad), JSON.stringify(bad).slice(-80)).toBeNull();
     }
+  });
+});
+
+// Patch 2.0.9 (Task 3): an escalated report comes back to New with its thread.
+describe('an escalated item', () => {
+  const escalated = (n: 1 | 2 | 3 = 1) => feedbackItemOf(item({ status: 'escalated', gladiatorName: 'Aster',
+    followUps: Array.from({ length: n }, (_, i) => followUp({ n: i + 1, createdAtMs: 3_000 + i })) }))!;
+
+  it('an escalated item shows under New with its follow-up number', () => {
+    expect(waitsForTeam(escalated())).toBe(true);
+    expect(ownerWho(escalated())).toBe('gladiator Aster · follow-up 1 of 3');
+    expect(ownerWho(escalated(3))).toBe('gladiator Aster · follow-up 3 of 3');
+    expect(ownerWho({ ...escalated(), gladiatorName: null })).toBe('No gladiator · follow-up 1 of 3');
+    const answered = feedbackItemOf(item({ gladiatorName: 'Aster' }))!;
+    expect(waitsForTeam(answered)).toBe(false);
+    expect(ownerWho(answered)).toBe('gladiator Aster');
+    expect(waitsForTeam(feedbackItemOf(item({ status: 'new', answer: null, answeredAtMs: null }))!)).toBe(true);
+  });
+
+  it('the answer box words count the follow-ups left', () => {
+    expect(answerAgainHelp(escalated(1))).toBe('Aster can write back 2 more times.');
+    expect(answerAgainHelp(escalated(2))).toBe('Aster can write back 1 more time.');
+    expect(answerAgainHelp(escalated(3))).toBe('Aster cannot write back again.');
+    expect(answerAgainHelp({ ...escalated(1), gladiatorName: null })).toBe('This player can write back 2 more times.');
+  });
+
+  it('opening an escalated item does not mark it read', async () => {
+    invoke.mockResolvedValue({ ok: true, data: { items: [escalated()], newCount: 1 } });
+    const list = await listFeedback('new');
+    expect(list.ok && list.items[0].status).toBe('escalated');
+    // Mark read is offered on a New item only, and reading the list sends nothing but the list.
+    expect(canMarkRead(escalated())).toBe(false);
+    expect(canMarkRead({ status: 'new' })).toBe(true);
+    expect(invoke.mock.calls.map(([body]) => (body as { action: string }).action)).toEqual(['list']);
   });
 });

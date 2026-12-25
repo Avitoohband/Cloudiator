@@ -43,6 +43,8 @@ type Setup = {
   feedback?: { minutesAgo: number; category: FeedbackCategory; status: FeedbackStatus; text: string }[];
   /** How the server answers each `send-feedback`, in order ('ok' once they run out). */
   sendReplies?: ('ok' | 'daily-limit' | 'unavailable')[];
+  /** 2.0.9: how the server answers each `escalate-feedback`, in order ('ok' once they run out). */
+  escalateReplies?: ('ok' | 'unavailable' | 'action-limit')[];
   /** A signed-in account with no gladiator (Settings' Help only). */
   noGladiator?: boolean;
 };
@@ -69,6 +71,7 @@ async function player(page: Page, setup: Setup = {}) {
   const sync = () => { live.setMessages(server.messages); live.setFeedback(server.feedback); live.setOwner(ownerOf()); };
   const commands: GameCommand[] = [];
   const replies = [...(setup.sendReplies ?? [])];
+  const escalations = [...(setup.escalateReplies ?? [])];
   await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
     if (route.request().method() !== 'POST' || isPresence(route.request())) return route.fallback();
     const command = route.request().postDataJSON() as GameCommand;
@@ -89,6 +92,20 @@ async function player(page: Page, setup: Setup = {}) {
       sync();
       return answer(200, { ok: true, receiptId: randomUUID(), value: { feedbackId: id, leftToday: 4 - today } });
     }
+    // 2.0.9 (SQL76): a follow-up on an answered report, 3 at most; the report is then escalated until the team answers again.
+    if (command.kind === 'escalate-feedback') {
+      const reply = escalations.shift() ?? 'ok';
+      if (reply === 'unavailable') return answer(503, { ok: false, code: 'unavailable' });
+      if (reply === 'action-limit') return answer(409, { ok: false, code: 'action-limit' });
+      const item = server.feedback.find(f => f.id === command.feedbackId);
+      if (!item) return answer(404, { ok: false, code: 'not-found' });
+      if (item.status !== 'answered' || item.followUps.length >= 3) return answer(409, { ok: false, code: 'conflict' });
+      const n = (item.followUps.length + 1) as 1 | 2 | 3;
+      item.followUps.push({ id: 100 + n, n, text: command.text.trim(), createdAtMs: now, answeredAtMs: null });
+      item.status = 'escalated';
+      sync();
+      return answer(200, { ok: true, receiptId: randomUUID(), value: { feedbackId: item.id, followUp: n, left: 3 - n } });
+    }
     return answer(409, { ok: false, code: 'invalid' });
   });
   await page.goto('/game/');
@@ -97,6 +114,7 @@ async function player(page: Page, setup: Setup = {}) {
 }
 
 const sends = (commands: readonly GameCommand[]) => commands.filter((c): c is Extract<GameCommand, { kind: 'send-feedback' }> => c.kind === 'send-feedback');
+const escalations = (commands: readonly GameCommand[]) => commands.filter((c): c is Extract<GameCommand, { kind: 'escalate-feedback' }> => c.kind === 'escalate-feedback');
 const panelOf = (page: Page) => page.getByRole('region', { name: 'Messages', exact: true });
 const feedbackDialog = (page: Page) => page.getByRole('dialog', { name: 'Send feedback', exact: true });
 const sentDialog = (page: Page) => page.getByRole('dialog', { name: 'Feedback sent', exact: true });
@@ -287,7 +305,7 @@ test('My feedback lists the statuses, opens the team answer, and the Team reply 
   await expect(rows.nth(0)).toContainText(/Bug\s*Answered\s*Today/);
   await expect(rows.nth(1)).toContainText(/Idea\s*Read\s*Yesterday/);
   await expect(rows.nth(2)).toContainText(/Balance\s*Sent/);
-  await expect(panel).toContainText('Statuses: Sent → Read → Answered. Answers also arrive as a message.');
+  await expect(panel).toContainText('Statuses: Sent → Read → Answered → Escalated (you wrote back; the team answers again). Answers also arrive as a message.');
   await expect(panel.locator('[data-feedback-foot]')).toContainText('5 left today');
 
   // The answered item opens on the team's answer, and that marks its reply message read.
@@ -457,6 +475,163 @@ test('the owner’s Feedback list shows 6 items a page, and a chip goes back to 
   await expect(cards).toHaveCount(1);
   await show.getByRole('button', { name: 'All', exact: true }).click();
   await expect(bar.locator('b').first()).toHaveText('Page 1 of 2');
+});
+
+// ---- 2.0.9: Escalate, the player writes back on an answered report. ----
+const WRITE_BACK = 'It still happens after the patch: the gold stayed until I closed the panel.';
+/** Opens My feedback and its answered Bug report (MINE's newest). */
+async function openAnswered(page: Page) {
+  const panel = await openPanel(page);
+  await panel.locator('[data-feedback-foot]').getByRole('button', { name: /^My feedback/ }).click();
+  const row = panel.locator('[data-feedback-row]', { hasText: 'After I sell an item' });
+  await row.click();
+  return { panel, row, item: panel.getByRole('listitem').filter({ hasText: 'After I sell an item' }) };
+}
+
+test('a player escalates an answered report and sees it Escalated', async ({ page }, info) => {
+  const flow = await player(page, { feedback: MINE });
+  const { panel, row, item } = await openAnswered(page);
+  await expect(item.locator('[data-feedback-answer]')).toContainText('Answer from the team');
+  await expect(item).toContainText('Not solved? Write back to the team. 3 of 3 left.');
+  await expect(panel).toContainText('Statuses: Sent → Read → Answered → Escalated (you wrote back; the team answers again). Answers also arrive as a message.');
+  // Only an answered report offers it.
+  await panel.locator('[data-feedback-row]', { hasText: 'Please let me copy one day' }).click();
+  await expect(panel.getByRole('button', { name: 'Escalate', exact: true })).toHaveCount(0);
+  await row.click();
+
+  const escalate = item.getByRole('button', { name: 'Escalate', exact: true });
+  await escalate.click();
+  const box = item.getByRole('textbox', { name: 'Write back to the team' });
+  await expect(box).toBeFocused();
+  await expect(item).toContainText('10 to 1,000 characters. The team sees your report and their answer with it.');
+  await expect(item).toContainText('You can write back 3 times on this report.');
+  // Cancel closes the box and goes back to Escalate.
+  await item.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(box).toHaveCount(0);
+  await expect(escalate).toBeFocused();
+  await escalate.click();
+  const send = item.getByRole('button', { name: 'Send', exact: true });
+  await box.fill('Too short');
+  await expect(item).toContainText('9 / 1,000');
+  await expect(send).toBeDisabled();
+  await box.fill('Still true');
+  await expect(item).toContainText('10 / 1,000');
+  await expect(send).toBeEnabled();
+  await box.fill(WRITE_BACK);
+  expect(await noHorizontalScroll(page)).toBe(true);
+  expect(await contrastIssues(panel)).toEqual([]);
+  await shot(page, info, 'escalate-write');
+  await send.click();
+
+  await expect(row).toContainText('Escalated');
+  await expect(row).toBeFocused();
+  await expect(item).toContainText('Sent. The team will answer here and in Messages. 2 of 3 left.');
+  await expect(item.locator('[data-feedback-follow-up]')).toContainText(/You wrote back · Today .+It still happens after the patch/);
+  await expect(panel).toContainText('My feedback · 3 sent · 1 escalated');
+  await expect(escalate).toHaveCount(0);
+  await expect(box).toHaveCount(0);
+  const [command] = escalations(flow.commands);
+  expect(Object.keys(command).sort()).toEqual(['feedbackId', 'kind', 'operationId', 'text']);
+  expect(command).toMatchObject({ kind: 'escalate-feedback', feedbackId: 3, text: WRITE_BACK });
+  expect(await contrastIssues(panel)).toEqual([]);
+  await shot(page, info, 'escalate-sent');
+
+  // The team answers again (also a message): the thread dates it, the pill goes back to Answered and Escalate returns.
+  const reported = flow.server.feedback[2];
+  reported.status = 'answered';
+  reported.followUps[0].answeredAtMs = worldFixture.serverNowMs;
+  flow.server.messages.unshift({ ...REPLY, id: 32, title: 'New answer to your bug report', body: [{ p: 'Both are fixed in the next patch.' }], publishedAtMs: worldFixture.serverNowMs });
+  flow.sync();
+  await page.reload();
+  await expectOwnerShown(page, ownerFixture.name);
+  const again = await openAnswered(page);
+  await expect(again.item.locator('[data-feedback-answer]')).toHaveCount(2);
+  await expect(again.item.locator('[data-feedback-answer]').nth(1)).toContainText(/Answer from the team · Today .+Both are fixed in the next patch\./);
+  await expect(again.row).toContainText('Answered');
+  await expect(again.item).toContainText('Not solved? Write back to the team. 2 of 3 left.');
+  await expect(again.panel).toContainText('My feedback · 3 sent · 1 answered');
+  // Opening it marked the new answer read too.
+  await expect.poll(() => flow.commands.some(c => c.kind === 'read-message' && c.messageId === 32)).toBe(true);
+});
+
+test('a background reload keeps the write-back text', async ({ page }) => {
+  const flow = await player(page, { feedback: MINE, escalateReplies: ['unavailable'] });
+  const { panel, row, item } = await openAnswered(page);
+  await item.getByRole('button', { name: 'Escalate', exact: true }).click();
+  const box = item.getByRole('textbox', { name: 'Write back to the team' });
+  await box.fill(WRITE_BACK);
+  await item.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(item.getByRole('alert')).toHaveText('Could not send. Your text is still here. Try again.');
+  // A new feedback makes the list read again underneath the open box.
+  await panel.locator('[data-feedback-foot]').getByRole('button', { name: 'Send feedback', exact: true }).click();
+  await feedbackDialog(page).getByRole('textbox', { name: 'Your message' }).fill(IDEA_TEXT);
+  await feedbackDialog(page).getByRole('button', { name: 'Send', exact: true }).click();
+  await sentDialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(panel).toContainText('My feedback · 4 sent · 1 answered');
+  await expect(box).toHaveValue(WRITE_BACK);
+  // Closed and opened again, the row still has it.
+  await row.click();
+  await expect(box).toHaveCount(0);
+  await row.click();
+  await expect(box).toHaveValue(WRITE_BACK);
+  await item.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(row).toContainText('Escalated');
+  const [first, second] = escalations(flow.commands);
+  expect(second.operationId).toBe(first.operationId);
+});
+
+test('action-limit keeps the text and shows the limit sentence', async ({ page }) => {
+  const flow = await player(page, { feedback: MINE, escalateReplies: ['action-limit'] });
+  const { row, item } = await openAnswered(page);
+  await item.getByRole('button', { name: 'Escalate', exact: true }).click();
+  const box = item.getByRole('textbox', { name: 'Write back to the team' });
+  await box.fill(WRITE_BACK);
+  await item.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(item.getByRole('alert')).toHaveText('Too many actions today. Try again tomorrow.');
+  await expect(box).toHaveValue(WRITE_BACK);
+  await expect(row).toContainText('Answered');
+  expect(escalations(flow.commands)).toHaveLength(1);
+});
+
+test('a conflict reloads the list and shows the report as it is', async ({ page }) => {
+  const flow = await player(page, { feedback: MINE });
+  const { row, item } = await openAnswered(page);
+  await item.getByRole('button', { name: 'Escalate', exact: true }).click();
+  await item.getByRole('textbox', { name: 'Write back to the team' }).fill(WRITE_BACK);
+  // Another tab wrote back first.
+  const reported = flow.server.feedback[2];
+  reported.followUps.push({ id: 101, n: 1, text: 'Written from the other tab.', createdAtMs: worldFixture.serverNowMs, answeredAtMs: null });
+  reported.status = 'escalated';
+  flow.sync();
+  await item.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(row).toContainText('Escalated');
+  await expect(item.locator('[data-feedback-follow-up]')).toContainText('Written from the other tab.');
+  await expect(item.getByRole('textbox')).toHaveCount(0);
+  await expect(item.getByRole('alert')).toHaveCount(0);
+});
+
+test('after the third answer the earlier rounds fold, and there is no more Escalate', async ({ page }, info) => {
+  const flow = await player(page, { feedback: MINE });
+  const reported = flow.server.feedback[2];
+  const at = (minutes: number) => reported.createdAtMs + minutes * MIN;
+  const said = (id: number, minutes: number, text: string): GameMessage => ({ ...REPLY, id, body: [{ p: text }], publishedAtMs: at(minutes) });
+  reported.followUps = ([1, 2, 3] as const).map(n => ({ id: 100 + n, n, text: `Written back ${n}.`, createdAtMs: at(20 + n * 10), answeredAtMs: at(25 + n * 10) }));
+  flow.server.messages.unshift(said(41, 35, 'Answer two.'), said(42, 45, 'Answer three.'), said(43, 55, 'Answer four.'));
+  flow.sync();
+  await page.reload();
+  await expectOwnerShown(page, ownerFixture.name);
+  const { panel, item } = await openAnswered(page);
+  await expect(item).toContainText('Earlier: 2 answers from the team and 2 times you wrote back.');
+  await expect(item.locator('[data-feedback-follow-up]')).toHaveText(/Written back 3\./);
+  await expect(item.locator('[data-feedback-answer]')).toHaveCount(2);
+  await expect(item).toContainText('No more follow-ups on this report (3 of 3 used). For something new, use Send feedback.');
+  await expect(item.getByRole('button', { name: 'Escalate', exact: true })).toHaveCount(0);
+  expect(await contrastIssues(panel)).toEqual([]);
+  await shot(page, info, 'escalate-done');
+  await item.getByRole('button', { name: 'Show all', exact: true }).click();
+  await expect(item.locator('[data-feedback-follow-up]')).toHaveCount(3);
+  await expect(item.locator('[data-feedback-answer]')).toHaveCount(4);
+  await expect(item).not.toContainText('Earlier:');
 });
 
 // ---- The owner's Feedback tab in Game Info (Avi only: the Game Info editors). ----

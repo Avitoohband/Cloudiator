@@ -7,7 +7,7 @@
 // suggestion the owner saw (`suggestedAtMs`); the server answers `conflict` when Claude has replaced it since. An `answeredVia` this
 // client does not know (a newer server's) reads as none, so the item still shows.
 import type { FeedbackAnsweredVia, FeedbackDetails, FeedbackStatus, OwnerFeedbackItem, OwnerFollowUp } from '@contracts/reads';
-import { isFeedbackCategory, validFeedbackDetails } from '@domain/feedback';
+import { FEEDBACK, isFeedbackCategory, validFeedbackDetails } from '@domain/feedback';
 import { invokeGameInfo } from './invoke';
 
 export type FeedbackFilter = 'new' | 'answered' | 'all';
@@ -32,7 +32,7 @@ function followUpOf(value: unknown): OwnerFollowUp | null {
     answeredAtMs: value.answeredAtMs as number | null, answeredVia: answeredViaOf(value.answeredVia) };
 }
 
-/** One item of the list, or null when any part of it is malformed. */
+/** One item of the list, or null when a part of the item itself is malformed (a malformed follow-up is left out alone). */
 export function feedbackItemOf(value: unknown): OwnerFeedbackItem | null {
   if (!record(value) || !whole(value.id, 1) || !isFeedbackCategory(value.category) || typeof value.text !== 'string' || typeof value.status !== 'string'
     || !STATUSES.includes(value.status) || !whole(value.createdAtMs) || (value.gladiatorName !== null && typeof value.gladiatorName !== 'string')
@@ -51,6 +51,25 @@ export function feedbackItemOf(value: unknown): OwnerFeedbackItem | null {
     gladiatorName: value.gladiatorName as string | null, answer: value.answer as string | null, answeredAtMs: value.answeredAtMs as number | null,
     answeredVia: answeredViaOf(value.answeredVia), suggestion: suggestion as string | null, suggestedAtMs: suggestedAtMs as number | null,
     followUps: thread, latestAtMs };
+}
+
+/** 2.0.9: whether the item waits for the team: New, or written back on (it lists under New with the gold border). */
+export const waitsForTeam = (item: Pick<OwnerFeedbackItem, 'status'>): boolean => item.status === 'new' || item.status === 'escalated';
+/** Mark read is offered on a New item only; an escalated one stays as it is until it is answered. */
+export const canMarkRead = (item: Pick<OwnerFeedbackItem, 'status'>): boolean => item.status === 'new';
+/** The number of the item's latest follow-up (0 without one). */
+const followUpNumber = (item: Pick<OwnerFeedbackItem, 'followUps'>): number => Math.max(0, ...item.followUps.map(followUp => followUp.n));
+/** Whose item it is, with the follow-up it waits on: "gladiator <name> · follow-up 1 of 3". */
+export function ownerWho(item: Pick<OwnerFeedbackItem, 'status' | 'gladiatorName' | 'followUps'>): string {
+  const who = item.gladiatorName !== null ? `gladiator ${item.gladiatorName}` : 'No gladiator';
+  const n = followUpNumber(item);
+  return item.status === 'escalated' && n > 0 ? `${who} · follow-up ${n} of ${FEEDBACK.followUps}` : who;
+}
+/** Under the answer to a follow-up: how many more times the player can write back after it. */
+export function answerAgainHelp(item: Pick<OwnerFeedbackItem, 'gladiatorName' | 'followUps'>): string {
+  const who = item.gladiatorName ?? 'This player';
+  const left = FEEDBACK.followUps - followUpNumber(item);
+  return left > 0 ? `${who} can write back ${left} more ${left === 1 ? 'time' : 'times'}.` : `${who} cannot write back again.`;
 }
 
 /** The feedback with that status (or all), newest first, and how many are new in all. */

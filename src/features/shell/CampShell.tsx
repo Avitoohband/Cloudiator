@@ -57,7 +57,7 @@
 // has one "Game menus" at a time. In the chooser layout (no hover, or 700 px or less) there is no rail: ☰ (and an open menu's "☰ Menu")
 // opens the Menu chooser, and the menus are sheets.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import type { CommandResult, DailyRewardValue, FindFoxCommand, FindFoxValue, Phase, ReportPetCommand, ReportPetValue, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
+import type { CommandResult, DailyRewardValue, EscalateFeedbackValue, FindFoxCommand, FindFoxValue, Phase, ReportPetCommand, ReportPetValue, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
 import { petWordsFor } from '../../lib/api/pets';
 import type { DailyRewardActions, GiftSeasonRequest } from '../daily-reward/DailyRewardButton';
 import { usePresentOwnerLevel } from '../audio/use-owner-sound';
@@ -811,11 +811,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     claim: command => gateway.command<DailyRewardValue>(command), refresh: refreshOwner, preview: fixture, ownerId: ownerId ?? undefined,
   } : undefined, [game.viewer, gateway, refreshOwner, fixture, ownerId]);
   // Patch 1.9: Feedback, for a signed-in account of the live game only (a visitor and the fixture preview show no feedback entry): the
-  // account's own feedback and one `send-feedback` through the live gateway, on the shared clock (the game day is server time).
+  // account's own feedback, `send-feedback` and `escalate-feedback` through the live gateway, on the shared clock (the game day is server time).
   const feedbackOn = !fixture && game.session.status === 'signed-in';
   const feedback = useMemo<FeedbackActions | undefined>(() => (feedbackOn && gateway.feedback ? {
     load: () => gateway.feedback!(),
     send: command => gateway.command<SendFeedbackValue>(command),
+    escalate: command => gateway.command<EscalateFeedbackValue>(command),
     clock,
   } : undefined), [feedbackOn, gateway, clock]);
   const eventOrders = crossovers.read?.orders;

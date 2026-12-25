@@ -7,6 +7,7 @@ import {
 import {
   CATEGORIES, canSendFeedback, deviceText, feedbackDate, feedbackDetails, leftToday, limitLine, limitLineParts, mineSummary, ownerDetails, ownerStatus, playerStatus, replyFor,
   sentToday, textProblem, unseenAnswers,
+  canEscalate, followUpsLeft, foldThread, threadOf, writeBackDrafts,
 } from '../../src/features/messages/feedback';
 import { nextGameDayMs, waitText } from '../../src/lib/game-day';
 import { friendNoticeUnreadCount } from '../../src/features/friends/useFriendNotices';
@@ -276,4 +277,100 @@ it('writes the details the owner sees in one line', () => {
   expect(ownerDetails({ patch: '1.9', screen: 'Arena', device: 'Chrome 131 on Android (phone)', window: '360 x 780', sentAtMs: at }, '24'))
     .toBe('Patch 1.9 · Arena · Chrome 131 on Android (phone) · 360 x 780 · 15:42');
   expect(ownerDetails(null, '24')).toBeNull();
+});
+
+// Patch 2.0.9 (Task 3): Escalate. The player writes back on an answered report, up to 3 times; the thread pairs each answer with its
+// team-reply message by time.
+const follow = (n: 1 | 2 | 3, createdAtMs: number, answeredAtMs: number | null = null) =>
+  ({ id: 100 + n, n, text: `Written back ${n}.`, createdAtMs, answeredAtMs });
+const teamReply = (id: number, at: number, text: string) => message(id, at, { kind: 'team-reply', body: [{ p: text }] });
+
+it('Escalated reads Escalated for the player and the team', () => {
+  expect(playerStatus('escalated')).toBe('Escalated');
+  expect(ownerStatus('escalated')).toBe('Escalated');
+});
+
+it('the summary names escalated reports', () => {
+  const answered = own(1, 1, { status: 'answered', answeredAtMs: 9 }), escalated = own(2, 2, { status: 'escalated', answeredAtMs: 9 }), sent = own(3, 3);
+  expect(mineSummary([sent, escalated, answered])).toBe('My feedback · 3 sent · 1 answered · 1 escalated');
+  expect(mineSummary([sent, escalated])).toBe('My feedback · 2 sent · 1 escalated');
+  expect(mineSummary([escalated, { ...escalated, id: 4 }, answered])).toBe('My feedback · 3 sent · 1 answered · 2 escalated');
+  expect(mineSummary([sent, answered])).toBe('My feedback · 2 sent · 1 answered');
+  expect(mineSummary([sent])).toBe('My feedback · 1 sent · 0 answered');
+});
+
+it('only an answered report with follow-ups left can be escalated', () => {
+  const answered = own(1, 1, { status: 'answered', answeredAtMs: 2 });
+  expect(followUpsLeft(answered)).toBe(3);
+  expect(canEscalate(answered)).toBe(true);
+  expect(followUpsLeft({ ...answered, followUps: [follow(1, 3, 4), follow(2, 5, 6)] })).toBe(1);
+  expect(canEscalate({ ...answered, followUps: [follow(1, 3, 4), follow(2, 5, 6)] })).toBe(true);
+  for (const item of [own(2, 1), own(3, 1, { status: 'read' }), own(4, 1, { status: 'escalated', answeredAtMs: 2, followUps: [follow(1, 3)] }),
+    { ...answered, followUps: [follow(1, 3, 4), follow(2, 5, 6), follow(3, 7, 8)] }]) expect(canEscalate(item), item.status).toBe(false);
+});
+
+it('the thread pairs each answer with its message by time', () => {
+  const item = own(1, 1_000, { status: 'escalated', answeredAtMs: 2_000, followUps: [follow(1, 3_000, 4_000), follow(2, 5_000)] });
+  const messages = [teamReply(8, 4_000, 'Second answer.'), message(9, 2_000, { kind: 'admin' }),
+    message(7, 2_000, { kind: 'team-reply', body: [{ p: 'First answer.' }, { li: 'A step.' }] })];
+  expect(threadOf(item, messages)).toEqual([
+    { by: 'you', atMs: 1_000, text: 'Feedback number 1' },
+    { by: 'team', atMs: 2_000, text: 'First answer.\n• A step.' },
+    { by: 'you', atMs: 3_000, text: 'Written back 1.' },
+    { by: 'team', atMs: 4_000, text: 'Second answer.' },
+    { by: 'you', atMs: 5_000, text: 'Written back 2.' },
+  ]);
+});
+
+it('an answer whose message is not loaded reads the messages line', () => {
+  const item = own(1, 1_000, { status: 'answered', answeredAtMs: 2_000, followUps: [follow(1, 3_000, 4_000)] });
+  expect(threadOf(item, [teamReply(7, 2_000, 'First answer.')]).map(entry => entry.text))
+    .toEqual(['Feedback number 1', 'First answer.', 'Written back 1.', null]);
+});
+
+it('the thread folds after the third answer', () => {
+  const messages = [2_000, 4_000, 6_000, 8_000].map((at, i) => teamReply(20 + i, at, `Answer ${i + 1}.`));
+  const followUps = [follow(1, 3_000, 4_000), follow(2, 5_000, 6_000), follow(3, 7_000, 8_000)];
+  const full = threadOf(own(1, 1_000, { status: 'answered', answeredAtMs: 2_000, followUps }), messages);
+  const folded = foldThread(full);
+  expect(folded.earlier).toBe('Earlier: 2 answers from the team and 2 times you wrote back.');
+  // The report and the team's first answer stay, then the last pair.
+  expect(folded.shown.map(entry => entry.text)).toEqual(['Feedback number 1', 'Answer 1.', 'Written back 3.', 'Answer 4.']);
+  // Not before the third follow-up is answered.
+  for (const count of [0, 1, 2]) {
+    const thread = threadOf(own(1, 1_000, { status: 'answered', answeredAtMs: 2_000, followUps: followUps.slice(0, count) }), messages);
+    expect(foldThread(thread)).toEqual({ earlier: null, shown: thread });
+  }
+  const waiting = threadOf(own(1, 1_000, { status: 'escalated', answeredAtMs: 2_000, followUps: [followUps[0], followUps[1], follow(3, 7_000)] }), messages);
+  expect(foldThread(waiting)).toEqual({ earlier: null, shown: waiting });
+});
+
+it('one draft keeps one operation id until it is answered', () => {
+  let n = 0;
+  const drafts = writeBackDrafts(() => `op-${++n}`);
+  const item = own(5, 1_000, { status: 'answered', answeredAtMs: 2_000 });
+  drafts.write(item, 'It still happens after the patch.');
+  const first = drafts.command(item);
+  expect(first).toEqual({ kind: 'escalate-feedback', operationId: 'op-1', feedbackId: 5, text: 'It still happens after the patch.' });
+  // A second press, and a retry after a network error: the same operation.
+  expect(drafts.command(item)).toEqual(first);
+  expect(drafts.command(item).operationId).toBe('op-1');
+  // The follow-up sent and answered: the next one is another operation.
+  const later = { ...item, followUps: [follow(1, 3_000, 4_000)] };
+  drafts.write(later, 'Selling is right now, buying is not.');
+  expect(drafts.command(later)).toMatchObject({ operationId: 'op-2', text: 'Selling is right now, buying is not.' });
+});
+
+it('the draft survives a background reload of the same report and follow-up count, and is dropped when that count changes', () => {
+  const drafts = writeBackDrafts(() => 'op');
+  const item = own(5, 1_000, { status: 'answered', answeredAtMs: 2_000 });
+  drafts.write(item, 'Half typed');
+  // A reload brings new objects for the same report.
+  expect(drafts.text(structuredClone(item))).toBe('Half typed');
+  expect(drafts.text(own(6, 1_000, { status: 'answered', answeredAtMs: 2_000 }))).toBe('');
+  const sent = { ...item, followUps: [follow(1, 3_000)] };
+  expect(drafts.text(sent)).toBe('');
+  drafts.write(item, 'Again');
+  drafts.drop(item);
+  expect(drafts.text(item)).toBe('');
 });

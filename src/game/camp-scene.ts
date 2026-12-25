@@ -27,7 +27,7 @@ import { dyeDetailsNow, keepDyeDetails, loadDyeDetails, type DyeDetails } from '
 import { drawnLayer, dyedTextureCount, releaseTextures } from './dye-textures';
 import { petPose, type PetPose } from './pets';
 import { petLoop, type PetLoop } from './pet-art';
-import { campPets, PET_LOOK_OUT_MS, petStayPose, petStays, petWalkBack, petWalkBackPose, petWalkToward, stayingSlot, type PetWalkBack } from './pet-stay';
+import { campPets, PET_LOOK_OUT_MS, petStayPose, petStays, petWalkBack, petWalkBackPose, petWalkToward, stayingSlot, type PetWalkBack, type PetWay } from './pet-stay';
 import { titleById } from '@domain/titles';
 import { atlasLayer, campActorTag, layersFor, layoutCamp, spriteLayers, visibleLayers, type Placement } from './actors';
 import { campCut, campNeedsHer, campRoutine } from './camp-looks';
@@ -456,11 +456,11 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   const views = new Map<string, ActorView>();
   /**
    * The pets drawn, by owner id, each as last drawn (`stays`: it was left in camp, not beside its owner). 2.0.9: one that was beside its
-   * owner and now stays walks back (`walk`, planned on `walk.routine`), and one that stayed and whose owner is back walks to it, last
-   * stepped at `catchingAtMs`.
+   * owner and now stays walks back (`walk`, planned on `walk.routine`), and one that stayed and whose owner is back walks to it
+   * (`catching`: when it was last stepped, and its way).
    */
   const pets = new Map<string, { sprite: Sprite; pose: PetPose; pet: PetId; coat: string | null; stays: boolean;
-    walk: (PetWalkBack & { routine: NpcRoutine }) | null; catchingAtMs: number | null }>();
+    walk: (PetWalkBack & { routine: NpcRoutine }) | null; catching: { atMs: number; way: PetWay } | null }>();
   /** The pets drawn this frame, handed to camp life for their buttons, bubble and hearts (reused, never reallocated). */
   const drawnPets: DrawnPet[] = [];
   /** The rounds of the pets staying in camp while their owners are out, by owner id, and the owners and slots they were planned for. */
@@ -1485,7 +1485,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       for (const drawn of campPets(actors, placed, ownId)) {
         const id = drawn.gladiatorId;
         let pet = pets.get(id);
-        let pose: PetPose | null = null, offsetMs = 0, walk: (PetWalkBack & { routine: NpcRoutine }) | null = null, catchingAtMs: number | null = null;
+        let pose: PetPose | null = null, offsetMs = 0, walk: (PetWalkBack & { routine: NpcRoutine }) | null = null, catching: { atMs: number; way: PetWay } | null = null;
         // The spot the pets after it keep off: its place on its round or beside its owner, the same for every viewer, walking there or not.
         let place: PetPose | null = null;
         if (drawn.stays) {
@@ -1511,9 +1511,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           offsetMs = placement.routine.offsetMs;
           place = pose;
           // 2.0.9: one that was left in camp walks to its owner before it follows.
-          if (pose && pet && !reducedMotion && (pet.stays || pet.catchingAtMs !== null)) {
-            const on = petWalkToward(map, pet.pose, pose, (now - (pet.catchingAtMs ?? now)) * (STROLL_TILES_PER_SECOND / 1000));
-            if (on) { pose = on; catchingAtMs = now; }
+          if (pose && pet && !reducedMotion && (pet.stays || pet.catching)) {
+            const way = pet.catching?.way ?? { via: [] };
+            const on = petWalkToward(map, pet.pose, pose, (now - (pet.catching?.atMs ?? now)) * (STROLL_TILES_PER_SECOND / 1000), way);
+            if (on) { pose = on; catching = { atMs: now, way }; }
           }
         }
         if (!pose || !place) continue;
@@ -1521,11 +1522,11 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         if (!loop || !this.onDemandAtlasReady(loop.atlas)) continue;
         occupiedPets.push(place); wanted.add(id);
         const frame = loop.frames[reducedMotion ? 0 : loopFrame(loop, now + offsetMs)];
-        if (!pet) { pet = { sprite: this.add.sprite(0, 0, loop.atlas, frame), pose, pet: drawn.pet, coat: drawn.coat, stays: drawn.stays, walk, catchingAtMs }; pets.set(id, pet); }
+        if (!pet) { pet = { sprite: this.add.sprite(0, 0, loop.atlas, frame), pose, pet: drawn.pet, coat: drawn.coat, stays: drawn.stays, walk, catching }; pets.set(id, pet); }
         else if (pet.sprite.texture.key !== loop.atlas) pet.sprite.setTexture(loop.atlas, frame);
         const anchor = manifest.atlases[loop.atlas].frames[frame], point = worldToScreen(pose.x, pose.y);
         const visible = point.x > box.x - 80 && point.x < box.right + 80 && point.y > box.y - 80 && point.y < box.bottom + 120;
-        pet.pose = pose; pet.pet = drawn.pet; pet.coat = drawn.coat; pet.stays = drawn.stays; pet.walk = walk; pet.catchingAtMs = catchingAtMs;
+        pet.pose = pose; pet.pet = drawn.pet; pet.coat = drawn.coat; pet.stays = drawn.stays; pet.walk = walk; pet.catching = catching;
         pet.sprite.setFrame(frame).setOrigin(anchor.anchorX / anchor.w, anchor.anchorY / anchor.h).setFlipX(loop.flipX)
           .setPosition(point.x, point.y).setDepth(point.y + 0.01).setVisible(visible);
         if (visible) drawnPets.push({ gladiatorId: id, pet: drawn.pet, ownerName: drawn.ownerName, own: id === ownId, x: point.x, y: point.y, sprite: pet.sprite });

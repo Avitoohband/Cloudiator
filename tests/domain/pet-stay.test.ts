@@ -6,8 +6,9 @@ import type { PetId } from '@domain/pets';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
 import { keepClearTiles, npcPostTiles, planNpcPosition } from '@/game/npcs';
 import type { Placement } from '@/game/actors';
-import { CAMP_PET_CAP, campPets, PET_LOOK_OUT_MS, petStayPose, petStayRoutine, petStays, petWalkBack, petWalkBackPose, stayingSlot } from '@/game/pet-stay';
+import { CAMP_PET_CAP, campPets, PET_LOOK_OUT_MS, petStayPose, petStayRoutine, petStays, petWalkBack, petWalkBackPose, petWalkToward, stayingSlot } from '@/game/pet-stay';
 import { facingFor, findPath, gridFromMap, pathLength, pointAlong } from '@/game/paths';
+import type { PetPose } from '@/game/pets';
 import { petPose } from '@/game/pets';
 import { createSceneBridge } from '@/game/bridge';
 import { createCampScene } from '@/game/camp-scene';
@@ -19,6 +20,12 @@ import { ownerLooksOf } from '@/lib/api/looks';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { STROLL_TILES_PER_SECOND } from '@/game/stroll';
 import { SLOT_MS } from '@/game/lighting';
+
+// The real search, counted: a pet walking to its owner must not search its way at every frame.
+vi.mock('@/game/paths', async importOriginal => {
+  const real = await importOriginal<typeof import('@/game/paths')>();
+  return { ...real, findPath: vi.fn(real.findPath) };
+});
 
 const manifest = loadAssetManifest();
 const camp = manifest.maps.find(map => map.id === 'camp')!;
@@ -407,8 +414,8 @@ describe('a pet left in camp walks back from the gate (2.0.9)', () => {
   type Scene = ReturnType<typeof liveCamp>;
   /**
    * Frames every `STEP_MS` from `from` until `done`, going on from where the pet last stood: it is drawn once in every one and never moves
-   * more than a tile. Only between two spots both beside its owner may it hop farther, as a following pet does when its owner sets off or
-   * arrives (2.0.7).
+   * more than a tile. Only between two spots both beside its owner may it hop up to two, as a following pet does when its owner sets off
+   * or arrives (2.0.7; 1.97 tiles at most as measured).
    */
   function watch(scene: Scene, from: number, done: (state: ReturnType<Scene['frame']>, ms: number) => boolean, before: { x: number; y: number } | null = null) {
     let last = before, ms = from;
@@ -419,7 +426,8 @@ describe('a pet left in camp walks back from the gate (2.0.9)', () => {
       const mine = state.pets.filter(p => p.ownerId === id(1));
       expect(mine, `drawn once at ${ms}`).toHaveLength(1);
       const [drawn] = mine, owner = state.actors.find(a => a.id === id(1)) ?? null;
-      if (last && !(owner && apart(last, owner) <= 2 && apart(drawn, owner) <= 2)) expect(apart(drawn, last), `step at ${ms}`).toBeLessThanOrEqual(1);
+      const beside = !!owner && !!last && apart(last, owner) <= 2 && apart(drawn, owner) <= 2;
+      if (last) expect(apart(drawn, last), `step at ${ms}`).toBeLessThanOrEqual(beside ? 2 : 1);
       last = drawn;
       seen.push({ ms, ...drawn, owner });
       if (done(state, ms)) return seen;
@@ -454,6 +462,54 @@ describe('a pet left in camp walks back from the gate (2.0.9)', () => {
     const theirs = late.frame(now).pets[0], mine = seen.at(-1)!;
     expect({ x: mine.x, y: mine.y }).toEqual({ x: theirs.x, y: theirs.y });
     late.dispose();
+    scene.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  const open = { ...camp, width: 20, height: 20, walkable: Array(20).fill('1'.repeat(20)), props: [] };
+  const standing = (x: number, y: number): PetPose => ({ x, y, dir: 'se', action: 'idle' });
+
+  it('walking to its owner it reaches a spot off a tile\'s middle, never getting farther from it', () => {
+    for (const to of [{ x: 6.8, y: 5.9 }, { x: 6.1, y: 6.8 }, { x: 4.2, y: 5.9 }, { x: 5.9, y: 4.1 }, { x: 9.8, y: 7.2 }]) {
+      let pose = standing(5.5, 5.5), frames = 0;
+      const way = { via: [] };
+      for (; frames < 2_000; frames += 1) {
+        const on = petWalkToward(open, pose, to, 0.02, way);
+        if (!on) break;
+        expect(apart(on, to), `to ${to.x},${to.y} at frame ${frames}`).toBeLessThanOrEqual(apart(pose, to) + 1e-9);
+        pose = on;
+      }
+      expect(frames, `arrives at ${to.x},${to.y}`).toBeLessThan(400);
+      expect(apart(pose, to)).toBeLessThanOrEqual(0.02 + 1e-9);
+    }
+  });
+
+  it('walking to its owner it searches its way again only when the owner reaches another tile', () => {
+    vi.mocked(findPath).mockClear();
+    let pose = standing(5.5, 5.5);
+    const way = { via: [] };
+    const step = (to: TilePoint) => { pose = petWalkToward(open, pose, to, 0.02, way) ?? pose; };
+    // The owner's spot moves about inside one tile.
+    for (let frame = 0; frame < 100; frame += 1) step({ x: 12.1 + frame * 0.008, y: 5.9 - frame * 0.008 });
+    expect(findPath).toHaveBeenCalledTimes(1);
+    for (let frame = 0; frame < 100; frame += 1) step({ x: 13.4, y: 5.5 });
+    expect(findPath).toHaveBeenCalledTimes(2);
+    // A new search never takes it back to a tile behind it.
+    for (const to of [{ x: 14.5, y: 5.5 }, { x: 15.5, y: 6.5 }, { x: 16.5, y: 5.5 }]) {
+      const before = pose.x;
+      step(to);
+      expect(pose.x, `toward ${to.x},${to.y}`).toBeGreaterThan(before);
+    }
+  });
+
+  it('the camp keeps a returning pet\'s way from frame to frame', () => {
+    const { scene, now, pet: there } = left(90_000);
+    scene.next(home);
+    vi.mocked(findPath).mockClear();
+    const seen = watch(scene, now, beside, there);
+    expect(seen.length).toBeGreaterThan(100);
+    // One search a tile the owner reaches, not one a frame.
+    expect(vi.mocked(findPath).mock.calls.length * 3).toBeLessThan(seen.length);
     scene.dispose();
     vi.unstubAllGlobals();
   });

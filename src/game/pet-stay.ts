@@ -177,20 +177,29 @@ export function petWalkBackPose(walk: PetWalkBack, routine: NpcRoutine, map: Map
   return null;
 }
 
+/** A pet's way to its owner, kept from frame to frame: the tile it was searched to, and the tiles still to pass before it. */
+export type PetWay = { tile?: TilePoint; via: TilePoint[] };
+
 /**
  * A pet that stayed in camp and whose owner is back walks to it (2.0.9) instead of jumping beside it: `from` is where it was drawn, `to`
- * where it would stand following. Its pose `tiles` farther along the way there; null once that reaches `to` (or there is no way), and
- * the pet follows. `to` moves with the owner, so the way is searched at each call, only while the pet is on its way.
+ * where it would stand following. Its pose `tiles` farther along `way`; null once that reaches `to` (or there is no way), and the pet
+ * follows. `to` moves with the owner: the way is searched again only when `to` is on another tile, and `way` is updated in place.
  */
-export function petWalkToward(map: MapData, from: PetPose, to: TilePoint, tiles: number): PetPose | null {
-  const tile = (p: TilePoint) => ({ x: Math.floor(p.x), y: Math.floor(p.y) });
-  const path = findPath(gridFromMap(map), tile(from), tile(to));
-  if (!path) return null;
-  const [start, ...rest] = pathFrom(from, path);
-  // To the very point, not its tile's middle (a following pet may stand between two).
-  const way = [start, ...rest.slice(0, -1), { x: to.x - 0.5, y: to.y - 0.5 }];
-  if (pathLength(way) <= tiles) return null;
-  const at = pointAlong(way, tiles);
+export function petWalkToward(map: MapData, from: PetPose, to: TilePoint, tiles: number, way: PetWay): PetPose | null {
+  const tile = { x: Math.floor(to.x), y: Math.floor(to.y) };
+  if (way.tile?.x !== tile.x || way.tile.y !== tile.y) {
+    const path = findPath(gridFromMap(map), { x: Math.floor(from.x), y: Math.floor(from.y) }, tile);
+    if (!path) return null;
+    way.tile = tile;
+    // Neither the tile it stands on nor the last one: it goes straight on from where it is, never back to a middle behind it, and to
+    // the very point (a following pet may stand between two tiles). Both ends are on a neighbour of the tile next to them.
+    way.via = path.slice(1, -1);
+  }
+  const points = [{ x: from.x - 0.5, y: from.y - 0.5 }, ...way.via, { x: to.x - 0.5, y: to.y - 0.5 }];
+  if (pathLength(points) <= tiles) return null;
+  const at = pointAlong(points, tiles);
+  let walked = 0;
+  way.via = way.via.filter((_, i) => (walked += Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y)) > tiles);
   return { x: at.x, y: at.y, dir: facingFor(at.dx, at.dy, from.dir), action: 'walk' };
 }
 

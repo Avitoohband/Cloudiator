@@ -436,14 +436,14 @@ const walkClock = (page: Page, from: number, goneMs: number | null) => page.eval
 
 /**
  * Dara's pet is drawn once in every sample and never moves more than a tile from the one before; only between two spots both beside
- * Dara may it hop farther, as a following pet does when its owner sets off or arrives (2.0.7).
+ * Dara may it hop up to two, as a following pet does when its owner sets off or arrives (2.0.7; 1.97 tiles at most as measured).
  */
 function expectNoJump(samples: Awaited<ReturnType<typeof walkClock>>, before?: { x: number; y: number }) {
   let last = before;
   for (const { at, pets, owner } of samples) {
     expect(pets, `drawn once at ${at - PET_NOW}`).toHaveLength(1);
     const [pet] = pets, beside = (p: { x: number; y: number }) => !!owner && Math.hypot(p.x - owner.x, p.y - owner.y) <= 2;
-    if (last && !(beside(last) && beside(pet))) expect(Math.hypot(pet.x - last.x, pet.y - last.y), `step at ${at - PET_NOW}`).toBeLessThanOrEqual(1);
+    if (last) expect(Math.hypot(pet.x - last.x, pet.y - last.y), `step at ${at - PET_NOW}`).toBeLessThanOrEqual(beside(last) && beside(pet) ? 2 : 1);
     last = pet;
   }
 }

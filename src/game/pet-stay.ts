@@ -6,13 +6,13 @@
 // (src/game/stroll.ts). Nothing here is random or reads a clock; a pet grants nothing and changes nothing the game reports.
 import type { PublicActor } from '@contracts/reads';
 import { isPetId, type PetId } from '@domain/pets';
-import type { MapData, TilePoint } from './assets';
+import type { Direction, MapData, TilePoint } from './assets';
 import { locationKind } from './actors';
 import { SLOT_MS } from './lighting';
 import { planNpcPosition, stillNpc, type NpcRoutine, type NpcStep } from './npcs';
-import { findPath, pathLength } from './paths';
+import { facingFor, findPath, gridFromMap, pathFrom, pathLength, pointAlong } from './paths';
 import type { PetPose } from './pets';
-import { roll, strollFacing, strollGround, STROLL_TILES_PER_SECOND } from './stroll';
+import { roll, strollFacing, strollGround, strollJoin, STROLL_TILES_PER_SECOND } from './stroll';
 
 /** The most pets a camp draws at once, beside their owners or strolling (spec: not measured; "your own always first"). */
 export const CAMP_PET_CAP = 40;
@@ -136,6 +136,62 @@ export function petStayRoutine(map: MapData, gladiatorId: string, slotIndex: num
 export function petStayPose(routine: NpcRoutine, map: MapData, nowMs: number, reduced: boolean): PetPose {
   const at = reduced ? stillNpc(routine) : planNpcPosition(routine, map, nowMs, STROLL_TILES_PER_SECOND);
   return { x: at.x, y: at.y, dir: at.facing, action: at.action === 'walk' ? 'walk' : at.action === 'tend' ? 'sit' : 'idle' };
+}
+
+/** How long a pet left in camp looks out from the gate before it walks back (2.0.9). */
+export const PET_LOOK_OUT_MS = 1_000;
+
+/**
+ * A pet's walk back to its round (2.0.9): it looks out from `from` until `lookUntilMs`, walks `path` (tiles; its first is where it
+ * stands) to the stop `join`, and the round has it from `join.atMs`.
+ */
+export type PetWalkBack = { from: TilePoint; facing: Direction; lookUntilMs: number; path: TilePoint[]; join: TilePoint & { facing: Direction; atMs: number } };
+
+/**
+ * The walk back of a pet that was last drawn at `from` (map coordinates, as a `PetPose`) facing `facing`, when it starts to stay in
+ * camp at `startedAtMs`: to the stop where it can join its round (`strollJoin`), so the hand-over moves it nowhere. The way is searched
+ * here: plan it once, never per frame.
+ */
+export function petWalkBack({ routine, map, from, facing, startedAtMs }: { routine: NpcRoutine; map: MapData; from: TilePoint; facing: Direction;
+  startedAtMs: number }): PetWalkBack {
+  const tile = { x: Math.floor(from.x), y: Math.floor(from.y) };
+  const lookUntilMs = startedAtMs + PET_LOOK_OUT_MS;
+  const join = strollJoin(routine, map, tile, lookUntilMs, STROLL_TILES_PER_SECOND);
+  // A round's stops are all reachable from where a pet walks; a camp that breaks that walks it straight.
+  const path = pathFrom(from, findPath(gridFromMap(map), tile, join) ?? [tile, { x: join.x, y: join.y }]);
+  return { from: { x: from.x, y: from.y }, facing, lookUntilMs, path, join };
+}
+
+/** Where a pet walking back is at `nowMs`; null once its round has it (`petStayPose`), and at once with reduced motion. */
+export function petWalkBackPose(walk: PetWalkBack, routine: NpcRoutine, map: MapData, nowMs: number, reduced: boolean): PetPose | null {
+  if (reduced) return null;
+  if (nowMs < walk.lookUntilMs) return { ...walk.from, dir: walk.facing, action: 'idle' };
+  const walked = (nowMs - walk.lookUntilMs) * (STROLL_TILES_PER_SECOND / 1000);
+  if (walked < pathLength(walk.path)) {
+    const at = pointAlong(walk.path, walked);
+    return { x: at.x, y: at.y, dir: facingFor(at.dx, at.dy, walk.facing), action: 'walk' };
+  }
+  // There early: it sits until its round comes to this stop.
+  if (nowMs < walk.join.atMs) return { x: walk.join.x + 0.5, y: walk.join.y + 0.5, dir: walk.join.facing, action: 'sit' };
+  // The round stands (or sits) at this stop now.
+  return null;
+}
+
+/**
+ * A pet that stayed in camp and whose owner is back walks to it (2.0.9) instead of jumping beside it: `from` is where it was drawn, `to`
+ * where it would stand following. Its pose `tiles` farther along the way there; null once that reaches `to` (or there is no way), and
+ * the pet follows. `to` moves with the owner, so the way is searched at each call, only while the pet is on its way.
+ */
+export function petWalkToward(map: MapData, from: PetPose, to: TilePoint, tiles: number): PetPose | null {
+  const tile = (p: TilePoint) => ({ x: Math.floor(p.x), y: Math.floor(p.y) });
+  const path = findPath(gridFromMap(map), tile(from), tile(to));
+  if (!path) return null;
+  const [start, ...rest] = pathFrom(from, path);
+  // To the very point, not its tile's middle (a following pet may stand between two).
+  const way = [start, ...rest.slice(0, -1), { x: to.x - 0.5, y: to.y - 0.5 }];
+  if (pathLength(way) <= tiles) return null;
+  const at = pointAlong(way, tiles);
+  return { x: at.x, y: at.y, dir: facingFor(at.dx, at.dy, from.dir), action: 'walk' };
 }
 
 /** Stops a round visits (its `tend` steps, one per stop). */

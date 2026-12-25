@@ -403,13 +403,59 @@ function campActor(gladiatorId: string, name: string, location: PublicActor['loc
 
 const ASTER = '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1f00';
 
+const daraHome = () => campActor(DARA, 'Dara', 'training', { banner: null, pet: 'tabby-cat', petCoat: 'sorrel' });
+const daraAway = () => campActor(DARA, 'Dara', 'expedition:woodland', { banner: null, pet: 'tabby-cat', petCoat: 'sorrel', petInCamp: true },
+  { activityId: '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1faa', activityStatus: 'active', startsAtMs: PET_NOW - 1_200_000, endsAtMs: PET_NOW + 3_600_000 });
+
+/** The world with Dara gone on her trip or back home, given to the camp and to every later read. */
+async function moveDara(page: Page, camp0: Awaited<ReturnType<typeof petCamp>>, dara: PublicActor, revision: string) {
+  const world = { ...camp0.world, revision, actors: camp0.world.actors.map(actor => actor.gladiatorId === DARA ? dara : actor) };
+  camp0.live.setWorld(world);
+  await page.evaluate(next => window.__cloudiatorCamp!.setWorld(next), world);
+}
+
+/**
+ * Moves the camp's clock on from `from` in 200 ms steps, a drawn frame at each, noting Dara, Dara's pets and the number of pets: until
+ * Dara has been gone for `goneMs`, or (with `goneMs` null) until Dara stands in camp with the pet beside.
+ */
+const walkClock = (page: Page, from: number, goneMs: number | null) => page.evaluate(async ([from, goneMs, dara]) => {
+  const hook = window.__cloudiatorCamp!, samples = [];
+  let gone: number | null = null;
+  for (let at = from; at < from + 240_000; at += 200) {
+    hook.freezeClock(at);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const state = hook.state()!, owner = state.actors.find(actor => actor.id === dara) ?? null;
+    const pets = state.pets.filter(pet => pet.ownerId === dara);
+    samples.push({ at, pets, total: state.pets.length, owner: owner && { x: owner.x, y: owner.y, walking: owner.walking } });
+    if (!owner) gone ??= at;
+    if (goneMs !== null ? gone !== null && at >= gone + goneMs
+      : owner && !owner.walking && pets[0] && Math.hypot(pets[0].x - owner.x, pets[0].y - owner.y) <= 2) return samples;
+  }
+  throw new Error('the walk did not end');
+}, [from, goneMs, DARA] as const);
+
+/**
+ * Dara's pet is drawn once in every sample and never moves more than a tile from the one before; only between two spots both beside
+ * Dara may it hop farther, as a following pet does when its owner sets off or arrives (2.0.7).
+ */
+function expectNoJump(samples: Awaited<ReturnType<typeof walkClock>>, before?: { x: number; y: number }) {
+  let last = before;
+  for (const { at, pets, owner } of samples) {
+    expect(pets, `drawn once at ${at - PET_NOW}`).toHaveLength(1);
+    const [pet] = pets, beside = (p: { x: number; y: number }) => !!owner && Math.hypot(p.x - owner.x, p.y - owner.y) <= 2;
+    if (last && !(beside(last) && beside(pet))) expect(Math.hypot(pet.x - last.x, pet.y - last.y), `step at ${at - PET_NOW}`).toBeLessThanOrEqual(1);
+    last = pet;
+  }
+}
+
 /**
  * The camp above, for a visitor or for Aster signed in; `pet_words` and `report-pet` answered here, as SQL74 answers them. `aster`: Aster's
  * gladiator is in a visitor's camp too; `crowd`: more gladiators after the four above; `asDara`: signed in as Dara (out on her trip,
- * Pepper left in camp), with these looks of her own.
+ * Pepper left in camp), with these looks of her own. `daraHome`: Dara has not left yet; `motion`: things move (no reduced motion).
  */
 async function petCamp(page: Page, context: BrowserContext,
-  options: { signedIn?: boolean; aster?: boolean; crowd?: PublicActor[]; asDara?: NonNullable<OwnerState['looks']>; words?: Record<string, PetWords> } = {}) {
+  options: { signedIn?: boolean; aster?: boolean; crowd?: PublicActor[]; asDara?: NonNullable<OwnerState['looks']>; words?: Record<string, PetWords>;
+    daraHome?: boolean; motion?: boolean } = {}) {
   const { signedIn = !!options.asDara, aster = signedIn && !options.asDara, crowd = [] } = options;
   await quietArrivals(context);
   const owner = signedIn ? structuredClone(ownerFixture) : null;
@@ -422,8 +468,7 @@ async function petCamp(page: Page, context: BrowserContext,
   const world: WorldSnapshot = { revision: 'pets-1', serverNowMs: PET_NOW, slotIndex: Math.floor(PET_NOW / 4_800_000), actors: [
     ...(aster ? [campActor(ASTER, ownerFixture.name, 'camp', { banner: null, pet: 'camp-dog' })] : []),
     campActor(TALIA, 'Talia', 'training', { banner: null, pet: 'winged-cat' }),
-    campActor(DARA, 'Dara', 'expedition:woodland', { banner: null, pet: 'tabby-cat', petCoat: 'sorrel', petInCamp: true },
-      { activityId: '7a1c0f52-1d6e-4b3a-9c51-0a7b9c3e1faa', activityStatus: 'active', startsAtMs: PET_NOW - 1_200_000, endsAtMs: PET_NOW + 3_600_000 }),
+    options.daraHome ? daraHome() : daraAway(),
     campActor(NOOR, 'Noor', 'training', { banner: null, pet: 'owl' }),
     campActor(VALE, 'Vale', 'training', { banner: null, pet: 'ember-hound' }),
     ...crowd,
@@ -462,7 +507,7 @@ async function petCamp(page: Page, context: BrowserContext,
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: options.motion ? 'no-preference' : 'reduce' });
   await page.goto('/game/');
   await campReady(page);
   await page.waitForFunction(() => window.__cloudiatorShell?.clock.synced() === true && !!window.__cloudiatorCamp?.world());
@@ -759,6 +804,81 @@ test.describe('Camp › every animal is somebody\'s pet', () => {
         ? { ...actor, location: 'training' as const, activityId: null, activityStatus: 'idle' as const, startsAtMs: null, endsAtMs: null } : actor) });
     }, DARA);
     await expect.poll(async () => (await staying(page)).map(pet => pet.stays)).toEqual([false]);
+  });
+
+  // Patch 2.0.9: a pet left in camp walks back from the gate. The clock is moved a fifth of a second at a time, with motion on.
+  test('a pet left in camp follows to the gate, looks out and walks back', async ({ page, context, browser }, info) => {
+    test.setTimeout(240_000);
+    const camp0 = await petCamp(page, context, { daraHome: true, motion: true });
+    await expect.poll(async () => (await camp(page)).pets.some(pet => pet.ownerId === DARA)).toBe(true);
+    await moveDara(page, camp0, daraAway(), 'pets-out');
+    const samples = await walkClock(page, PET_NOW, 90_000);
+    expectNoJump(samples);
+    const gone = samples.findIndex(sample => !sample.owner);
+    expect(gone, 'Dara was seen walking out').toBeGreaterThan(5);
+    expect(samples[gone - 1].pets[0].stays).toBe(false);
+    // It looks out for a second where it stopped, then walks back.
+    const looking = samples.slice(gone, gone + 5).map(sample => sample.pets[0]);
+    expect(looking.map(pet => [pet.stays, pet.action])).toEqual(looking.map(() => [true, 'idle']));
+    expect(new Set(looking.map(pet => `${pet.x},${pet.y}`)).size).toBe(1);
+    expect(samples[gone + 6].pets[0].action).toBe('walk');
+    // It ends on its round: where someone who loads now sees it.
+    const last = samples.at(-1)!;
+    const otherContext = await browser.newContext({ ...info.project.use, baseURL: info.project.use.baseURL });
+    try {
+      const other = await otherContext.newPage();
+      if (info.project.name === 'mobile') await other.setViewportSize({ width: 360, height: 740 });
+      await petCamp(other, otherContext, { motion: true });
+      await other.evaluate(at => window.__cloudiatorCamp!.freezeClock(at), last.at);
+      await expect.poll(async () => (await camp(other)).pets.filter(pet => pet.ownerId === DARA).map(({ x, y }) => [x, y]))
+        .toEqual([[last.pets[0].x, last.pets[0].y]]);
+    } finally { await otherContext.close(); }
+    expect(camp0.errors).toEqual([]);
+  });
+
+  test('a viewer who loads mid-trip sees it already strolling', async ({ page, context }) => {
+    await petCamp(page, context, { motion: true });
+    await expect.poll(async () => (await camp(page)).pets.filter(pet => pet.ownerId === DARA).map(pet => pet.stays)).toEqual([true]);
+    // On its round by the fire (25, 35) and the tents from the first frame: no walk from the gate.
+    const seen = await page.evaluate(async ([from, dara]) => {
+      const hook = window.__cloudiatorCamp!, spots = [];
+      for (let at = from; at < from + 20_000; at += 500) {
+        hook.freezeClock(at);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        spots.push(hook.state()!.pets.find(pet => pet.ownerId === dara)!);
+      }
+      return spots;
+    }, [PET_NOW, DARA] as const);
+    for (const pet of seen) expect(Math.hypot(pet.x - 25.5, pet.y - 35.5)).toBeLessThan(12);
+  });
+
+  test('if the owner turns back it follows again', async ({ page, context }) => {
+    test.setTimeout(240_000);
+    const camp0 = await petCamp(page, context, { daraHome: true, motion: true });
+    await expect.poll(async () => (await camp(page)).pets.some(pet => pet.ownerId === DARA)).toBe(true);
+    await moveDara(page, camp0, daraAway(), 'pets-out');
+    const out = await walkClock(page, PET_NOW, 8_000);
+    expectNoJump(out);
+    expect(out.at(-1)!.pets[0]).toMatchObject({ stays: true, action: 'walk' });
+    await moveDara(page, camp0, daraHome(), 'pets-back');
+    const back = await walkClock(page, out.at(-1)!.at + 200, null);
+    expectNoJump(back, out.at(-1)!.pets[0]);
+    expect(back.every(sample => !sample.pets[0].stays)).toBe(true);
+  });
+
+  test('it stays within the 40 pets drawn', async ({ page, context }) => {
+    test.setTimeout(240_000);
+    // Forty other gladiators with pets, their ids before Dara's: signed in as Dara, Dara's own pet is one of the forty.
+    const crowd = Array.from({ length: 40 }, (_, i) => campActor(`0a000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      `Guest${i}`, 'camp', { banner: null, pet: 'camp-dog' }));
+    const camp0 = await petCamp(page, context, { daraHome: true, motion: true, crowd,
+      asDara: { banner: null, pet: 'tabby-cat', owned: ['tabby-cat'], bagSlotsBought: 0, petStays: true } });
+    await expect.poll(async () => (await camp(page)).pets.length, { timeout: 20_000 }).toBe(40);
+    await moveDara(page, camp0, daraAway(), 'pets-out');
+    const samples = await walkClock(page, PET_NOW, 5_000);
+    expectNoJump(samples);
+    expect(Math.max(...samples.map(sample => sample.total))).toBe(40);
+    expect(samples.at(-1)!.pets[0].stays).toBe(true);
   });
 
   // Fix round 1 (Review Focus 1, the owner's own view): Dara left Pepper, a sorrel tabby, in camp. Mid-trip she gives Pepper the ink coat,

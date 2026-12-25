@@ -6,7 +6,8 @@ import type { PetId } from '@domain/pets';
 import { loadAssetManifest, type TilePoint } from '@/game/assets';
 import { keepClearTiles, npcPostTiles, planNpcPosition } from '@/game/npcs';
 import type { Placement } from '@/game/actors';
-import { CAMP_PET_CAP, campPets, petStayPose, petStayRoutine, petStays, stayingSlot } from '@/game/pet-stay';
+import { CAMP_PET_CAP, campPets, PET_LOOK_OUT_MS, petStayPose, petStayRoutine, petStays, petWalkBack, petWalkBackPose, stayingSlot } from '@/game/pet-stay';
+import { facingFor, findPath, gridFromMap, pathLength, pointAlong } from '@/game/paths';
 import { petPose } from '@/game/pets';
 import { createSceneBridge } from '@/game/bridge';
 import { createCampScene } from '@/game/camp-scene';
@@ -338,6 +339,167 @@ describe('a pet whose owner sets off (2.0.8 Task 11)', () => {
     expect(state.pets.map(p => [p.ownerId, p.stays])).toEqual([[stays, true]]);
     scene.dispose();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('a pet left in camp walks back from the gate (2.0.9)', () => {
+  const gate = camp.zones.flatMap(zone => zone.stations).find(station => station.kind === 'gate')!;
+  /** Where a pet that trailed its owner out stands: 0.6 tiles short of the gate on the way from `start`, facing it. */
+  const atGate = (start: TilePoint) => {
+    const path = findPath(gridFromMap(camp), start, gate)!;
+    const at = pointAlong(path, pathLength(path) - 0.6);
+    return { from: { x: at.x, y: at.y }, facing: facingFor(at.dx, at.dy) };
+  };
+  const plan = (i: number, startedAtMs: number) => {
+    const routine = petStayRoutine(camp, id(i), slot, npcPostTiles());
+    const input = { routine, map: camp, ...atGate(stopsOf(routine)[0]), startedAtMs };
+    return { routine, input, walk: petWalkBack(input) };
+  };
+  const apart = (a: TilePoint, b: TilePoint) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  it('the walk-back looks out, walks and hands over to the round without a jump', () => {
+    for (let i = 0; i < 40; i += 1) {
+      const start = slot * SLOT_MS + 1_000 + i * 7_919;
+      const { routine, input, walk } = plan(i, start);
+      let last = input.from, handOverMs: number | null = null, walked = false;
+      for (let now = start; handOverMs === null || now <= handOverMs + 2_000; now += 50) {
+        expect(now - start, `${id(i)} hands over`).toBeLessThan(600_000);
+        const back = petWalkBackPose(walk, routine, camp, now, false);
+        if (back === null) handOverMs ??= now;
+        else expect(handOverMs, 'once the round has it, it keeps it').toBeNull();
+        const pose = back ?? petStayPose(routine, camp, now, false);
+        walked ||= back?.action === 'walk';
+        expect(apart(pose, last), `${id(i)} at ${now - start} ms`).toBeLessThanOrEqual(STROLL_TILES_PER_SECOND * 0.05 + 1e-6);
+        if (handOverMs === now) expect(apart(last, petStayPose(routine, camp, now, false))).toBeLessThanOrEqual(1);
+        last = pose;
+      }
+      expect(walked).toBe(true);
+    }
+  });
+
+  it('it looks out for a second facing the gate', () => {
+    const start = slot * SLOT_MS + 90_000;
+    const { routine, input, walk } = plan(3, start);
+    expect(PET_LOOK_OUT_MS).toBe(1_000);
+    expect(walk.lookUntilMs).toBe(start + 1_000);
+    for (const after of [0, 500, 999]) {
+      expect(petWalkBackPose(walk, routine, camp, start + after, false)).toEqual({ ...input.from, dir: input.facing, action: 'idle' });
+    }
+    expect(petWalkBackPose(walk, routine, camp, start + 1_100, false)).toMatchObject({ action: 'walk' });
+  });
+
+  it('the same input gives the same walk', () => {
+    const start = slot * SLOT_MS + 90_000;
+    const { input, walk } = plan(5, start);
+    expect(petWalkBack({ ...input })).toEqual(walk);
+  });
+
+  it('reduced motion goes straight to the round', () => {
+    const start = slot * SLOT_MS + 90_000;
+    const { routine, walk } = plan(5, start);
+    for (const after of [0, 500, 5_000]) expect(petWalkBackPose(walk, routine, camp, start + after, true)).toBeNull();
+  });
+
+  const trip = { activityId: 'trip', activityStatus: 'active' as const, startsAtMs: slot * SLOT_MS, endsAtMs: (slot + 1) * SLOT_MS };
+  const home = [actor(1, 'training', pet('tabby-cat', { petInCamp: true }))];
+  const away = home.map(a => ({ ...a, location: 'expedition:woodland' as const, ...trip }));
+  const STEP_MS = 100;
+  type Scene = ReturnType<typeof liveCamp>;
+  /**
+   * Frames every `STEP_MS` from `from` until `done`, going on from where the pet last stood: it is drawn once in every one and never moves
+   * more than a tile. Only between two spots both beside its owner may it hop farther, as a following pet does when its owner sets off or
+   * arrives (2.0.7).
+   */
+  function watch(scene: Scene, from: number, done: (state: ReturnType<Scene['frame']>, ms: number) => boolean, before: { x: number; y: number } | null = null) {
+    let last = before, ms = from;
+    const seen = [];
+    for (;; ms += STEP_MS) {
+      expect(ms - from, 'it ends').toBeLessThan(180_000);
+      const state = scene.frame(ms);
+      const mine = state.pets.filter(p => p.ownerId === id(1));
+      expect(mine, `drawn once at ${ms}`).toHaveLength(1);
+      const [drawn] = mine, owner = state.actors.find(a => a.id === id(1)) ?? null;
+      if (last && !(owner && apart(last, owner) <= 2 && apart(drawn, owner) <= 2)) expect(apart(drawn, last), `step at ${ms}`).toBeLessThanOrEqual(1);
+      last = drawn;
+      seen.push({ ms, ...drawn, owner });
+      if (done(state, ms)) return seen;
+    }
+  }
+  const ownerGone = (state: ReturnType<Scene['frame']>) => !state.actors.some(a => a.id === id(1));
+  const beside = (state: ReturnType<Scene['frame']>) => {
+    const owner = state.actors.find(a => a.id === id(1));
+    return !!owner && !owner.walking && apart(owner, state.pets[0]) <= 2;
+  };
+
+  /** A camp where the owner has walked out and the pet is `forMs` into being left there. */
+  function left(forMs: number) {
+    vi.stubGlobal('document', { hidden: false });
+    const scene = liveCamp(home);
+    scene.frame(0);
+    scene.next(away);
+    let gone: number | null = null;
+    const seen = watch(scene, 0, (state, ms) => { if (ownerGone(state)) gone ??= ms; return gone !== null && ms >= gone + forMs; });
+    return { scene, seen, gone: gone!, now: seen.at(-1)!.ms, pet: seen.at(-1)! };
+  }
+
+  it('in the camp the pet follows to the gate, looks out and walks back to its round', () => {
+    const { scene, seen, gone, now } = left(90_000);
+    const out = seen.filter(s => s.ms >= gone && s.ms < gone + PET_LOOK_OUT_MS);
+    expect(out.map(s => [s.stays, s.action])).toEqual(out.map(() => [true, 'idle']));
+    expect(new Set(out.map(s => `${s.x},${s.y}`)).size).toBe(1);
+    expect(apart(out[0], { x: gate.x + 0.5, y: gate.y + 0.5 })).toBeLessThanOrEqual(2);
+    expect(seen.find(s => s.ms === gone + PET_LOOK_OUT_MS + STEP_MS)).toMatchObject({ action: 'walk' });
+    // A viewer who loads mid-trip sees it on its round, where this one's walk has brought it.
+    const late = liveCamp(away);
+    const theirs = late.frame(now).pets[0], mine = seen.at(-1)!;
+    expect({ x: mine.x, y: mine.y }).toEqual({ x: theirs.x, y: theirs.y });
+    late.dispose();
+    scene.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it('goes on from where it is when others leaving plan the rounds again', () => {
+    vi.stubGlobal('document', { hidden: false });
+    // Two owners whose ids come just before this one's: once they leave their pets in camp too, their rounds take one of this pet's stops.
+    const others = Array.from({ length: 2 }, (_, i) => actor(i - 2, 'training', pet('camp-dog', { petInCamp: true })));
+    const othersAway = others.map(a => ({ ...a, location: 'expedition:woodland' as const, ...trip }));
+    const scene = liveCamp([...home, ...others]);
+    scene.frame(0);
+    scene.next([...away, ...others]);
+    let gone: number | null = null;
+    const first = watch(scene, 0, (state, ms) => { if (ownerGone(state)) gone ??= ms; return gone !== null && ms >= gone + 8_000; });
+    scene.next([...away, ...othersAway]);
+    const from = first.at(-1)!.ms + STEP_MS;
+    const then = watch(scene, from, (_state, ms) => ms >= from + 90_000, first.at(-1)!);
+    // It does not stop to look out again.
+    expect(then[0]).toMatchObject({ stays: true, action: 'walk' });
+    const late = liveCamp([...away, ...othersAway]);
+    const theirs = late.frame(then.at(-1)!.ms).pets.find(p => p.ownerId === id(1))!;
+    expect({ x: then.at(-1)!.x, y: then.at(-1)!.y }).toEqual({ x: theirs.x, y: theirs.y });
+    late.dispose();
+    scene.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it('the owner walking back in', () => {
+    // R9: the pet has long been on its round when the owner returns through the gate.
+    const { scene, now, pet: there } = left(90_000);
+    scene.next(home);
+    const seen = watch(scene, now, beside, there);
+    expect(seen.at(-1)).toMatchObject({ stays: false });
+    scene.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it('an owner who turns back while the pet walks back is followed again, without a jump', () => {
+    for (const forMs of [500, 8_000]) {
+      const { scene, now, pet: there } = left(forMs);
+      scene.next(home);
+      const seen = watch(scene, now, beside, there);
+      expect(seen.every(s => !s.stays)).toBe(true);
+      scene.dispose();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

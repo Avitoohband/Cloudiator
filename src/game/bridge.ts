@@ -15,6 +15,8 @@ export type SceneEvents = {
    */
   'open-merchant': { merchant: 'weapons' | 'armor' | 'healer' };
   'open-home': Record<string, never>;
+  /** Scene to UI: a click on the crater, once it shows (src/game/crater-gate.ts). */
+  'open-crater': Record<string, never>;
   /** The current camp layout had no cot for these actors who prefer the Sleep routine. */
   'home-rest-overflow': { slotIndex: number; actorIds: string[] };
   /**

@@ -927,8 +927,8 @@
     },
     {
       "file": "camp/map.json",
-      "sha256": "e4ee72dc1863e59da1049a2730f03fa79dc5e31b6543b65f098a41e66eb9f78f",
-      "bytes": 78926,
+      "sha256": "54ed153329d27ef75ccc25ad8d6f90c6ec425d49763f2dc7380596fac389577f",
+      "bytes": 79119,
       "source": "generated",
       "generator": "assets/source/generators/maps.mjs",
       "inputs": [
@@ -936,6 +936,7 @@
         "assets/source/generators/creatures.mjs",
         "assets/source/generators/meadow-arena.mjs",
         "assets/source/generators/meadow-boats.mjs",
+        "assets/source/generators/meadow-crater.mjs",
         "assets/source/generators/meadow-furnishings.mjs",
         "assets/source/generators/meadow-ground.mjs",
         "assets/source/generators/meadow-kit.mjs",
@@ -958,9 +959,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "camp/props.28b6baa101.png",
-      "sha256": "28b6baa101a8aae596989ed971c47968164836ac92e8419019932c8b4746a139",
-      "bytes": 353829,
+      "file": "camp/props.db63c95030.png",
+      "sha256": "db63c950303008536e5349a77e963baa99d06990394d12709c9315667e4d2bff",
+      "bytes": 361980,
       "source": "generated",
       "generator": "assets/source/generators/props.mjs",
       "inputs": [
@@ -978,6 +979,7 @@
         "assets/source/generators/fox-tail.mjs",
         "assets/source/generators/meadow-arena.mjs",
         "assets/source/generators/meadow-boats.mjs",
+        "assets/source/generators/meadow-crater.mjs",
         "assets/source/generators/meadow-furnishings.mjs",
         "assets/source/generators/meadow-ground.mjs",
         "assets/source/generators/meadow-kit.mjs",
@@ -997,8 +999,8 @@
     },
     {
       "file": "camp/props.json",
-      "sha256": "220fbfd7353c20e6462fac95151dd853cc7ffa4333be6c993027dc6b3de82e55",
-      "bytes": 55622,
+      "sha256": "d031994698b10a1a8a3e0a6adef47af1f14a76400179938f5b947f9c85c587b6",
+      "bytes": 57042,
       "source": "generated",
       "generator": "assets/source/generators/props.mjs",
       "inputs": [
@@ -1016,6 +1018,7 @@
         "assets/source/generators/fox-tail.mjs",
         "assets/source/generators/meadow-arena.mjs",
         "assets/source/generators/meadow-boats.mjs",
+        "assets/source/generators/meadow-crater.mjs",
         "assets/source/generators/meadow-furnishings.mjs",
         "assets/source/generators/meadow-ground.mjs",
         "assets/source/generators/meadow-kit.mjs",
@@ -2545,6 +2548,7 @@
         "assets/source/generators/maps.mjs",
         "assets/source/generators/meadow-arena.mjs",
         "assets/source/generators/meadow-boats.mjs",
+        "assets/source/generators/meadow-crater.mjs",
         "assets/source/generators/meadow-furnishings.mjs",
         "assets/source/generators/meadow-ground.mjs",
         "assets/source/generators/meadow-kit.mjs",
@@ -2607,6 +2611,7 @@
         "assets/source/generators/maps.mjs",
         "assets/source/generators/meadow-arena.mjs",
         "assets/source/generators/meadow-boats.mjs",
+        "assets/source/generators/meadow-crater.mjs",
         "assets/source/generators/meadow-furnishings.mjs",
         "assets/source/generators/meadow-ground.mjs",
         "assets/source/generators/meadow-kit.mjs",

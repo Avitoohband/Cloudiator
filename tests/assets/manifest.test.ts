@@ -515,7 +515,7 @@ describe('camp and expedition maps', () => {
 
   it('marks merchant stalls as click targets', () => {
     const camp = manifest.maps.find(m => m.id === 'camp')!;
-    expect(camp.props.filter(p => p.interact).map(p => p.interact).sort()).toEqual(['expedition-gate', 'merchant-armor', 'merchant-weapons']);
+    expect(camp.props.filter(p => p.interact).map(p => p.interact).sort()).toEqual(['crater', 'expedition-gate', 'merchant-armor', 'merchant-weapons']);
   });
 
   it('draws actors on tiles in front of wide props over them and actors behind them under them', () => {

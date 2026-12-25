@@ -94,7 +94,7 @@ export type MapProp = {
   /** Explicit depth slices (arena wall segments); see src/game/depth.ts. */
   slices?: { left: number; width: number; depthOffset: number }[];
   /** Click target for a shared camp landmark. */
-  interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate' | 'home';
+  interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate' | 'home' | 'crater';
   /** A cot's blanket (Meadow, 2.0.4): a frame of the same atlas, drawn over a sleeper's legs only while one lies on the cot's head tile. */
   cover?: string;
 };

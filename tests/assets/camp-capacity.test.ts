@@ -70,7 +70,7 @@ describe('camp capacity (Meadow preservation pins)', () => {
   });
 
   it('keeps the shop, gate and home interactions', () => {
-    expect(camp.props.filter(p => p.interact).map(p => p.interact).sort()).toEqual(['expedition-gate', 'merchant-armor', 'merchant-weapons']);
+    expect(camp.props.filter(p => p.interact).map(p => p.interact).sort()).toEqual(['crater', 'expedition-gate', 'merchant-armor', 'merchant-weapons']);
     expect(manifest.homes.entrance.prop.interact).toBe('home');
   });
 
@@ -333,13 +333,13 @@ describe('camp capacity (Meadow preservation pins)', () => {
     expect(spots.some(s => s.x + s.y > cx + cy)).toBe(true);
   });
 
-  it('animates only the torches, the campfire and the fountain', () => {
+  it('animates only the torches, the campfire, the fountain and the crater', () => {
     const animated = camp.props.filter(p => p.animation);
     expect(animated.length).toBeGreaterThan(0);
     for (const p of animated) {
       const def = manifest.animations[`prop-${camp.propsAtlas}-${p.animation}`];
       expect(def, `${p.id} animation ${p.animation}`).toBeDefined();
-      for (const f of def.frames) expect(/^((torch|campfire)\/|fountain(\/|$))/.test(f), `${p.id} frame ${f}`).toBe(true);
+      for (const f of def.frames) expect(/^((torch|campfire|crater-closed)\/|fountain(\/|$))/.test(f), `${p.id} frame ${f}`).toBe(true);
     }
   });
 });

@@ -16,6 +16,7 @@ import { campOccluders } from '../fixtures/camp-occluders';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { SLEEP_NAME_LIFT, ZZZ_FADE_MS } from '../../src/game/sleep-zzz';
 import { WATER_BG } from '../../src/game/map-layer';
+import { CRATER_FROM_MS } from '../../src/game/crater-gate';
 import { closeMenu, expectOwnerShown, menuDialog, openMenu, revealRail, touchLayout } from './shell-helpers';
 import { supporterFlow } from './supporter-helpers';
 import { watchSyncPoll } from './sync-poll';
@@ -805,7 +806,7 @@ test.describe('living isometric camp', () => {
 
   test('sorts every prop slice and actor by the shared depth rule', async ({ page }) => {
     await openCamp(page);
-    const props = await page.evaluate(() => window.__cloudiatorCamp!.props());
+    let props = await page.evaluate(() => window.__cloudiatorCamp!.props());
     // The scene adds the Home entrance from the manifest using its own atlas.
     const { atlas, prop: entrance }: AssetManifest['homes']['entrance'] = manifest.homes.entrance;
     const homeFrames: typeof propFrames = readJson(`public/assets/${manifest.atlases[atlas].data}`).frames;
@@ -813,7 +814,13 @@ test.describe('living isometric camp', () => {
       ...campMap.props.map(prop => ({ prop, frames: propFrames })),
       { prop: entrance, frames: homeFrames },
     ];
-    expect(props).toHaveLength(expectedProps.length);
+    // 2.0.9: the crater is not drawn before its moment (the fixture's clock is months short of it); once the server's clock
+    // reaches it, it joins the others without a reload, sorted by the same rule.
+    expect(props.map(p => p.id)).not.toContain('crater-closed-0@34,37');
+    expect(props).toHaveLength(expectedProps.length - 1);
+    await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), CRATER_FROM_MS);
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorCamp!.props().length)).toBe(expectedProps.length);
+    props = await page.evaluate(() => window.__cloudiatorCamp!.props());
     const byId = new Map(props.map(p => [p.id, p]));
     for (const { prop: p, frames } of expectedProps) {
       const f = frames[p.frame];

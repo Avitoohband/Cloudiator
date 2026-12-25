@@ -21,6 +21,8 @@ import type { ActionId, AnimationDef, AssetManifest, Direction, MapData, TilePoi
 import { campAtlasKeys } from './assets';
 import type { DyeId } from '@domain/dyes';
 import { dyeWait, nextDyeEndMs } from './dye-looks';
+import { craterShown } from './crater-gate';
+import { serverClockSynced, serverNowMs } from './server-clock';
 import { dyeDetailsNow, keepDyeDetails, loadDyeDetails, type DyeDetails } from './dye-swap';
 import { drawnLayer, dyedTextureCount, releaseTextures } from './dye-textures';
 import { petPose, type PetPose } from './pets';
@@ -501,6 +503,11 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   const propsAtlas = manifest.atlases[map.propsAtlas];
   const joins = joinedSides(map.props, propsAtlas.frames);
   const propGroups: PropGroup[] = [];
+  /**
+   * The prop behind a clock (the crater, src/game/crater-gate.ts): built hidden, and among `propGroups` (and so drawn, clicked
+   * and counted as scenery) only while the server's clock says it shows.
+   */
+  let gated: PropGroup | null = null;
   const faded = new Set<PropGroup>();
   const alphaMasks = new Map<string, { width: number; alpha: Uint8Array }>();
   const lights: { image: Image; seed: number }[] = [];
@@ -727,7 +734,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const props = [...map.props.map(prop => ({ prop, atlas: map.propsAtlas })), entrance];
       for (const { prop: p, atlas } of props) {
         const group = this.makeProp(p, atlas);
-        propGroups.push(group);
+        const interaction = p.interact;
+        // A hidden image is neither drawn nor hit-tested.
+        if (interaction === 'crater') { gated = group; for (const image of group.images) image.setVisible(false); }
+        else propGroups.push(group);
         if (p.cover) {
           const s = worldToScreen(p.x, p.y);
           covers.set(`${p.x},${p.y}`, { id: p.id, image: this.add.image(s.x, s.y, atlas, p.cover).setVisible(false), sleeperDepth: null });
@@ -736,8 +746,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           const anim = manifest.animations[`prop-${map.propsAtlas}-${p.animation}`];
           if (anim) for (const image of group.images) animatedProps.push({ image, anim, index: -1 });
         }
-        const interaction = p.interact;
-        if (interaction === 'merchant-weapons' || interaction === 'merchant-armor' || interaction === 'home') {
+        if (interaction === 'merchant-weapons' || interaction === 'merchant-armor' || interaction === 'home' || interaction === 'crater') {
           const f = manifest.atlases[atlas].frames[p.frame];
           group.images.forEach((image, i) => {
             // Each slice answers only on its own drawn pixels (its crop of the frame, where opaque), so a click on the merchant
@@ -750,11 +759,25 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
             image.on('pointerup', (pointer: PhaserNS.Input.Pointer) => {
               if (dragged(pointer)) return;
               if (interaction === 'home') deps.bridge.emit('open-home', {});
+              else if (interaction === 'crater') deps.bridge.emit('open-crater', {});
               else deps.bridge.emit('open-merchant', { merchant: interaction === 'merchant-weapons' ? 'weapons' : 'armor' });
             });
           });
         }
       }
+    }
+
+    /**
+     * Shows or hides the gated prop by the server's clock (never the device's), checked every frame, so it appears at its moment
+     * without a reload, also after the page slept through it.
+     */
+    updateGate() {
+      if (!gated) return;
+      const shown = craterShown(serverNowMs(), serverClockSynced());
+      if (shown === propGroups.includes(gated)) return;
+      for (const image of gated.images) image.setVisible(shown);
+      if (shown) propGroups.push(gated);
+      else propGroups.splice(propGroups.indexOf(gated), 1);
     }
 
     buildLights() {
@@ -1238,6 +1261,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       }
       lastLight = { color: light.overlayColor, alpha: light.overlayAlpha, torch };
       water?.update(now, reducedMotion);
+      this.updateGate();
       for (const a of animatedProps) {
         const index = reducedMotion ? 0 : frameIndex(a.anim, now);
         if (index !== a.index) { a.index = index; a.image.setFrame(a.anim.frames[index]); }

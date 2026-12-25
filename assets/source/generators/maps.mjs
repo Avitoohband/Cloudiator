@@ -227,6 +227,8 @@ export function todayCampArena(propMeta) {
 
 /** The Meadow camp's house (the camp-homes atlas's `home-entrance`, a 3 × 3 barracks): its tile, as the mockup places it. */
 export const CAMP_HOME = { x: 31, y: 37, w: 3, d: 3 };
+/** The crater's first tile (its footprint is 3 x 3). */
+const CRATER_AT = { x: 34, y: 37 };
 /** The house's window lamp, as the barracks hall's (`hall-barracks`' light). */
 const HOME_LIGHT = { radius: 2, color: 'fire2', at: [1.2, 1.3] };
 
@@ -348,6 +350,9 @@ export function buildCamp(propMeta, { art, greenery = [], groundDecals = [], npc
     b.occupied[y][x] = true;
   }
   b.lights.push({ x: CAMP_HOME.x + HOME_LIGHT.at[0], y: CAMP_HOME.y + HOME_LIGHT.at[1], radius: HOME_LIGHT.radius, color: HOME_LIGHT.color, kind: 'home-entrance' });
+  // The crater, on the grass beside the house (2.0.9): closed ground from the start, shown by the camp from its moment
+  // (src/game/crater-gate.ts). Placed before the path graph and the greenery, so both keep off it.
+  b.place('crater-closed/0', CRATER_AT.x, CRATER_AT.y, { interact: 'crater', passable: false, animation: 'crater-closed' });
 
   // --- training grounds
   const training = [];

@@ -18,9 +18,10 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 
 describe('Meadow gate and timber dock', () => {
   it('keeps the committed walk grid, stations, routes, worn paths and gate', () => {
-    // Captured from the 46 × 46 camp before adding the timber landing.
-    expect([camp.width, camp.height, camp.walkable.join('').match(/1/g)?.length]).toEqual([46, 46, 1250]);
-    expect(hash(camp.walkable)).toBe('0013eec5d1ec19e14f27c5a3d5bed2748ce93a31648a1a68d529804be5d4783a');
+    // Captured from the 46 × 46 camp before adding the timber landing. 2.0.9 closed the 3 × 3 tiles of the crater prop at
+    // (34, 37): 1250 walkable tiles became 1241 (was 0013eec5…); stations, paths and ground are as before.
+    expect([camp.width, camp.height, camp.walkable.join('').match(/1/g)?.length]).toEqual([46, 46, 1241]);
+    expect(hash(camp.walkable)).toBe('b2351fe4cb72f1c9b9c71d218c9b586b4cfa61ddb70130fa6632c7319c6571db');
     const stations = camp.zones.flatMap(z => z.stations);
     expect(stations).toHaveLength(91);
     expect(hash(stations)).toBe('43d45adbe03cfd3500791d8b65c88745421168184fa2d9de7519b094c3835db5');

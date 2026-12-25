@@ -37,6 +37,7 @@ import { terrainTiles } from './generators/outside-kit.mjs';
 import { meadowHomeEntrance, renderMeadowStructures } from './generators/meadow-structures.mjs';
 import { renderMeadowFurnishings } from './generators/meadow-furnishings.mjs';
 import { renderMeadowCampProps } from './generators/meadow-props.mjs';
+import { CRATER_ANIMATION, renderCraterProps } from './generators/meadow-crater.mjs';
 import { meadowGreenery, meadowGroundDecals, renderMeadowNature } from './generators/meadow-nature.mjs';
 import { renderDockProps, renderMeadowGround } from './generators/meadow-ground.mjs';
 import { WATER_INKS, waterFrames, waterScene } from './generators/meadow-water.mjs';
@@ -186,6 +187,7 @@ const MEADOW_ART = [src('generators/meadow-structures.mjs'), src('generators/mea
   src('generators/meadow-furnishings.mjs'), src('generators/meadow-nature.mjs'), src('generators/meadow-ground.mjs'),
   src('generators/meadow-props.mjs')];
 const BOATS = src('generators/meadow-boats.mjs');
+const CRATER_ART = src('generators/meadow-crater.mjs');
 const ARENA_ART = src('generators/meadow-arena.mjs');
 const arenaFaces = renderMeadowArena();
 const campProps = [
@@ -199,6 +201,7 @@ const campProps = [
   ...renderMeadowFurnishings(),
   ...renderMeadowNature(),
   ...renderDockProps(),
+  ...renderCraterProps(),
 ];
 const meta = list => Object.fromEntries(list.map(({ name, canvas, anchorX, anchorY, ...m }) => [name, m]));
 // The camp NPCs' posts (src/game/npcs.ts NPC_ROUTINES, every `{ x, y, at }` step): no tree or bush stands on one or hides it.
@@ -221,9 +224,9 @@ campProps.push(...renderMeadowGround(camp.props.map(p => p.frame).filter(f => /^
 // The secret fox's tail (2.0.7), appended last so no earlier frame changes.
 campProps.push(...renderFoxTail());
 addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('generators/props.mjs'), { padding: 2, maxWidth: 2048 },
-  [...MEADOW_ART, BOATS, ARENA_ART, src('generators/fox-tail.mjs'), ...FOX_TAIL_FILES]);
+  [...MEADOW_ART, BOATS, ARENA_ART, CRATER_ART, src('generators/fox-tail.mjs'), ...FOX_TAIL_FILES]);
 emitJson('camp/map.json', camp, src('generators/maps.mjs'),
-  [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), src('tools/depth.mjs'), ...MEADOW_ART, BOATS, ARENA_ART, NPC_SOURCE]);
+  [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs'), src('tools/depth.mjs'), ...MEADOW_ART, BOATS, ARENA_ART, CRATER_ART, NPC_SOURCE]);
 const WATER = src('generators/meadow-water.mjs');
 const campWater = { atlas: 'camp-water', scene: 'camp/water-scene.json' };
 addAtlas(campWater.atlas, 'camp/water.png', waterFrames(), 'environment', WATER, { maxWidth: 1024, padding: 2 },
@@ -251,7 +254,8 @@ for (const id of expeditionIds) {
   emitJson(`expeditions/${id}-map.json`, expeditionMaps[id], src('generators/maps.mjs'),
     [...inputs, src('generators/props.mjs'), src('generators/creatures.mjs')]);
 }
-for (const [id, def] of Object.entries(PROP_ANIMATIONS)) {
+// The camp's own animations, and the crater's (its timings are with its drawing).
+for (const [id, def] of Object.entries({ ...PROP_ANIMATIONS, 'crater-closed': CRATER_ANIMATION })) {
   for (const key of ['camp-props', ...expeditionIds]) {
     if (id !== 'campfire' && key !== 'camp-props') continue;
     animations[`prop-${key}-${id}`] = { atlas: key, frames: def.frames, durationsMs: def.durationsMs, loop: true };

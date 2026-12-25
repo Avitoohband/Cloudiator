@@ -181,6 +181,12 @@
       "title": "A pet left in camp stays in sight"
     },
     {
+      "id": "showoff-pet-bigger",
+      "body": "On the Showoff card, your pet will be drawn bigger, so it stands out beside your gladiator.",
+      "patch": "2.0.9",
+      "title": "A bigger pet on the Showoff card"
+    },
+    {
       "id": "balance-pass",
       "title": "A balance pass",
       "body": "Heavier gear will need more Endurance to carry. Precision will be worth raising, and the spear and the other two-handed weapons will get a real edge over a sword and shield. We test every change in simulated fights first.",

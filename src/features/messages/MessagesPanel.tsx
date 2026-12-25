@@ -58,6 +58,7 @@ import { FilterChips } from './FilterChips';
 import { InvitationItem } from './InvitationItem';
 import {
   allMessagesSummary, combineNotificationEntries, FILTER_EMPTY, filterSummary, inviteLabel, invitationRows, messageFilterCounts, messageGroup, messageListRows,
+  invitationsMark, isFriendInvitation, newInvitationCount, noticeTimes,
   NOTIFICATION_FILTERS, notificationFilterCounts, notificationGroup, shownMessageFilters, type InvitationRow, type MessageFilter, type NotificationFilter, type RestedRow,
 } from './filters';
 import type { FriendRow } from '@contracts/friends';
@@ -131,7 +132,7 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
   rests.flatMap(rest => (rest.settledAtMs === null ? [] : [{ ...rest, settledAtMs: rest.settledAtMs, rested: true as const }]));
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
-export function MessagesPanel({ id, inbox, invitations: invitations_, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
+export function MessagesPanel({ id, inbox, invitations: invitations_, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, seeInvitations, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
   titles, feedback, rules = RULES_V2, demotions, social, friendNotices, dungeonInvites, homeInvites, homeNotices, soundOwnerId, crossovers,
   initialEventMessageId }: MessagingActions & {
   id: string;
@@ -158,12 +159,13 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
   const [menuPrefs] = useMenuPrefs();
   const ids = useId();
   const invites = dungeonInvites?.items;
-  const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0) + (homeNotices?.unreadCount ?? 0)
-    + (invites?.filter(row => row.createdAtMs > inbox.notificationsSeenMs).length ?? 0);
+  const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0) + (homeNotices?.unreadCount ?? 0);
+  // 2.0.9: invitations are new in Messages only, against their own mark.
+  const newInvitations = (friendNotices?.invitationCount ?? 0) + newInvitationCount(invitationRows([], invites ?? []), inbox.invitationsSeenMs);
   // Open on what is new: Notifications when only results are, else Messages.
   // (Opened on Patch history, it stays on Messages beneath it: the results are marked seen only once their tab is shown.)
   const [tab, setTab] = useState<Tab>(() => (initialTab === 'feedback' ? 'messages'
-    : initialTab ?? (!history && inbox.unread === 0 && newNotifications > 0 ? 'notifications' : 'messages')));
+    : initialTab ?? (!history && inbox.unread + newInvitations === 0 && newNotifications > 0 ? 'notifications' : 'messages')));
   // Patch 1.9: My feedback, a view under "Back to messages" (only with the feedback actions), and the Send feedback dialog over the panel.
   const [mine, setMine] = useState(initialTab === 'feedback' && !!feedback && !history);
   const [writing, setWriting] = useState(false);
@@ -189,6 +191,8 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
   // The time the account had seen results up to when the panel opened: the rows after it are marked new for as long as the panel is open.
   // Mark all as read on the Notifications tab raises it, which clears the gold dots.
   const [seenAtOpen, setSeenAtOpen] = useState(inbox.notificationsSeenMs);
+  // The same for the invitations listed in Messages (2.0.9), against their own mark.
+  const [invitesSeenAtOpen, setInvitesSeenAtOpen] = useState(inbox.invitationsSeenMs);
 
   const messages = useLoadedList<ShownMessage>(load, true);
   const receipts = useLoadedList<ReceiptRow>(loadReceipts ?? loadNoReceipts, !!loadReceipts, receiptsKey);
@@ -237,8 +241,8 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
   const shownMessages = useMemo(() => (messageFilter === 'all' ? listed : listed.filter(row => messageGroup(row) === messageFilter)), [listed, messageFilter]);
   const shownEntries = useMemo(() => (noteFilter === 'all' ? entries : entries.filter(entry => notificationGroup(entry) === noteFilter)), [entries, noteFilter]);
   // An answered invitation is no longer new: the chip and the summary count only the ones still open.
-  const messageCounts = useMemo(() => messageFilterCounts(listed.filter(row => row.kind !== 'invitation' || !answers.has(row.id)), inbox, seenAtOpen),
-    [listed, answers, inbox, seenAtOpen]);
+  const messageCounts = useMemo(() => messageFilterCounts(listed.filter(row => row.kind !== 'invitation' || !answers.has(row.id)), inbox, invitesSeenAtOpen),
+    [listed, answers, inbox, invitesSeenAtOpen]);
   const noteCounts = useMemo(() => notificationFilterCounts(entries, seenAtOpen), [entries, seenAtOpen]);
   const messagesPaged = usePagedList(shownMessages, { list: 'messages', resetKey: `${tab}:${messageFilter}` });
   const friendCursor = friendNotices?.cursor;
@@ -345,12 +349,39 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
     say(`Marked as read. ${Math.max(0, unreadIds.length - 1)} unread.`);
     focusMark(next);
   };
+  // The invitations are marked seen up to the newest one listed, once for each newest time; a failed mark is sent again later.
+  const inviteMark = invitationsMark(invitations);
+  const invitesUpTo = useRef(0);
+  const markInvitations = async (upToMs: number) => {
+    if (upToMs <= inbox.invitationsSeenMs || upToMs <= invitesUpTo.current) return;
+    const before = invitesUpTo.current;
+    invitesUpTo.current = upToMs;
+    try { await seeInvitations(upToMs); } catch (error) {
+      if (invitesUpTo.current === upToMs) invitesUpTo.current = before;
+      throw error;
+    }
+  };
+  const freshInvitations = invitations.filter(row => !answers.has(row.id) && row.publishedAtMs > invitesSeenAtOpen).length;
   const markAll = async (retry: boolean) => {
     if (bulk) return;
     const ids = unreadIds.filter(id => !retry || failedIds.has(id));
-    if (ids.length === 0) return;
+    const invites = freshInvitations > 0 ? inviteMark : null;
+    if (ids.length === 0 && invites === null) return;
     if (!retry) { bulkTotal.current = ids.length; setFailedIds(new Set()); }
     setBanner(null);
+    if (invites !== null) {
+      try {
+        await markInvitations(invites);
+        setInvitesSeenAtOpen(previous => Math.max(previous, invites));
+      } catch {
+        // With messages to mark, theirs is the result said; the invitations keep their dots for the next press.
+        if (ids.length === 0) {
+          setBanner({ kind: 'err', text: 'Could not mark. Try again.', retry: true });
+          say('Could not mark. Try again.');
+          return;
+        }
+      }
+    }
     let bad = 0;
     for (let n = 0; n < ids.length; n++) {
       setBulk({ done: n, total: ids.length });
@@ -359,7 +390,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
     }
     setBulk(null);
     const total = bulkTotal.current;
-    const text = bad > 0 ? `Marked ${total - bad} of ${total}. ${bad} could not be marked.` : retry ? 'All marked as read.' : `All ${total} marked as read.`;
+    const text = bad > 0 ? `Marked ${total - bad} of ${total}. ${bad} could not be marked.` : retry || total === 0 ? 'All marked as read.' : `All ${total} marked as read.`;
     setBanner({ kind: bad > 0 ? 'err' : 'ok', text, retry: bad > 0 });
     say(text);
     window.setTimeout(() => {
@@ -447,14 +478,19 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
   // read, so a mark that stopped at the newest shown row could leave the badge on for good. Patch 1.7: or up to the newest title notice
   // listed, when it is newer (a notice left out is older than every listed result, so the mark covers it). It waits for the results' read.
   const seenUpTo = useRef(0);
+  // 2.0.9: showing the Messages list with invitations in it (All or Invitations) marks them seen; the dots stay while the panel is open.
+  const invitationsShown = tab === 'messages' && !detail && !mine && !patches && eventMessageId === null && messages.items !== null
+    && (messageFilter === 'all' || messageFilter === 'invitations');
+  useEffect(() => {
+    if (invitationsShown && inviteMark !== null) markInvitations(inviteMark).catch(() => undefined);
+  }, [invitationsShown, inviteMark]);
   // Patch 1.9 Task 29 fix round 1: the mark also reaches the newest rested-instead row listed, so its dot does not come back on the next open
   // (the server takes any time up to its now and never moves the mark back; the badge never counted the rests).
   const listedRests = noteRows ? noteRows.filter(isRested) : NO_RESTED_ROWS;
   const newestRest = listedRests.length ? Math.max(...listedRests.map(rest => rest.settledAtMs)) : null;
   const newestRow = Math.max(notes.value?.newestSettledMs ?? -Infinity, newestRest ?? -Infinity,
-    ...(socialItems ?? []).map(row => row.createdAtMs), ...(invites ?? []).map(row => row.createdAtMs),
-    ...(homeItems ?? []).map(row => row.sentAtMs));
-  const mark = notes.value || socialItems || invites || homeItems ? notificationsMark(Number.isFinite(newestRow) ? newestRow : null, listedNotices) : null;
+    ...noticeTimes(socialItems ?? [], homeItems ?? []));
+  const mark = notes.value || socialItems || homeItems ? notificationsMark(Number.isFinite(newestRow) ? newestRow : null, listedNotices) : null;
   useEffect(() => {
     if (tab !== 'notifications' || mark === null || mark <= inbox.notificationsSeenMs || mark <= seenUpTo.current) return;
     const before = seenUpTo.current;
@@ -546,7 +582,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
     window.setTimeout(() => root.current?.querySelector<HTMLElement>('[data-filter="all"]')?.focus(), 0);
   };
   const tabs: readonly { id: Tab; label: string; count: number }[] = [
-    { id: 'messages', label: 'Messages', count: inbox.unread },
+    { id: 'messages', label: 'Messages', count: inbox.unread + newInvitations },
     { id: 'notifications', label: 'Notifications', count: newNotifications },
   ];
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -560,12 +596,9 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
 
   const tabId = (t: Tab) => `${ids}-tab-${t}`;
   const messageCount = merged.length;
-  const freshInvitations = invitations.filter(row => !answers.has(row.id) && row.publishedAtMs > seenAtOpen).length;
-  const freshSocial = (socialItems ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
-  const freshInvites = (invites ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
   const freshNotes = freshNotifications(noteItems ?? [], listedNotices, seenAtOpen)
-    + listedRests.filter(rest => rest.settledAtMs > seenAtOpen).length + freshSocial + freshInvites
-    + (homeItems ?? []).filter(row => row.sentAtMs > seenAtOpen).length;
+    + listedRests.filter(rest => rest.settledAtMs > seenAtOpen).length
+    + noticeTimes(socialItems ?? [], homeItems ?? []).filter(atMs => atMs > seenAtOpen).length;
   const privateNoticesPending = [friendNotices, homeNotices].some(feed => feed && !feed.failed && !feed.ready);
   // "Choose a title": the panel closes (the focus back on the Messages button) and the picker opens on My gladiator, with the focus in it.
   const chooseTitle = () => { onClose(); titles?.choose(); };
@@ -634,12 +667,12 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
                 {messages.failed && <Failed what="Messages" retry={messages.reload} />}
                 {receipts.failed && <Failed what="Receipts" retry={receipts.reload} />}
                 {listed.length === 0 ? <p className={styles.state}>No messages yet.</p> : <>
-                  <FilterChips label="Filter messages" filters={shownMessageFilters(false)} value={messageFilter} counts={messageCounts} onChange={setMessageFilter} />
+                  <FilterChips label="Filter messages" filters={shownMessageFilters()} value={messageFilter} counts={messageCounts} onChange={setMessageFilter} />
                   <div className={styles.summary}>
                     <span className={styles.summaryText}>{messageFilter === 'all' ? allMessagesSummary(messageCount, invitations.length, inbox.unread + freshInvitations)
                       : filterSummary(messageFilter as Exclude<MessageFilter, 'all'>, 'messages', shownMessages.length, messageCounts[messageFilter])}</span>
                     {/* Disabled for the whole run, focusably (aria-disabled), and natively only once it is over (Task 21). */}
-                    <button type="button" className={styles.markAll} data-mark-all title="All messages, across filters" disabled={!bulk && unreadIds.length === 0} aria-disabled={bulk ? true : undefined} aria-busy={bulk ? true : undefined}
+                    <button type="button" className={styles.markAll} data-mark-all title="All messages, across filters" disabled={!bulk && unreadIds.length === 0 && freshInvitations === 0} aria-disabled={bulk ? true : undefined} aria-busy={bulk ? true : undefined}
                       onClick={() => markAll(false)}>
                       {bulk ? <><span className={styles.spin} aria-hidden="true" />Marking {bulk.done + 1} of {bulk.total}…</> : <><TickAll />Mark all as read{unreadIds.length > 0 ? ` (${unreadIds.length})` : ''}</>}
                     </button>
@@ -656,7 +689,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
                     {messagesPaged.rows.map(message => {
                       if (message.kind === 'invitation') {
                         const answered = answers.get(message.id);
-                        return <InvitationItem key={message.id} row={message} fresh={message.publishedAtMs > seenAtOpen} answer={answered?.text} failure={failures.get(message.id)}
+                        return <InvitationItem key={message.id} row={message} fresh={message.publishedAtMs > invitesSeenAtOpen} answer={answered?.text} failure={failures.get(message.id)}
                           busy={saving.has(message.id)} onAnswer={answerInvite} onRetry={retryInvite} onOpenParty={invite => dungeonInvites?.open(invite)} />;
                       }
                       const server = message.kind === 'receipt' ? null : message;
@@ -743,11 +776,9 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
                       }
                       if (entry.kind === 'dungeon-invite') {
                         const { row } = entry;
-                        const fresh = row.createdAtMs > seenAtOpen;
-                        return <li key={`dungeon-invite:${row.id}`} className={styles.card} data-page-row="" tabIndex={-1} data-notification data-unread={fresh ? '' : undefined}>
+                        return <li key={`dungeon-invite:${row.id}`} className={styles.card} data-page-row="" tabIndex={-1} data-notification>
                           <span className={styles.rowTop}>
-                            <strong className={fresh ? styles.titleNew : styles.title} data-notification-title>
-                              {fresh && <span className={styles.dot} data-unread-dot aria-hidden="true" />}
+                            <strong className={styles.title} data-notification-title>
                               {partyInviteText(row.inviterName, row.dungeonId)}
                             </strong>
                             <span className={styles.date}>{messageDate(row.createdAtMs)}</span>
@@ -757,7 +788,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
                       }
                       if (entry.kind === 'social') {
                         const { row, copy } = entry;
-                        const fresh = row.createdAtMs > seenAtOpen;
+                        const fresh = !isFriendInvitation(row) && row.createdAtMs > seenAtOpen;
                         return <li key={`social:${row.id}`} className={styles.card} data-page-row="" tabIndex={-1} data-notification
                           data-social-notification={row.id} data-notification-token={`social:${row.id}`} data-unread={fresh ? '' : undefined}>
                           <span className={styles.rowTop}>

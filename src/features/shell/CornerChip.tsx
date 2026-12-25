@@ -192,7 +192,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const inbox = owner?.inbox;
   const showMessages = !!(messaging && inbox);
   const socialKey = editorAccount && owner && messaging?.social ? `${editorAccount}:${owner.gladiatorId}` : null;
-  const friendNotices = useFriendNotices(socialKey, messaging?.social?.load, inbox?.notificationsSeenMs ?? 0);
+  const friendNotices = useFriendNotices(socialKey, messaging?.social?.load,
+    { notificationsSeenMs: inbox?.notificationsSeenMs ?? 0, invitationsSeenMs: inbox?.invitationsSeenMs ?? 0 });
   const friendAlert = useFriendRequestAlert(socialKey, friendNotices);
   const social = messaging?.social;
   const homeKey = editorAccount && owner && inbox && messaging?.homeInvites ? `${editorAccount}:${owner.gladiatorId}` : null;

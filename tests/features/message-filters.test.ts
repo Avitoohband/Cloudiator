@@ -5,7 +5,7 @@ import type { HomeNotice } from '@contracts/homes';
 import type { GameMessage, GameNotification, Inbox } from '@contracts/reads';
 import {
   allMessagesSummary, combineNotificationEntries, entryAtMs, filterSummary, inviteLabel, invitationRows, messageFilterCounts, messageGroup, messageListRows,
-  notificationFilterCounts, notificationGroup, shownMessageFilters, type PanelEntry, type RestedRow,
+  FILTER_EMPTY, FILTER_LABEL, newInvitationCount, notificationFilterCounts, notificationGroup, shownMessageFilters, type PanelEntry, type RestedRow,
 } from '../../src/features/messages/filters';
 import type { ReceiptRow } from '../../src/features/messages/receipts';
 import type { TitleNotice } from '../../src/features/titles/title-notices';
@@ -34,9 +34,30 @@ const rested: RestedRow = { activityId: 'r', settledAtMs: 15, planned: 'training
 const friends = [friend('galen', 'Galen', 'incoming-request', 30), friend('cassia-ready', 'Cassia', 'replay-ready', 40), friend('cassia', 'Cassia', 'incoming-spar', 20)];
 const parties = [invite('varro', 'Varro', 'troll-hall', 50), invite('severus', 'Severus', 'ironwake-redoubt', 10), invite('livia', 'Livia', 'cinder-aerie', 25)];
 
-it('player_messages_is_hidden_without_a_source', () => {
-  expect(shownMessageFilters(false)).toEqual(['all', 'admin', 'patch-notes', 'receipts', 'invitations']);
-  expect(shownMessageFilters(true)).toHaveLength(6);
+it('the message filters are All, Admin, Patch notes, Receipts and Invitations', () => {
+  expect(shownMessageFilters()).toEqual(['all', 'admin', 'patch-notes', 'receipts', 'invitations']);
+  expect(shownMessageFilters().map(filter => FILTER_LABEL[filter])).toEqual(['All', 'Admin', 'Patch notes', 'Receipts', 'Invitations']);
+});
+
+it('no player-messages count exists', () => {
+  expect(Object.keys(messageFilterCounts([], inbox(), 0))).toEqual(['all', 'admin', 'patch-notes', 'receipts', 'invitations']);
+  expect(Object.keys(FILTER_EMPTY)).not.toContain('player-messages');
+});
+
+it('Social counts no invitation', () => {
+  const entries = combineNotificationEntries([], friends, parties, [home]);
+  // The replay that is ready and the home invite stay; the friend request, the spar invite and the party and raid invites do not count.
+  expect(notificationFilterCounts(entries, 0)).toEqual({ all: 2, training: 0, adventures: 0, arena: 0, titles: 0, social: 2 });
+  expect(entries.filter(entry => notificationGroup(entry) === 'social')).toHaveLength(entries.length);
+});
+
+it('invitations count against the invitations mark', () => {
+  const rows = invitationRows(friends, parties);
+  const marks = inbox({ notificationsSeenMs: 9_999, invitationsSeenMs: 25 });
+  expect(messageFilterCounts(rows, marks, marks.invitationsSeenMs).invitations).toBe(2);
+  expect(newInvitationCount(rows, marks.invitationsSeenMs)).toBe(2);
+  expect(newInvitationCount(rows, 0)).toBe(5);
+  expect(newInvitationCount(rows, 50)).toBe(0);
 });
 
 it('team_replies_group_under_admin', () => {
@@ -89,9 +110,9 @@ it('counts_are_new_rows_over_loaded_rows', () => {
   const rows = messageListRows([message(1, 2_000, { kind: 'admin' }), message(2, 2_100, { kind: 'admin' }), message(3, 2_200, { id: 3 }), receipt], [])
    
     .concat(invitationRows([friend('x', 'X', 'incoming-request', 100)], [invite('y', 'Y', 'troll-hall', 5_000)]));
-  expect(messageFilterCounts(rows, inbox({ readIds: [3] }), 1_000)).toEqual({ all: 3, admin: 2, 'patch-notes': 0, receipts: 0, invitations: 1, 'player-messages': 0 });
+  expect(messageFilterCounts(rows, inbox({ readIds: [3] }), 1_000)).toEqual({ all: 3, admin: 2, 'patch-notes': 0, receipts: 0, invitations: 1 });
   const entries = combineNotificationEntries([{ kind: 'result', result: result(1, 100) }, { kind: 'result', result: result(2, 10, 'arena') }, { kind: 'notice', notice }], [friends[0]], [], [home]);
-  expect(notificationFilterCounts(entries, 25)).toEqual({ all: 4, training: 1, adventures: 0, arena: 0, titles: 1, social: 2 });
+  expect(notificationFilterCounts(entries, 25)).toEqual({ all: 3, training: 1, adventures: 0, arena: 0, titles: 1, social: 1 });
   expect(notificationFilterCounts(entries, 0).arena).toBe(1);
 });
 

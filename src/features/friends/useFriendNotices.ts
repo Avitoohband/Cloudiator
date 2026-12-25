@@ -2,15 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FriendRow, FriendsPage } from '@contracts/friends';
+import type { Inbox } from '@contracts/reads';
+import { invitationRows, newInvitationCount } from '../messages/filters';
 
 type Load = (cursor?: string) => Promise<FriendsPage>;
 type Kept = { owner: string; first: FriendsPage; tail: FriendsPage | null };
 const nextOf = (kept: Kept) => kept.tail ? kept.tail.nextCursor : kept.first.nextCursor;
 const EMPTY: FriendRow[] = [];
+/** The two seen marks of the owner's inbox: friend requests and spar invites count against one, every other notice against the other. */
+export type FriendNoticeMarks = Pick<Inbox, 'notificationsSeenMs' | 'invitationsSeenMs'>;
 
 export type FriendNoticeFeed = {
   rows: FriendRow[];
+  /** New friend notices for Notifications (invitations left out). */
   unreadCount: number;
+  /** New friend requests and spar invites, for Messages. */
+  invitationCount: number;
   ready: boolean;
   failed: boolean;
   cursor: string | null;
@@ -18,13 +25,21 @@ export type FriendNoticeFeed = {
   more(): Promise<void>;
 };
 
-export function friendNoticeUnreadCount(first: FriendsPage | undefined, seenThroughMs: number): number {
+/**
+ * The friend notices split in two (`first.rows`: the rows loaded). The server counts every new row against the notifications mark, so
+ * the invitations among the loaded ones newer than that mark are taken off its total; invitations count against their own mark.
+ */
+export function friendNoticeUnreadCount(first: FriendsPage | undefined, marks: FriendNoticeMarks): { invitations: number; others: number } {
+  const invitations = invitationRows(first?.rows ?? [], []);
   const unread = first?.notificationUnread;
   // An owner read confirming a mark can arrive before the next social read.
-  return unread && unread.newestAtMs !== null && unread.newestAtMs > seenThroughMs ? unread.count : 0;
+  const total = unread && unread.newestAtMs !== null && unread.newestAtMs > marks.notificationsSeenMs ? unread.count : 0;
+  return { invitations: newInvitationCount(invitations, marks.invitationsSeenMs),
+    others: Math.max(0, total - newInvitationCount(invitations, marks.notificationsSeenMs)) };
 }
 
-export function useFriendNotices(owner: string | null, load: Load | undefined, seenThroughMs: number): FriendNoticeFeed {
+export function useFriendNotices(owner: string | null, load: Load | undefined, marks: FriendNoticeMarks): FriendNoticeFeed {
+  const seenThroughMs = marks.notificationsSeenMs;
   const [state, setState] = useState<Kept | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef<{ ticket: symbol; owner: string } | null>(null);
@@ -76,7 +91,8 @@ export function useFriendNotices(owner: string | null, load: Load | undefined, s
     });
   }, [owner, cursor, load]);
 
-  return { rows: kept ? kept.tail ? [...kept.first.rows, ...kept.tail.rows] : kept.first.rows : EMPTY,
-    unreadCount: friendNoticeUnreadCount(kept?.first, seenThroughMs),
+  const rows = kept ? kept.tail ? [...kept.first.rows, ...kept.tail.rows] : kept.first.rows : EMPTY;
+  const fresh = friendNoticeUnreadCount(kept ? { ...kept.first, rows } : undefined, marks);
+  return { rows, unreadCount: fresh.others, invitationCount: fresh.invitations,
     ready: !!kept, failed: error !== null && error === owner, cursor, refresh, more };
 }

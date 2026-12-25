@@ -341,6 +341,13 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       return readerOf(request) === null ? json(route, { ok: false, code: 'unauthenticated' }, 401) : json(route, { ok: true });
     }
     if (url.pathname === '/functions/v1/game-command') {
+      // 2.0.9: showing Messages with an invitation listed moves the invitations mark, on its own.
+      if (commandKind(request) === 'see-invitations') {
+        if (readerOf(request) === null) return json(route, { ok: false, code: 'unauthenticated' }, 401);
+        const { upToMs } = request.postDataJSON() as { upToMs: number };
+        if (owner?.inbox) owner = { ...owner, inbox: { ...owner.inbox, invitationsSeenMs: Math.max(owner.inbox.invitationsSeenMs, upToMs) } };
+        return json(route, { ok: true, value: { seenMs: upToMs } });
+      }
       if (commandKind(request) === 'read-supporter-shop') {
         const reader = readerOf(request);
         requests.push({ table: 'supporter_shop_v2', reader, query: url.searchParams, at: Date.now() });

@@ -890,6 +890,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       if (!result.ok) throw new Error(result.code);
       await refreshOwner();
     },
+    seeInvitations: async upToMs => {
+      const result = await reads.command({ kind: 'see-invitations', operationId: crypto.randomUUID(), upToMs });
+      if (!result.ok) throw new Error(result.code);
+      await refreshOwner();
+    },
   } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey,
     fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey, partyRead, openParty, closeCard, homeGateway, homeKey]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).

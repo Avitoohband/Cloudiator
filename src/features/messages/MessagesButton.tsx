@@ -1,7 +1,7 @@
 'use client';
 
 // The messages button (spec "Game messages and a free look change", Layout): a 44 px round dark button left of the signed-in HUD pill,
-// with a red badge on its top right holding the number of unread messages and new results together ("9+" above 9, none at 0). Its name
+// with a red badge on its top right holding the number of unread messages, new results, notices and invitations together ("9+" above 9, none at 0). Its name
 // says the real count ("Messages, 2 new"), it reports `aria-expanded`, and a polite status line announces a count that rises (a message
 // arrived, a result was credited) but not one that falls (the player read something). It opens the panel just after it in the document,
 // so the keyboard's next Tab enters it. Whether it is open, and the Escape and outside-press rules, belong to the corner chip, which
@@ -9,13 +9,14 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import type { Inbox } from '@contracts/reads';
 import { badgeText, buttonName, newCount, type MessagingActions } from './messages';
+import { invitationRows, newInvitationCount } from './filters';
 import { MessagesPanel } from './MessagesPanel';
 import type { NoticeTitles } from './TitleNotices';
 import type { FriendNoticeFeed } from '../friends/useFriendNotices';
 import type { HomeNoticeFeed } from '../homes/useHomeNotices';
 import styles from './messages.module.css';
 
-export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, open, panelId, onToggle, onClose, buttonRef, history, initialTab, initialRow, watch,
+export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, seeInvitations, changeLook, open, panelId, onToggle, onClose, buttonRef, history, initialTab, initialRow, watch,
   latestPatch = null, titles, feedback, rules, demotions, social, friendNotices, invitations, dungeonInvites, homeInvites, homeNotices, soundOwnerId, crossovers,
   initialEventMessageId }: MessagingActions & {
   inbox: Inbox;
@@ -42,8 +43,9 @@ export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNot
   onClose(): void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
-  const count = newCount(inbox) + (friendNotices?.unreadCount ?? 0) + (homeNotices?.unreadCount ?? 0)
-    + (dungeonInvites?.items.filter(row => row.createdAtMs > inbox.notificationsSeenMs).length ?? 0);
+  // Each new thing once: unread messages and results, the friend and home notices, and every invitation against the invitations mark.
+  const count = newCount(inbox) + (friendNotices?.unreadCount ?? 0) + (homeNotices?.unreadCount ?? 0) + (friendNotices?.invitationCount ?? 0)
+    + newInvitationCount(invitationRows([], dungeonInvites?.items ?? []), inbox.invitationsSeenMs);
   const shown = badgeText(count);
   // A count that rises is announced as the button's own name; the first count (the page loading) and any fall are not.
   const before = useRef(count);
@@ -62,7 +64,7 @@ export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNot
     </button>
     <span role="status" className={styles.sr} data-testid="messages-live">{announcement}</span>
     {open && <MessagesPanel id={panelId} inbox={inbox} load={load} loadReceipts={loadReceipts} receiptsKey={receiptsKey} loadNotifications={loadNotifications} loadPatches={loadPatches} read={read}
-      seeNotifications={seeNotifications} initialTab={initialTab} initialRow={initialRow} watch={watch} changeLook={changeLook} onClose={onClose} history={history} latestPatch={latestPatch}
+      seeNotifications={seeNotifications} seeInvitations={seeInvitations} initialTab={initialTab} initialRow={initialRow} watch={watch} changeLook={changeLook} onClose={onClose} history={history} latestPatch={latestPatch}
       titles={titles} feedback={feedback} rules={rules} demotions={demotions} social={social} friendNotices={friendNotices}
       invitations={invitations} dungeonInvites={dungeonInvites} homeInvites={homeInvites} homeNotices={homeNotices} soundOwnerId={soundOwnerId}
       crossovers={crossovers} initialEventMessageId={initialEventMessageId} />}

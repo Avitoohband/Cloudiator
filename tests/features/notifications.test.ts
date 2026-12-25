@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
 import type { ActivitySummary, CreditedRewards } from '@contracts/events';
 import type { GameNotification } from '@contracts/reads';
+import type { FriendRow } from '@contracts/friends';
+import type { DungeonPartyInvite } from '@contracts/parties';
+import type { HomeNotice } from '@contracts/homes';
 import { levelUpLine, notificationLines, watchLabel } from '../../src/features/messages/notifications';
+import { combineNotificationEntries, noticeTimes, notificationFilterCounts } from '../../src/features/messages/filters';
+import { friendNoticeUnreadCount } from '../../src/features/friends/useFriendNotices';
 
 // Notifications (2026-10-28, spec "Added 2026-10-28: notifications"): what a settled activity of the player's own earned, as plain
 // text lines. The text says gold (the player-facing word for the `money` fields), never money, and a "Level up!" line only when the
@@ -135,4 +140,28 @@ it('names notification Watch links by kind and result', () => {
  expect(watchLabel(note('tournament', { result: 'defeat' }))?.name).toBe('Watch: Tournament defeat');
  expect(watchLabel(note('expedition', { result: 'victory' }, { destination: 'Ruined Outpost' }))).toEqual({ wide: '▶ Watch the trip', narrow: '▶ The trip', name: 'Watch the trip: Expedition victory: Ruined Outpost' });
  expect(watchLabel(note('training'))).toBeNull();
+});
+
+// 2.0.9: invitations count in Messages only, against their own mark.
+const social = (id: string, status: FriendRow['status'], createdAtMs: number): FriendRow =>
+  ({ id, player: { gladiatorId: `g-${id}` as FriendRow['player']['gladiatorId'], name: id }, createdAtMs, status });
+const party = { id: 'p', partyId: 'party', slotIndex: 0, version: 1, inviterName: 'Varro', createdAtMs: 90, dungeonId: 'troll-hall' } as DungeonPartyInvite;
+const house: HomeNotice = { id: 'h', hostName: 'Aster', sentAtMs: 70, expiresAtMs: 999 };
+
+it('the Notifications badge leaves invitations out', () => {
+  const rows = [social('request', 'incoming-request', 100), social('spar', 'incoming-spar', 80), social('replay', 'replay-ready', 40)];
+  const page = { rows, nextCursor: null, notificationUnread: { count: 3, newestAtMs: 100 } };
+  expect(friendNoticeUnreadCount(page, { notificationsSeenMs: 0, invitationsSeenMs: 0 }).others).toBe(1);
+  expect(notificationFilterCounts(combineNotificationEntries([], rows, [party], [house]), 0).all).toBe(2);
+});
+
+it('opening Notifications does not clear invitations in Messages', () => {
+  const rows = [social('request', 'incoming-request', 100), social('spar', 'incoming-spar', 80), social('replay', 'replay-ready', 40)];
+  // The notifications mark is taken from the notices only, never up to an invitation.
+  const mark = Math.max(...noticeTimes(rows, [house]));
+  expect(mark).toBe(70);
+  expect(noticeTimes(rows.slice(0, 2), [])).toEqual([]);
+  // The server counts the two invitations, which are newer than that mark.
+  const page = { rows, nextCursor: null, notificationUnread: { count: 2, newestAtMs: 100 } };
+  expect(friendNoticeUnreadCount(page, { notificationsSeenMs: mark, invitationsSeenMs: 0 })).toEqual({ invitations: 2, others: 0 });
 });

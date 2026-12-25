@@ -50,10 +50,11 @@ it('names the button with the count it shows, never "9+"', () => {
 
 it('uses the server unread total even when the first social page is capped', () => {
   const page = { rows: [], nextCursor: '499:next', notificationUnread: { count: 21, newestAtMs: 500 } };
-  expect(friendNoticeUnreadCount(page, 499)).toBe(21);
+  const at = (notificationsSeenMs: number) => ({ notificationsSeenMs, invitationsSeenMs: 0 });
+  expect(friendNoticeUnreadCount(page, at(499))).toEqual({ invitations: 0, others: 21 });
   // An owner refresh can confirm the mark before the next first-page response arrives.
-  expect(friendNoticeUnreadCount(page, 500)).toBe(0);
-  expect(friendNoticeUnreadCount({ rows: [], nextCursor: null }, 499)).toBe(0);
+  expect(friendNoticeUnreadCount(page, at(500))).toEqual({ invitations: 0, others: 0 });
+  expect(friendNoticeUnreadCount({ rows: [], nextCursor: null }, at(499))).toEqual({ invitations: 0, others: 0 });
 });
 
 it('counts a message unread only when it came after the gladiator and has not been read: the server\'s rule', () => {

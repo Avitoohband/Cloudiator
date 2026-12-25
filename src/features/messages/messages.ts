@@ -66,6 +66,8 @@ export type MessagingActions = {
   loadNotifications(): Promise<NotificationsRead>;
   read(messageId: number): Promise<void>;
   seeNotifications(upToMs: number): Promise<void>;
+  /** Marks the invitations listed in Messages as seen, up to the newest one (2.0.9); rejects as `seeNotifications` does. */
+  seeInvitations(upToMs: number): Promise<void>;
   /**
    * Patch 1.9: Feedback (the footer's Send feedback and My feedback), for a signed-in account of the live game only; absent (a visitor, the
    * fixture preview) shows no feedback entry.

@@ -43,6 +43,11 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
   let replayFail = false;
   let saveFail = false;
   let seenMs = ownerFixture.inbox?.notificationsSeenMs ?? 0;
+  let invitesSeenMs = ownerFixture.inbox?.invitationsSeenMs ?? 0;
+  /** The owner read carries the two marks as they now stand. */
+  const marked = () => live.setOwner({ ...ownerFixture, inbox: { ...ownerFixture.inbox!, notificationsSeenMs: seenMs, invitationsSeenMs: invitesSeenMs } });
+  /** The `upToMs` of each see-invitations command. */
+  const invitationMarks: number[] = [];
   /** Patch 2.0.2: incoming requests that arrive after the page has loaded, newest first. */
   const arrived: ReturnType<typeof row>[] = [];
   const unread = (rows: { createdAtMs: number }[]) => {
@@ -93,8 +98,14 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
     }
     if (input.kind === 'see-notifications') {
       seenMs = Math.max(seenMs, Number(input.upToMs));
-      live.setOwner({ ...ownerFixture, inbox: { ...ownerFixture.inbox!, notificationsSeenMs: seenMs } });
+      marked();
       return ok({ seenMs });
+    }
+    if (input.kind === 'see-invitations') {
+      invitationMarks.push(Number(input.upToMs));
+      invitesSeenMs = Math.max(invitesSeenMs, Number(input.upToMs));
+      marked();
+      return ok({ seenMs: invitesSeenMs });
     }
     if (typeof input.kind !== 'string' || !/(friend|spar|block-player)/.test(input.kind)) return route.fallback();
     sends.push(input);
@@ -114,7 +125,7 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
   });
   await page.goto('/game/');
   await expectOwnerShown(page, ownerFixture.name);
-  return { sends, profiles, expireRequest: () => { galen = ''; }, failReplay: () => { replayFail = true; }, failSave: () => { saveFail = true; },
+  return { sends, profiles, invitationMarks, expireRequest: () => { galen = ''; }, failReplay: () => { replayFail = true; }, failSave: () => { saveFail = true; },
     /** A new incoming request, created at `atMs` (after every row the page has read). */
     request: (id: string, player: typeof CASSIA, atMs: number) => { arrived.unshift({ ...row(id, player, 'incoming-request'), createdAtMs: atMs }); },
     inviteToSpar: () => { spar = 'incoming-spar'; } };
@@ -215,14 +226,13 @@ test.describe('Friends and free spar from the live camp', () => {
     ]);
   });
 
-  test('marks an incoming notification read, then accepts the still-open request', async ({ page, context }) => {
+  test('lists an incoming request in Notifications without a mark, then accepts the still-open request', async ({ page, context }) => {
     await social(context, page, 'request');
     await expect(button(page, 'Messages, 1 new')).toBeVisible();
     const panel = await openNotifications(page);
     const shortcut = button(panel, /^See request.*Galen/);
     await expect(shortcut).toBeVisible();
-    await button(panel, 'Mark all as read').click();
-    await expect(shortcut).toBeVisible();
+    await expect(button(panel, 'Mark all as read')).toBeDisabled();
     await shortcut.click();
     const accept = button(pane(page), /^Accept Galen/);
     await expect(accept).toBeFocused();
@@ -582,6 +592,39 @@ test.describe('Invitations in Messages', () => {
       await expect(button(row, /^Decline /)).toBeVisible();
     }
     await expect(filter(panel, 'invitations')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('an invitation counts in Messages, not Notifications, and showing Messages clears it on the next read', async ({ page, context }) => {
+    const { invitationMarks, request } = await social(context, page, 'request', { invite: true });
+    await expect(button(page, 'Messages, 2 new')).toBeVisible();
+    const panel = await invitations(page);
+    // The mark goes to the newest invitation listed (the server's time, not the device's), and the badges drop on the next owner read.
+    await expect.poll(() => invitationMarks).toEqual([AT]);
+    await expect(button(page, 'Messages')).toBeVisible();
+    await expect(panel.getByRole('tab', { name: 'Messages', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(panel.getByRole('tab', { name: 'Notifications', exact: true })).toBeVisible();
+    // The gold dots stay while the panel is open, and Mark all as read covers them with no second mark.
+    const dots = panel.locator('[data-invitation-row] [data-unread-dot]');
+    await expect(dots).toHaveCount(2);
+    await expect(filter(panel, 'invitations')).toHaveAccessibleName('Invitations, 2 new');
+    await button(panel, /^Mark all as read/).click();
+    await expect(dots).toHaveCount(0);
+    await expect(filter(panel, 'invitations')).toHaveAccessibleName('Invitations');
+    expect(invitationMarks).toEqual([AT]);
+    // Notifications › Social still lists them with their links, with no dot and no count.
+    await panel.getByRole('tab', { name: 'Notifications', exact: true }).click();
+    await filter(panel, 'social').click();
+    await expect(button(panel, /^See request/)).toBeVisible();
+    await expect(button(panel, /^See invite/)).toBeVisible();
+    await expect(panel.locator('[data-notification] [data-unread-dot]')).toHaveCount(0);
+    await expect(filter(panel, 'social')).toHaveAccessibleName('Social');
+    await expect(panel.locator('[data-mark-notes]')).toBeDisabled();
+    // A later invitation is new again.
+    await panel.getByRole('button', { name: 'Close messages', exact: true }).click();
+    request(LATE_REQUEST, LUCILLA, AT + 5_000);
+    await page.reload();
+    await expectOwnerShown(page, ownerFixture.name);
+    await expect(button(page, 'Messages, 1 new')).toBeVisible();
   });
 
   test('accept_confirms_then_answers_and_keeps_the_row_focused', async ({ page, context }) => {

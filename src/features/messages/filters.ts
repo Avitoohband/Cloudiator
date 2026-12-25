@@ -11,24 +11,24 @@ import { isUnread } from './messages';
 import type { MessageRow } from './receipts';
 
 // 2.0.4 part 2: the pure rules behind the filter chips of the Messages and Notifications tabs and the Invitations filter. Counts cover only
-// the rows loaded so far; there is no player-message source yet, so that filter is hidden (its id stays for the part that adds one).
-export const MESSAGE_FILTERS = ['all', 'admin', 'patch-notes', 'receipts', 'invitations', 'player-messages'] as const;
+// the rows loaded so far. 2.0.9: invitations count in Messages only, against their own seen mark; Notifications › Social lists them
+// uncounted.
+export const MESSAGE_FILTERS = ['all', 'admin', 'patch-notes', 'receipts', 'invitations'] as const;
 export type MessageFilter = typeof MESSAGE_FILTERS[number];
 export const NOTIFICATION_FILTERS = ['all', 'training', 'adventures', 'arena', 'titles', 'social'] as const;
 export type NotificationFilter = typeof NOTIFICATION_FILTERS[number];
 
 export const FILTER_LABEL: Record<MessageFilter | NotificationFilter, string> = {
-  all: 'All', admin: 'Admin', 'patch-notes': 'Patch notes', receipts: 'Receipts', invitations: 'Invitations', 'player-messages': 'Player messages',
+  all: 'All', admin: 'Admin', 'patch-notes': 'Patch notes', receipts: 'Receipts', invitations: 'Invitations',
   training: 'Training', adventures: 'Adventures', arena: 'Arena', titles: 'Titles', social: 'Social',
 };
 export const FILTER_EMPTY: Record<Exclude<MessageFilter | NotificationFilter, 'all'>, string> = {
   admin: 'No Admin messages yet.', 'patch-notes': 'No patch notes yet.', receipts: 'No receipts yet.', invitations: 'No open invitations.',
-  'player-messages': 'No player messages yet.', training: 'No Training results yet.', adventures: 'No adventure results yet.',
+  training: 'No Training results yet.', adventures: 'No adventure results yet.',
   arena: 'No Arena results yet.', titles: 'No title notices yet.', social: 'No social notices yet.',
 };
 
-export const shownMessageFilters = (hasPlayerMessages: boolean): MessageFilter[] =>
-  MESSAGE_FILTERS.filter(filter => hasPlayerMessages || filter !== 'player-messages');
+export const shownMessageFilters = (): MessageFilter[] => [...MESSAGE_FILTERS];
 
 export type InvitationKind = 'friend' | 'spar' | 'party' | 'raid';
 export type InvitationRow = { id: string; kind: 'invitation'; invite: InvitationKind; name: string; text: string; context: string; publishedAtMs: number;
@@ -52,6 +52,21 @@ export function invitationRows(friends: readonly FriendRow[], parties: readonly 
     text: partyInviteText(party.inviterName, party.dungeonId), context: 'Opens the invite to check the time, stamina and difficulty.', publishedAtMs: party.createdAtMs, party });
   return rows.sort(byTime);
 }
+
+/** How many of these invitations are newer than the invitations mark. */
+export const newInvitationCount = (rows: readonly InvitationRow[], invitationsSeenMs: number): number =>
+  rows.filter(row => row.publishedAtMs > invitationsSeenMs).length;
+
+/** The time showing these invitations marks them seen up to: the newest listed one, on the server's clock; null with none. */
+export const invitationsMark = (rows: readonly InvitationRow[]): number | null =>
+  rows.length ? Math.max(...rows.map(row => row.publishedAtMs)) : null;
+
+/** A friend row that is an open invitation (a friend request or a spar invite), not a notice such as a ready replay. */
+export const isFriendInvitation = (row: FriendRow): boolean => row.status === 'incoming-request' || row.status === 'incoming-spar';
+
+/** The times of the friend and home notices the notifications mark covers. An invitation is left out: it is seen in Messages. */
+export const noticeTimes = (socials: readonly FriendRow[], homes: readonly HomeNotice[]): number[] =>
+  [...socials.filter(row => !isFriendInvitation(row)).map(row => row.createdAtMs), ...homes.map(row => row.sentAtMs)];
 
 export const messageListRows = (rows: readonly MessageRow[], invitations: readonly InvitationRow[]): ListedRow[] => [...rows, ...invitations].sort(byTime);
 
@@ -93,10 +108,10 @@ export function notificationGroup(entry: PanelEntry): Exclude<NotificationFilter
   }
 }
 
-export function messageFilterCounts(rows: readonly ListedRow[], inbox: Inbox, seenMs: number): Record<MessageFilter, number> {
-  const counts: Record<MessageFilter, number> = { all: 0, admin: 0, 'patch-notes': 0, receipts: 0, invitations: 0, 'player-messages': 0 };
+export function messageFilterCounts(rows: readonly ListedRow[], inbox: Inbox, invitationsSeenMs: number): Record<MessageFilter, number> {
+  const counts: Record<MessageFilter, number> = { all: 0, admin: 0, 'patch-notes': 0, receipts: 0, invitations: 0 };
   for (const row of rows) {
-    const fresh = row.kind === 'invitation' ? row.publishedAtMs > seenMs : row.kind === 'receipt' ? false : isUnread(row, inbox);
+    const fresh = row.kind === 'invitation' ? row.publishedAtMs > invitationsSeenMs : row.kind === 'receipt' ? false : isUnread(row, inbox);
     if (!fresh) continue;
     counts[messageGroup(row)] += 1;
     counts.all += 1;
@@ -107,7 +122,8 @@ export function messageFilterCounts(rows: readonly ListedRow[], inbox: Inbox, se
 export function notificationFilterCounts(entries: readonly PanelEntry[], seenMs: number): Record<NotificationFilter, number> {
   const counts: Record<NotificationFilter, number> = { all: 0, training: 0, adventures: 0, arena: 0, titles: 0, social: 0 };
   for (const entry of entries) {
-    if (entryAtMs(entry) <= seenMs) continue;
+    const invitation = entry.kind === 'dungeon-invite' || (entry.kind === 'social' && isFriendInvitation(entry.row));
+    if (invitation || entryAtMs(entry) <= seenMs) continue;
     counts[notificationGroup(entry)] += 1;
     counts.all += 1;
   }

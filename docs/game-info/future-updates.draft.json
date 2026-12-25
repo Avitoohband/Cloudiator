@@ -44,7 +44,7 @@
     },
     {
       "id": "feedback-follow-ups",
-      "body": "After the team answers your feedback, you will be able to press Escalate and write back, up to 3 times. The team can answer again each time.",
+      "body": "After the team answers your feedback, you will be able to press Escalate and write back, up to 3 times, on any answered report. Follow-ups don't use your 5 feedback a day. The team can answer again each time.",
       "patch": "2.0.9",
       "title": "Follow up on an answered report"
     },
@@ -128,7 +128,7 @@
     },
     {
       "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
-      "body": "A History tab in the Marketplace will list your past listings of the last 90 days: what sold and for how much, and what was cancelled or expired.",
+      "body": "A History tab in the Marketplace will list your past listings of the last 90 days: what sold, for how much and what you got after the fee, and what was cancelled or expired.",
       "patch": "2.0.9",
       "title": "Marketplace history"
     },
@@ -146,7 +146,7 @@
     },
     {
       "id": "entry-721694f6-3af7-49ba-842d-3e2748f99224",
-      "body": "A new Activities menu shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
+      "body": "A new Activities menu shows every place your gladiator can go, from expeditions to the Arena, with the level it needs, its stamina cost, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
       "patch": "2.0.9",
       "title": "An Activities menu"
     },

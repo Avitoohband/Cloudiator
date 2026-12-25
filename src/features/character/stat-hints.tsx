@@ -1,13 +1,21 @@
 'use client';
 
 // The help tooltips on a stat or attribute label (Task 11c's profile card; Patch 1.9 Task 10 shares them with My gladiator). A dotted label is a
-// button: hovering its row (mouse), focusing it by keyboard or pressing it (touch) opens a tooltip with the sentence (and, when given, a second line
-// of numbers, or several lines); Escape or a press elsewhere closes it. The button is described by its tooltip (`aria-describedby`) while it is open. The tooltip sits
-// below its row, or above when the scrollport has no room below it. One tooltip is open at a time.
+// button: hovering its row (mouse), focusing it by keyboard or pressing it (touch) opens a tooltip with the stat's breakdown (`StatTip`, 2.0.9
+// part 1), or a sentence where there is none; Escape or a press elsewhere closes it. The button is described by its tooltip
+// (`aria-describedby`) while it is open. The tooltip sits below its row, or above when the scrollport has no room below it; it stays inside
+// the scrollport and the screen, and scrolls when it is taller than the room (↑ ↓ on its button scroll it: the tooltip itself is no tab
+// stop, which would close it as the focus left the button). One tooltip is open at a time.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { menuZoom } from '../shell/menu-zoom';
+import type { StatTip as Tip } from './stat-breakdown';
+import { StatTip } from './stat-tip';
 
 type Hint = { label: string; source: 'hover' | 'focus' | 'press' };
+/** The space the tooltip keeps from the scrollport's and the screen's sides. */
+const EDGE = 4;
+/** How far ↑ or ↓ scrolls a tooltip taller than its room. */
+const SCROLL_STEP = 60;
 
 export type StatHintOptions = {
   /** The button's, the tooltip's and the flipped tooltip's classes (the caller's stylesheet). */
@@ -16,8 +24,6 @@ export type StatHintOptions = {
   aboveClass: string;
   /** The box the tooltip must stay inside, for a row; the nearest scrolling ancestor by default. */
   scrollport?(row: Element): HTMLElement | null;
-  /** A class for the second line of numbers. */
-  numbersClass?: string;
 };
 
 function scrollingAncestor(row: Element): HTMLElement | null {
@@ -28,7 +34,7 @@ function scrollingAncestor(row: Element): HTMLElement | null {
   return null;
 }
 
-export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = scrollingAncestor, numbersClass }: StatHintOptions) {
+export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = scrollingAncestor }: StatHintOptions) {
   const hintId = useId();
   const tooltipRef = useRef<HTMLSpanElement>(null);
   const [hint, setHint] = useState<Hint | null>(null);
@@ -45,9 +51,24 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
       const top = port ? port.getBoundingClientRect().top + port.clientTop * zoom : 0;
       const bottom = port ? top + port.clientHeight * zoom : window.innerHeight;
       const bounds = row.getBoundingClientRect();
+      const tipZoom = menuZoom(tooltip);
+      // Across: from the row's left edge, moved in as far as the scrollport and the screen ask (measured before the height, which the
+      // width decides).
+      const left = Math.max(0, port ? port.getBoundingClientRect().left + port.clientLeft * zoom : 0) + EDGE;
+      const right = Math.min(window.innerWidth, port ? left - EDGE + port.clientWidth * zoom : window.innerWidth) - EDGE;
+      if (Number.isFinite(right - left)) {
+        tooltip.style.maxWidth = `${Math.floor((right - left) / tipZoom)}px`;
+        const x = Math.max(left, Math.min(bounds.left, right - tooltip.offsetWidth * tipZoom));
+        tooltip.style.left = `${(x - bounds.left - row.clientLeft * zoom) / tipZoom}px`;
+      }
       const below = Math.min(window.innerHeight, bottom) - bounds.bottom;
       const above = bounds.top - Math.max(0, top);
-      tooltip.classList.toggle(aboveClass, below < tooltip.offsetHeight * menuZoom(tooltip) && above > below);
+      // Its whole height, also while a `max-height` holds it shorter.
+      const height = Math.max(tooltip.offsetHeight, (tooltip.scrollHeight || 0) + (tooltip.offsetHeight - tooltip.clientHeight || 0)) * tipZoom;
+      const up = below < height && above > below;
+      tooltip.classList.toggle(aboveClass, up);
+      const room = up ? above : below;
+      tooltip.style.maxHeight = height > room ? `${Math.floor(room / tipZoom)}px` : '';
     };
     update();
     window.addEventListener('scroll', update, true);
@@ -88,8 +109,8 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
     },
     onPointerLeave: () => setHint(current => current?.label === label && current.source === 'hover' ? null : current),
   });
-  /** The label's button, and its tooltip while open: the sentence, then `numbers` as a second line (each of several as its own line) when given. */
-  const hintLabel = (label: string, description: string, numbers?: string | string[]): ReactNode => {
+  /** The label's button, and its tooltip while open: the stat's breakdown, or a sentence where there is none. */
+  const hintLabel = (label: string, content: string | Tip): ReactNode => {
     const open = hint?.label === label;
     const id = `${hintId}-${label.toLowerCase().replaceAll(' ', '-')}`;
     return <>
@@ -98,9 +119,15 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
           if (event.currentTarget.matches(':focus-visible')) setHint({ label, source: 'focus' });
         }}
         onBlur={() => setHint(current => current?.label === label ? null : current)}
+        onKeyDown={event => {
+          const tip = tooltipRef.current;
+          if (!open || !tip || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || tip.scrollHeight <= tip.clientHeight) return;
+          event.preventDefault();
+          tip.scrollTop += event.key === 'ArrowDown' ? SCROLL_STEP : -SCROLL_STEP;
+        }}
         onClick={() => setHint(current => current?.label === label && current.source === 'press' ? null : { label, source: 'press' })}
       >{label}</button>
-      {open && <span ref={tooltipRef} id={id} role="tooltip" className={tipClass}>{description}{[numbers ?? []].flat().map(line => <span key={line} className={numbersClass} data-hint-numbers="">{line}</span>)}</span>}
+      {open && <span ref={tooltipRef} id={id} role="tooltip" tabIndex={-1} className={tipClass}>{typeof content === 'string' ? content : <StatTip tip={content} />}</span>}
     </>;
   };
   return { hintRow, hintLabel };

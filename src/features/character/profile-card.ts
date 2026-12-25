@@ -6,10 +6,8 @@ import type { ItemRarity } from '@contracts/events';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { catalogItem } from '@domain/catalog';
 import { criticalMultiplier, criticalProbability, makeFighter } from '@domain/combat';
-import { isRulesV3, isRulesV4 } from '@domain/rules';
+import { isRulesV3 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
-import { RULES_V3 } from '@domain/rules-v3';
-import { RULES_V4 } from '@domain/rules-v4';
 import type { BuildSnapshot, FighterSnapshot, Rules } from '@domain/types';
 import { deriveStats } from '@domain/stats';
 import type { ArenaRecord, PublicBuild } from '../../lib/api/reads';
@@ -121,51 +119,15 @@ const decimals = (value: number, places: number) => String(Math.round(value * 10
 
 /** A factor as a percentage more ("1.5" is "50%", "1.1" is "10%"): the Arena's and a critical hit's bonuses are the rules' own. */
 const morePercent = (factor: number) => `${Math.round((factor - 1) * 1000) / 10}%`;
-const ARENA_MORE = morePercent(RULES_V1.shops.renownArenaMultiplier);
-
-/** The help sentences of the stats before 2.0 (rules v1 and v2), unchanged. */
-export const statHelp = {
-  Health: 'Maximum health in combat. Vitality raises it.',
-  Damage: `Damage from a normal hit before the target’s defenses. Weapon damage, Strength, stance, and gear overload affect it. A renown weapon deals ${ARENA_MORE} more in the Arena.`,
-  'Attack speed': 'Time between attacks. Your weapon sets the base speed. Agility speeds up attacks, and gear overload slows them.',
-  Armor: `Equipped armor reduces the damage you take from landed hits. Renown armor counts ${ARENA_MORE} more in the Arena.`,
-  Critical: `Chance for a landed hit to be a critical hit, which deals ${morePercent(RULES_V1.combat.criticalDamage)} more damage. Precision raises it.`,
-  'Critical damage': 'How much more a critical hit deals than a normal hit.',
-} as const;
-
 /** A stat's label: the six before 2.0 and, under rules v3, Aim (the weapon's aim in the Arena). */
-export type StatLabel = keyof typeof statHelp | 'Aim';
+export type StatLabel = 'Health' | 'Damage' | 'Attack speed' | 'Armor' | 'Aim' | 'Critical' | 'Critical damage';
+
+/** The breakdown (`statTips`) that explains each stat label. */
+export const STAT_TIP_KEYS = { Health: 'health', Damage: 'damage', 'Attack speed': 'interval', Armor: 'armor', Aim: 'aim', Critical: 'critical',
+  'Critical damage': 'criticalDamage' } as const satisfies Record<StatLabel, string>;
 
 /** A share as a percentage with at most two decimals ("0.0125" is "1.25%", "0.0005" is "0.05%"). */
 const share = (value: number) => `${Math.round(value * 10_000) / 100}%`;
-const AIM_MORE = share(RULES_V3.shops.renownHitBonus);
-
-/**
- * The help sentences under rules v3 (2.0; the approved mockup, Task 9): Health names the Arena's own health, Critical and Critical damage
- * say that Precision raises them, Damage that each weapon has its own Arena damage and a renown weapon aims better, and Aim what it is.
- * Armor's renown bonus is unchanged in v3.
- */
-const STAT_HELP_V3: Readonly<Record<StatLabel, string>> = {
-  Health: 'Maximum health in combat. Vitality raises it. The Arena and tournaments use their own health.',
-  Damage: `Damage from a normal hit before the target’s defenses. Weapon damage, Strength, stance, and gear overload affect it. In the Arena each weapon has its own damage, and a renown weapon aims ${AIM_MORE} better.`,
-  'Attack speed': statHelp['Attack speed'],
-  Armor: `Equipped armor reduces the damage you take from landed hits. Renown armor counts ${morePercent(RULES_V3.shops.renownArenaMultiplier)} more in the Arena.`,
-  Aim: `Your weapon’s aim adds to your chance to hit in the Arena and tournaments. A renown weapon adds ${AIM_MORE} more.`,
-  Critical: 'Chance for a landed hit to be a critical hit. Precision raises it.',
-  'Critical damage': 'How much more a critical hit deals than a normal hit. Precision raises it, up to double.',
-};
-const STAT_HELP_V1: Readonly<Record<StatLabel, string>> = { ...statHelp, Aim: STAT_HELP_V3.Aim };
-
-/** Patch 2.0.3 (Arena class balance): under rules v4 armor counts half in the Arena (`arenaArmorFactor`); the rest reads as v3's. */
-const STAT_HELP_V4: Readonly<Record<StatLabel, string>> = {
-  ...STAT_HELP_V3,
-  Damage: STAT_HELP_V3.Damage.replace('has its own damage, and', 'has its own damage, Strength adds more to slow weapons, and'),
-  Armor: `Equipped armor reduces the damage you take from landed hits. Armor counts half in the Arena and tournaments. Renown armor counts ${morePercent(RULES_V4.shops.renownArenaMultiplier)} more there.`,
-};
-
-/** The help sentence of each stat under the active rules: v4's (2.0.3), v3's (2.0), else the sentences before 2.0 (`statHelp`). */
-export const statHelpFor = (rules: Rules = RULES_V1): Readonly<Record<StatLabel, string>> =>
-  (isRulesV4(rules) ? STAT_HELP_V4 : isRulesV3(rules) ? STAT_HELP_V3 : STAT_HELP_V1);
 
 export const attributeHelp: Record<keyof Attributes, string> = {
   strength: 'Increases damage per hit.',
@@ -210,18 +172,6 @@ export function statRows(stats: CardStats): StatRow[] {
     ['Critical', `${Math.round(stats.critical * 100)}% of hits`],
     ['Critical damage', `+${morePercent(stats.criticalDamage)}`],
   ];
-}
-
-/**
- * The tooltip lines that say what each context gives (My gladiator's Damage and Armor), only where the figures differ:
- * "Expeditions and dungeons · 13 armor · blocks 26%" and "Arena and tournaments · 13.9 armor · blocks 28%".
- */
-export function contextLines(stats: CardStats): Partial<Record<StatLabel, string[]>> {
-  const lines: Partial<Record<StatLabel, string[]>> = {};
-  if (stats.arenaHit !== stats.hit) lines.Damage = [`Expeditions and dungeons · ${stats.hit}`, `Arena and tournaments · ${stats.arenaHit}`];
-  const [expedition, arena] = [stats.armor, stats.arenaArmor].map((armor, i) => `${decimals(armor, 1)} armor · blocks ${i ? stats.arenaBlocks : stats.blocks}%`);
-  if (stats.armor > 0 && expedition !== arena) lines.Armor = [`Expeditions and dungeons · ${expedition}`, `Arena and tournaments · ${arena}`];
-  return lines;
 }
 
 /** The line under the stats when the gear outweighs the load capacity, or null. */

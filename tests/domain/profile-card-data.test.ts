@@ -5,7 +5,7 @@ import type { PublicBuild, PublicGear } from '../../src/lib/api/reads';
 import type { OwnerState } from '@contracts/reads';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
-import { attributeRows, cardStats, compareStats, gearRows, overloadLine, ownBuild, pointsTotal, recordText, sinceText, statRows, statsNote, contextLines } from '../../src/features/character/profile-card';
+import { attributeRows, cardStats, compareStats, gearRows, overloadLine, ownBuild, pointsTotal, recordText, sinceText, statRows, statsNote } from '../../src/features/character/profile-card';
 import { ownerFixture } from '../fixtures/domain';
 
 // Task 11c (Patch A spec, "A richer profile card"; Avi approved the mockup, 2026-10-29): the card's words from the public build, computed
@@ -55,16 +55,6 @@ describe('critical damage and the Arena lines', () => {
     // A renown weapon alone: the Armor row has no armor, so none to compare.
     const onlySword: PublicBuild = { ...ASTER, equipment: { ...NONE, weapon: gear('sword:10:renown') } };
     expect(rowOf(onlySword, 'Armor')).toEqual(['Armor', 'None']);
-  });
-});
-
-describe('the tooltip lines of each context', () => {
-  it('names the expedition and Arena figures only where they differ', () => {
-    expect(contextLines(cardStats('guardian', ASTER_WORN)!)).toEqual({ Armor: ['Expeditions and dungeons · 13 armor · blocks 26%', 'Arena and tournaments · 13.9 armor · blocks 28%'] });
-    const renownSword: PublicBuild = { ...ASTER_WORN, equipment: { ...ASTER_GEAR, weapon: gear('sword:10:renown') } };
-    const stats = cardStats('guardian', renownSword)!;
-    expect(contextLines(stats).Damage).toEqual([`Expeditions and dungeons · ${stats.hit}`, `Arena and tournaments · ${stats.arenaHit}`]);
-    expect(contextLines(cardStats('guardian', ASTER)!)).toEqual({});
   });
 });
 

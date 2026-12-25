@@ -187,21 +187,28 @@
 
 .hint {
   position: absolute;
-  inset: 100% 0 auto;
-  z-index: 2;
-  padding: 7px 9px;
+  inset: 100% auto auto 0;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 9px 11px;
   border: 1px solid var(--glass-line);
   border-radius: 8px;
-  background: #262331;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  background: rgb(38, 35, 49);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.4;
+  font: 400 12.5px/1.4 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  cursor: default;
 }
 
 .hintAbove {
-  inset: auto 0 100%;
+  inset: auto auto 100% 0;
 }
 
 .bonus {

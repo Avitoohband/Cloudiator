@@ -232,10 +232,11 @@ function aimOf(side: Side, ctx: Ctx, arena: boolean): Breakdown & { total: numbe
   const precision = side.fighter.attributes.precision;
   const rows: TipRow[] = [{ label: 'Base', value: pct(c.hitBase) }, { label: `Precision ${num(precision)} × ${pct(c.hitPrecision)}`, value: `+${pct(precision * c.hitPrecision)}` }];
   const bonus = arena ? side.fighter.arenaHitBonus ?? 0 : 0;
-  if (arena && isRulesV3(rules)) {
-    const weapon = ctx.trip.snapshot.equipment.weapon;
-    if (weapon && side.profile && side.profile.hitBonus !== 0) rows.push({ label: `${nameOf(weapon)} aim`, value: `+${pct(side.profile.hitBonus)}` });
-    if (side.snapshot.equipment.weapon?.origin === 'renown') rows.push({ label: 'Renown weapon', value: `+${pct(rules.shops.renownHitBonus)}` });
+  const weapon = ctx.trip.snapshot.equipment.weapon;
+  // One row for the weapon's whole Arena bonus, a renown weapon's part included: the figure the card writes ("Arena +X% to hit").
+  if (bonus !== 0 && weapon) {
+    const renown = side.snapshot.equipment.weapon?.origin === 'renown';
+    rows.push({ label: `${nameOf(weapon)} aim${renown ? ', renown bonus included' : ''}`, value: `+${pct(bonus)}` });
   }
   // The engine adds a weapon's aim as Precision before its clamp (attackHitProbability); 0 is "before the target".
   const effective = precision + bonus / c.hitPrecision;
@@ -347,7 +348,7 @@ function attributeRows(key: keyof Attributes, side: Side, ctx: Ctx, arena: boole
 // ---- the tips --------------------------------------------------------------------------------------------------------------------------
 
 const how = (rows: TipRow[], total: string): TipGroup => ({ title: 'How it adds up', rows, total: { label: 'Total', value: total } });
-const inArena = (rows: TipRow[], total: string): TipGroup => ({ title: 'Arena and tournaments', rows, total: { label: 'Total', value: total } });
+const inArena = (rows: TipRow[], total: string, label = 'Total'): TipGroup => ({ title: 'Arena and tournaments', rows, total: { label, value: total } });
 
 /**
  * Every attribute's and stat's tooltip for a published build under the active rules (`cardRules`, as `cardStats`), and whether the Arena
@@ -393,7 +394,7 @@ export function statTips(input: { classId: ClassId; build: PublicBuild; rules: R
 
   const c = rules.combat;
   const aimTrip = aimOf(trip, ctx, false), aimArena = arena && aimOf(arena, ctx, true);
-  stat('aim', [how(aimTrip.rows, aimTrip.text(aimTrip.total)), ...(aimArena && aimArena.text(aimArena.total) !== aimTrip.text(aimTrip.total) ? [inArena(aimArena.rows, aimArena.text(aimArena.total))] : [])],
+  stat('aim', [how(aimTrip.rows, aimTrip.text(aimTrip.total)), ...(aimArena && aimArena.text(aimArena.total) !== aimTrip.text(aimTrip.total) ? [inArena(aimArena.rows, aimArena.text(aimArena.total), 'Your whole hit chance')] : [])],
     [`Always between ${pct(c.minimumHit)} and ${pct(c.maximumHit)}. Each point of the target’s Agility takes ${pct(c.hitDefenderAgility)} off.`],
     aimTrip.total, aimTrip.exact, aimArena ? aimArena.total : null);
   for (const [key, of, notes] of [['critical', criticalOf, [`At most ${pct(c.maximumCritical)}.`]],
@@ -413,7 +414,10 @@ export function statTips(input: { classId: ClassId; build: PublicBuild; rules: R
     const value = trip.fighter.attributes[key], arenaValue = arena ? arena.fighter.attributes[key] : null;
     const wornGives = worn(trip).some(({ item }) => item.stats.attributes[key] !== 0);
     const swingMs = arena ? arena.profile?.intervalMs ?? arena.derived.weaponIntervalMs : 0;
-    const groups: TipGroup[] = [how(attributeRows(key, trip, ctx, false), num(value)),
+    // The card writes the points; the total is what the class makes of them, and says so.
+    const multiplier = rules.classes[classId][key];
+    const effective: TipRow = { label: `Effective value${multiplier !== 1 ? ` (class × ${factor(multiplier)})` : ''}`, value: num(value) };
+    const groups: TipGroup[] = [{ title: 'How it adds up', rows: attributeRows(key, trip, ctx, false), total: effective },
       { title: 'What it changes now', rows: effectRows(key, value, rules, arena && arenaValue !== null ? { amount: arenaValue, swingMs } : null), total: null }];
     if (arena && arenaValue !== null && num(arenaValue) !== num(value)) groups.push(inArena(attributeRows(key, arena, ctx, true), num(arenaValue)));
     tips[key] = { key, heading: title(key), line: ATTRIBUTE_LINES[key], groups,

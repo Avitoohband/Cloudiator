@@ -42,6 +42,7 @@ import { AtlasIcon } from '../shops/ShopArt';
 import { isSeasonBanner, SEASON_REWARDS } from '@/lib/api/season-pass';
 import { profileBanner } from './looks';
 import type { ProfileRead } from '../../lib/api/reads';
+import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import { FriendProfileActions, type ProfileFriends } from '../friends/FriendProfileActions';
 import type { Point } from '../../game/iso';
@@ -60,8 +61,9 @@ import { wornTitleText } from '../titles/title-text';
 import { ActorPortrait } from './ActorPortrait';
 import { useShowGear } from './useShowGear';
 import { useStatHints } from './stat-hints';
+import { tipsFor } from './stat-tip';
 import { ClassChips } from './ClassCard';
-import { attributeHelpFor, attributeRows, cardStats, compareStats, gearRows, overloadLine, pointsTotal, recordText, sinceText, statHelpFor, statRows, type CompareSide } from './profile-card';
+import { attributeHelpFor, attributeRows, cardStats, compareStats, gearRows, overloadLine, pointsTotal, recordText, sinceText, statRows, STAT_TIP_KEYS, type CompareSide } from './profile-card';
 import { CompareBlock } from './ProfileCompare';
 import { GladiatorHistory } from './GladiatorHistory';
 import { PagingScope } from '../paging/PanelFooter';
@@ -157,11 +159,13 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   const opener = useRef<'button' | 'link' | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const compareRef = useRef<HTMLButtonElement>(null);
-  // The help tooltips are shared with My gladiator (`useStatHints`); here the body scrolls on touch, the card itself on desktop.
+  // The help tooltips are shared with My gladiator (`useStatHints`); here the body scrolls on touch, the card itself on desktop (only where
+  // it is taller than the window). Else the body is the tooltip's box, so a tall one never covers the card's actions.
   const { hintRow, hintLabel } = useStatHints({ buttonClass: styles.hintButton, tipClass: styles.hint, aboveClass: styles.hintAbove,
     scrollport: () => {
       const body = bodyRef.current;
-      return body && (getComputedStyle(body).overflowY === 'auto' ? body : body.closest<HTMLElement>('[data-profile-card]') ?? body);
+      const card = body?.closest<HTMLElement>('[data-profile-card]');
+      return body && (getComputedStyle(body).overflowY !== 'auto' && card && card.scrollHeight > card.clientHeight ? card : body);
     } });
 
   const clock = useClockMode();
@@ -177,7 +181,9 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   // The build's sections: from the profile's build once it is read; "Loading…" before, "Not available" without a usable build.
   const build = profile?.build ?? null;
   const stats = build ? cardStats(actor.classId, build, rules) : null;
-  const [statHelp, attributeHelp] = [statHelpFor(rules), attributeHelpFor(rules)];
+  const attributeHelp = attributeHelpFor(rules);
+  // Each label's breakdown, from the published build (2.0.9 part 1); your own card adds the health potion note.
+  const tips = useMemo(() => (build ? tipsFor(actor.classId, build, rules ?? RULES_V1, own) : null), [actor.classId, build, rules, own]);
   const missing = profile || profileFailed ? 'Not available' : 'Loading…';
   const gear = build ? gearRows(build) : null;
   const overload = stats ? overloadLine(stats) : null;
@@ -237,7 +243,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
           <p className="eyebrow">{build ? `ATTRIBUTES · ${pointsTotal(build.allocations)} POINTS` : 'ATTRIBUTES'}</p>
           {build ? <ul className={styles.attributes}>
             {attributeRows(actor.classId, build.allocations).map(row => <li key={row.attribute} {...hintRow(row.label)}>
-              <span>{hintLabel(row.label, attributeHelp[row.attribute])}{row.bonus && <span className={styles.bonus}> {row.bonus}</span>}</span>
+              <span>{hintLabel(row.label, tips?.[row.attribute] ?? attributeHelp[row.attribute])}{row.bonus && <span className={styles.bonus}> {row.bonus}</span>}</span>
               <span className={styles.bar} aria-hidden="true"><i style={{ width: `${row.width * 100}%` }} /></span>
               <b>{row.points}</b>
             </li>)}
@@ -247,7 +253,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
           <p className="eyebrow">{stats && build ? `STATS · ${build.stance.toUpperCase()} STANCE` : 'STATS'}</p>
           {stats ? <>
             <dl className={`${styles.facts} ${styles.stats}`}>{statRows(stats).map(([label, value, arena]) => <div key={label} className={styles.statRow} {...hintRow(label)}>
-              <dt>{hintLabel(label, statHelp[label])}</dt><dd>{value}{arena && <small className={styles.arenaLine} data-testid="arena-line">{arena}</small>}</dd>
+              <dt>{tips ? hintLabel(label, tips[STAT_TIP_KEYS[label]]) : label}</dt><dd>{value}{arena && <small className={styles.arenaLine} data-testid="arena-line">{arena}</small>}</dd>
             </div>)}</dl>
             {overload && <p className={styles.overload}>{overload}</p>}
           </> : <p className={styles.state}>{missing}</p>}

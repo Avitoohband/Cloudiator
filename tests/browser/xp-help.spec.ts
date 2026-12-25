@@ -154,28 +154,29 @@ test.describe('help on stats and attributes (live)', () => {
     await expect(tip).toHaveCount(0);
     if (phone) {
       await health.tap();
-      await expect(tip).toContainText('Maximum health in combat. Vitality raises it.');
-      await expect(tip).toContainText('Base 50, plus 10 for each Vitality.');
-      await expect(health).toHaveAccessibleDescription(/Base 50, plus 10 for each Vitality\./);
+      await expect(tip).toContainText('How much damage you can take before you fall.');
+      await expect(tip.locator('[data-tip-group="How it adds up"]')).toContainText(/Base\s*50\s*Vitality 7\.35 × 10\s*\+73\.5\s*Total\s*123/);
+      await expect(health).toHaveAccessibleDescription(/How it adds up Base 50 Vitality/);
       await expect(tip).toBeInViewport({ ratio: 1 });
       await agility.tap();
       await expect(tip).toHaveCount(1);
-      await expect(tip).toContainText('Speeds up attacks and makes you harder to hit.');
-      await expect(tip).toContainText('Each point speeds attacks by 1% and lowers enemies’ chance to hit you by 0.3%.');
+      await expect(tip).toContainText('Attacks faster, and enemies hit you less often.');
+      await expect(tip.locator('[data-tip-group="What it changes now"]')).toContainText('Attack speed: 1% faster each');
+      await expect(tip.locator('[data-tip-group="What it changes now"]')).toContainText('Enemies’ aim at you: −0.3% each');
       await shot(page, info, 'xp-help-phone');
       await agility.tap();
       await expect(tip).toHaveCount(0);
       await stats.getByRole('button', { name: 'Critical damage', exact: true }).tap();
-      await expect(tip).toContainText('How much more a critical hit deals than a normal hit.');
-      await expect(tip).toContainText('A critical hit deals 1.5 times the damage of a normal hit.');
+      await expect(tip).toContainText('How much harder a critical hit lands.');
+      await expect(tip).toContainText(/Every critical hit\s*\+50%/);
       await stats.getByRole('button', { name: 'Critical damage', exact: true }).tap();
       await expect(tip).toHaveCount(0);
       expect(await noHorizontalScroll(page)).toBe(true);
     } else {
       await health.hover();
       await expect(tip).toHaveCount(1);
-      await expect(tip).toContainText('Maximum health in combat. Vitality raises it.');
-      await expect(tip).toContainText('Base 50, plus 10 for each Vitality.');
+      await expect(tip).toContainText('How much damage you can take before you fall.');
+      await expect(tip.locator('[data-tip-group="How it adds up"]')).toContainText(/Base\s*50/);
       await tip.hover();
       await expect(tip).toBeVisible();
       // The pointer off the label and its tooltip (Task 33: the name is on the Overview; the Attributes heading is in this section).
@@ -184,34 +185,33 @@ test.describe('help on stats and attributes (live)', () => {
       await attributes.getByRole('button', { name: 'Strength', exact: true }).focus();
       await page.keyboard.press('Tab');
       await expect(agility).toBeFocused();
-      await expect(tip).toContainText('Speeds up attacks and makes you harder to hit.');
-      await expect(agility).toHaveAccessibleDescription(/lowers enemies’ chance to hit you by 0\.3%/);
+      await expect(tip).toContainText('Attacks faster, and enemies hit you less often.');
+      await expect(agility).toHaveAccessibleDescription(/Enemies’ aim at you: −0\.3% each/);
       await page.keyboard.press('Escape');
       await expect(tip).toHaveCount(0);
       await expect(menu).toBeVisible();
-      // The exact sentences of the profile card, then the rules' numbers.
+      // The rules' own numbers in the breakdown.
       await stats.getByRole('button', { name: 'Critical', exact: true }).hover();
-      await expect(tip).toContainText('Chance for a landed hit to be a critical hit, which deals 50% more damage. Precision raises it.');
-      await expect(tip).toContainText('Base 5%, plus 0.3% for each Precision, up to 40%.');
+      await expect(tip).toContainText('The share of hits that land as critical hits.');
+      await expect(tip).toContainText('At most 40%.');
       // Task 33: in the Attributes and stats section the panel has room below, so the tooltip opens under its row and covers the next label,
       // as a tooltip under a label does; the next label is reached by keyboard (Tab), which also leaves one tooltip open.
       await stats.getByRole('button', { name: 'Critical', exact: true }).focus();
       await page.keyboard.press('Tab');
       await expect(stats.getByRole('button', { name: 'Critical damage', exact: true })).toBeFocused();
       await expect(tip).toHaveCount(1);
-      await expect(tip).toContainText('How much more a critical hit deals than a normal hit.');
-      await expect(tip).toContainText('A critical hit deals 1.5 times the damage of a normal hit.');
+      await expect(tip).toContainText('How much harder a critical hit lands.');
       // The pointer from one stat label to the next, moving off between them (review Minor 5): each shows its own tooltip, one at a time.
       await page.keyboard.press('Escape');
       await menu.focus();
       await attributes.getByRole('heading').hover();
       await stats.getByRole('button', { name: 'Critical', exact: true }).hover();
-      await expect(tip).toContainText('Chance for a landed hit to be a critical hit');
+      await expect(tip).toContainText('The share of hits that land as critical hits.');
       await attributes.getByRole('heading').hover();
       await expect(tip).toHaveCount(0);
       await stats.getByRole('button', { name: 'Critical damage', exact: true }).hover();
       await expect(tip).toHaveCount(1);
-      await expect(tip).toContainText('How much more a critical hit deals than a normal hit.');
+      await expect(tip).toContainText('How much harder a critical hit lands.');
       await shot(page, info, 'xp-help-desktop');
     }
   });
@@ -240,10 +240,9 @@ test.describe('help on stats and attributes (live)', () => {
     const tip = menu.getByRole('tooltip');
     const label = stats.getByRole('button', { name: 'Armor', exact: true });
     if (phone) await label.tap(); else await label.hover();
-    await expect(tip).toContainText('Equipped armor reduces the damage you take from landed hits. Renown armor counts 10% more in the Arena.');
-    await expect(tip).toContainText('Each armor point blocks 2% of a hit, up to 70%.');
-    await expect(tip).toContainText('Expeditions and dungeons · 13 armor · blocks 26%');
-    await expect(tip).toContainText('Arena and tournaments · 13.9 armor · blocks 28%');
+    await expect(tip).toContainText('Blocks part of every hit: 2% for each point, at most 70%.');
+    await expect(tip.locator('[data-tip-group="How it adds up"] [data-tip-total]')).toContainText('13 · blocks 26%');
+    await expect(tip.locator('[data-tip-group="Arena and tournaments"] [data-tip-total]')).toContainText('13.9 · blocks 28%');
     if (phone) expect(await noHorizontalScroll(page)).toBe(true);
     await shot(page, info, phone ? 'arena-armor-phone' : 'arena-armor-desktop');
   });
@@ -261,9 +260,9 @@ test.describe('help on stats and attributes (live)', () => {
     const tip = menu.getByRole('tooltip');
     const label = stats.getByRole('button', { name: 'Damage', exact: true });
     if (phone) await label.tap(); else await label.hover();
-    await expect(tip).toContainText('A renown weapon deals 10% more in the Arena.');
-    await expect(tip).toContainText(`Expeditions and dungeons · ${hit}`);
-    await expect(tip).toContainText(`Arena and tournaments · ${arena}`);
+    await expect(tip).toContainText('Renown weapon in the Arena');
+    await expect(tip.locator('[data-tip-group="How it adds up"] [data-tip-total]')).toContainText(new RegExp(`Total\\s*${hit}\\b`));
+    await expect(tip.locator('[data-tip-group="Arena and tournaments"] [data-tip-total]')).toContainText(new RegExp(`Total\\s*${arena}\\b`));
   });
 
   test('Stamina and Load have help too, and one tooltip is open at a time', async ({ page }, info) => {
@@ -274,8 +273,8 @@ test.describe('help on stats and attributes (live)', () => {
     const staminaButton = menu.getByRole('button', { name: 'Stamina', exact: true });
     const loadButton = menu.getByRole('button', { name: 'Load', exact: true });
     await staminaButton.click();
-    await expect(tip).toContainText('What your activities spend; resting gives it back. Endurance raises it.');
-    await expect(tip).toContainText('Base 90, plus 2 for each Endurance.');
+    await expect(tip).toContainText('Activities cost stamina; it comes back with rest.');
+    await expect(tip.locator('[data-tip-group="How it adds up"]')).toContainText(/Base\s*90/);
     // Task 33: Stamina is in Level and stamina, Load in Worn equipment. Fix round 1 (review Minor 4): Stamina's tooltip stays open across the
     // move (a press that leaves the focus on the panel, then → three times from the panel since 2.0.3's Potions section), so opening Load
     // really closes another tooltip.
@@ -283,7 +282,7 @@ test.describe('help on stats and attributes (live)', () => {
     await expect(tip).toHaveCount(0);
     await menu.focus();
     await staminaButton.dispatchEvent('click');
-    await expect(tip).toContainText('Base 90, plus 2 for each Endurance.');
+    await expect(tip).toContainText('Activities cost stamina');
     await expect(menu).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
@@ -291,15 +290,14 @@ test.describe('help on stats and attributes (live)', () => {
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     const tooltips = menu.locator('[role="tooltip"]');
     await expect(tooltips).toHaveCount(1);
-    await expect(tooltips).toContainText('Base 90, plus 2 for each Endurance.');
+    await expect(tooltips).toContainText('Activities cost stamina');
     await loadButton.scrollIntoViewIfNeeded();
     await loadButton.click();
     await expect(tip).toHaveCount(1);
     await expect(tooltips).toHaveCount(1);
-    await expect(tooltips).not.toContainText('Base 90');
-    await expect(tip).toContainText('How much your worn gear weighs against what you can carry.');
-    await expect(tip).toContainText('Capacity is 10, plus 2 for each Endurance.');
-    await expect(tip).toContainText('down to 50%');
+    await expect(tooltips).not.toContainText('Activities cost stamina');
+    await expect(tip).toContainText('The weight of what you wear. Over the limit you hit softer and slower.');
+    await expect(tip).toContainText('Load limit: 10 + Endurance');
     await expect(tip).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     await expect(tip).toHaveCount(0);

@@ -38,7 +38,9 @@ import type { SessionState } from '../../lib/api/session';
 import type { DisplayClock } from '../../game/display-clock';
 import { SignIn } from '../auth/SignIn';
 import { BuildPanel } from '../build/BuildPanel';
-import { pointsToSpend } from '../build/fixed-build';
+import { fixedClassAndPoints, pendingFreeReset, pointsToSpend } from '../build/fixed-build';
+import { nextEquipment } from '../inventory/gear';
+import { equipmentLoad, statText } from './equip-picker';
 import { useClockMode } from '../../lib/clock-setting';
 import { RestGainText } from '../schedule/RestGainText';
 import { restingGain, restingGainText } from '../schedule/rest-stamina';
@@ -58,9 +60,10 @@ import { CosmeticsSection } from './CosmeticsSection';
 import { findTarget, type FindContext, type FindTarget } from './find-gladiator';
 import { GladiatorHistory } from './GladiatorHistory';
 import { createHistoryStore, type HistoryReads } from './history-store';
-import { attributeHelpFor, attributeRows, cardStats, contextLines, ownBuild, pointsTotal, statHelpFor, statRows, statsNote } from './profile-card';
+import { attributeHelpFor, attributeRows, buildOf, cardStats, ownBuild, pointsTotal, statRows, STAT_TIP_KEYS, statsNote } from './profile-card';
 import { useStatHints } from './stat-hints';
-import { attributeNumbersFor, loadHelp, staminaHelp, statNumbers, statNumbersFor } from './stat-numbers';
+import { loadHelp, staminaHelp } from './stat-numbers';
+import { tipsFor } from './stat-tip';
 import { lookCatalog } from './look-catalog';
 import { useNewLooks } from './new-looks';
 import { useShowGear } from './useShowGear';
@@ -157,10 +160,11 @@ function BuildFacts({ owner, hints, onPractice, toSpend, onSpend, rules }: {
   const build = ownBuild(owner);
   const classId = owner.currentBuild.classId;
   const stats = cardStats(classId, build, rules);
-  const [help, numbers, attributeHelp, attributeNumbers] = [statHelpFor(rules), statNumbersFor(rules), attributeHelpFor(rules), attributeNumbersFor(rules)];
-  const note = statsNote(build, rules);
-  // Patch 1.9 Task 13: what Damage and Armor are in each context, in the tooltip (only where they differ).
-  const contexts = stats ? contextLines(stats) : {};
+  const attributeHelp = attributeHelpFor(rules);
+  // Each label's breakdown (2.0.9 part 1), with the health potion note: these are your own figures.
+  const tips = tipsFor(classId, build, rules, true);
+  // The note speaks of the Arena lines, so it goes when they do (the Arena part failed).
+  const note = stats?.arenaShown ? statsNote(build, rules) : null;
   const practiceId = useId(), spendId = useId();
   return <>
     <div className={styles.facts}>
@@ -168,7 +172,7 @@ function BuildFacts({ owner, hints, onPractice, toSpend, onSpend, rules }: {
         <h3 className={styles.factsHead}>Attributes · {pointsTotal(build.allocations)} points</h3>
         <ul className={styles.factRows}>
           {attributeRows(classId, build.allocations).map(row => <li key={row.attribute} className={styles.factRow} {...hints.hintRow(row.label)}>
-            <span className={styles.factName}>{hints.hintLabel(row.label, attributeHelp[row.attribute], attributeNumbers[row.attribute])}</span>
+            <span className={styles.factName}>{hints.hintLabel(row.label, tips?.[row.attribute] ?? attributeHelp[row.attribute])}</span>
             <span className={styles.track} aria-hidden="true"><i style={{ width: `${row.width * 100}%` }} /></span>
             <span className={styles.factValue}>{row.points}{row.bonus && <span className={styles.bonus}> {row.bonus}</span>}</span>
           </li>)}
@@ -187,13 +191,14 @@ function BuildFacts({ owner, hints, onPractice, toSpend, onSpend, rules }: {
         {note && <p className={styles.factsNote} data-testid="stats-note">{note}</p>}
         <ul className={styles.factRows}>
           {statRows(stats).map(([label, value, arena]) => <li key={label} className={styles.factRow} {...hints.hintRow(label)}>
-            <span className={styles.factName}>{hints.hintLabel(label, help[label], [numbers[label], ...(contexts[label] ?? [])].filter((line): line is string => !!line))}</span>
+            <span className={styles.factName}>{tips ? hints.hintLabel(label, tips[STAT_TIP_KEYS[label]]) : label}</span>
             <span className={styles.factValue}>{value}{arena && <small className={styles.arenaLine} data-testid="arena-line">{arena}</small>}</span>
           </li>)}
         </ul>
       </section>}
     </div>
-    {stats && onPractice && <div className={styles.practice}>
+    {/* A practice fight is fought under the Arena's rules: none where the Arena part failed. */}
+    {stats?.arenaShown && onPractice && <div className={styles.practice}>
       <button type="button" className={styles.practiceButton} data-practice-button="" aria-describedby={practiceId} onClick={onPractice}>
         <span aria-hidden="true">⚔</span> Practice fight
       </button>
@@ -363,7 +368,15 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   const status = activityStatus(owner, slotIndex ?? 0, now, { resting, clock: clockMode });
   const find = findContext && onFind ? findTarget({ ...findContext, activity, nowMs: now, resting }) : null;
   // ⚔ Practice fight needs a build the rules can fight (Attributes and stats shows it on the same terms).
-  const canPractice = !!onPractice && !!cardStats(owner.currentBuild.classId, ownBuild(owner), rules);
+  const canPractice = !!onPractice && !!cardStats(owner.currentBuild.classId, ownBuild(owner), rules)?.arenaShown;
+  // Stamina's and Load's breakdowns (2.0.9 part 1). Each stands only where its total is the figure beside the label: the stamina maximum is
+  // the server's, and Load shows the next slot's build when that differs. Otherwise the label keeps its sentence.
+  const staminaTip = tipsFor(owner.currentBuild.classId, ownBuild(owner), rules, true)?.stamina;
+  const shownLoad = equipmentLoad(owner, nextEquipment(owner));
+  const queued = owner.pendingBuild?.build ?? owner.currentBuild;
+  const nextBuild = buildOf(owner, { stance: queued.stance, allocations: fixedClassAndPoints(queued, owner.currentBuild, pendingFreeReset(owner)).allocations,
+    equipment: nextEquipment(owner) });
+  const loadTip = tipsFor(owner.currentBuild.classId, nextBuild, rules, true)?.load;
   // The end is shown as every slot time is (Task 24.0b); one that cannot be shown (`slotTimeText` gives '') is left out.
   const ends = status.endsAtMs === null ? '' : slotTimeText(status.endsAtMs, now, clockMode);
   // While a Rest runs (also the one a skipped activity became, "Resting (not enough stamina)") the box says what it will give back when
@@ -436,7 +449,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       </SectionBox>
       <SectionBox id="level" at={at}>
         <div className={`${styles.stamina} ${styles.hintRow}`} {...hints.hintRow('Stamina')}>
-          <span>{hints.hintLabel('Stamina', staminaHelp, statNumbers.Stamina)}</span>
+          <span>{hints.hintLabel('Stamina', staminaTip && staminaTip.total === owner.stamina.maximum ? staminaTip : staminaHelp)}</span>
           <span id={staminaId}>{owner.stamina.current} / {owner.stamina.maximum}</span>
         </div>
         <progress className={styles.bar} aria-label="Stamina" aria-describedby={staminaId} value={owner.stamina.current} max={owner.stamina.maximum} />
@@ -470,7 +483,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       <SectionBox id="worn" at={at}>
         <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking} rules={rules}
           onCosmetics={openShop ? showCosmetics : undefined}
-          loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadHelp, statNumbers.Load), className: styles.loadRow }} />
+          loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadTip && shownLoad && loadTip.groups[0].total?.value === `${statText(shownLoad.load)} / ${statText(shownLoad.capacity)}` ? loadTip : loadHelp), className: styles.loadRow }} />
         <div className={styles.wornActions} data-worn-actions="" data-covered={wornCovered || undefined} inert={wornCovered}>
           <button type="button" className="primary-button" onClick={spend}>Plan a build <span aria-hidden="true">›</span></button>
           {canPractice && <More><button type="button" className={`outline-button ${styles.moreButton}`} data-practice-button="" onClick={onPractice}>
@@ -570,7 +583,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   // and inert. Patch 1.9.2: on the desktop the popover closes when the click or the focus goes outside it, and the build planner stays usable.
   const [picking, setPicking] = useState(false);
   // One set of help tooltips for the whole panel (the stamina, attribute and stat labels and the Worn equipment's Load): one is open at a time.
-  const hints = useStatHints({ buttonClass: styles.hintButton, tipClass: styles.hint, aboveClass: styles.hintAbove, numbersClass: styles.hintNumbers });
+  const hints = useStatHints({ buttonClass: styles.hintButton, tipClass: styles.hint, aboveClass: styles.hintAbove });
   const [ownSection, setOwnSection] = useState(0);
   if (owner) {
     return <OwnerSections owner={owner} slotIndex={slotIndex} clock={clock} fixture={fixture} stale={ownerError !== null} resting={resting} onRetry={retry}

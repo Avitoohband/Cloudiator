@@ -116,7 +116,7 @@ describe('the stat breakdown', () => {
     expect(tips.strength.heading).toBe('Strength');
     expect(tips.strength.line).toBe('Hits harder: every point adds damage.');
     expect(howOf('strength').rows).toEqual([{ label: 'Base', value: '5' }, { label: 'Your points', value: '+28' }, { label: 'Berserker class', value: '× 1.1' }]);
-    expect(howOf('strength').total).toEqual({ label: 'Total', value: '36.3' });
+    expect(howOf('strength').total).toEqual({ label: 'Effective value (class × 1.1)', value: '36.3' });
     expect(group(tips.strength, 'What it changes now')!.rows).toEqual([{ label: 'Damage: +0.5 each', value: '+18.15' },
       { label: 'Arena damage: +0.5 each per second of swing', value: '+18.15' }]);
     expect(group(tips.agility, 'What it changes now')!.rows).toEqual([{ label: 'Attack speed: 1% faster each', value: '17% faster' },

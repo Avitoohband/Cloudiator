@@ -5,15 +5,16 @@ Pending: apply at the 2.0.9 part 1 release, on Avi's go. Staged 2026-12-25. Noth
 ## Size check (measured 25 December)
 
 - `wiki.draft.json` today: 26 topics, 38,085 bytes on disk (2-space JSON), 36,936 compact, 37,156 as jsonb text.
-- After these edits: 26 topics, about 39,343 bytes on disk, 38,194 compact, 38,414 as jsonb text (+1,258). Limits: 40 topics, 40,000 bytes as jsonb text, so about 1,586 bytes stay free.
-- Topic bodies (characters, limit 4,000 each): Results, replays, and messages 1,580 to 1,850; Shops and Marketplace 1,849 to 2,009; Your daily schedule 2,073 to 2,388; Classes and attributes 1,829 to 1,955; Gear and builds 1,841 to 1,929; Pets 2,223 to 2,337; Supporter shop 3,458 to 3,586; Titles and profiles 1,046 to 1,089.
+- After these edits: 26 topics, about 39,389 bytes on disk, 38,240 compact, 38,460 as jsonb text (+1,304). Limits: 40 topics, 40,000 bytes as jsonb text, so about 1,540 bytes stay free.
+- Topic bodies (characters, limit 4,000 each): Results, replays, and messages 1,580 to 1,850; Shops and Marketplace 1,849 to 2,009; Your daily schedule 2,073 to 2,388; Classes and attributes 1,829 to 1,978; Gear and builds 1,841 to 1,929; Pets 2,223 to 2,337; Supporter shop 3,458 to 3,613; Titles and profiles 1,046 to 1,089.
 - Measured by applying the edits below to a copy of the draft. Remeasure after applying.
 
 ## Future Updates marks for release
 
-- Remove the eight entries tagged 2.0.9 that part 1 ships: `feedback-follow-ups` ("Follow up on an answered report"), `message-filters` ("Invitations counted once"), `entry-cf1ae480-1413-4936-9c9b-bbd777577de0` ("Full help on attributes and stats"), `entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc` ("Marketplace history"), `plain-weapons-bigger` ("Plain weapons you can see"), `entry-721694f6-3af7-49ba-842d-3e2748f99224` ("An Activities menu"), `pet-stays-in-sight` ("A pet left in camp stays in sight") and `showoff-pet-bigger` ("A bigger pet on the Showoff card"). "· one time" has no entry.
+- Remove seven entries tagged 2.0.9 that part 1 ships: `feedback-follow-ups` ("Follow up on an answered report"), `entry-cf1ae480-1413-4936-9c9b-bbd777577de0` ("Full help on attributes and stats"), `entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc` ("Marketplace history"), `plain-weapons-bigger` ("Plain weapons you can see"), `entry-721694f6-3af7-49ba-842d-3e2748f99224` ("An Activities menu"), `pet-stays-in-sight` ("A pet left in camp stays in sight") and `showoff-pet-bigger` ("A bigger pet on the Showoff card"). "· one time" has no entry.
+- Replace the eighth, `message-filters` ("Invitations counted once", shipped too), in its place with this entry, so its plan for later stays in the game: id `messages-between-friends`, no patch, title "Messages between friends", body "Messages between friends, with reports and limits, are an idea for later."
 - Keep for part 2: `class-change-and-reset` ("Change your class, or reset your points") and `entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e` ("House skins for every upgrade"). Keep every other entry.
-- `future-updates.draft.json` today: 38 entries, 12,495 bytes on disk (11,200 as jsonb text). After: 30 entries, about 10,000 bytes on disk (8,977 as jsonb text). Limits: 40 entries and 14,000 bytes on disk.
+- `future-updates.draft.json` today: 38 entries, 12,495 bytes on disk (11,200 as jsonb text). After: 31 entries, about 10,186 bytes on disk (9,135 as jsonb text). Limits: 40 entries and 14,000 bytes on disk.
 
 ## Wiki text (player words; each find must match once; the topic is the id in brackets)
 
@@ -57,7 +58,7 @@ Pending: apply at the 2.0.9 part 1 release, on Avi's go. Staged 2026-12-25. Noth
 
   with:
 
-  > Hover, focus or tap an attribute or stat, in My gladiator or on a gladiator’s card, to read what it does and how its number adds up, with the Arena difference. In Plan a build, attributes also show what one more point changes.
+  > Hover, focus or tap attributes or stats in My gladiator, on a gladiator's card or in Plan a build to read what each does and how its number adds up, with the Arena difference. While you spend points, attributes also show what one more point changes.
 
 - **Gear and builds** (`gear`). Replace:
 
@@ -81,7 +82,7 @@ Pending: apply at the 2.0.9 part 1 release, on Avi's go. Staged 2026-12-25. Noth
 
   with:
 
-  > and pet coats $1.99 USD each (see Pets). A look bought once, such as a pet, coat or weapon skin, says one time after its price; dyes can be bought again, so they don’t.
+  > and pet coats $1.99 USD each (see Pets). A look bought once, such as a pet, coat or weapon skin, says one time after its price; dyes can be bought again, so they don't show it beside their price.
 
 - **Titles and profiles** (`titles`). Replace:
 

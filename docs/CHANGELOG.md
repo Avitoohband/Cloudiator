@@ -48,7 +48,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Plain weapons you can see: the plain sword, axe, spear and bow are drawn bigger, so your gladiator clearly holds them.
 - A new Activities menu shows every place your gladiator can go, with its level, who goes, when it runs and its stamina. Go opens your schedule with it chosen, or the Tournaments menu. Nothing changes until you save or join.
 - A pet set to Stays in camp no longer vanishes at the gate: it walks back to the campfire on its own, and walks to you when you come back.
-- In the Supporter shop, every look you buy once, such as pets, coats and weapon skins, says one time after its price. Dyes can be bought again, so they don't.
+- In the Supporter shop, every look you buy once, such as pets, coats and weapon skins, says one time after its price. Dyes can be bought again, so they don't show it beside their price.
 - Your pet is drawn bigger on the Showoff card.
 
 ## 2.0.8 — Armor made for her (2026-12-25)

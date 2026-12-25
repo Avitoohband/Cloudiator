@@ -2398,9 +2398,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.2aefd47d79.png",
-      "sha256": "2aefd47d799455e1099443d09dc5793f495a9ac8d3f288eafd15db0787b59932",
-      "bytes": 13300,
+      "file": "ui/icons.5054f63566.png",
+      "sha256": "5054f63566e4d985137acaf7cc6416640a4d36fa33737e13c70ef75dc1261eb1",
+      "bytes": 13385,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
@@ -2437,8 +2437,8 @@
     },
     {
       "file": "ui/icons.json",
-      "sha256": "2d60b157381f32b9f529b75ccf71296eef6c1a2a35dd6b62bfb571fea3b1d944",
-      "bytes": 38453,
+      "sha256": "bc5a983eef193a9d7d13d03ffdd0e14193634740ae48364a2fc93953f570cd52",
+      "bytes": 38672,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [

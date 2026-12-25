@@ -63,7 +63,7 @@ type Draft = { days: RotationDays; version: number; effectiveSlot: number; editi
  * `start`: the card the v4 picker opens on, big (a Book next afternoon link's); otherwise it opens on the tiles.
  */
 type Picker = { phase: Phase; choice: ActivityChoice; target: number; version: number; pinned: boolean; rotationDay: number | null;
-  start?: { key: BookNextKey & CardKey; big: true } };
+  start?: { key: CardKey; big: true } };
 /** "Use rotation" or "Use Regular schedule", asked first: the plan, and the version and next game morning it was asked at. */
 type Confirm = { to: PlanName; version: number; effectiveSlot: number };
 type Feedback = { text: string; error?: true; version?: number; retry?: RotationCommand;
@@ -150,7 +150,7 @@ function PickerChoices({ picker, level, rules, hardMode, bonusUsed, busy, change
 
 export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gateway, rules, clock, nowMs, slot, costs, parties,
   deepRequest, onWatchDeep, onTournaments, hardMode, hardModeFailed = false, onOpenBattlePlan, raidView, raidManagement, tab, onTab, navigation, strip,
-  deepRead, reloadDeep, partyRoute = !!parties, calendarTrip, children }: {
+  deepRead, reloadDeep, partyRoute = !!parties, calendarTrip, goRequest = null, children }: {
   read: ScheduleRotationsRead; refreshCalendar: RefreshCalendar; refreshOwner(): Promise<void>;
   owner: OwnerState; gateway: GameGateway; rules: Rules; clock: ClockMode; nowMs: number; slot: number | null; costs: ActivityCosts | null;
   parties?: ScheduleParties; deepRequest: number; onWatchDeep?: (id: string) => void; onTournaments?: () => void; children: ReactNode;
@@ -181,6 +181,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   partyRoute?: boolean;
   /** 2.0.6 Task 23: the trip that holds the next afternoon (the Schedule's own), for Day plans' locked slots and the Rotation tab's box. */
   calendarTrip?: BookedCalendar;
+  /** 2.0.9: Activities' Go while the rotation is on: a draft of it, with that part's picker on the card. Nothing is saved. */
+  goRequest?: { id: number; phase: Phase; key: CardKey } | null;
 }) {
   // The Rotation tab opens on today's rotation day (`SchedulePanel` opens Schedule on the plan in use).
   const [lockNote, setLockNote] = useState<'rotation' | 'days' | null>(null);
@@ -315,6 +317,24 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     setPicker({ phase, choice, target: dateSlot?.slotIndex ?? day, version: read.version, pinned: !!dateSlot?.dayChoice, rotationDay,
       ...(start ? { start } : {}) });
   }
+  /**
+   * 2.0.9: Activities' Go. The draft being edited, else one of the rotation as Edit rotation starts it, opened on today's rotation day (the
+   * day the tab opens on) with the part's picker on the card. Use activity changes the draft; only Save rotation sends it.
+   */
+  const handledGo = useRef(0);
+  useEffect(() => {
+    if (!goRequest || handledGo.current === goRequest.id || !modern) return;
+    handledGo.current = goRequest.id;
+    const { phase, key } = goRequest;
+    const position = (plan.today ?? 1) - 1;
+    const base = draft ?? { days: template ?? repeated(owner.schedule), version: read.version, effectiveSlot: read.nextMorningSlot,
+      editing: !!template, keep: keepAfterSave(plan) };
+    resetAttempt(); setLockNote(null); setConfirm(null); setDeep(false);
+    setDraft(base); setDay(position);
+    pickerOpening.current += 1; pickerScroll.current = null; pickerReturn.current = `${panelId}-template-${position}-${phase}-edit`;
+    setPicker({ phase, choice: base.days[position][phase], target: position, version: read.version, pinned: false, rotationDay: null,
+      start: { key, big: true } });
+  }, [goRequest?.id]);
   function closePicker() { setPicker(null); resetAttempt(); restoreOpener(); }
   /** Leaves the v4 picker (its Back, its Escape, Use activity): the plan comes back at its scroll with the focus on the slot's Edit. */
   function leavePicker() {

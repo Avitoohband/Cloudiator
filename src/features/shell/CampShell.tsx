@@ -89,7 +89,9 @@ import { useBannerPlace } from '../arrivals/useBannerPlace';
 import { ProfileLayer, type CompareProp } from '../character/ProfileCard';
 import { OwnShowoff } from '../showoff/ShowoffCard';
 import { ownBuild } from '../character/profile-card';
-import { SchedulePanel } from '../schedule/SchedulePanel';
+import { SchedulePanel, type ScheduleGoRequest } from '../schedule/SchedulePanel';
+import { ActivitiesPanel } from '../activities/ActivitiesPanel';
+import { goTarget, type ActivityRow } from '../activities/activities';
 import { RaidRewards } from '../raids/RaidRewards';
 import { useRaidRead } from '../raids/useRaidRead';
 import { QUEST_NAME, raidName, raidSite } from '../raids/raid-state';
@@ -728,6 +730,17 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const { open: openScene, close: closeScene, replace: replaceScene } = useSceneHistory();
   const [deepRequest, setDeepRequest] = useState(0);
   const [raidRequest, setRaidRequest] = useState(0);
+  // 2.0.9: Activities' Go. The request lives while the Schedule is open, so opening it later shows the schedule, not the picker again.
+  const [goRequest, setGoRequest] = useState<ScheduleGoRequest | null>(null);
+  const goRequests = useRef(0);
+  useEffect(() => { if (open !== 'schedule') setGoRequest(null); }, [open]);
+  function goTo(row: ActivityRow) {
+    const target = goTarget(row, clock.now());
+    if ('menu' in target) { show(target.menu); return; }
+    setDeepRequest(0); setRaidRequest(0);
+    setGoRequest({ id: ++goRequests.current, ...target });
+    show('schedule');
+  }
   const openedDeepLink = useRef(false);
   useEffect(() => {
     if (!deepLink || !owner || game.rules.version !== 'v4' || openedDeepLink.current) return;
@@ -1265,8 +1278,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         raids={raidOwner ? raids : undefined} raidRequest={raidRequest} onOpenHome={() => show('home')}
         onWatchRaid={activityId => openScene({ kind: 'raid', activityId, from: 'schedule' })}
         rotations={rotations} onTournaments={() => show('tournaments')}
-        onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
+        onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} goRequest={goRequest} />
         : <SchedulePreview owner={owner} />;
+      case 'activities': return owner ? <ActivitiesPanel level={owner.progression.level} rules={game.rules} onGo={goTo} /> : <p role="status">Loading activities…</p>;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}
         initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} onSectionRequestHandled={sectionRequestHandled}
@@ -1374,7 +1388,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         {open !== null && !chooserLayout && <WindowRail menus={menus} open={open} place={prefs.place} onOpen={show} onShop={viewer === 'player' ? openShop : undefined} />}
         {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
           <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
-            paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} facts={headerFacts(menu.id, viewer === 'player' ? owner : null)}
+            paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} tall={menu.id === 'activities'} facts={headerFacts(menu.id, viewer === 'player' ? owner : null)}
             onMenu={chooserLayout ? openChooser : undefined}
             onClose={() => {
               if (menu.id === 'schedule') { setDeepRequest(0); setRaidRequest(0); }

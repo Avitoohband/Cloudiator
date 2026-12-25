@@ -9,6 +9,7 @@ import { nextPhaseStart } from '@domain/clock';
 import { CATALOG_V2 } from '@domain/catalog-v2';
 import { isPveVersion, PVE_VERSION } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
+import { hasV2Economy } from '@domain/rules';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
@@ -65,6 +66,12 @@ const TICK_MS = 1000;
  */
 const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited', 'action-limit'];
 const PHASE_NAME = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' } as const;
+/** 2.0.9: Activities' Go, a part of the day with a card to choose. A new `id` asks again. */
+export type ScheduleGoRequest = { id: number; phase: Phase; key: CardKey };
+/** How long Go waits for the reads that say whether a booking holds the part; after it, the picker's own cards say what is booked. */
+const GO_WAIT_MS = 4_000;
+/** The cards that are bookings of their own, no part of any plan. */
+const BOOKINGS: ReadonlySet<CardKey> = new Set<CardKey>(['deep', 'cinder-aerie', 'ironwake-redoubt']);
 
 /**
  * 2.0.4 part 3 (design Decision 4): the Schedule page's sections under rules v4, in the mockup's order. The panel shows the ones the
@@ -106,7 +113,7 @@ const rebase = (draft: Schedule, base: Schedule, latest: Schedule): Schedule =>
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
 export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onOpenBattlePlan, onOpenPotions, onWatchDeep,
-  deepRequest = 0, raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments, onOpenFriends }: {
+  deepRequest = 0, raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments, onOpenFriends, goRequest = null }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
@@ -121,6 +128,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     /** False only while the calendar's first read is still on its way (not when it failed, or when there is no calendar). */
     settled?: boolean };
   deepRequest?: number;
+  /** Activities' Go: opens that part's picker on the card, once per id. It never saves. */
+  goRequest?: ScheduleGoRequest | null;
   raids?: RaidReadState; onWatchRaid?(activityId: string): void; onOpenHome?(): void; raidRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
   rules?: Rules;
@@ -457,6 +466,33 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     }
     if (trip.kind !== 'deep') setRaidPage({ tab: trip.content === 'ironwake-redoubt' ? 'raids' : 'dungeon', panel: 'schedule', openerId: bookedViewId('afternoon') });
   }
+  // 2.0.9: Activities' Go. A plan's activity opens in the plan the Schedule opens by default: with the rotation on, the Rotation tab's
+  // picker (`RotationsPanel`); otherwise, and for a booking, the Regular picker, which asks first when a booking holds the part.
+  const [rotationGo, setRotationGo] = useState<ScheduleGoRequest | null>(null);
+  const handledGo = useRef(0);
+  const [goOverdue, setGoOverdue] = useState(0);
+  useEffect(() => {
+    if (!goRequest) return;
+    const timer = window.setTimeout(() => setGoOverdue(goRequest.id), GO_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [goRequest?.id]);
+  useEffect(() => {
+    if (!goRequest || handledGo.current === goRequest.id) return;
+    const { id, phase, key } = goRequest;
+    // A picker the player opened while Go waited is theirs: the request is dropped.
+    if (picker) { handledGo.current = id; return; }
+    if (slot === null || rotations?.settled === false) return;
+    const calendar = rotations?.read?.available ? rotations.read : null;
+    const rotationOn = !!calendar?.unlocked && !!calendar.active && !BOOKINGS.has(key);
+    // Only the afternoon and the evening can be locked, and only the Regular schedule is.
+    const known = bookedDeep.settled && (!raids || !!raids.read || raids.failed) && (!(hasV2Economy(rules) && gateway.dungeonParties) || !!parties);
+    if (!rotationOn && phase !== 'morning' && !known && goOverdue !== id) return;
+    handledGo.current = id;
+    setDeep(false); setRaidPage(null); setLeftNote(null);
+    if (rotationOn) { setSection('rotation'); setRotationGo(goRequest); return; }
+    setSection('regular');
+    openPart(phase, { key, big: true });
+  });
   const partyRows = (usualLocked = false) => {
     if (!parties) return null;
     const { read, open } = parties;
@@ -697,7 +733,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     onWatchDeep={onWatchDeep} onTournaments={onTournaments} hardMode={hardMode} hardModeFailed={hardModeFailed} onOpenBattlePlan={onOpenBattlePlan}
     raidView={raidView} tab={picker || shown === 'requirements' ? null : planTab(shown)} onTab={showPlan} navigation={navigation}
     strip={picker ? null : strip}
-    deepRead={deepRead} reloadDeep={bookedDeep.reload} partyRoute={!!parties} calendarTrip={calendarTrip}
+    deepRead={deepRead} reloadDeep={bookedDeep.reload} partyRoute={!!parties} calendarTrip={calendarTrip} goRequest={rotationGo}
     raidManagement={raids && onWatchRaid ? { read: raids.read, booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
       open: (content, openerId, dateId, route) => setRaidPage({ tab: route?.tab ?? (content === 'ironwake-redoubt' ? 'raids' : 'dungeon'),
         panel: route?.panel ?? 'schedule', openerId, dateId }),

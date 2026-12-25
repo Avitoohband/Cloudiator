@@ -47,6 +47,24 @@ const marks = {
     .faaaaaaaaaaaas
     ..ssssssssssss
   `,
+  // 2.0.9: the Activities menu's camp signpost (two plank arrows on a post), from the approved mockup.
+  activities: `
+    .....yo
+    hhhhhhhhhhh
+    hwhhhhhhhhhh
+    hhcccccccccch
+    ccccccccccbb
+    bbbbbbbbbbb
+    .....go
+    ..rrrrrrrrrrr
+    .rRwRRRRRRRRv
+    rRRRRRRRRRRRv
+    .vRRRRRRRRRRv
+    ..vvvvvvvvvvv
+    .....go
+    ...mmtgotT
+    ..mtttttttT
+`,
   inventory: `
     ......eeee
     .....ch..hc

@@ -4,12 +4,14 @@
 import type { Viewer } from '../character/useGameState';
 import type { SceneFrom } from './scene-url';
 
-export type MenuId = 'gladiator' | 'schedule' | 'inventory' | 'market' | 'arena' | 'tournaments' | 'results' | 'gladiators' | 'settings' | 'home';
+export type MenuId = 'gladiator' | 'schedule' | 'activities' | 'inventory' | 'market' | 'arena' | 'tournaments' | 'results' | 'gladiators' | 'settings' | 'home';
 export type MenuDef = { id: MenuId; icon: string; label: string; visitor: boolean };
 
 export const MENUS: readonly MenuDef[] = [
   { id: 'gladiator', icon: '🛡', label: 'My gladiator', visitor: true },
   { id: 'schedule', icon: '🗓', label: 'Schedule', visitor: false },
+  // 2.0.9: every place a gladiator can go. Players only, like Schedule: every Go needs your own schedule.
+  { id: 'activities', icon: '🧭', label: 'Activities', visitor: false },
   { id: 'inventory', icon: '🎒', label: 'Inventory and shops', visitor: false },
   { id: 'market', icon: '💰', label: 'Marketplace', visitor: true },
   { id: 'arena', icon: '⚔', label: 'Arena', visitor: true },

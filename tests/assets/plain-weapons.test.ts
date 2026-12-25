@@ -159,7 +159,7 @@ describe('the plain weapons', () => {
     for (const key of changed) expect(before, key).not.toContain(manifest.atlases[key].image);
     expect(['npcs', 'creatures', 'owl', 'raid-art', 'icons', 'looks', 'closeups'].map(key => manifest.atlases[key].image)).toEqual([
       'actors/npcs.7e743ff82c.png', 'actors/creatures.c06c945042.png', 'actors/owl.a6514e8120.png', 'raids/actors.8faad10d29.png',
-      'ui/icons.2aefd47d79.png', 'ui/looks.f30a6258f2.png', 'battle/closeups.8fa6629362.png',
+      'ui/icons.5054f63566.png', 'ui/looks.f30a6258f2.png', 'battle/closeups.8fa6629362.png',
     ]);
   });
 

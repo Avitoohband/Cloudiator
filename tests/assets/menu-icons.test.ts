@@ -31,10 +31,12 @@ it('reproduces the approved 11 camp symbols pixel for pixel on disk and on repea
     html.match(/const \{looks,awards,icons,desktop,mobile,viewer\}=(\{.*?\});/)![1],
   );
   expect(Object.keys(icons)).toHaveLength(11);
-  expect(Object.keys(menus.icons)).toEqual(Object.keys(icons));
+  // 2.0.9 added Activities after Schedule (its own test below); the other 11 keep their order.
+  expect(Object.keys(menus.icons).filter(id => id !== 'activities')).toEqual(Object.keys(icons));
   const draws = [renderMenuIcons(), renderMenuIcons()];
   for (const draw of draws) expect(draw.art).toEqual(menus);
   for (const [index, [id, name]] of Object.entries(menus.icons).entries()) {
+    if (id === 'activities') continue;
     expect(name).toBe(`menu-${id}`);
     expect(atlas.frames[name]).toMatchObject({ w: 18, h: 18, anchorX: 9, anchorY: 9 });
     const { x, y, w, h } = atlas.frames[name];
@@ -46,6 +48,15 @@ it('reproduces the approved 11 camp symbols pixel for pixel on disk and on repea
       expect(hash(draw.frames[index].canvas.data), name).toBe(approved);
     }
   }
+});
+
+// The signpost of the 2.0.9 mockup (activities-icon.mjs), by the hash of its pixels.
+it('draws the Activities signpost as approved', () => {
+  const approved = 'f338db4df3be3a8611fafbc3453a350cdaf5b764ab859185bf1592c1354ec72e';
+  const { x, y, w, h } = atlas.frames['menu-activities'];
+  expect([w, h]).toEqual([18, 18]);
+  expect(hash(page.crop(x, y, w, h).data)).toBe(approved);
+  expect(hash(renderMenuIcons().frames.find(frame => frame.name === 'menu-activities')!.canvas.data)).toBe(approved);
 });
 
 it('preserves the original 148 icons, their grid positions and their pixels', () => {

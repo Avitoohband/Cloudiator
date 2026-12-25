@@ -349,6 +349,12 @@ describe('world actors', () => {
     }
   });
 
+  it('ships the Activities menu icon, 18 x 18, in the icons atlas', () => {
+    expect(manifest.menus.icons.activities).toBe('menu-activities');
+    expect(manifest.atlases.icons.frames['menu-activities']).toMatchObject({ w: 18, h: 18 });
+    expect(opaqueCount(framePixels('icons', 'menu-activities'))).toBeGreaterThan(0);
+  });
+
   it('ships combat effects and interface icons', () => {
     expect(Object.keys(manifest.effects)).toEqual(expect.arrayContaining(['hit', 'critical', 'defend', 'evade', 'defeat', 'victory', 'dust']));
     expect(Object.keys(manifest.icons)).toEqual(expect.arrayContaining(['money', 'renown', 'stamina', 'xp', 'level', 'training', 'rest', 'expedition', 'arena', 'sword', 'axe', 'spear', 'bow', 'shield', 'armor-light', 'armor-heavy']));

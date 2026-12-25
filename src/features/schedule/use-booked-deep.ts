@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DeepRead } from '@contracts/reads';
 import { useDeepWeek } from './use-deep-week';
 
-export function useBookedDeep(read: (() => Promise<DeepRead>) | undefined, active: boolean): { booking: DeepRead['booking']; reload(): Promise<void> } {
+export function useBookedDeep(read: (() => Promise<DeepRead>) | undefined, active: boolean): { booking: DeepRead['booking']; settled: boolean; reload(): Promise<void> } {
   const { state, retry } = useDeepWeek(read, active);
   const [kept, setKept] = useState<DeepRead | null>(null);
   const answer = state !== null && state !== 'pending' && state !== 'failed' ? state : null;
@@ -26,5 +26,7 @@ export function useBookedDeep(read: (() => Promise<DeepRead>) | undefined, activ
     retry();
     return done;
   };
-  return { booking: shown?.booking ?? null, reload };
+  // Whether there is nothing left to wait for: no read to make, or one that has answered or failed.
+  const settled = !active || !read || (state !== null && state !== 'pending') || !!kept;
+  return { booking: shown?.booking ?? null, settled, reload };
 }

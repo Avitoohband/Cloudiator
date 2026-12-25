@@ -23,7 +23,7 @@ export const production = process.env.PLAYWRIGHT_STATIC === 'true';
 export const shots = process.env.TASK_SHOTS;
 
 export type DeepState = { booking: DeepRead['booking'] } | 'failing';
-export type State = { party?: DungeonParty | null; raid?: RaidBooking | null; deep?: DeepState; afternoon?: ActivityChoice };
+export type State = { party?: DungeonParty | null; raid?: RaidBooking | null; deep?: DeepState; afternoon?: ActivityChoice; level?: number };
 export const me = { inviteId: randomUUID(), gladiatorId: ownerFixture.gladiatorId, name: ownerFixture.name };
 export const seat = (friend: typeof VARRO, status: 'leader' | 'pending' | 'accepted') => ({ inviteId: `i-${friend.gladiatorId}`, gladiatorId: friend.gladiatorId, name: friend.name, status });
 /** Varro leads a Cinder Aerie party; the owner has accepted. */
@@ -42,9 +42,9 @@ export async function player(context: BrowserContext, page: Page, initial: State
   await quietArrivals(context);
   const owner: OwnerState = { ...ownerFixture, currentActivity: null, processedSlotIndex: SLOT - 1,
     schedule: initial.afternoon ? { ...ownerFixture.schedule, afternoon: initial.afternoon } : ownerFixture.schedule,
-    progression: { ...ownerFixture.progression, level: 30, earnedAttributePoints: 10, unspentAttributePoints: 0 } };
+    progression: { ...ownerFixture.progression, level: initial.level ?? 30, earnedAttributePoints: 10, unspentAttributePoints: 0 } };
   const world = { ...worldFixture, serverNowMs: NOW, slotIndex: SLOT - 1 };
-  await routeLiveReads(context, { owner, ownerAccountId: user.id, world, rulesVersion: 'v4', serverNowMs: () => NOW });
+  const live = await routeLiveReads(context, { owner, ownerAccountId: user.id, world, rulesVersion: 'v4', serverNowMs: () => NOW });
   const state = { party: initial.party ?? null, raid: initial.raid ?? null, deep: initial.deep ?? { booking: null } as DeepState };
   const sent: Record<string, unknown>[] = [];
   /** The next exit command is answered with this refusal (status, code), unapplied. */
@@ -110,7 +110,7 @@ export async function player(context: BrowserContext, page: Page, initial: State
   });
   await page.goto('/game/');
   await expectOwnerShown(page, owner.name);
-  return { owner, sent, reads, refuseNext(status: number, code: string) { refuse = { status, code }; },
+  return { owner, live, world, sent, reads, refuseNext(status: number, code: string) { refuse = { status, code }; },
     /** From now on every Deep read waits; the returned function lets them go. */
     holdDeep() { let release = () => {}; deepGate = new Promise<void>(resolve => { release = resolve; }); return () => { deepGate = null; release(); }; },
     failDeepReads(on: boolean) { failDeep = on; },

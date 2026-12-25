@@ -1,0 +1,37 @@
+/* 2.0.9 part 1, the Activities menu (the approved mockup): a row per place with its picture, facts and Go. The layout follows the
+   panel's width (a container query): picture, facts and Go in a row; in a narrow panel and on a phone Go goes under them, full width. */
+.activities { container: activities / inline-size; display: grid; gap: 10px; }
+.intro { margin: 0; color: #b5c5da; font-size: .86rem; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { min-height: 32px; padding: 5px 9px; border: 1px solid #655847; border-radius: 7px; background: #292526; color: #e4d7c9; font-size: .82rem; }
+.chips button:hover { background: #38302a; }
+.chips button[aria-pressed='true'] { border-color: #ae864a; background: #4b3726; color: var(--gold); }
+.count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; box-sizing: border-box; border-radius: 99px; background: #4a4036;
+  color: #f3e2b3; font: 800 11px/17px system-ui, sans-serif; text-align: center; }
+
+.group { margin: 4px 0 8px; color: #b5c5da; font: 700 11px "Segoe UI", system-ui, sans-serif; letter-spacing: 1.45px; text-transform: uppercase; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.row { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border: 1px solid #3a4b64;
+  border-radius: 10px; background: linear-gradient(145deg, #202e44, #152035); }
+/* The card's picture at its own pixels, the middle of it in a smaller frame. */
+.picture { display: flex; align-items: center; height: 66px; overflow: hidden; border: 1px solid #2c3a52; border-radius: 6px; }
+.picture > * { flex: 1; min-width: 0; }
+.facts h4 { margin: 0 0 4px; color: #fff0cf; font: 700 1.05rem Georgia, serif; overflow-wrap: anywhere; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; }
+.tags span { padding: 1px 8px; border: 1px solid #3a4b64; border-radius: 99px; background: #0f1726; color: #f5f2e9; font-size: 12.5px; }
+.tags .level { border-color: #6b5530; color: #ffcf79; }
+
+.go { min-width: 74px; min-height: 44px; padding: 6px 12px; border: 1px solid #ad8148; border-radius: 6px; background: transparent; color: var(--gold); font-weight: 700; }
+.go:hover { border-color: var(--gold); background: #26364d; color: #fff0cf; }
+.lock { margin: 0; color: #ffa094; font-size: 13px; font-weight: 700; white-space: nowrap; }
+
+.row[data-locked] { border-color: #2a3446; background: #121a28; }
+.row[data-locked] h4, .row[data-locked] .tags span { color: #8d9bb0; }
+
+@container activities (max-width: 480px) {
+  .row { grid-template-columns: 96px minmax(0, 1fr); gap: 8px 10px; }
+  .picture { height: 48px; }
+  .go, .lock { grid-column: 1 / -1; width: 100%; }
+  .lock { padding: 6px 0 2px; text-align: center; }
+}

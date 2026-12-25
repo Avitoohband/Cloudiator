@@ -51,15 +51,15 @@ it('header_facts_schedule_shows_level_and_stamina', () => {
 });
 
 it('menu_icons_use_the_atlas_and_fall_back_to_emoji', () => {
-  for (const id of ['gladiator', 'schedule', 'inventory', 'shop', 'market', 'arena', 'tournaments', 'results', 'gladiators', 'home', 'settings'] as const)
+  for (const id of ['gladiator', 'schedule', 'activities', 'inventory', 'shop', 'market', 'arena', 'tournaments', 'results', 'gladiators', 'home', 'settings'] as const)
     expect(menuIconFrame(id)).toBe(`menu-${id}`);
   expect(renderToStaticMarkup(createElement(MenuIcon, { id: 'schedule', size: 27 }))).toContain('data-menu-art="schedule"');
 });
 
 it('chooser_lists_destinations_in_two_columns_then_camera', () => {
   const html = renderToStaticMarkup(createElement(MenuChooser, { menus: menusFor('player', { homes: true }), open: 'schedule', onChoose() {}, onShop() {}, zoom() {}, onClose() {} }));
-  // order: My gladiator, Schedule, Inventory and shops, Shop, Marketplace, Arena, Tournaments, Results, Gladiators, Home, Settings
-  expect([...html.matchAll(/data-menu-icon="([a-z]+)"/g)].map(m => m[1])).toEqual(['gladiator', 'schedule', 'inventory', 'shop', 'market', 'arena', 'tournaments', 'results', 'gladiators', 'home', 'settings']);
+  // order: My gladiator, Schedule, Activities, Inventory and shops, Shop, Marketplace, Arena, Tournaments, Results, Gladiators, Home, Settings
+  expect([...html.matchAll(/data-menu-icon="([a-z]+)"/g)].map(m => m[1])).toEqual(['gladiator', 'schedule', 'activities', 'inventory', 'shop', 'market', 'arena', 'tournaments', 'results', 'gladiators', 'home', 'settings']);
   expect(html).toContain('aria-label="Camp menus"'); expect(html).toContain('aria-label="Game menus"'); expect(html).toContain('data-testid="menu-rail"');
   expect(html).toMatch(/aria-label="Camera"[\s\S]*Zoom in[\s\S]*Zoom out[\s\S]*Reset zoom/);
   expect(html).toContain('aria-current="page"'); // on Schedule

@@ -1,6 +1,6 @@
 # Easier menus: bigger text, ⓘ details, buttons in view (2.1)
 
-Status: the approach and the mockup were approved by Avi on 2026-12-26; this written design waits for his approval.
+Status: approved by Avi on 2026-12-26 (mockup v2 and this written design).
 Ideas 257, 258 and 259 in the [ideas log](2026-10-29-next-patch-ideas.md), the [roadmap](../../ROADMAP.md) (2.1) and the
 Future Updates entry `easier-to-read`. Mockup (v2, approved): parent `logs/text-and-names-20261226/mockup/`.
 
@@ -26,6 +26,8 @@ labels render at 10.4 px and texts at 12.8 px.
 - On the first mockup: "I want it bigger", and "Every menu (Recommended)".
 - Mockup v2 (normal text 18 px, buttons that stay in view): "Looks good (Recommended)".
 - The menu names: "B: bar steps up (Recommended)".
+- The camp's own pop-ups get the bigger text too: "Yes, them too (Recommended)".
+- This design: "Approve it (Recommended)".
 
 ## Goals
 
@@ -81,7 +83,8 @@ The menu names: A, the menu drawn above the bar; **B, the bar steps up (chosen)*
 ### Where it applies
 
 - The rail's menus, Messages and Game Info, and everything that opens from them: dialogs, cards and popovers.
-- The camp's own pop-ups (While you were away, gift cards, notices, result reveals): waiting for Avi's answer.
+- The camp's own pop-ups too (While you were away, gift cards, notices, result reveals): Avi, "Yes, them too
+  (Recommended)".
 - On a phone, the player's "Menus open" choice (Half or Full) is kept. In Half the header gets more compact and the
   footer stays one row; the buttons-in-view check runs in both (Claude's call).
 

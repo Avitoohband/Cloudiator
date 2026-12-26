@@ -1,7 +1,6 @@
 # A bigger world and a minimap (2.1)
 
-Status: the layout and the clickable mockup were approved by Avi on 2026-12-26; this written design waits for his
-approval. Idea 242 in the [ideas log](2026-10-29-next-patch-ideas.md), the [roadmap](../../ROADMAP.md) (2.1) and the
+Status: approved by Avi on 2026-12-26 (the layout, the clickable mockup and this written design). Idea 242 in the [ideas log](2026-10-29-next-patch-ideas.md), the [roadmap](../../ROADMAP.md) (2.1) and the
 Future Updates entry `bigger-camp-map`. Mockup (v2, approved): parent `logs/map-mockup-20261226/mockup/`; its `app.js`
 holds the world layout this design uses.
 
@@ -18,6 +17,7 @@ Today the camera stops at the camp island's edge. Dungeons, expeditions, raids a
 - "Other shores (Recommended)": the camp stays an island; past its shore, the sea leads to other shores.
 - The mockup: "Looks good (Recommended)". Then: "The map shouldn't be open all the time at desktop view. It could be
   closed." The minimap starts closed on desktop and phone, opens from a Map button and closes with ×.
+- This design: "Approve it (Recommended)".
 
 ## Goals
 

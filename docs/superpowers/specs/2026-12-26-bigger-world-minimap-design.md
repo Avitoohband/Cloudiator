@@ -49,7 +49,7 @@ Today the camera stops at the camp island's edge. Dungeons, expeditions, raids a
 - The Activities menu's Go already opens the Schedule with an activity chosen: `goTo(row)` in
   `src/features/shell/CampShell.tsx`. A place's Plan it uses the same path, and a locked place shows the same lock text
   as the Activities row (`lockText`).
-- Art is the Meadow pixel style. Codex is off for now, so Claude draws it. The mockup's shores are stand-ins made from
+- Art is the Meadow pixel style. Codex is off for now, so Claude draws it (superseded 2026-12-26: Codex is back for art, so Codex may draw the shores and Claude integrates). The mockup's shores are stand-ins made from
   the existing maps' art; as its note says, "in 2.1 they get their own new art": each shore's ground, cliffs and scenery
   are drawn new, with no recoloured reuse (the 2026-11-26 rule). A place's own pieces that already exist in the game
   (the dragon Veyr, the Ironwake cutter, the whirlpool) may appear as they are (Claude's call). Avi previews each

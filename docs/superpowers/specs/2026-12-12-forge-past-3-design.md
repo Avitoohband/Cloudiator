@@ -5,6 +5,11 @@ Status: **approved by Avi 2026-12-12** ("Approve"), with Claude's calls as writt
 https://claude.ai/artifact/2KmnRr2vREt8tXFe1FhVzc (source in the parent
 `logs/forge-past-3-20261212/mockup/`).
 
+*Superseded in part 2026-12-26:* Avi approved the [Forge rarity design](2026-12-26-forge-rarity-salvage-design.md) (idea 253).
+It changes the step costs (+1 to +3: 4, 8, 12 salvage; +4: 20 salvage + 4 copper; +5: 30 + 4 iron; +6: 40 + 8 iron; no copies),
+refunds (the price paid), PvE step damage (times the weapon's rarity factor) and binding (a weapon past +3 becomes bound), and
+adds rarity steps and a damage roll. Everything else here stands.
+
 ## Intent
 
 Avi, 2026-12-11 and 12: "the higher the level of the gear, the higher the salvage it gives", "we work tomorrow on
@@ -53,7 +58,8 @@ weapon.
   either, even sent directly (today it accepts a salvage stack, so this is a new refusal, not salvage's rule).
 - Retuning level 25–30 content for +6 weapons (decision 8).
 - The Deep as a material source (a tuning option later).
-- Any change to +1 to +3: costs (2, 4, 6 salvage), damage and refunds stay as they are.
+- Any change to +1 to +3: costs (2, 4, 6 salvage), damage and refunds stay as they are. *Superseded 2026-12-26: Avi approved
+  4, 8, 12 salvage, PvE step damage times rarity and refunds at the price paid ([Forge rarity design](2026-12-26-forge-rarity-salvage-design.md)).*
 
 ## Anti-goals (a failure even if it works)
 
@@ -68,10 +74,10 @@ weapon.
 |---|---|
 | Salvage from an item, by level | 1: 1 · 5: 2 · 10: 3 (as today) · 15, 17: **4** · 20, 22: **5** · 25, 27: **6** · 30: **7**; plus the rarity bonus as today (uncommon +1, rare +2; none for items bought with renown) |
 | Materials from salvaging an item | 15, 17: 1 copper · 20, 22: 2 copper · 25, 27: 1 iron · 30: 2 iron; rare +1 of that material; none for items bought with renown, none below level 15 |
-| Upgrade costs | +1: 2 · +2: 4 · +3: 6 salvage (as today) · **+4: 8 salvage + 4 copper · +5: 10 salvage + 4 iron · +6: 12 salvage + 8 iron** |
-| Damage per upgrade | The weapon's level step as today, for every step +1 to +6 (`forge.damagePerUpgrade`: level 30 +6; two-handed weapons in PvE use `twoHandedPveDamagePerUpgrade`, level 30 +7) |
+| Upgrade costs | +1: 2 · +2: 4 · +3: 6 salvage (as today) · **+4: 8 salvage + 4 copper · +5: 10 salvage + 4 iron · +6: 12 salvage + 8 iron** · *Superseded 2026-12-26: +1 to +3 4, 8, 12; +4 20 + 4 copper; +5 30 + 4 iron; +6 40 + 8 iron* |
+| Damage per upgrade | *Superseded 2026-12-26: outside the Arena, times the weapon's rarity factor.* The weapon's level step as today, for every step +1 to +6 (`forge.damagePerUpgrade`: level 30 +6; two-handed weapons in PvE use `twoHandedPveDamagePerUpgrade`, level 30 +7) |
 | Arena, tournaments, friendly spars | A weapon counts as at most +3 (today's +3 per step at the Arena's level-10 rate) |
-| Salvaging an upgraded weapon | All its upgrade salvage back (a +6 returns 2+4+6+8+10+12 = 42) and half the copper and the iron its upgrades took, each rounded down (a +6 returns 2 copper and 6 iron) |
+| Salvaging an upgraded weapon | *Superseded 2026-12-26: at the price paid (see the Forge rarity design).* All its upgrade salvage back (a +6 returns 2+4+6+8+10+12 = 42) and half the copper and the iron its upgrades took, each rounded down (a +6 returns 2 copper and 6 iron) |
 | Drops (Claude's starting chances) | Stormglass Ridge (25) and Sunbreak Summit (30) expeditions: 1 copper on 25% of runs · Ironwake Redoubt (27) and The Cinder Aerie (30) raids: 1 iron on 50% of clears · Skychain Bastion (27) dungeon: 1 iron on 30% of boss chests, always in Challenge |
 | Shop value (Claude's call) | Copper sells for twice salvage's value, iron four times (8 and 16 gold under today's rules), never bought back; they sell although bound (the sale path must allow these two bound items) |
 

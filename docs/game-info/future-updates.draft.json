@@ -8,9 +8,9 @@
     },
     {
       "id": "forge-materials",
-      "body": "Weapons will go past +3 at the Forge, up to +6: +4 takes copper, and +5 and +6 take iron, along with salvage and copies of the same item: one copy for +4, two for +5 and three for +6. Salvaging gear of level 15 and higher gives copper or iron, and level 25 to 30 expeditions, raids and dungeons sometimes drop them. The higher an item's level, the more salvage it gives. Salvaging an upgraded weapon gives back all the salvage its upgrades took and half of its copper and iron. Copper and iron stay with your gladiator: sell them at the shop, not on the Market. In the Arena a weapon still counts as at most +3. Armor upgrades come too, in their own update.",
+      "body": "Weapons will go past +3 at the Forge, up to +6: +4 takes copper, and +5 and +6 take iron, along with salvage. Every step will cost a little more salvage than today. From +3, a weapon can also climb a rarity, from Common to Uncommon to Rare, and on to Epic and Legendary: it costs a lot of salvage and copies of the same weapon, more for each higher rarity, and the weapon goes back 2 steps (a +3 becomes +1, a +6 becomes +4). Outside the Arena, every step adds more damage at a higher rarity. Weapons will also get a small damage roll, from -5% to +5%: new drops roll it, and the Forge can roll it again for salvage, costing more each time. Salvaging gear of level 15 and higher gives copper or iron, and level 25 to 30 expeditions, raids and dungeons sometimes drop them. The higher an item's level, the more salvage it gives. Salvaging an upgraded weapon gives back the salvage its upgrades took and half of its copper and iron. Copper and iron stay with your gladiator: sell them at the shop, not on the Market. A weapon upgraded past +3 or raised a rarity stays with your gladiator too. In the Arena a weapon still counts as at most +3, and at most Rare. Building and upgrading your home will take salvage too. Armor upgrades come as well, in their own update.",
       "patch": "2.1",
-      "title": "Forge materials and armor upgrades"
+      "title": "Forge: up to +6, rarity steps, rerolls and armor upgrades"
     },
     {
       "id": "halloween",

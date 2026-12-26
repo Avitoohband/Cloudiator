@@ -103,9 +103,9 @@
     },
     {
       "id": "easier-to-read",
-      "body": "Menus will open bigger, with short lines that are easy to read. Hover over or tap the ⓘ beside a line to see the full details. With the menu at the bottom of the screen, the camp bar will no longer hide the menu's names.",
+      "body": "Menus will open bigger, with short lines that are easy to read. Hover over or tap the ⓘ beside a line to see the full details. When you pick an item or an activity, its buttons will stay on its card, so you never scroll to find them. With the menu at the bottom of the screen, the camp bar will no longer hide the menu's names.",
       "patch": "2.1",
-      "title": "Bigger, easier text"
+      "title": "Bigger, easier menus"
     },
     {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",

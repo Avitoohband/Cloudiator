@@ -36,7 +36,7 @@ const count = (mask: boolean[]) => mask.filter(Boolean).length;
 const minus = (a: boolean[], b: boolean[]) => a.map((v, i) => v && !b[i]);
 
 describe('gladiator appearance art', () => {
-  it.each(['ashroad-ronin', 'threadstep-ninja', 'bellgrove-guardian', 'saturnalia-reveler', 'frostbell-legionary', 'yule-night-watch'])('paints both bodies of %s in every posed and directed frame', skin => {
+  it.each(['ashroad-ronin', 'threadstep-ninja', 'bellgrove-guardian', 'copper-lantern', 'saturnalia-reveler', 'frostbell-legionary', 'yule-night-watch'])('paints both bodies of %s in every posed and directed frame', skin => {
     for (const suffix of ['', '-female']) {
       const id = `skin-${skin}${suffix}`;
       expect(gladiator.layers.find(layer => layer.id === id)).toMatchObject({ slot: 'costume', tintable: false });
@@ -61,16 +61,22 @@ describe('gladiator appearance art', () => {
     }
   });
 
-  // Christmas skins (2.0.2): one untinted head piece for both bodies, drawn over the hair (the wreath) or in its place (the hood).
+  // The untinted head piece is shared by both cuts. Only the two full hoods replace hair.
   it('christmas_head_pieces_have_every_frame', () => {
     expect(gladiator.skinHeads).toEqual({
+      'ashroad-ronin': { layer: 'skin-ashroad-ronin-head', hidesHair: false },
+      'threadstep-ninja': { layer: 'skin-threadstep-ninja-head', hidesHair: true },
+      'bellgrove-guardian': { layer: 'skin-bellgrove-guardian-head', hidesHair: false },
+      'copper-lantern': { layer: 'skin-copper-lantern-head', hidesHair: false },
+      'frostbell-legionary': { layer: 'skin-frostbell-legionary-head', hidesHair: false },
       'saturnalia-reveler': { layer: 'skin-saturnalia-reveler-head', hidesHair: false },
       'yule-night-watch': { layer: 'skin-yule-night-watch-head', hidesHair: true },
     });
-    for (const id of ['skin-saturnalia-reveler-head', 'skin-yule-night-watch-head']) {
+    for (const { layer: id } of Object.values(gladiator.skinHeads)) {
       expect(gladiator.layers.find(layer => layer.id === id), id).toEqual({ id, slot: 'costume-head', tintable: false });
       for (const bodyFrame of bodyFrames) {
         const name = layerFrame(id, bodyFrame);
+        expect(count(opaque(name)), name).toBeGreaterThan(20);
         expect(atlas.frames[name], name).toMatchObject({ anchorX: atlas.frames[bodyFrame].anchorX, anchorY: atlas.frames[bodyFrame].anchorY });
       }
       expect(count(opaque(`${id}/idle/se/0`)), id).toBeGreaterThan(20);

@@ -150,7 +150,7 @@ describe('shipped files', () => {
   // content-addressed names stay as they were (a later patch that redraws his art updates these names on purpose).
   it('his sheets keep their pictures', () => {
     expect(['gladiators', 'looks', 'pets', 'owl'].map(key => manifest.atlases[key].image)).toEqual([
-      'actors/gladiators.4bab502d6b.png', 'ui/looks.f30a6258f2.png', 'actors/pets.853198c58b.png', 'actors/owl.a6514e8120.png',
+      'actors/gladiators.5838a9f558.png', 'ui/looks.f30a6258f2.png', 'actors/pets.853198c58b.png', 'actors/owl.a6514e8120.png',
     ]);
   });
 

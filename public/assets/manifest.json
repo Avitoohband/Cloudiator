@@ -991,10 +991,10 @@
  },
  "atlases": {
   "gladiators": {
-   "image": "actors/gladiators.4bab502d6b.png",
+   "image": "actors/gladiators.5838a9f558.png",
    "data": "actors/gladiators.json",
    "width": 3072,
-   "height": 3328,
+   "height": 3840,
    "kind": "actor"
   },
   "npcs": {
@@ -13527,7 +13527,32 @@
      "tint": "hair"
     },
     {
+     "id": "skin-ashroad-ronin-head",
+     "slot": "costume-head",
+     "tintable": false
+    },
+    {
+     "id": "skin-threadstep-ninja-head",
+     "slot": "costume-head",
+     "tintable": false
+    },
+    {
+     "id": "skin-bellgrove-guardian-head",
+     "slot": "costume-head",
+     "tintable": false
+    },
+    {
+     "id": "skin-copper-lantern-head",
+     "slot": "costume-head",
+     "tintable": false
+    },
+    {
      "id": "skin-saturnalia-reveler-head",
+     "slot": "costume-head",
+     "tintable": false
+    },
+    {
+     "id": "skin-frostbell-legionary-head",
      "slot": "costume-head",
      "tintable": false
     },
@@ -15878,8 +15903,28 @@
     }
    },
    "skinHeads": {
+    "ashroad-ronin": {
+     "layer": "skin-ashroad-ronin-head",
+     "hidesHair": false
+    },
+    "threadstep-ninja": {
+     "layer": "skin-threadstep-ninja-head",
+     "hidesHair": true
+    },
+    "bellgrove-guardian": {
+     "layer": "skin-bellgrove-guardian-head",
+     "hidesHair": false
+    },
+    "copper-lantern": {
+     "layer": "skin-copper-lantern-head",
+     "hidesHair": false
+    },
     "saturnalia-reveler": {
      "layer": "skin-saturnalia-reveler-head",
+     "hidesHair": false
+    },
+    "frostbell-legionary": {
+     "layer": "skin-frostbell-legionary-head",
      "hidesHair": false
     },
     "yule-night-watch": {
@@ -20568,19 +20613,21 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/gladiators.4bab502d6b.png",
-   "sha256": "4bab502d6b182396f05e171adbdd3c040956da016a35325493a0d53faa704059",
-   "bytes": 377636,
+   "file": "actors/gladiators.5838a9f558.png",
+   "sha256": "5838a9f5581d2c5c67c909e9967da2081a494fcf6589a88ea865b9381172a594",
+   "bytes": 563796,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/gear-hands.mjs",
     "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/rig.mjs",
+    "assets/source/generators/skin-heads.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -20595,18 +20642,20 @@
   },
   {
    "file": "actors/gladiators.json",
-   "sha256": "1a1ca7881a47791e824d6e5d22763157caf2e7d593cd5da127e0cf1b0a4c6e28",
-   "bytes": 594308,
+   "sha256": "bcfc44b3a92a30ea975703ba029b0adfcaed385ab0bf59b14e15a202a27f7ff6",
+   "bytes": 682599,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/gear-hands.mjs",
     "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/her-rig.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/plain-weapons.mjs",
     "assets/source/generators/poses.mjs",
     "assets/source/generators/rig.mjs",
+    "assets/source/generators/skin-heads.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -23074,6 +23123,7 @@
     "assets/source/generators/gear-hands.mjs",
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/her-rig.mjs",
     "assets/source/generators/ironwake-guards.mjs",
     "assets/source/generators/ironwake-keeper.mjs",
     "assets/source/generators/maps.mjs",
@@ -23097,6 +23147,7 @@
     "assets/source/generators/raid-cards.mjs",
     "assets/source/generators/raid-foes.mjs",
     "assets/source/generators/rig.mjs",
+    "assets/source/generators/skin-heads.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/generators/tiles.mjs",
     "assets/source/tools/atlas.mjs",
@@ -23140,6 +23191,7 @@
     "assets/source/generators/gear-hands.mjs",
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/her-rig.mjs",
     "assets/source/generators/ironwake-guards.mjs",
     "assets/source/generators/ironwake-keeper.mjs",
     "assets/source/generators/maps.mjs",
@@ -23163,6 +23215,7 @@
     "assets/source/generators/raid-cards.mjs",
     "assets/source/generators/raid-foes.mjs",
     "assets/source/generators/rig.mjs",
+    "assets/source/generators/skin-heads.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/generators/tiles.mjs",
     "assets/source/tools/atlas.mjs",

@@ -18,6 +18,8 @@
 // With --skins it writes weapon skins, dyes, pets, costume overlays, poses, icons, the fitting room and the
 // Christmas checkpoint at 1x and 4x, to docs/operations/art-review/skins by default:
 //   node assets/source/tools/review-sheets.mjs --skins [dir]
+// Outfit comparisons, equipped poses and Supporter Shop portraits at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --outfits [dir]
 // Tier gear on both bodies, mixed pieces and level 27 vs 30 at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --gear [dir]
 // House styles, mixed upgrades and guest visits at 1x and 4x:
@@ -66,6 +68,8 @@ const sceneryFlag = process.argv.indexOf('--camp-scenery');
 const SCENERY = sceneryFlag >= 0;
 const skinsFlag = process.argv.indexOf('--skins');
 const SKINS = skinsFlag >= 0;
+const outfitsFlag = process.argv.indexOf('--outfits');
+const OUTFITS_DIR = join(ROOT, 'docs', 'operations', 'art-review', 'outfits');
 const gearFlag = process.argv.indexOf('--gear');
 const GEAR = gearFlag >= 0;
 const houseFlag = process.argv.indexOf('--house');
@@ -75,7 +79,9 @@ const MENUS = menusFlag >= 0;
 const schedartFlag = process.argv.indexOf('--schedart');
 const cardsheetFlag = process.argv.indexOf('--cardsheet');
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = cardsheetFlag >= 0
+const OUT = outfitsFlag >= 0
+  ? resolve(suppliedDir(outfitsFlag) ?? OUTFITS_DIR)
+  : cardsheetFlag >= 0
   ? resolve(suppliedDir(cardsheetFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'cardsheet'))
   : schedartFlag >= 0
   ? resolve(suppliedDir(schedartFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'schedart'))
@@ -161,6 +167,14 @@ const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   c.blit(img, dx, 10 + dy, { flipX });
   return c;
 };
+
+if (outfitsFlag >= 0) {
+  const { reviewOutfits } = await import('./outfit-review.mjs');
+  const before = decodePng(readFileSync(join(OUTFITS_DIR, 'before', 'idle-2531af02.png')));
+  const details = JSON.parse(readFileSync(join(ASSETS, g.dyes.details), 'utf8'));
+  reviewOutfits({ manifest, details, frame, label, save, tinted, before });
+  process.exit(0);
+}
 
 if (cardsheetFlag >= 0) {
   const { scheduleRosters } = await import('../generators/schedule-cards.mjs');

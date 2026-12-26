@@ -241,7 +241,7 @@ describe('equipment eyes over a full-body skin', () => {
       'back:skin-firebird-sword', 'body-female', 'skin-saturnalia-reveler-female', 'hair-long', 'skin-saturnalia-reveler-head', 'front:skin-firebird-sword', 'held']);
     // A tier weapon keeps its own layer over a costume.
     expect(layersFor(['chainward-blade'], male, 'ashroad-ronin', extras({ showWeapon: true })))
-      .toEqual(['back:gear-chainward-blade', 'body', 'skin-ashroad-ronin', 'hair', 'front:gear-chainward-blade', 'held']);
+      .toEqual(['back:gear-chainward-blade', 'body', 'skin-ashroad-ronin', 'hair', 'skin-ashroad-ronin-head', 'front:gear-chainward-blade', 'held']);
     // Asleep: the plain costume, the hair back, no gear.
     expect(sleepLayersFor(['sword', 'round-shield'], male, 'yule-night-watch', both)).toEqual(['body', 'skin-yule-night-watch', 'hair', 'held']);
 

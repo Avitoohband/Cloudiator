@@ -114,7 +114,7 @@ beforeAll(() => {
 describe('his weapons, shields and bows over her body', () => {
   it('his sheets keep their names', () => {
     expect([G.atlas, G.gear!.atlas, G.weaponSkins.atlas, 'owl'].map(key => manifest.atlases[key].image)).toEqual([
-      'actors/gladiators.4bab502d6b.png', 'ui/looks.f30a6258f2.png', 'actors/pets.853198c58b.png', 'actors/owl.a6514e8120.png',
+      'actors/gladiators.5838a9f558.png', 'ui/looks.f30a6258f2.png', 'actors/pets.853198c58b.png', 'actors/owl.a6514e8120.png',
     ]);
   });
 

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { decodePng } from '../../assets/source/tools/png.mjs';
+import { sleepLayersFor } from '@/game/actors';
 import { loadAssetManifest } from '@/game/assets';
 import { NAME_LABEL_STYLE } from '@/game/map-layer';
 import {
@@ -212,9 +213,16 @@ describe('where the ZzZ sits', () => {
   const image = decodePng(readFileSync(join(__dirname, '..', '..', 'public', 'assets', atlas.image)));
 
   it('stays clear of the lying body in every layer and both sleep frames, facing either way', () => {
-    // Every opaque pixel of every sleep frame, relative to the frame's own anchor (the sleeper's feet).
+    // Every opaque pixel of every sleep frame, relative to the frame's own anchor (the sleeper's feet). 2.1: a skin's head piece
+    // comes off to sleep (`sleepLayersFor` never draws it, pinned below), so its sleep frames are left out.
+    const heads = new Set(Object.values(gladiator.skinHeads).map(head => head.layer));
+    for (const [skin, head] of Object.entries(gladiator.skinHeads)) {
+      expect(sleepLayersFor([], { body: 'male', hair: 'short', skin: 1, hairColor: 2, cloth: 3 }, skin), skin).not.toContain(head.layer);
+      expect(sleepLayersFor([], { body: 'female', hair: 'long', skin: 1, hairColor: 2, cloth: 3 }, skin), skin).not.toContain(head.layer);
+    }
+    expect(heads.size).toBe(7);
     const body: { x: number; y: number }[] = [];
-    for (const name of Object.keys(atlas.frames).filter(n => /\/sleep\/se\/\d$/.test(n))) {
+    for (const name of Object.keys(atlas.frames).filter(n => /\/sleep\/se\/\d$/.test(n) && !heads.has(n.split('/')[0]))) {
       const f = atlas.frames[name];
       for (let y = 0; y < f.h; y += 1) for (let x = 0; x < f.w; x += 1) {
         if (image.rgba[((f.y + y) * image.width + f.x + x) * 4 + 3]) body.push({ x: x - f.anchorX, y: y - f.anchorY });

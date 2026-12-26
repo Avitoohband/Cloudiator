@@ -39,7 +39,7 @@ test.describe('Supporter shop skins', () => {
     await expect(ashroad.getByRole('button', { name: `Buy ${ronin} for $2.99`, exact: true })).toHaveCount(0);
     await menu.getByRole('button', { name: 'Preview Threadstep Ninja', exact: true }).click();
     const preview = page.getByRole('dialog', { name: 'Threadstep Ninja', exact: true });
-    await expect(preview).toContainText('A slate wrap suit with a teal knot at the shoulder.');
+    await expect(preview).toContainText('A teal knot fastens this slate wrap suit, and the hood and mask leave only the eyes showing.');
     await preview.getByRole('button', { name: 'Close', exact: true }).click();
     await ashroad.getByRole('button', { name: 'View in Cosmetics', exact: true }).click();
     const owner = page.getByRole('dialog', { name: 'My gladiator', exact: true });

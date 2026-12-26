@@ -42,11 +42,11 @@ describe('account-owned skins', () => {
     }
     expect(Object.fromEntries(CHRISTMAS_SKIN_IDS.map(id => [id, SKINS[id]]))).toEqual({
       'saturnalia-reveler': { sku: 'skin:saturnalia-reveler', name: 'Saturnalia Reveler',
-        description: 'A white festival tunic with red stripes, a red cloak and a laurel wreath with berries.', artKey: 'skin-saturnalia-reveler' },
+        description: 'A gold clasp fastens a red cloak over a striped white tunic, with a berry wreath to match.', artKey: 'skin-saturnalia-reveler' },
       'frostbell-legionary': { sku: 'skin:frostbell-legionary', name: 'Frostbell Legionary',
-        description: 'Red festival armor trimmed with white fur and a belt of gold bells.', artKey: 'skin-frostbell-legionary' },
+        description: 'A red crest tops fur-trimmed festival armor with gold bells at the belt.', artKey: 'skin-frostbell-legionary' },
       'yule-night-watch': { sku: 'skin:yule-night-watch', name: 'Yule Night Watch',
-        description: 'A pine-green hooded cloak dusted with snow, a holly pin and a small lantern.', artKey: 'skin-yule-night-watch' },
+        description: 'A sprig of holly pins a snowy pine-green cloak, with a lantern in hand or at the hip.', artKey: 'skin-yule-night-watch' },
     });
     expect(SKU_NAMES['skin:yule-night-watch']).toBe('Yule Night Watch');
     expect(SKU_NAMES['skin:saturnalia-reveler']).toBe('Saturnalia Reveler');

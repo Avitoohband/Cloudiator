@@ -25,7 +25,9 @@ describe('his looks and her shared cut equal 2.0.7', () => {
     let checked = 0;
     for (const [name, silhouettes] of Object.entries(golden.gear as Record<string, string[]>)) {
       appearances.forEach(([who, appearance], a) => extras.forEach((e, x) => {
-        const [awake, asleep] = cases[name][a * extras.length + x].map(at => golden.looks[at]);
+        const [then, asleep] = cases[name][a * extras.length + x].map(at => golden.looks[at]);
+        // 2.1: the redrawn Ronin wears its straw hat over the hair (the golden predates it); asleep the hat comes off.
+        const awake = e.skin === 'ashroad-ronin' ? then.replace(/ held$/, ' skin-ashroad-ronin-head held') : then;
         const at = `${name} / ${who} / ${x}`;
         const woman = appearance?.body === 'female';
         expect(layersFor(silhouettes, appearance, e.skin, e.extras, woman ? 'shared' : 'her').join(' '), at).toBe(awake);

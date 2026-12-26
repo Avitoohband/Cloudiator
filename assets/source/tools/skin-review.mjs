@@ -24,19 +24,18 @@ export function applyDye(canvas, name, dye, tables, details) {
   return canvas;
 }
 
-export function reviewSkins({ manifest, details, frame, label, save, tinted }) {
+/** Shared compositor for the skins and outfit sheets, including the shop's fixed appearance. */
+export function createReviewPose({ manifest, details, frame, tinted }) {
   const g = manifest.actors.gladiator;
   const { dyes, skinEquipment: eyes, weaponSkins: skins } = g;
   const kit = (level, slot) => Object.values(g.gear.templates).find(p => p.level === level && p.slot === slot);
   const one = level => Object.values(g.gear.templates).find(p => p.level === level && p.hands === 1);
-  const colors = Object.keys(dyes.palettes);
   const bodies = {
     male: { suffix: '', skin: 0xeac3a0, hair: 0x5a3418, style: 'hair' },
     female: { suffix: '-female', skin: 0x9f6e4c, hair: 0xe6c06a, style: 'hair-long' },
   };
-  const icon = id => frame('icons', id);
-  const pose = ({ figure = 'male', level = 30, look, weapon, shield = true, armor, blade, suffix = 'idle/se/0' }) => {
-    const body = bodies[figure], c = new PixelCanvas(64, 64);
+  const pose = ({ figure = 'male', appearance, level = 30, look, weapon, shield = true, armor, blade, suffix = 'idle/se/0' }) => {
+    const body = { ...bodies[figure], ...appearance }, c = new PixelCanvas(64, 64);
     const draw = (id, atlas = g.atlas, tint) => {
       const name = id + '/' + suffix;
       const layer = dyes.layers[id];
@@ -92,7 +91,15 @@ export function reviewSkins({ manifest, details, frame, label, save, tinted }) {
     draw('held');
     return c;
   };
+  return { pose, bodies, one };
+}
 
+export function reviewSkins({ manifest, details, frame, label, save, tinted }) {
+  const g = manifest.actors.gladiator;
+  const { dyes, skinEquipment: eyes, weaponSkins: skins } = g;
+  const { pose, bodies, one } = createReviewPose({ manifest, details, frame, tinted });
+  const colors = Object.keys(dyes.palettes);
+  const icon = id => frame('icons', id);
   const box = (c, x, y, w, h, ink) => {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) c.set(i, j, ink);
   };

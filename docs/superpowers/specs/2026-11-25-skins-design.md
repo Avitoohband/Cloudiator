@@ -10,6 +10,8 @@ A skin is a full-body costume fitted to the gladiator’s existing body. It repl
 
 ## Original launch lineup
 
+Superseded 2026-12-26 for the looks: Avi approved the redrawn outfits, each with its own head piece, for 2.1 ("Looks good, fix 2 things (Recommended)"). Their art and shop texts are in the [outfits art handoff](2026-12-26-outfits-art-handoff.md).
+
 | Skin and SKU | Original outfit direction |
 | --- | --- |
 | **Ashroad Ronin** · `skin:ashroad-ronin` | Wandering ronin. Sand and ochre split road coat, uneven rust scarf, and dark tied boots. The trailing scarf and alternating coat panels read at camp zoom. Shop copy: `A sand-colored split coat with a rust-red travel scarf.` |

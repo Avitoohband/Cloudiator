@@ -89,7 +89,7 @@ describe('replay looks: waiting for the read', () => {
     const looks: LookMap = settled.mock.calls[0][0];
     const spear = { ...pvp, participants: [{ ...pvp.participants[0], equipmentSilhouettes: ['weapon-spear', 'head-helmet', 'armor-heavy'] }, pvp.participants[1]] } as BattleLog;
     const fighter = planStage(spear, manifest, looks).looks[0];
-    expect(fighter.layers.map(layer => layer.id)).toEqual(['body-female', 'skin-ashroad-ronin-female', 'hair-ponytail', 'held']);
+    expect(fighter.layers.map(layer => layer.id)).toEqual(['body-female', 'skin-ashroad-ronin-female', 'hair-ponytail', 'skin-ashroad-ronin-head', 'held']);
     expect(fighter.animations.attack).toBe('gladiator/thrust/se');
   });
 

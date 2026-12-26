@@ -71,7 +71,8 @@ function extent(kind: Kind, ramps?: string[]) {
 }
 
 describe('the plain weapons', () => {
-  it('the plain weapons are drawn at the approved size', () => {
+  // 2.1: the outfits' head pieces made the gladiator sheet a quarter taller, so this full render and compare gets more time under load.
+  it('the plain weapons are drawn at the approved size', { timeout: 20_000 }, () => {
     const near = (actual: number, approved: number, what: string) => expect(Math.abs(actual - approved), `${what}: ${actual.toFixed(2)} of ${approved}`).toBeLessThanOrEqual(1);
     // Sword: pommel to point (today 17).
     near(extent('sword').along, 26, 'sword');
@@ -138,14 +139,14 @@ describe('the plain weapons', () => {
     }
   }, 60_000);
 
-  it('no new sheet and the same sizes', () => {
+  it('keeps the sheet list and exact sizes including the five new 2.1 outfit heads', () => {
     const atlases = Object.entries(manifest.atlases).map(([key, a]) => {
       const { width, height } = sheet(key);
       expect([width, height], key).toEqual([a.width, a.height]);
       return `${key} ${width}x${height}`;
     });
     expect(atlases).toEqual([
-      'gladiators 3072x3328', 'npcs 1536x832', 'creatures 1536x3520', 'pets 3584x3968', 'owl 1024x576', 'camp 526x168',
+      'gladiators 3072x3840', 'npcs 1536x832', 'creatures 1536x3520', 'pets 3584x3968', 'owl 1024x576', 'camp 526x168',
       'camp-props 2043x1820', 'camp-water 1020x510', 'camp-christmas 255x103', 'woodland 1022x534', 'outpost 1023x481',
       'mountain 988x546', 'slatewater-ford 988x573', 'cinderstep-pass 988x627', 'stormglass-ridge 1004x615',
       'sunbreak-summit 1013x692', 'siltgate-cistern 988x544', 'ashvault-foundry 988x576', 'skychain-bastion 988x674',

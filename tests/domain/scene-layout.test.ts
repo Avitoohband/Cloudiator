@@ -31,7 +31,7 @@ it('draws the equipped costume over every gear silhouette while sleeping and sta
   const worn = actor(1, 'arena', { equipmentSilhouettes: ['weapon-bow', 'head-helmet', 'armor-heavy', 'offhand-shield'],
     looks: { banner: null, pet: null, skin: 'bellgrove-guardian' } });
   const routine = planActorRoutine(worn, SLOT);
-  expect([...shownLayers(routine, 'idle')]).toEqual(['body', 'skin-bellgrove-guardian', 'hair', 'held']);
+  expect([...shownLayers(routine, 'idle')]).toEqual(['body', 'skin-bellgrove-guardian', 'hair', 'skin-bellgrove-guardian-head', 'held']);
   expect([...shownLayers(routine, 'sleep')]).toEqual(['body', 'skin-bellgrove-guardian', 'hair', 'held']);
   expect(spriteLayers(routine)).toContain('skin-bellgrove-guardian');
   expect(planActorRoutine({ ...worn, looks: { banner: null, pet: null, skin: null } }, SLOT).layers)
@@ -47,11 +47,12 @@ it('uses the normal outfit for the whole camp animation if any worn costume fram
   expect(planActorRoutine(worn, SLOT, incomplete).layers)
     .toEqual(['body', 'cloth', 'hair', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
   expect(planActorRoutine({ ...worn, looks: { banner: null, pet: null, skin: 'threadstep-ninja' } }, SLOT, incomplete).layers)
-    .toEqual(['body', 'skin-threadstep-ninja', 'hair', 'held']);
+    .toEqual(['body', 'skin-threadstep-ninja', 'skin-threadstep-ninja-head', 'held']);
 });
 
 // Christmas skins (2.0.2): the Saturnalia Reveler's wreath draws over the hair, the Yule Night Watch's hood replaces it, and
-// asleep the head piece comes off so the hair shows, as head gear does.
+// asleep the head piece comes off so the hair shows, as head gear does. 2.1 outfits: every outfit has a head piece; only the
+// Threadstep Ninja's and the Yule Night Watch's hoods replace the hair, the others draw over it.
 const chosen = (body: Appearance['body'], hair: Appearance['hair']): Appearance => ({ body, hair, skin: 1, hairColor: 2, cloth: 3 });
 
 it('head_piece_draws_over_hair', () => {
@@ -73,8 +74,9 @@ it('head_piece_comes_off_to_sleep', () => {
     .toEqual(['body-female', 'skin-saturnalia-reveler-female', 'hair-ponytail', 'held']);
 });
 
-it('skin_without_head_piece_keeps_hair', () => {
-  expect(layersFor([], chosen('male', 'short'), 'frostbell-legionary')).toEqual(['body', 'skin-frostbell-legionary', 'hair', 'held']);
+it('open_head_piece_keeps_hair', () => {
+  expect(layersFor([], chosen('male', 'short'), 'frostbell-legionary'))
+    .toEqual(['body', 'skin-frostbell-legionary', 'hair', 'skin-frostbell-legionary-head', 'held']);
 });
 
 it('incomplete_head_piece_falls_back_to_normal_look', () => {

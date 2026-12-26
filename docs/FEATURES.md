@@ -90,7 +90,7 @@ My bouts, the shared replay bar/result card, Next bout, named Back, Notification
   player. The last videos used a temporary capture spec with test data:
   `D:\Avi\Projects\Animation\Cloudiator\messages-look-and-beds-update\capture\scripts\zz-patch-capture.spec.ts`
   (never commit it).
-- **Live game:** `https://cloudiator-arena.pages.dev`, with real players. The evening part of each game day (torches
+- **Live game:** `https://cloudiator.indigolabs.app`, with real players. The evening part of each game day (torches
   lit) starts at 02:40, 06:40, 10:40, 14:40, 18:40 and 22:40 UTC and lasts 80 minutes.
 - **Phone:** a window 390 × 844, or 360 px wide.
 - Don't film while something else builds or runs browser tests in the same worktree: they share the dev output.

@@ -2384,4 +2384,5 @@ the gate in parent `logs/gate-2.0.9p1-20261226-0013/`.
 - **Rollback:** M66 has no down migration; the 2.0.8 client and functions work on M66, so a client rollback is the 2.0.8
   deployment (`ec33d0ae`) in Pages, with the 2.0.8 function bundles (`95c02f9b`, game-command first) only on Avi's go.
 - **Next:** the video session was told 2.0.9 is live, with the changelog. The plans for part 2 (class change, points reset, house
-  skins) moved to 2.1 (Avi, 2026-12-26).
+  skins) moved to 2.1 (Avi, 2026-12-26), and Future Updates v42 (08:04 UTC, Avi's go: "Publish now (Recommended)") shows
+  them as 2.1: the same 31 plans, 9,131 bytes, read back equal. The 2.0.8 film went public the same morning (CHANGELOG "Videos").

@@ -352,8 +352,10 @@ test.describe('the featured Supporter shop', () => {
     const box = (label: string) => railMenus(page).getByRole('button', { name: label, exact: true }).evaluate(element => {
       const r = element.getBoundingClientRect(); return { top: r.top, height: r.height };
     });
-    const [shop, inventory] = [await box('Shop'), await box('Inventory and shops')];
-    expect(shop.top).toBe(inventory.top);
+    // 2.0.9: Activities, right after Schedule, moved Inventory and shops to the right column, so Shop (still right after it)
+    // starts the next two-button row beside Marketplace. Shop shares its touch row with a neighbour, never a row of its own.
+    const [shop, inventory, market] = [await box('Shop'), await box('Inventory and shops'), await box('Marketplace')];
+    expect([inventory.top, market.top]).toContain(shop.top);
     expect(shop.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });

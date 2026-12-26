@@ -750,12 +750,14 @@ test.describe('release accessibility in the fixture preview', () => {
     const rail = page.getByTestId('menu-rail');
     // 2.0.4 part 3 (Decision 2): the phone's Menu chooser is itself the "Game menus" navigation (the page has one at a time), with Settings as
     // its last destination; the pointer rail keeps the gear after its camera buttons, outside the list.
+    // 2.0.9: Activities sits right after Schedule.
     const chooser = await touchLayout(page);
     await expect(page.getByRole('navigation', { name: 'Game menus', exact: true })).toMatchAriaSnapshot(`
       - navigation "Game menus":
         - /children: equal
         - button "My gladiator"
         - button "Schedule"
+        - button "Activities"
         - button "Inventory and shops"
         - button "Shop"
         - button "Marketplace"

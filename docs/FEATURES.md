@@ -139,7 +139,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | A pet that stays in camp | With Stays in camp, a pet whose owner is out wanders slowly between the campfire and the tents, and can still be read and petted. Reduced motion keeps it still. | 2.0.7 | Live | Fixture camp: Dara's tabby cat while Dara is away | 2.0.7 film |
 | Something with a red tail | Something with a red tail hides near the camp. Only this hint goes in Game Info and the patch notes. | 2.0.7 | Live | Ask Avi before filming it; never say where it hides or what it gives | 2.0.7 film |
 | Camp pieces in the Meadow style | The well, benches, log seats, table, campfire, torches, weight rack, weapon rack and barrels are redrawn to match the Meadow camp. The schedule cards and trip maps keep the older drawings. | 2.0.8 | Live | Fixture camp, zoomed in: the well, the training yard and the campfire | 2.0.8 film |
-| A pet left in camp walks back | When its owner leaves, a pet set to Stays in camp follows to the gate, looks out, and walks back to the campfire; it walks to its owner when they return. | 2.0.9 | Live | Fixture camp: a pet with Stays in camp as its owner goes out through the gate | |
+| A pet left in camp walks back | When its owner leaves, a pet set to Stays in camp follows to the gate, looks out, and walks back to the campfire; it walks to its owner when they return. | 2.0.9 | Live | Fixture camp: a pet with Stays in camp as its owner goes out through the gate | 2.0.9 film |
 
 ### Your gladiator: creation, looks, class, attributes and build
 
@@ -174,8 +174,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Upgrade marks on gear | An upgraded piece shows +1, +2 or +3 on its tile in My gladiator and on the Marketplace Sell page, as in the Inventory. | 2.0.6 | Live | My gladiator › Worn equipment with an upgraded sword | 2.0.6 film |
 | The Pets page | My gladiator › Cosmetics › Pets: the pet moving on a patch of grass, its name (3 to 20 letters, numbers, spaces, - or _) and up to three lines of 60 characters with counters, When you leave camp (Comes along or Stays in camp), its coats with a $ on the ones in the shop, and one Save. All pets lists the six, with Wear or Try it on. Renaming is free; each pet keeps its own words and coat. | 2.0.7 | Live | Live (dev) mode with a test player who owns a pet (the browser spec's live transport) → My gladiator › Cosmetics › Pets | 2.0.7 film |
 | Armor made for her | A female gladiator wears her own cut of every armor: an open face, her own hair out behind a half helmet or hood (none when bald), a waist, a flared or pleated skirt and slimmer boots. Same item, stats and price; dyes, weapon skins and season looks work, and item pictures in the bag stay as they were. It shows everywhere a gladiator is drawn. | 2.0.8 | Live | Fixture camp: the two women in armor training in the yard; or a female gladiator in Plan a build and the looks previews | 2.0.8 film |
-| Help on attributes and stats | Hover, focus or tap an attribute or stat: what it does, how its number adds up, and the Arena difference. In My gladiator, profile cards, Plan a build (with One more point) and item cards. | 2.0.9 | Live | My gladiator → Attributes and stats; a profile card; Plan a build; an item card | |
-| Plain weapons you can see | The plain sword, axe, spear and bow are drawn bigger, on him and on her. | 2.0.9 | Live | Camp or a replay, a gladiator with a plain weapon | |
+| Help on attributes and stats | Hover, focus or tap an attribute or stat: what it does, how its number adds up, and the Arena difference. In My gladiator, profile cards, Plan a build (with One more point) and item cards. | 2.0.9 | Live | My gladiator → Attributes and stats; a profile card; Plan a build; an item card | 2.0.9 film |
+| Plain weapons you can see | The plain sword, axe, spear and bow are drawn bigger, on him and on her. | 2.0.9 | Live | Camp or a replay, a gladiator with a plain weapon | 2.0.9 film |
 
 ### Schedule and stamina
 
@@ -193,7 +193,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | A Potions place | My gladiator › Potions shows your stamina and health potions; switch on Drink one by itself and a tired gladiator drinks a stamina potion before an activity instead of resting. | 2.0.3 | Live | My gladiator › Potions (the Drink one by itself switch) | 2.0.3 update; 2.0.4 part 3 film |
 | A booked afternoon | The afternoon card is locked while a trip is booked: Booked, the picture, the time and your party in green, and your usual afternoon in gray under it. The Rotation tab shows the trip too, and Day plans locks the slot. For dungeon parties, raids and The Deep. | 2.0.6 | Live | Test player with an accepted party → Schedule › Regular schedule, Rotation, Day plans | 2.0.6 film |
 | Are you sure? | Leaving or cancelling a booked trip asks first and says what happens to your party: Keep my booking, or Leave / Cancel. The same question in the party window, the raid page and The Deep. | 2.0.6 | Live | Schedule › the booked afternoon → Change, or Leave party | 2.0.6 film |
-| Activities menu | Every place a gladiator can go (18), with its level, who goes, when it runs and its stamina. Go opens Schedule with it chosen, or the Tournaments menu. | 2.0.9 | Live | Menu → Activities (players only) | |
+| Activities menu | Every place a gladiator can go (18), with its level, who goes, when it runs and its stamina. Go opens Schedule with it chosen, or the Tournaments menu. | 2.0.9 | Live | Menu → Activities (players only) | 2.0.9 film |
 
 ### Expeditions and dungeons
 
@@ -320,8 +320,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Item card with the buttons on top | Wear, then Sell, Salvage and Discard with what each one gives, right under the item's name, and the numbers below. For a stack, choose how many. On a phone the card opens with the buttons in view. | 2.0.6 | Live | Inventory and shops → tap an item | 2.0.6 film |
 | Sounds for gear | Wearing makes a blacksmith, wood or plate sound; taking off, selling, salvaging and discarding have their own. | 2.0.6 | Live | Sound effects on → Inventory → Wear a sword, an axe, then armor | 2.0.6 film |
 | Cats, an owl and coats | Supporter shop › Pets: the winged cat, the tabby cat and the owl, $3.99 each (the owl flies where the others walk and lands when its owner stops), and 30 coats at $1.99 each, five for each of the six pets. A coat needs its pet ("Needs the Winged cat"), from a code too. Yours to keep; looks only. | 2.0.7 | Live | Live (dev) mode (the browser spec's live transport) → Inventory and shops › Supporter shop › Pets | 2.0.7 film |
-| Marketplace history | Your listings of the last 90 days: sold (price, and what you got after the fee), cancelled or expired. Buyers are not shown. | 2.0.9 | Live | Marketplace → History | |
-| One time on every look | Looks bought once, such as pets, coats and weapon skins, say one time after the price. Dyes do not. | 2.0.9 | Live | Supporter shop → Pets or Weapon skins | |
+| Marketplace history | Your listings of the last 90 days: sold (price, and what you got after the fee), cancelled or expired. Buyers are not shown. | 2.0.9 | Live | Marketplace → History | 2.0.9 film |
+| One time on every look | Looks bought once, such as pets, coats and weapon skins, say one time after the price. Dyes do not. | 2.0.9 | Live | Supporter shop → Pets or Weapon skins | 2.0.9 film |
 
 ### Messages and notifications
 
@@ -336,8 +336,8 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Feedback | Send the team a bug report, an idea, a balance note or anything else from the game: Messages → Send feedback, or Settings → Help. Up to 5 a game day, with optional game details (patch, screen, device, window size, send time). My feedback shows each one as Sent, Read or Answered, and the team's answer arrives as a green "Team reply" message. | 1.9 | Built | Live game, signed in: Messages → Send feedback (the fixture preview has no feedback) | — |
 | Party bar | A gold bar in the camp for a party invite: who, where and when, with Open invite and Later. The same bar says when someone joins or leaves your party, or when the leader cancels it. Invites stay under Messages › Invitations. | 2.0.6 | Live | Two test players: one invites the other to a dungeon | 2.0.6 film |
 | A gift waits for the new slot | A gift claimed in the minute a new slot starts waits a moment and then adds itself. | 2.0.6 | Live | Claim a gift just after a slot starts | 2.0.6 film |
-| Escalate | Write back on an answered report, up to 3 times, without using the 5 feedback a day; the team answers each one. | 2.0.9 | Live | Messages → My feedback → an answered report | |
-| Invitations counted once | Friend, spar, party and raid invites count in Messages only. Notifications still lists them under Social. The Player messages filter is gone. | 2.0.9 | Live | Messages → Invitations | |
+| Escalate | Write back on an answered report, up to 3 times, without using the 5 feedback a day; the team answers each one. | 2.0.9 | Live | Messages → My feedback → an answered report | 2.0.9 film |
+| Invitations counted once | Friend, spar, party and raid invites count in Messages only. Notifications still lists them under Social. The Player messages filter is gone. | 2.0.9 | Live | Messages → Invitations | 2.0.9 film |
 
 ### Players and community
 
@@ -358,7 +358,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Friends button | My gladiator has a Friends button for your friends and requests. | 2.0.2 | Live | Fixture camp → My gladiator › Friends | 2.0.2 update |
 | Showoff card at level 30 | A level 30 gladiator's Showoff card shows the whole worn build again (it showed no gear). | 2.0.2 | Live | A level 30 gladiator's Showoff card | 2.0.3 update |
 | Report a pet's words | Report, on somebody else's pet in camp or on a trip, asks once ("Report Mochi's words to the crew?") and says "Thanks. The crew will take a look." Five reports per game day. The crew removes words that don't fit; the owner gets a message and can write new ones. | 2.0.7 | Live | Signed-in live (dev) camp → somebody else's pet → Report | 2.0.7 film |
-| A bigger pet on the Showoff card | The pet on the Showoff card is drawn bigger, on a computer and on a phone. | 2.0.9 | Live | A profile card → Showoff card | |
+| A bigger pet on the Showoff card | The pet on the Showoff card is drawn bigger, on a computer and on a phone. | 2.0.9 | Live | A profile card → Showoff card | 2.0.9 film |
 
 ### Titles
 

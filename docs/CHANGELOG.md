@@ -17,6 +17,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 | Video | Made | Covers |
 | --- | --- | --- |
+| [patch-2-0-9-follow-ups-and-activities](https://youtu.be/-qOs6LDXRpE) | 2026-12-26 (2:40, cut v1 "You asked"; public 26 Dec 13:33 Israel on Indigo Labs; "Cloudiator — New Patch: 2.0.9 — You Asked: Activities, Stat Help & Market History") | 2.0.9 (0131dff1): all 9 released bullets; 2.0.9 is complete, as its planned part 2 moved to 2.1. Kit `indigo-labs/cloudiator-patch-2-0-9` (6432d1cb). |
 | [patch-2-0-8-armor-made-for-her](https://youtu.be/BmlhVSZL4t0) | 2026-12-26 (2:08, cut v2; public 26 Dec 10:08 Israel on Indigo Labs; "Cloudiator — New Patch: 2.0.8 — Armor Made for Her, a Fresh Camp & Menu Sounds") | 2.0.8 (95c02f9b): all 6 released bullets with the FEATURES details, every change side by side (2.0.7 left, 2.0.8 right). Its What's next ending, re-cut after the 2.0.9 release, names Activities, stat help and Marketplace history as out now, one line each; the 2.0.9 film shows all of 2.0.9. Kit `indigo-labs/cloudiator-patch-2-0-8`. |
 | [patch-2-0-7-day-with-biscuit](https://youtu.be/2kv4HiyBYso) | 2026-12-24 (public 24 Dec 15:13 Israel on Indigo Labs; "Cloudiator — New Patch: 2.0.7 — Name Your Pet, Two Cats, an Owl & Coats") | 2.0.7 (8706ebc3): all 10 released bullets, with the red tail only as its hint, plus the Wiki's Pets limits. The Camp Life special 111 "Hi, Friend" is a reel, not a patch video. |
 | [patch-2-0-6-world-woke-up](https://youtu.be/k1fGsX1-zR0) | 2026-12-23 (4:14; public 23 Dec 14:06 Israel on Indigo Labs) | 2.0.5 (no film of its own: the frozen-day fix, the gift, Known bug and Fixed notices in Admin messages) and 2.0.6 (29306501): its released features, including potion help; the Arena floor lines and the raider count are not shown. Kit `indigo-labs/cloudiator-patch-2-0-6`. |
@@ -36,7 +37,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 | `appearance-and-ui-update` | 2026-10-28 | 1.1 and 1.2. It showed 1.3's free look change as "coming soon". It did not show 1.2.1. |
 | `concept-video` | 2026-10-23 | Before 1.0: the concept trailer. |
 
-**Last video's patch: 2.0.8.** The 26 Dec film (https://youtu.be/BmlhVSZL4t0) covers all of 2.0.8, after the 2.0.6 and 2.0.7 films. Everything above 2.0.8 (2.0.9) is new since.
+**Last video's patch: 2.0.9.** The 26 Dec film (https://youtu.be/-qOs6LDXRpE) covers all of 2.0.9, after the 2.0.8 film the same morning. Everything above 2.0.9 is new since.
 
 ## 2.0.9 — Follow-ups, stat help, market history and Activities (2026-12-26)
 

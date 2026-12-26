@@ -13,6 +13,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-26-bigger-world-minimap-design.md` (approved by Avi 26 Dec). **Mockup** (read-only): `C:/Avi/Studies/Projects/Cloudiator/logs/map-mockup-20261226/mockup/`. Its `app.js` lines 6-101 hold the layout, lines 330-430 the minimap and plates, and `style.css` the dock and card positions.
 
+**Execution:** subagent-driven (Avi, 26 Dec: "Subagent-driven (Recommended)").
+
 **Lands after** the easier-menus 2.1 build ("That 2.1 work lands first"). 2.1 ships in two parts (Avi, 26 Dec: "Two parts (Recommended)"): the menus come in part 1, this world in part 2. The dock and the card measure the bars, so they hold either way.
 
 ## Global Constraints

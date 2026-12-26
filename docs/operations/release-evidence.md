@@ -2400,3 +2400,7 @@ the gate in parent `logs/gate-2.0.9p1-20261226-0013/`.
   published as v50, 35 plans, 11,125 bytes; the live reads and drafts read back equal to the repo draft, and the Wiki stayed at
   v44. A first attempt passed the file's full path, which the publisher reads relative to its own folder; it stopped before
   connecting, and nothing was written.
+- **Future Updates v52 (18:02 UTC, Avi's go: "Publish now (Recommended)"):** Avi's game review picks for 2.1 (ideas
+  262-271) and the redrawn outfits with the character finish (ideas 260, 261, 267), with related entries merged, from the
+  repo draft at `9cdc4698`: saved as v51, published as v52, 39 plans, 13,089 bytes; the live reads and drafts read back equal
+  to the repo draft, and the Wiki stayed at v44.

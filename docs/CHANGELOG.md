@@ -37,9 +37,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.4 part 3.** The 21 Dec film (https://youtu.be/EuBryEOF1WQ) completes 2.0.4 with the 19 Dec film. Everything above 2.0.4 is new since.
 
-## 2.0.9 — Follow-ups, stat help, market history and Activities (in progress, not yet released)
-
-### Built in part 1
+## 2.0.9 — Follow-ups, stat help, market history and Activities (2026-12-26)
 
 - Not solved? Press Escalate on an answered report in Messages › My feedback and write back, up to 3 times. Follow-ups don't use your 5 feedback a day, and the team can answer each one.
 - Friend, spar, party and raid invites now count once, in Messages, not on Notifications too. Notifications still lists them under Social. The Player messages filter is gone.

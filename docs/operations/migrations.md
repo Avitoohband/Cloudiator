@@ -1,6 +1,19 @@
 # Local identity backend and migrations
 
-## Follow-ups on answered feedback, the invitations mark and the Marketplace history (M66, patch 2.0.9 part 1), not yet applied
+## Follow-ups on answered feedback, the invitations mark and the Marketplace history (M66, patch 2.0.9), applied to production 2026-12-26
+
+**Applied to production 2026-12-26 (09:20 Israel, 07:20 UTC; Avi's go: "Go A-F at 09:20 (Recommended)").** Right before the
+push (07:20:06 UTC) `backfill-pre` read 85 closed listings (29 sold, 19 expired, 37 cancelled), 85 backfill rows, 0 that would
+fail, the backfill SELECT itself 1,166 ms (1,519 ms at the 07:08 check), and `activity` was empty. The dry run named only this file
+(no seeds, no roles), linked history read back with it (66 entries), and the hosted access audit matched the local reference
+(1,281 hosted rows = M65's 1,256 + 25; 36 platform-default differences, no finding rows). `backfill-post`: 85 history rows = 85
+closed listings, none closed without history, no mismatch, the same totals as before (received 1,236, 50 without an item left).
+`m66-state` read back the four functions, no SECURITY DEFINER function, both tables with RLS, the invitations column, the three
+CHECKs with escalated, the close trigger, 66 receipted kinds with escalate-feedback, the restated owner read and feedback review,
+and 71 price-list rows (unchanged). **Measured on the populated database:** the push took about 3 s (07:20:22 to 07:20:25 UTC).
+game-info v10 followed at 07:20:48 UTC, game-command v24 at 07:21:07, the client at 07:21 UTC (release 0131dff1, Pages
+deployment 5c0c191f). Evidence: parent `logs/p209p1-release-20261226/` (go-times.txt, `audit-hosted/M66.csv`,
+`audit-M66-compare.txt`, `functions-before.txt`, `functions-after-game-info.txt`, `functions-after.txt`).
 
 **Not applied to production.** Built and tested on the local stack only; the release steps below need Avi's go.
 

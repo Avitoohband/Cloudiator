@@ -1,5 +1,7 @@
 # Wiki changes to make when 2.0.9 part 1 ships
 
+**Applied 2026-12-26** at the 2.0.9 release (Avi's go: "Go A-F at 09:20 (Recommended)"): Wiki v44 (26 topics, 38,433 bytes as jsonb text) and Future Updates v40 (31 plans, 9,135 bytes, the draft file) are live, and `wiki.draft.json` and `future-updates.draft.json` now hold them. One change from the text below, made before publishing as the final review asked: the two Pets sentences that both began "A pet that stays" were merged into one (the replacement below shows the published sentence), so the Wiki is 27 bytes smaller than the size check says. After the release, the two plans part 2 was to ship (house skins, class change and points reset) moved to 2.1 (Avi, 2026-12-26), so the draft tags them 2.1; the published v40 still says 2.0.9 until the next Future Updates publish.
+
 Pending: apply at the 2.0.9 part 1 release, on Avi's go. Staged 2026-12-25. Nothing here is published, and `wiki.draft.json` and `future-updates.draft.json` are NOT edited yet: the release step applies these edits to the drafts, publishes them with Avi's go, and then marks this file Applied. Apply it only after the 2.0.9 client is live (the release order is database, Edge functions, client).
 
 ## Size check (measured 25 December)
@@ -74,7 +76,7 @@ Pending: apply at the 2.0.9 part 1 release, on Avi's go. Staged 2026-12-25. Noth
 
   with:
 
-  > A pet that stays follows you to the gate, looks out for a moment and walks back; it walks to you when you return. A pet that stays wanders by the campfire and the tents while you are out, and others can still read and pet it.
+  > A pet that stays follows you to the gate, looks out for a moment, then wanders by the campfire and the tents while you are out; others can still read and pet it, and it walks to you when you return.
 
 - **Supporter shop** (`supporter-shop`). Replace:
 

@@ -2348,3 +2348,40 @@ the note, and Avi confirmed it by form before the give. Steps A-G of the kit. Ca
   on Avi's go.
 - **Next:** the video session was told 2.0.8 is live, with the changelog. Avi's phone check: "Done, looks good". 2.0.9 (small
   requests) is planned next.
+
+## Follow-ups, stat help, market history and Activities (patch 2.0.9, M66) released — 2026-12-26
+
+Avi's go by form, 26 Dec about 07:25 Israel: "Go A-F at 09:20 (Recommended)" (M66 in the 07:00-07:40 UTC slot, then game-info,
+game-command, client, Wiki, Future Updates, patch note and the video session) and Future Updates "Publish it too (Recommended)"
+(the draft file, with the class change sentence recorded since v38). Steps A-F of the kit. Candidate `0131dff1` (claude/2.0.9,
+then claude/2.0). Evidence: parent `logs/p209p1-release-20261226/` (RUNBOOK.md, REPORT.md, go-times.txt and the files below) and
+the gate in parent `logs/gate-2.0.9p1-20261226-0013/`.
+
+- **Gate:** on `dfa368ed` (26 Dec 00:13-03:16 Israel) 11 of 12 steps passed: unit, typecheck, assets, build, static, Edge, database
+  1,332 passed, the production browser run 3,934 of 3,934 case identities, diff; the Edge container start time stayed
+  `2026-12-21T20:12:12Z`. The development browser run failed 4 cases: the rail snapshot (desktop and mobile) and the phone Shop row
+  did not know the new Activities button, and the known friends clock race (`pauseAt` 100 ms ahead, from 4 Dec) hit once. The
+  two tests were updated test-only in `0131dff1` (the product code is the same as the gated `dfa368ed`): the three specs 128 passed
+  and 8 skipped in development mode, unit 5,893 of 5,893, diff check clean.
+- **Checks before (09:08 Israel, read-only):** functions game-command v23, game-info v9, game-worker v13, payments v6, season-pass
+  v4, crossovers v4, all ACTIVE; `m66-state` M65 with 65 migrations and every M66 object absent (85 closed listings, 71 price-list
+  rows); `backfill-pre` 85 rows, 0 that would fail, 1,519 ms; `catchup` published = current slot 374639, no error, no open
+  boundary; `activity` empty; the live site served the 31 expected asset paths. origin/release `95c02f9b` and origin/claude/2.0
+  `b35e0bf4` were ancestors of the candidate.
+- **M66 07:20 UTC:** see the M66 record in `migrations.md`: backfill check 0, dry run, push (about 3 s), history 66,
+  `AUDIT M66 MATCH` (1,281 hosted rows, no finding rows), `backfill-post` 85 = 85, `m66-state` after as expected.
+- **Edge 07:20-07:21 UTC:** game-info v10, then game-command v24, both ACTIVE; game-worker v13, the payments v6, season-pass v4 and
+  crossovers v4 unchanged (game-worker bundles the changed database file but never calls its two new methods; the others carry
+  only contract types).
+- **Client 07:21 UTC:** release `95c02f9b..0131dff1` (fast-forward). The Cloudflare Pages check succeeded at 07:27 UTC, deployment
+  `5c0c191f-baa3-489e-b77f-3d5177b03949`; the live asset paths equal the deployment's (31) and differ from the ones before. A
+  visitor look at the live camp: it opens, no console errors. claude/2.0 was then fast-forwarded to `0131dff1`.
+- **Game Info 07:28 UTC:** the live Wiki v42 and Future Updates v38 read back equal to the kit's copies first (latest patch 2.0.8,
+  one editor). Wiki v44 published (26 topics, 38,433 bytes: nine text edits, with the two Pets sentences that both began "A pet
+  that stays" merged into one, as the final review asked). Future Updates v40 published (31 plans, 9,135 bytes: the shipped plans
+  left, messages between friends replaced the Player messages filter). Both read back equal to the published files. Patch note
+  "Patch 2.0.9: follow-ups, stat help, market history and Activities" is message 33, with 9 features; latest patch 2.0.9.
+- **Rollback:** M66 has no down migration; the 2.0.8 client and functions work on M66, so a client rollback is the 2.0.8
+  deployment (`ec33d0ae`) in Pages, with the 2.0.8 function bundles (`95c02f9b`, game-command first) only on Avi's go.
+- **Next:** the video session was told 2.0.9 is live, with the changelog. The plans for part 2 (class change, points reset, house
+  skins) moved to 2.1 (Avi, 2026-12-26).

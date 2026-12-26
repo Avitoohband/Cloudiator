@@ -43,12 +43,6 @@
       "title": "More Ludus Nimbus gladiators"
     },
     {
-      "id": "feedback-follow-ups",
-      "body": "After the team answers your feedback, you will be able to press Escalate and write back, up to 3 times, on any answered report. Follow-ups don't use your 5 feedback a day. The team can answer again each time.",
-      "patch": "2.0.9",
-      "title": "Follow up on an answered report"
-    },
-    {
       "id": "more-pets",
       "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog: a little bat and a tiny dinosaur for $3.99 each, and a fluffy cloud calf that floats above the ground for $4.99. Like every paid item, they give no combat bonus.",
       "patch": "2.1",
@@ -79,10 +73,9 @@
       "title": "Search for friends"
     },
     {
-      "id": "message-filters",
-      "body": "Invitations will count once, in Messages, instead of twice. Messages between friends are an idea for later.",
-      "patch": "2.0.9",
-      "title": "Invitations counted once"
+      "id": "messages-between-friends",
+      "body": "Messages between friends, with reports and limits, are an idea for later.",
+      "title": "Messages between friends"
     },
     {
       "id": "events-tab",
@@ -93,14 +86,8 @@
     {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",
       "body": "Preview Firebird Villa, Frostglass Keep and Wildthorn Cottage inside and out in the Supporter shop. Each style costs $4.99 and comes with every piece, so you can mix roofs, doors, furniture, banners and rugs. Your look carries over from the Lodge to the Trophy room and Great hall. Decorations give no extra trophy spots or combat bonuses.",
-      "patch": "2.0.9",
+      "patch": "2.1",
       "title": "House skins for every upgrade"
-    },
-    {
-      "id": "plain-weapons-bigger",
-      "body": "The plain starter weapons will be drawn bigger, so a gladiator with a plain weapon clearly holds it, in the camp and when you try on a look.",
-      "patch": "2.0.9",
-      "title": "Plain weapons you can see"
     },
     {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",
@@ -115,22 +102,10 @@
       "title": "More armor and weapons to collect"
     },
     {
-      "id": "entry-cf1ae480-1413-4936-9c9b-bbd777577de0",
-      "body": "Hover an attribute in any menu to see what it does and which stats it changes. Hover a stat to see where every point comes from: each attribute with its calculation, and every other bonus such as gear, upgrades and titles, with the total.",
-      "patch": "2.0.9",
-      "title": "Full help on attributes and stats"
-    },
-    {
       "id": "entry-2f272fdf-0810-465b-95bd-a13df122e4f3",
       "body": "A new skin is coming to the Supporter shop: all black, with dark clothes, a black hoodie and sharp edges.",
       "patch": "2.1",
       "title": "A new all-black skin"
-    },
-    {
-      "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
-      "body": "A History tab in the Marketplace will list your past listings of the last 90 days: what sold, for how much and what you got after the fee, and what was cancelled or expired.",
-      "patch": "2.0.9",
-      "title": "Marketplace history"
     },
     {
       "id": "entry-8f246cf9-1fc9-4dfa-9e02-0a18b2893d67",
@@ -143,12 +118,6 @@
       "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
       "patch": "2.1",
       "title": "The Cinder Aerie without friends"
-    },
-    {
-      "id": "entry-721694f6-3af7-49ba-842d-3e2748f99224",
-      "body": "A new Activities menu shows every place your gladiator can go, from expeditions to the Arena, with the level it needs, its stamina cost, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
-      "patch": "2.0.9",
-      "title": "An Activities menu"
     },
     {
       "id": "easier-parties",
@@ -171,20 +140,8 @@
     {
       "id": "class-change-and-reset",
       "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too. A code can give one too.",
-      "patch": "2.0.9",
+      "patch": "2.1",
       "title": "Change your class, or reset your points"
-    },
-    {
-      "id": "pet-stays-in-sight",
-      "body": "When you leave camp, a pet set to Stays in camp will no longer vanish at the gate and pop back by the campfire. It will walk back to the fire on its own.",
-      "patch": "2.0.9",
-      "title": "A pet left in camp stays in sight"
-    },
-    {
-      "id": "showoff-pet-bigger",
-      "body": "On the Showoff card, your pet will be drawn bigger, so it stands out beside your gladiator.",
-      "patch": "2.0.9",
-      "title": "A bigger pet on the Showoff card"
     },
     {
       "id": "balance-pass",

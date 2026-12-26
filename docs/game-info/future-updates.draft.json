@@ -2,9 +2,9 @@
   "entries": [
     {
       "id": "crossovers",
-      "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, starts soon and runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
+      "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, starts soon and runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. Crossover events with other games, creators or brands follow, each one only once a partner agrees. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
       "patch": "2.1",
-      "title": "Limited-time skins and titles"
+      "title": "Limited-time and crossover events"
     },
     {
       "id": "forge-materials",
@@ -23,12 +23,6 @@
       "body": "Create or join a guild with other players. Once guilds arrive, guild raids let a guild take on a raid together. Details come later.",
       "patch": "2.1",
       "title": "Guilds and guild raids"
-    },
-    {
-      "id": "crossover-events",
-      "body": "Limited-time crossover events with other games, creators or brands, each one only once a partner agrees. Event skins change appearance only, and you keep the skins you buy and the titles you earn.",
-      "patch": "2.1",
-      "title": "Crossover events"
     },
     {
       "id": "prize-draws",
@@ -91,21 +85,27 @@
     },
     {
       "id": "full-bag-choice",
-      "body": "Choose what happens to new loot that does not fit in your bag: sell it for gold or turn it into salvage. Items that do not fit will also wait 24 hours, so you can swap one with something in your bag before your choice applies.",
+      "body": "Choose what happens to new loot that does not fit in your bag: sell it for gold or turn it into salvage. Items that do not fit will also wait 24 hours, so you can swap one with something in your bag before your choice applies. A green arrow will mark items better than what you wear, and a lock will keep an item safe from selling and salvaging in bulk.",
       "patch": "2.1",
-      "title": "Full bag: sell or salvage"
+      "title": "Smarter bag: sell or salvage, upgrade arrows and locks"
     },
     {
       "id": "potions-100",
-      "body": "One purchase will buy up to 100 potions, and a Max button will fill in the most you can afford.",
+      "body": "One purchase will buy up to 100 potions, and a Max button will fill in the most you can afford. A Change look button will sit in My gladiator, and each level-up will tell you what the new level opens.",
       "patch": "2.1",
-      "title": "Buy up to 100 potions at once"
+      "title": "Small helps: 100 potions, Change look and level-up news"
     },
     {
       "id": "easier-to-read",
       "body": "Menus and pop-ups will have bigger text, with short lines that are easy to read. Hover over or tap the ⓘ beside a line to see the full details. When you pick an item or an activity, its buttons will stay on its card, so you never scroll to find them. With the menu at the bottom of the screen, the camp bar will no longer hide the menu's names.",
       "patch": "2.1",
       "title": "Bigger, easier menus"
+    },
+    {
+      "id": "better-outfits",
+      "title": "Fresh looks for characters and outfits",
+      "body": "Gladiators and camp folk will match the new camp art: a shadow under their feet, a lit edge on the side the light comes from, and colors that stand out from the ground. The outfits get a new look too: their own shapes, hats, masks and props, on both bodies; if you already own one, it changes with them. You will also try outfits and pets on your own gladiator before you buy.",
+      "patch": "2.1"
     },
     {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",
@@ -202,6 +202,30 @@
       "body": "Gear above Rare is coming: Epic and Legendary, maybe with a rarity in between, harder to find and stronger than Rare.",
       "patch": "2.1",
       "title": "Epic and Legendary gear"
+    },
+    {
+      "id": "titles-trophies-15-30",
+      "title": "Titles and trophies for levels 15 to 30",
+      "body": "The higher expeditions, the level 15 to 30 dungeons and their Hard modes, every depth of The Deep and Ironwake will have titles to earn, and their bosses will give trophies for your home's walls.",
+      "patch": "2.1"
+    },
+    {
+      "id": "tasks-and-bounties",
+      "title": "First-week tasks and a weekly bounty board",
+      "body": "New gladiators will get about ten first-week tasks, like planning a full day, winning a Woodland trip and picking a role, each with a small reward, and a Recruit title for finishing them all. Everyone will also get three bounties a week matched to their level, paying gold, renown or salvage, with a weekly chest.",
+      "patch": "2.1"
+    },
+    {
+      "id": "spring-pass",
+      "title": "A Spring pass",
+      "body": "A second Season pass for February and March, like the Winter pass: a title from the first day, a banner, a spring skin and a pet, beside the free rewards. Looks only.",
+      "patch": "2.1"
+    },
+    {
+      "id": "shop-sets-shields-banners",
+      "title": "Set bundles, shield skins and banners you can see",
+      "body": "A full weapon-skin set, or a pet with all its coats, will cost less as a bundle. The Firebird, Frostglass and Wildthorn sets will get matching shield skins. Your banner will fly over your home and beside the Arena ring, with three new banners to choose from. Looks only.",
+      "patch": "2.1"
     },
     {
       "id": "something-watching",

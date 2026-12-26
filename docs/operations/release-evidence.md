@@ -2395,3 +2395,8 @@ the gate in parent `logs/gate-2.0.9p1-20261226-0013/`.
 - **Future Updates v48 (14:11 UTC, Avi's go: "Publish now (Recommended)"):** two plans from a player's feedback added (a full bag's
   Sell or Salvage choice with a tray, and up to 100 potions per purchase; ideas 255-256, `f094a901`): saved as v47, published as
   v48, 34 plans, 10,572 bytes; the live reads and drafts read back equal to the repo draft, and the Wiki stayed at v44.
+- **Future Updates v50 (16:31 UTC, Avi's go: "Publish now (Recommended)"):** the 2.1 easier menus plan added ("Bigger, easier
+  menus", ideas 257-259) and the map plan updated (idea 242), from the two designs Avi approved (`2531af02`): saved as v49,
+  published as v50, 35 plans, 11,125 bytes; the live reads and drafts read back equal to the repo draft, and the Wiki stayed at
+  v44. A first attempt passed the file's full path, which the publisher reads relative to its own folder; it stopped before
+  connecting, and nothing was written.

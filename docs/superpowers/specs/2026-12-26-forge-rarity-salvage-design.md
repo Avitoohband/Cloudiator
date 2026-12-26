@@ -3,7 +3,8 @@
 Status: **approved by Avi 2026-12-26** ("Approve it (Recommended)"), with Claude's calls as written. Builder check done. Patch 2.1. Idea 253 in the [ideas log](2026-10-29-next-patch-ideas.md).
 Builds on the approved [Forge past +3 design](2026-12-12-forge-past-3-design.md) (12 Dec) and changes only what is said
 here; everything else in it stays (copper and iron as bound bag items, salvage by level, materials from salvage and the top
-places, half the copper and iron back, the Arena counting at most +3). Mockup first, before the build.
+places, half the copper and iron back, the Arena counting at most +3). Mockup approved by Avi 2026-12-26 ("Looks good (Recommended)"), private page:
+https://claude.ai/artifact/DSKCuuekgSzTnMmq1c22Ac (source in the parent `logs/forge-design-20261226/mockup/`).
 
 ## Intent
 
@@ -110,7 +111,7 @@ that costs much more, and rerolls give salvage a steady use and give every weapo
   damage. At +6 a level 30 Sunbreak Blade (common 30) would be 66 as common, 70.5 as uncommon and 75 as rare: each rarity step
   about +6%. With decision 9 (steps × rarity, PvE only) it is 66, 75.9 and 85.8: about +15% and +13%.
 
-## What players see (mockup first)
+## What players see (mockup approved 2026-12-26)
 
 The Forge card gains two actions beside Upgrade:
 
@@ -130,6 +131,11 @@ Sunbreak Blade +6 · Uncommon · level 30         Damage 76.59 (roll +2%)
 - Item cards show "Roll +2%" beside the damage; the damage tooltip (the 2.0.9 stat help) adds a "Damage roll +2%" row. Its
   existing "Its roll" row stays for older weapons whose stored damage differs from today's catalog.
 - Phone: the same content in the full-screen item card the Forge uses today.
+- The approved mockup also shows (*Claude's calls*, matching the rules above): a weapon past +3 says Bound on its card; a fully
+  upgraded card has no Upgrade box, and its Upgrade row reads "+6 of 6 · the most"; actions not in use fold to one line (after
+  Rare: "Make it Epic · 4,000 salvage + 3 copies"); copies are marked "copy" on their tiles, and Make it Rare stays greyed with
+  the reason while copies are short; the result shows under the list ("Made the Sunbreak Blade Rare: +6 → +4, Damage 76.59 →
+  70.98. 2 copies used; 1,910 salvage left."); the confirm adds that salvaging the weapon later won't return the 2 steps taken off.
 
 ## How it is built (follows the 12 Dec approach: items like salvage, one SQL source and migration)
 

@@ -2386,3 +2386,6 @@ the gate in parent `logs/gate-2.0.9p1-20261226-0013/`.
 - **Next:** the video session was told 2.0.9 is live, with the changelog. The plans for part 2 (class change, points reset, house
   skins) moved to 2.1 (Avi, 2026-12-26), and Future Updates v42 (08:04 UTC, Avi's go: "Publish now (Recommended)") shows
   them as 2.1: the same 31 plans, 9,131 bytes, read back equal. The 2.0.8 film went public the same morning (CHANGELOG "Videos").
+- **Future Updates v44 (13:14 UTC, Avi's go: "Publish now (Recommended)"):** the forge plan rewritten for the approved 2.1
+  Forge design (rarity steps, rerolls and more uses for salvage, idea 253, `ccba927e`): saved as v43, published as v44, 31 plans,
+  9,761 bytes; the live reads and drafts read back equal to the repo draft, and the Wiki stayed at v44.

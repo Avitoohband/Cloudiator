@@ -2389,3 +2389,9 @@ the gate in parent `logs/gate-2.0.9p1-20261226-0013/`.
 - **Future Updates v44 (13:14 UTC, Avi's go: "Publish now (Recommended)"):** the forge plan rewritten for the approved 2.1
   Forge design (rarity steps, rerolls and more uses for salvage, idea 253, `ccba927e`): saved as v43, published as v44, 31 plans,
   9,761 bytes; the live reads and drafts read back equal to the repo draft, and the Wiki stayed at v44.
+- **Future Updates v46 (13:44 UTC, Avi's go: "Publish now (Recommended)"):** the plan to group Future Updates by patch (idea 254,
+  `a2f43b5b`) added: saved as v45, published as v46, 32 plans, 10,065 bytes; the live reads and drafts read back equal to the repo
+  draft, and the Wiki stayed at v44.
+- **Future Updates v48 (14:11 UTC, Avi's go: "Publish now (Recommended)"):** two plans from a player's feedback added (a full bag's
+  Sell or Salvage choice with a tray, and up to 100 potions per purchase; ideas 255-256, `f094a901`): saved as v47, published as
+  v48, 34 plans, 10,572 bytes; the live reads and drafts read back equal to the repo draft, and the Wiki stayed at v44.

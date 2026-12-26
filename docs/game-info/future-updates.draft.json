@@ -62,7 +62,7 @@
     },
     {
       "id": "bigger-camp-map",
-      "body": "Scroll past the edges of the camp to reach more places, like the dungeon entrance and the expedition roads. A small map in the corner will show where you are.",
+      "body": "Keep scrolling past the camp's shore to reach the other shores: the dungeon coast, the expedition road, the dragon's volcano, the sea fortress and The Deep. Tap a place to see what you can do there and plan it. A small map, which you can open and close, will show where you are.",
       "patch": "2.1",
       "title": "A bigger world and a minimap"
     },
@@ -100,6 +100,12 @@
       "body": "One purchase will buy up to 100 potions, and a Max button will fill in the most you can afford.",
       "patch": "2.1",
       "title": "Buy up to 100 potions at once"
+    },
+    {
+      "id": "easier-to-read",
+      "body": "Menus will open bigger, with short lines that are easy to read. Hover over or tap the ⓘ beside a line to see the full details. With the menu at the bottom of the screen, the camp bar will no longer hide the menu's names.",
+      "patch": "2.1",
+      "title": "Bigger, easier text"
     },
     {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",

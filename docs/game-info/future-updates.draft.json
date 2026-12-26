@@ -90,6 +90,18 @@
       "title": "Future Updates by patch"
     },
     {
+      "id": "full-bag-choice",
+      "body": "Choose what happens to new loot that does not fit in your bag: sell it for gold or turn it into salvage. Items that do not fit will also wait 24 hours, so you can swap one with something in your bag before your choice applies.",
+      "patch": "2.1",
+      "title": "Full bag: sell or salvage"
+    },
+    {
+      "id": "potions-100",
+      "body": "One purchase will buy up to 100 potions, and a Max button will fill in the most you can afford.",
+      "patch": "2.1",
+      "title": "Buy up to 100 potions at once"
+    },
+    {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",
       "body": "Preview Firebird Villa, Frostglass Keep and Wildthorn Cottage inside and out in the Supporter shop. Each style costs $4.99 and comes with every piece, so you can mix roofs, doors, furniture, banners and rugs. Your look carries over from the Lodge to the Trophy room and Great hall. Decorations give no extra trophy spots or combat bonuses.",
       "patch": "2.1",
